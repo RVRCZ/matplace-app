@@ -19,7 +19,7 @@ export function printOnly(p: PriceParts | null): number | null {
  */
 export function totalText(way: string, print: number | null, quoted: PriceParts | null, offered: number | null, tr: Tr, money: (n: number) => string): string {
     if (!way || print === null) return '';
-    if (way === 'pickup') return tr('farm.order.ship.total', { total: money(print) });
+    if (way === 'pickup' || way === 'individual') return tr('farm.order.ship.total', { total: money(print) });
     if (quoted) return tr('farm.order.ship.total', { total: money(quoted.total) });
     if (offered !== null) return tr('farm.order.ship.total_estimate', { total: money(Math.round((print + offered) * 100) / 100) });
     return '';
@@ -32,6 +32,7 @@ export function totalText(way: string, print: number | null, quoted: PriceParts 
 export function shippingText(way: string, price: PriceParts | null, open: boolean, tr: Tr, money: (n: number) => string): string {
     if (!way) return open ? tr('farm.order.ship.choose') : '';
     if (way === 'pickup') return tr('farm.order.ship.pickup');
+    if (way === 'individual') return tr('farm.order.ship.individual');
     if (!price) return tr('farm.order.ship.counting');
     return price.shipping > 0 ? tr('farm.order.ship.parcel', { amount: money(price.shipping) }) : tr('farm.order.ship.free');
 }
