@@ -1190,7 +1190,7 @@ export function bootFarmOrder(): void {
         const form = $('farm-pay');
         const card = $('farm-viewer')?.parentElement;
         if (!form || form.classList.contains('hidden') || !card) return;
-        const under = 4 + card.getBoundingClientRect().height + 8;   // the pinned card's top-1 and a gap
+        const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;   // the pinned card's top (--pin-top) and a gap
         window.scrollTo({ top: Math.max(0, window.scrollY + form.getBoundingClientRect().top - under), behavior: 'smooth' });
     };
     let wasWorking: boolean | null = null;

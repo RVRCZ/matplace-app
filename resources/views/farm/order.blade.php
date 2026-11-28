@@ -72,7 +72,7 @@
             {{-- model as it will be printed --}}
             <div id="farm-viewer-card" class="overflow-hidden rounded-2xl border border-slate-200 bg-white max-lg:contents lg:group-data-[choosing]/order:flex lg:group-data-[choosing]/order:min-h-[180px] lg:group-data-[choosing]/order:flex-1 lg:group-data-[choosing]/order:flex-col">
                 {{-- a phone: the model alone is a card that stays at the top while colours are chosen (data-pin, farm.ts); what belongs under it is a card of its own --}}
-                <div class="relative max-lg:overflow-hidden max-lg:rounded-2xl max-lg:border max-lg:border-slate-200 max-lg:bg-white max-lg:group-data-[pin]/order:sticky max-lg:group-data-[pin]/order:top-1 max-lg:group-data-[pin]/order:z-20 max-lg:group-data-[pin]/order:shadow-lg lg:group-data-[choosing]/order:min-h-0 lg:group-data-[choosing]/order:flex-1">
+                <div class="relative max-lg:overflow-hidden max-lg:rounded-2xl max-lg:border max-lg:border-slate-200 max-lg:bg-white max-lg:group-data-[pin]/order:sticky max-lg:group-data-[pin]/order:top-[var(--pin-top)] max-lg:group-data-[pin]/order:z-20 max-lg:group-data-[pin]/order:shadow-lg lg:group-data-[choosing]/order:min-h-0 lg:group-data-[choosing]/order:flex-1">
                     <canvas id="farm-viewer" class="block h-[45vh] w-full touch-none max-lg:group-data-[choosing]/order:h-[36vh] lg:h-[70vh] lg:group-data-[choosing]/order:h-full {{ ($modelHidden ?? false) ? 'hidden' : '' }}"></canvas>
                     @if($modelHidden ?? false)
                         {{-- a designer's model that is not offered for download: its picture instead of the 3D preview --}}
