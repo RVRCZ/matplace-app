@@ -8,9 +8,9 @@
     $hints = [
         'design' => 'Barevný náhled modelu, jak ho uložil prohlížeč, jinak ho nakreslí server.',
         'source' => 'Osobní údaj (často obličej): zapněte jen se svolením zákazníka.',
-        'sliced' => 'Díly v barvách cívek a podpěry, jak šly do tiskárny.',
+        'sliced' => 'Díly v barvách cívek, jak šly do tiskárny (bez podpěr).',
         'growth' => $growth['master'] ? 'Z uloženého záznamu růstu.' : ($growth['frames'] >= 4 ? 'Ze snímků tisku ('.$growth['frames'].').' : 'Snímky tisku už nejsou, růst se ve videu neukáže.'),
-        'photo' => $order->hasPhoto() ? 'Upravená fotka z fotoboxu.' : 'Zatím bez fotky: vyfoťte kus ve fotoboxu.',
+        'photo' => $order->hasPhoto() ? 'Upravená fotka hotového kusu.' : 'Zatím bez fotky: vyfoťte hotový kus níže (Fotka hotového tisku).',
     ];
     $studio = (array) config('youtube.cut.studio');
     $defaults = fn ($kind) => match ($kind) {
@@ -36,7 +36,7 @@
             · {{ $order->color?->material?->label() }} {{ $order->color?->displayName() }}
             @if($order->user?->email) · {{ $order->user->email }}@endif
             · {{ $order->video_consent ? 'souhlas se zveřejněním '.$order->video_consent_at?->timezone($tz)->format('j. n. Y') : 'bez souhlasu se zveřejněním' }}
-            · <a href="{{ route('admin.farm.orders.show', $order) }}#foto" class="font-semibold text-action-dark underline">Přidat fotku</a>
+            · <a href="#studio-photo" class="font-semibold text-action-dark underline">Přidat fotku hotového tisku</a>
             · <a href="{{ route('admin.farm.photobox', ['order' => $order->token]) }}" class="underline">fotobox</a>
         </p>
     </div>
@@ -205,16 +205,38 @@
         @endforeach
     </ol>
 
+    <div class="mt-4 grid gap-4 md:grid-cols-2">
+        {{-- the finished print, photographed right here (Roman, 29 Nov 2026): the same way as on the order page (PrintPhotos takes
+             the background off and lays the piece on its backdrop); the videos are built again with it at the end --}}
+        <div id="studio-photo" class="scroll-mt-4 rounded-xl border border-dashed border-slate-300 p-3" data-studio-upload="photo"
+             data-url="{{ route('admin.farm.orders.print_photo', $order) }}" data-photo-at="{{ $order->photo_meta['at'] ?? '' }}">
+            <h3 class="text-sm font-bold">Fotka hotového tisku</h3>
+            @if($order->photoUrl())
+                <img src="{{ $order->photoUrl() }}" alt="hotový kus" class="mt-2 max-h-48 rounded-lg border border-slate-200">
+            @endif
+            @if($order->photo_meta['error'] ?? null)<p class="mt-1 text-xs text-red-700">Poslední fotka se nepoužila: {{ $order->photo_meta['error'] }}</p>@endif
+            <p class="mt-1 text-xs text-slate-500">Pozadí se odstraní a kus se položí na podklad; videa se pak přestaví s fotkou na konci.</p>
+            <div class="mt-2 grid grid-cols-2 gap-2">
+                <label class="btn-primary flex min-h-14 cursor-pointer items-center justify-center text-base">Vyfotit
+                    <input type="file" name="photo" accept="image/*" capture="environment" class="sr-only" data-upload-input></label>
+                <label class="btn-quiet flex min-h-14 cursor-pointer items-center justify-center text-base">Z galerie
+                    <input type="file" name="photo" accept="image/*,.heic,.heif" class="sr-only" data-upload-input></label>
+            </div>
+            <p data-upload-progress hidden class="mt-2 text-sm font-semibold text-action-dark" role="status" aria-live="polite"></p>
+        </div>
     @unless($allLocked)
-        <div class="mt-4 grid gap-4 md:grid-cols-2">
-            <form method="post" action="{{ route('admin.youtube.media.store', $order) }}" enctype="multipart/form-data" class="rounded-xl border border-dashed border-slate-300 p-3">
-                @csrf
+            {{-- one file per request, each with its progress (a phone's video is tens of MB, the server takes 150 MB at once) --}}
+            <div class="rounded-xl border border-dashed border-slate-300 p-3" data-studio-upload="media" data-url="{{ route('admin.youtube.media.store', $order) }}">
                 <h3 class="text-sm font-bold">Přidat videa a fotky</h3>
                 <p class="text-xs text-slate-500">Video MP4, MOV nebo WEBM, obrázek JPG, PNG, WEBP nebo HEIC, i několik najednou (každý soubor do 150 MB). Zařadí se před hotový kus.</p>
-                <label class="mt-2 block text-xs"><span class="sr-only">Soubory</span>
-                    <input type="file" name="media[]" multiple required accept="video/mp4,video/webm,video/quicktime,video/x-m4v,image/jpeg,image/png,image/webp,image/heic,image/heif" class="max-w-full text-xs"></label>
-                <button class="btn-quiet mt-2 text-sm">Nahrát</button>
-            </form>
+                <div class="mt-2 grid grid-cols-2 gap-2">
+                    <label class="btn-primary flex min-h-14 cursor-pointer items-center justify-center text-base">Vybrat soubory
+                        <input type="file" name="media[]" multiple accept="video/*,image/*,.mov,.m4v,.heic,.heif" class="sr-only" data-upload-input></label>
+                    <label class="btn-quiet flex min-h-14 cursor-pointer items-center justify-center text-base">Natočit / vyfotit
+                        <input type="file" name="media[]" accept="video/*,image/*" capture="environment" class="sr-only" data-upload-input></label>
+                </div>
+                <p data-upload-progress hidden class="mt-2 text-sm font-semibold text-action-dark" role="status" aria-live="polite"></p>
+            </div>
             <div class="rounded-xl border border-dashed border-slate-300 p-3" data-clip-recorder data-kind="clip"
                  data-upload-url="{{ route('admin.youtube.media.store', $order) }}"
                  data-camera-label="{{ __('youtube.clips.camera') }}" data-microphone-label="{{ __('youtube.clips.microphone') }}"
@@ -228,7 +250,7 @@
                 <button type="button" class="btn-quiet mt-2 text-sm" data-record>{{ __('youtube.clips.record') }}</button>
                 <div data-recorder-panel hidden class="mt-2 space-y-2"></div>
             </div>
-        </div>
     @endunless
+    </div>
 </section>
 @endsection

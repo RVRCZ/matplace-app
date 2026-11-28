@@ -210,7 +210,7 @@ class ModelFileController extends Controller
     public function glb(ModelFile $modelFile): StreamedResponse
     {
         abort_unless($modelFile->isReady(), 404);
-        $path = $modelFile->glbPath();
+        $path = $modelFile->previewGlbPath();
         abort_if($path === null, 404);
 
         return response()->stream(function () use ($path) {

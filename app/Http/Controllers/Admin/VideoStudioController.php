@@ -81,7 +81,9 @@ class VideoStudioController extends Controller
         $disk = Storage::disk(config('farm.disk'));
         $mtime = fn (?string $path) => $path && $disk->exists($path) ? $disk->lastModified($path) : null;
 
-        return response()->json(BuildStudioVideos::state($order->id) + ['files' => ['short' => $mtime($order->timelapse_short_path), 'wide' => $mtime($order->timelapse_wide_path)]]);
+        return response()->json(BuildStudioVideos::state($order->id) + ['files' => ['short' => $mtime($order->timelapse_short_path), 'wide' => $mtime($order->timelapse_wide_path)],
+            // the finished print's photo: when it was last made (or refused, `photo_error`), for the page that waits for it
+            'photo' => $order->photo_meta['at'] ?? null, 'photo_error' => $order->photo_meta['error'] ?? null]);
     }
 
     /** Build both videos again now (the media and texts as they are). */

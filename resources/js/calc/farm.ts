@@ -1226,14 +1226,29 @@ export function bootFarmOrder(): void {
         const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;   // the pinned card's top (--pin-top) and a gap
         window.scrollTo({ top: Math.max(0, window.scrollY + form.getBoundingClientRect().top - under), behavior: 'smooth' });
     };
+    // A press of "Spočítat/Přepočítat cenu" on a phone: the pinned model with the slice's animation at the top and the
+    // state of the slice right under it. The choices under them fold away while the slice runs (the page lost 2 300 px and
+    // the window was left at the footer: Roman, 28 Nov 2026 "stránka mě hodila dolů"), so the window goes to what stays.
+    const toStage = (): void => {
+        if (window.matchMedia('(min-width: 64rem)').matches) { revealIfHidden($('farm-viewer'), 'center'); return; }
+        const status = $('farm-card');
+        const card = $('farm-viewer')?.parentElement;
+        if (!status || !card) return;
+        const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;
+        window.scrollTo({ top: Math.max(0, window.scrollY + status.getBoundingClientRect().top - under), behavior: 'smooth' });
+    };
+    // the slice was asked for in this page view: when its price comes (after a slice seen running, or at once when the
+    // server knew it), the delivery and the payment come under the model
+    let pressed = false;
     let wasWorking: boolean | null = null;
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
         viewer.setPrinting(working);      // while the order is being prepared and sliced the model is shown being printed
         // a slice started from the choices further down: the page goes up to the model being "printed" (Roman, 19 Nov 2026)
-        if (working && wasWorking === false) revealIfHidden($('farm-viewer'), 'center');
-        const sliceEnded = wasWorking === true && !working && s.status === 'sliced';
+        if (working && wasWorking === false) requestAnimationFrame(() => requestAnimationFrame(toStage));
+        const sliceEnded = (wasWorking === true || pressed) && !working && s.status === 'sliced';
+        if (!working && s.status !== 'awaiting_choices') pressed = false;
         wasWorking = working;
         // a big model (docs/AL.md §11): waiting for the choices and the colour before any slice; while its slice runs a
         // change of the choices starts it over
@@ -1606,7 +1621,7 @@ export function bootFarmOrder(): void {
         step('o_slice');
         // the page goes up to the model at the press, not only when the answer says a slice runs: a price the server
         // already knew comes back at once (no "running" in between) and the page stayed down (Roman, 28 Nov 2026)
-        revealIfHidden($('farm-viewer'), 'center');
+        toStage();
         const btn = $<HTMLButtonElement>('farm-reslice');
         const recolor = $<HTMLButtonElement>('farm-recolor');
         const start = $<HTMLButtonElement>('farm-slice-start');
@@ -1618,7 +1633,7 @@ export function bootFarmOrder(): void {
         const r = await post(cfg.routes.reslice, { ...wanted, slot: resolved().slot, ...otherSlots() });
         [btn, recolor, start].forEach((b) => { if (b) { b.disabled = false; b.textContent = b.dataset.label ?? ''; delete b.dataset.label; } });
         // a refusal is said in the card with the price; on a phone that card is above the choices, so it is brought into sight
-        if (r.ok) { state = r.json as unknown as FarmState; picked = state.slot ?? null; wanted.by_parts = !!state.by_parts; render(); poll(); } else { before = null; const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err); }
+        if (r.ok) { state = r.json as unknown as FarmState; picked = state.slot ?? null; wanted.by_parts = !!state.by_parts; pressed = true; render(); poll(); } else { before = null; const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err); }
     });
     document.querySelectorAll<HTMLElement>('#farm-delivery .seg').forEach((b) => b.addEventListener('click', () => { delivery = b.dataset.value!; step('o_delivery', delivery); render(); }));
     $('farm-country')?.addEventListener('change', (e) => { country = (e.target as HTMLSelectElement).value; render(); });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Affiliate\Affiliates;
 use App\Domain\Farm\CardRefunds;
 use App\Domain\Farm\Dispatcher;
 use App\Domain\Farm\FarmRefusal;
@@ -225,7 +226,7 @@ class FarmOrderController extends Controller
      * it presentable (ComposePrintPhoto → PrintPhotos: the background off, a backdrop, every size) and rebuilds the
      * print's videos so they end with it.
      */
-    public function printPhoto(Request $request, FarmOrder $order): RedirectResponse
+    public function printPhoto(Request $request, FarmOrder $order): RedirectResponse|JsonResponse
     {
         $data = $request->validate(['photo' => ['required', 'file', 'max:30720', 'mimes:jpg,jpeg,png,webp,heic'], 'bg' => ['nullable', 'in:'.implode(',', PrintPhotos::backgrounds())]]);
         $rel = $order->dir().'/photos/print-source.'.strtolower((string) $data['photo']->getClientOriginalExtension());
@@ -233,6 +234,10 @@ class FarmOrderController extends Controller
         $disk->makeDirectory(dirname($rel));
         $disk->putFileAs(dirname($rel), $data['photo'], basename($rel));
         ComposePrintPhoto::dispatch($order->id, $rel, $data['bg'] ?? null);
+        // the video studio sends it in the background and waits for the photo (resources/js/site/video_studio.ts)
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true], 202);
+        }
 
         return redirect()->to(route('admin.farm.orders.show', ['order' => $order, 'photo_wait' => 1]).'#foto')->with('status', 'Fotka se zpracovává (pozadí, podklad, velikosti); obnovte stránku za chvíli.');
     }
@@ -341,7 +346,7 @@ class FarmOrderController extends Controller
     {
         $data = $request->validate(['note' => ['required', 'string', 'max:300']]);
         $amount = $wallet->giveBack($order, $request->user()->id, $data['note']);
-        \App\Domain\Affiliate\Affiliates::safely(fn () => app(\App\Domain\Affiliate\Affiliates::class)->sync($order), 'commission refund');
+        Affiliates::safely(fn () => app(Affiliates::class)->sync($order), 'commission refund');
 
         return back()->with('status', __('farm.admin.refunded', ['amount' => Money::of($amount, $order->currency)->format()]));
     }

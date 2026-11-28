@@ -7,6 +7,7 @@ use App\Domain\YouTube\StudioCutter;
 use App\Domain\YouTube\StudioMedia;
 use App\Engines\Repair\ScriptRunner;
 use App\Jobs\BuildStudioVideos;
+use App\Jobs\ComposePrintPhoto;
 use App\Jobs\UploadFarmVideo;
 use App\Models\FarmOrder;
 use App\Models\FarmVideo;
@@ -101,6 +102,25 @@ class VideoStudioTest extends TestCase
         $this->actingAs($this->admin)->get('/admin/youtube?show=published')->assertOk()->assertSee('Slavná soška')->assertDontSee('Čekající váza');
         $this->actingAs($this->admin)->get('/admin/youtube?show=waiting')->assertOk()->assertSee('Čekající váza')->assertDontSee('Slavná soška');
         $this->actingAs($this->admin)->get(route('admin.youtube.studio', $waiting))->assertOk()->assertSee('Video '.$waiting->number)->assertSee('Co je ve videu');
+    }
+
+    /** Roman, 29 Nov 2026: the finished print is photographed in the studio itself; the page sends it and waits for it. */
+    public function test_the_finished_print_is_photographed_in_the_studio_and_the_page_waits_for_it(): void
+    {
+        $order = $this->filmedOrder();
+        FarmVideo::factory()->create(['farm_order_id' => $order->id]);
+        $this->actingAs($this->admin)->get(route('admin.youtube.studio', $order))->assertOk()
+            ->assertSee('Fotka hotového tisku')->assertSee('capture="environment"', false)
+            ->assertSee(route('admin.farm.orders.print_photo', $order), false)->assertSee('Vybrat soubory');
+
+        $this->actingAs($this->admin)->post(route('admin.farm.orders.print_photo', $order), ['photo' => UploadedFile::fake()->image('kus.jpg', 800, 600)], ['Accept' => 'application/json'])
+            ->assertStatus(202)->assertJson(['ok' => true]);
+        Queue::assertPushed(ComposePrintPhoto::class, fn ($job) => $job->orderId === $order->id);
+        $this->actingAs($this->admin)->getJson(route('admin.youtube.studio.state', $order))->assertOk()->assertJsonPath('photo', null);
+
+        $order->forceFill(['photo_meta' => ['at' => '2026-11-29T10:00:00+01:00', 'error' => 'nic nenalezeno']])->save();
+        $this->actingAs($this->admin)->getJson(route('admin.youtube.studio.state', $order))
+            ->assertJsonPath('photo', '2026-11-29T10:00:00+01:00')->assertJsonPath('photo_error', 'nic nenalezeno');
     }
 
     public function test_both_versions_wait_for_the_admin_after_a_print(): void

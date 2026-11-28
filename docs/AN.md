@@ -614,6 +614,13 @@ společné kusy níže (commit 19dfe46c a navazující). Žádná změna výpoč
   pro klávesnici >120 px ani při zoomu). Safari 26 má známé chyby s fixed/sticky prvky (WebKit 297779), obecné
   řešení není; `?vv=1` na kterékoli stránce s lištou ukáže čísla okna (safe area, innerHeight, visual viewport, karta,
   lišta) pro snímek z telefonu, kdyby to nestačilo.
+- **Oprava 28. 11. 2026 v noci (Roman na iPhonu: „když jsem zmáčkl Spočítat cenu, stránka mě hodila dolů, nevidím, jak se
+  slicuje, ani to nenajelo na dopravu a objednací tlačítko“):** během řezu se volby schovají (stránka 4 911 → 2 460 px) a okno
+  zůstalo u patičky. Teď `toStage()` při stisku (a znovu, když odpověď řekne, že řez běží) posune okno tak, že pod připnutým
+  náhledem s animací je hned karta stavu (`#farm-card`). Po ceně najede `toPayment()` vždy, když řez spustil stisk v tomto
+  zobrazení (`pressed`, nastaví se až po odpovědi serveru), i když stránka běh řezu neviděla (známá cena, telefon na pozadí).
+  Ověřeno na produkci Playwrightem 390 px s místním sestavením podstrčeným stránce: během řezu y 245 (náhled + stav),
+  po ceně „Objednávka“ od 322 px pod náhledem.
 - **Změny během generování, 28. 11. 2026 (Roman: „co se děje, když zákazník při generování změní parametr nebo přidá
   text, a co po dogenerování“):** server dělá model z toho, co se odeslalo stiskem „Vytvořit“. Dřív si stránka po
   příchodu modelu zapamatovala panel, jak byl v tu chvíli (`madeWith = snapshot()`), takže jméno napsané během
