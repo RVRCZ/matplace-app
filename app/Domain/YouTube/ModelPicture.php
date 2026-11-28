@@ -35,7 +35,8 @@ class ModelPicture
     /** Is this still one of ours (light ground, so the Short pads it with the same light colour, not black)? */
     public static function isOurs(?string $path): bool
     {
-        return $path !== null && (str_starts_with(basename($path), 'short_model_') || str_starts_with(basename($path), 'studio_sliced_'));
+        return $path !== null && (str_starts_with(basename($path), 'short_model_') || str_starts_with(basename($path), 'studio_sliced_')
+            || str_starts_with(basename($path), 'colour_shot_'));
     }
 
     /**
@@ -101,7 +102,7 @@ class ModelPicture
 
     /**
      * The plate as it was sliced (the video studio's "po naslicování"): every part of an order by parts in its spool's
-     * colour, else the prepared model in the order's colour, the slice's support lines in grey (supports.bin). Kept on
+     * colour, else the prepared model in the order's colour; no supports (advise_tool.py plate could draw them). Kept on
      * the farm disk next to the order (`studio_sliced_<key>.png`); null when there is nothing to draw or it failed (a
      * note keeps it from being tried again for a day, like the model picture).
      */
@@ -120,8 +121,7 @@ class ModelPicture
         if (! $parts) {
             return null;
         }
-        $supports = $order->absoluteSupportsPath();
-        $stamp = implode('|', array_map(fn ($p) => $p[0].'='.$p[1].'@'.filemtime($p[0]), $parts)).'|'.($supports ? filemtime($supports) : '-').'|'.$width.'x'.$height;
+        $stamp = implode('|', array_map(fn ($p) => $p[0].'='.$p[1].'@'.filemtime($p[0]), $parts)).'|bare|'.$width.'x'.$height;
         $key = substr(md5($stamp), 0, 10);
         $disk = Storage::disk(config('farm.disk'));
         $relative = $order->dir().'/studio_sliced_'.$key.'.png';
@@ -134,7 +134,8 @@ class ModelPicture
         }
         $tmp = $disk->path($order->dir().'/drawing_studio_sliced.png');
         try {
-            $args = ['plate', $tmp, (string) $width, (string) $height, $supports ?? '-', ...array_map(fn ($p) => $p[0].'='.$p[1], $parts)];
+            // the parts alone, without the supports (Roman, 28 Nov 2026: "the still after slicing without supports")
+            $args = ['plate', $tmp, (string) $width, (string) $height, '-', ...array_map(fn ($p) => $p[0].'='.$p[1], $parts)];
             $r = $this->python->runScript('advise_tool.py', $args, self::SECONDS);
             if (! ($r['ok'] ?? false) || ! is_file($tmp) || filesize($tmp) < 2000) {
                 throw new \RuntimeException((string) ($r['error'] ?? 'no picture'));

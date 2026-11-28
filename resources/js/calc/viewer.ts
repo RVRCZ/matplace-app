@@ -625,6 +625,77 @@ export class Viewer {
         return data.startsWith('data:image/') ? (await fetch(data)).blob() : null;
     }
 
+    /**
+     * A still of the coloured model (showColored) for the print's video, `width` x `height` exactly: framed from the front
+     * three-quarter view on the plain light ground of the server's model pictures, the bed, grid and handles left out. Drawn
+     * by a renderer of its own, so the visitor's view does not move. Null when the colours are not on `geom` (another model
+     * came meanwhile) or drawing failed.
+     */
+    async still(width: number, height: number, geom: BufferGeometry | null = null, background = 0xf4f3f0): Promise<Blob | null> {
+        const mesh = this.mesh;
+        if (!mesh || !this.colored || (geom && mesh.geometry !== geom)) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        let r: WebGLRenderer | null = null;
+        const hidden: Object3D[] = [];
+        const ground = this.scene.background;
+        try {
+            r = new WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+            r.setPixelRatio(1);
+            r.setSize(width, height, false);
+            r.outputColorSpace = this.renderer.outputColorSpace;
+            r.toneMapping = this.renderer.toneMapping;
+            r.localClippingEnabled = this.renderer.localClippingEnabled;
+            mesh.updateMatrixWorld(true);
+            // the printable STL frames it (unseen, under the colours): the generator's whole body would frame a bust too small
+            mesh.geometry.computeBoundingBox();
+            const box = mesh.geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
+            if (!box || box.isEmpty()) { r.dispose(); return null; }
+            const corners: Vector3[] = [];
+            for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new Vector3(x, y, z));
+            const cam = new PerspectiveCamera(30, width / height, 0.1, 100000);
+            const dir = (this.frontal ? new Vector3(0.38, 0.22, 0.9) : new Vector3(0.62, 0.45, 0.7)).normalize();
+            const target = box.getCenter(new Vector3());
+            let dist = (0.5 * box.getSize(new Vector3()).length() || 1) * 4;
+            // a few passes: centre the box in the picture, then bring the camera to where it fills 84 % of the width or 70 % of the height
+            for (let i = 0; i < 5; i++) {
+                cam.position.copy(target).addScaledVector(dir, dist);
+                cam.lookAt(target);
+                cam.updateMatrixWorld(true);
+                let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+                for (const c of corners) {
+                    const p = c.clone().project(cam);
+                    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+                }
+                const halfH = Math.tan((cam.fov * Math.PI) / 360) * dist;
+                const right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+                const up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+                target.addScaledVector(right, ((x0 + x1) / 2) * halfH * cam.aspect).addScaledVector(up, ((y0 + y1) / 2) * halfH);
+                dist *= Math.max((x1 - x0) / 2 / 0.84, (y1 - y0) / 2 / 0.7) || 1;
+            }
+            cam.position.copy(target).addScaledVector(dir, dist);
+            cam.lookAt(target);
+            cam.updateMatrixWorld(true);
+            for (const o of this.scene.children) {
+                if (o !== mesh && !(o as { isLight?: boolean }).isLight && o.visible) { o.visible = false; hidden.push(o); }
+            }
+            this.scene.background = new Color(background);
+            this.clipSync?.();
+            r.render(this.scene, cam);
+        } catch {
+            r?.dispose();
+            return null;
+        } finally {
+            // back before the next frame of the visitor's view
+            this.scene.background = ground;
+            hidden.forEach((o) => { o.visible = true; });
+        }
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+        r.dispose();
+        r.forceContextLoss();
+        return blob;
+    }
+
     setScale(scale: number): void {
         if (!this.mesh) return;
         this.mesh.scale.setScalar(scale);

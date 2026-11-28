@@ -13,6 +13,8 @@ export interface FileInfo {
     stl_url: string | null;
     /** the coloured look of a generated model (the generator's GLB), for the viewer only; null when there is none or it is too big */
     glb_url?: string | null;
+    /** where the viewer sends a still of those colours (the print's video), once per file; null when it has one */
+    shot_url?: string | null;
     /** where that GLB lies over the STL, measured by the server (4x4 row-major) and the height (mm) the figure stands on its base; absent for older files */
     glb_matrix?: number[] | null;
     glb_base_top_z?: number | null;

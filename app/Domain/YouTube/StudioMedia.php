@@ -183,10 +183,16 @@ class StudioMedia
         };
     }
 
-    /** The model as designed: the browser's coloured preview stored with the file, else the server's drawing. */
+    /**
+     * The model as designed: the still of a generated model in its colours (taken by the customer's browser when the
+     * colours were on show, ModelFile::colourShot), else the browser's preview stored with the file, else the server's drawing.
+     */
     private function designPicture(FarmOrder $order, int $w, int $h, bool $make): ?string
     {
         $file = $order->modelFile;
+        if ($shot = $file?->colourShot($w, $h)) {
+            return $shot;
+        }
         $disk = Storage::disk(ModelFile::DISK);
         if ($file?->preview_path && $disk->exists($file->preview_path)) {
             return $disk->path($file->preview_path);
