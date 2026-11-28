@@ -813,6 +813,8 @@ class ToolPageTest extends TestCase
             $this->assertMatchesRegularExpression('/<button type="button" id="figure-create" class="btn-primary[^"]*" disabled>/', $d);
             $this->assertStringContainsString(e(__($submit)), $d, $url);
             $this->assertStringContainsString('id="figure-drop-msg"', $d, $url);
+            // the grey button says the model is being made (Roman, 29 Nov 2026), in the page's language
+            $this->assertStringContainsString('"figure.generating.button"', $page, $url);
             // the script has the words for the crosses
             $this->assertStringContainsString(e(__('figure.remove')), $page, $url);
         }

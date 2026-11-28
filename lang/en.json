@@ -3185,5 +3185,6 @@
     "farm.admin.mail.line_queue_individual": "Queue: waits until you start it in the admin after agreeing with the customer",
     "farm.admin.mail.line_next_individual": "Next: hand it over as agreed with the customer (phone :phone, e-mail :email)",
     "farm.admin.approve_individual": "Agreed with the customer – start the print",
-    "farm.admin.individual_todo": "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print."
+    "farm.admin.individual_todo": "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print.",
+    "figure.generating.button": "Generating…"
 }

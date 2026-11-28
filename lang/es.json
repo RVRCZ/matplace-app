@@ -3185,5 +3185,6 @@
     "farm.admin.mail.line_queue_individual": "Cola: espera hasta que la inicie en la administración tras acordarlo con el cliente",
     "farm.admin.mail.line_next_individual": "Siguiente paso: entregar según lo acordado con el cliente (tel. :phone, e-mail :email)",
     "farm.admin.approve_individual": "Acordado con el cliente – iniciar la impresión",
-    "farm.admin.individual_todo": "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión."
+    "farm.admin.individual_todo": "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión.",
+    "figure.generating.button": "Generando…"
 }

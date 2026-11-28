@@ -213,6 +213,16 @@ export function bootFigure(stage: Stage): void {
             words.textContent = on ? t('figure.agree_create') : b.dataset.words;
         });
     };
+    // while the model is made the grey button says so (Roman, 29 Nov 2026: "Vytvořit model" in grey looked broken)
+    const busyWords = (on: boolean): void => {
+        [create, btn].forEach((b) => {
+            const words = b?.lastChild;
+            if (!b || !words) return;
+            b.dataset.words ??= words.textContent ?? '';
+            words.textContent = on ? t('figure.generating.button') : (offered ? t('figure.agree_create') : b.dataset.words);
+            b.setAttribute('aria-busy', on ? 'true' : 'false');
+        });
+    };
     const agreed = (ask: (text: string) => void): boolean => {
         if (mine.checked) return true;
         if (offered && Date.now() - offered > 600) {
@@ -334,7 +344,7 @@ export function bootFigure(stage: Stage): void {
     const idle = (text: string): void => {
         waiting = 0;
         busy = false; sentWith = null;
-        msg.textContent = text; btn.disabled = false; $('figure-progress').classList.add('hidden'); bar.style.width = '0';
+        msg.textContent = text; btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
         // the page went up to the viewer for the work; what went wrong is said in the form, so it comes back to that line
         if (moved && text !== '') msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -344,6 +354,7 @@ export function bootFigure(stage: Stage): void {
     const working = (text: string): void => {
         busy = true;
         stage.secondary(null);
+        busyWords(true);
         btn.disabled = true; $('figure-progress').classList.remove('hidden'); msg.textContent = text;
         const box = viewerBox();
         if (box && !dots) {
@@ -434,7 +445,7 @@ export function bootFigure(stage: Stage): void {
             // the height of the cut and the lean, for a bust whose whole figure is kept: the same rows as the calculator's
             if (rebaseBox) cuts = bindCutControls(rebaseBox, ready.generation?.pedestal ?? null, (deg) => stage.viewer.setTilt(deg));
         }
-        btn.disabled = false; $('figure-progress').classList.add('hidden');
+        btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden');
         if (goBar) goBar.hidden = false;
         moved = false;
         if (waiting) { step('shown', Date.now() - waiting); waiting = 0; }
