@@ -210,8 +210,8 @@
     </div>
 </div>
 {{-- a phone: the way on in a bar fixed to the bottom, the status of the model as its second line (components/action-bar, docs/AN.md §18) --}}
-<x-action-bar for="tool-go" sub="tool-status" class="lg:hidden">
-    <p data-again-why class="mb-1 text-xs text-ink" hidden></p>
-    <button type="button" data-again class="btn-secondary mb-1 w-full text-sm" hidden></button>
-</x-action-bar>
+{{-- one button only, over the whole width: after a change of the design it is that change (ToolPage.secondary); no line of
+     the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}
+<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />
+
 @endsection

@@ -1,0 +1,122 @@
+{
+    "farm.delivery.individual": [
+        "Domluvit individuálně",
+        "Arrange individually",
+        "Acordar individualmente"
+    ],
+    "farm.delivery.individual_price": [
+        "po domluvě",
+        "as agreed",
+        "según lo acordado"
+    ],
+    "farm.delivery.individual_hint": [
+        "Nechte nám telefon a e-mail. Po zaplacení se vám ozveme a domluvíme osobní předání nebo dovoz. Tisk spustíme až po domluvě.",
+        "Leave us your phone and e-mail. After the payment we get in touch and agree on handing the print over or bringing it to you. We start the print once that is agreed.",
+        "Déjenos su teléfono y su e-mail. Tras el pago le contactamos y acordamos la entrega en persona o el transporte. La impresión empieza cuando lo hayamos acordado."
+    ],
+    "farm.delivery.fill_contact": [
+        "Doplňte telefon a e-mail, ať se vám můžeme ozvat.",
+        "Fill in your phone and e-mail so that we can get in touch.",
+        "Indique su teléfono y su e-mail para que podamos contactarle."
+    ],
+    "farm.delivery.individual_contact": [
+        "domluvíme s vámi individuálně, ozveme se na :contact",
+        "we agree on it with you, we get in touch at :contact",
+        "lo acordamos con usted, le contactamos en :contact"
+    ],
+    "farm.refuse.delivery_contact": [
+        "Pro domluvu doručení doplňte prosím telefon a platný e-mail.",
+        "To arrange the delivery, please fill in your phone and a valid e-mail.",
+        "Para acordar la entrega, indique por favor su teléfono y un e-mail válido."
+    ],
+    "farm.order.address.email": [
+        "E-mail",
+        "E-mail",
+        "E-mail"
+    ],
+    "farm.order.individual_start": [
+        "Tisk spustíme, jakmile se s vámi domluvíme na předání.",
+        "We start the print as soon as the handover is agreed with you.",
+        "Empezamos la impresión en cuanto acordemos la entrega con usted."
+    ],
+    "farm.order.blocked_individual": [
+        "Ozveme se vám a domluvíme předání. Tisk spustíme hned po domluvě.",
+        "We will get in touch and agree on the handover. The print starts right after that.",
+        "Le contactaremos para acordar la entrega. La impresión empieza justo después."
+    ],
+    "farm.order.ship.individual": [
+        "Doručení: domluvíme individuálně",
+        "Delivery: arranged individually",
+        "Entrega: se acuerda individualmente"
+    ],
+    "farm.order.tl.individual": [
+        "podle domluvy s vámi",
+        "as agreed with you",
+        "según lo acordado con usted"
+    ],
+    "farm.order.slicing_colors": [
+        "Počítáme pro barvy",
+        "Calculating for the colours",
+        "Calculamos para los colores"
+    ],
+    "farm.order.sliced_colors": [
+        "Cena platí pro barvy",
+        "The price is for the colours",
+        "El precio es para los colores"
+    ],
+    "farm.mail.paid_individual.subject": [
+        "Zakázka :number je zaplacená",
+        "Order :number is paid",
+        "El pedido :number está pagado"
+    ],
+    "farm.mail.paid_individual.body": [
+        "Děkujeme, zakázka „:name“ je zaplacená. Ozveme se vám na telefon nebo e-mail a domluvíme předání. Tisk spustíme hned po domluvě.",
+        "Thank you, the order \":name\" is paid. We will call or write to you to agree on the handover. The print starts right after that.",
+        "Gracias, el pedido «:name» está pagado. Le llamaremos o escribiremos para acordar la entrega. La impresión empieza justo después."
+    ],
+    "farm.mail.done_individual.subject": [
+        "Zakázka :number je vytištěná",
+        "Order :number is printed",
+        "El pedido :number está impreso"
+    ],
+    "farm.mail.done_individual.body": [
+        "Tisk „:name“ je hotový. Předáme vám ho tak, jak jsme se domluvili.",
+        "The print \":name\" is finished. We will hand it over to you the way we agreed.",
+        "La impresión «:name» está terminada. Se la entregaremos tal como lo acordamos."
+    ],
+    "farm.admin.mail.paid_individual": [
+        "Nová zakázka :number: zaplaceno, domluvit doručení se zákazníkem",
+        "New order :number: paid, arrange the delivery with the customer",
+        "Pedido nuevo :number: pagado, acordar la entrega con el cliente"
+    ],
+    "farm.admin.mail.line_contact": [
+        "Kontakt: tel. :phone, e-mail :email",
+        "Contact: phone :phone, e-mail :email",
+        "Contacto: tel. :phone, e-mail :email"
+    ],
+    "farm.admin.mail.line_individual_todo": [
+        "Úkol: ozvěte se zákazníkovi a domluvte osobní odběr nebo dodání. Potom zakázku v adminu spusťte, sama se do fronty nezařadí.",
+        "To do: get in touch with the customer and agree on a pickup or a delivery. Then start the order in the admin; it does not join the queue by itself.",
+        "Tarea: contacte al cliente y acuerde la recogida o la entrega. Después inicie el pedido en la administración; no entra en la cola por sí solo."
+    ],
+    "farm.admin.mail.line_queue_individual": [
+        "Fronta: čeká, až ji po domluvě se zákazníkem spustíte v adminu",
+        "Queue: waits until you start it in the admin after agreeing with the customer",
+        "Cola: espera hasta que la inicie en la administración tras acordarlo con el cliente"
+    ],
+    "farm.admin.mail.line_next_individual": [
+        "Další krok: předat podle domluvy se zákazníkem (tel. :phone, e-mail :email)",
+        "Next: hand it over as agreed with the customer (phone :phone, e-mail :email)",
+        "Siguiente paso: entregar según lo acordado con el cliente (tel. :phone, e-mail :email)"
+    ],
+    "farm.admin.approve_individual": [
+        "Domluveno se zákazníkem – spustit tisk",
+        "Agreed with the customer – start the print",
+        "Acordado con el cliente – iniciar la impresión"
+    ],
+    "farm.admin.individual_todo": [
+        "Doručení se domlouvá individuálně. Ozvěte se zákazníkovi (tel. :phone, e-mail :email), domluvte odběr nebo dodání a potom tisk spusťte.",
+        "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print.",
+        "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión."
+    ]
+}
