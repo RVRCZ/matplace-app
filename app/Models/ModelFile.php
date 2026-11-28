@@ -150,10 +150,25 @@ class ModelFile extends Model
             'risers' => array_map(fn (array $b) => array_map('floatval', array_values($b)), $risers)];
     }
 
+    /**
+     * The coloured model the browser loads: the light copy next to raw.glb when there is one (raw.light.glb, GlbLight:
+     * a twelfth of the size, the same colours), else raw.glb itself. Null when there is no coloured model.
+     */
+    public function previewGlbPath(): ?string
+    {
+        $full = $this->glbPath();
+        if ($full === null) {
+            return null;
+        }
+        $light = dirname($full).'/raw.light.glb';
+
+        return is_file($light) ? $light : $full;
+    }
+
     /** The coloured preview is offered only up to this size (a phone on mobile data would not load more). */
     public function glbOffered(): bool
     {
-        $path = $this->glbPath();
+        $path = $this->previewGlbPath();
 
         return $path !== null && filesize($path) <= (int) config('ai.glb_preview_max_bytes', 15 * 1024 * 1024);
     }

@@ -167,6 +167,16 @@ return [
     // Disk serveru má jen 75 GB, proto výchozí 3 dny (dřív 7). Po smazání zmizí jen barevný náhled, STL zůstává.
     'raw_keep_days' => max(1, (int) env('AI_RAW_KEEP_DAYS', 3)),
 
+    // the light copy of a generator's coloured GLB the browser loads (App\Engines\Generator\GlbLight, docs/AL.md §13.10):
+    // gltfpack from the app's node_modules, `ratio` of the triangles kept (0.05: a bust 58 MB → 5 MB, the same colours)
+    'glb_light' => [
+        'enabled' => (bool) env('AI_GLB_LIGHT', true),
+        'node' => env('NODE_BIN', 'node'),
+        'cli' => env('GLTFPACK_CLI', base_path('node_modules/gltfpack/cli.js')),
+        'ratio' => (float) env('AI_GLB_LIGHT_RATIO', 0.05),
+        'timeout' => 120,
+    ],
+
     'python' => [
         'bin' => env('PYTHON_BIN', PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3'),
         'timeout' => (int) env('PYTHON_TIMEOUT', 240),

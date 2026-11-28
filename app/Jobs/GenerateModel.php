@@ -10,6 +10,7 @@ use App\Engines\Contracts\ModelGenerator;
 use App\Engines\DTO\GenerationHandle;
 use App\Engines\DTO\GenerationOptions;
 use App\Engines\DTO\GenerationStatus;
+use App\Engines\Generator\GlbLight;
 use App\Engines\Generator\MeshyGenerator;
 use App\Engines\Generator\TripoGenerator;
 use App\Mail\GenerationReady;
@@ -284,9 +285,15 @@ class GenerateModel implements ShouldQueue
             $abs = Storage::disk(ModelFile::DISK)->path($rel);
             File::ensureDirectoryExists(dirname($abs));
             $options = in_array($kind, ['bust', 'figure', 'pet'], true) ? ['clean', 'pedestal', 'solid'] : ['clean', 'solid'];
-            // the coloured model is on disk before the slow repair starts: the page shows it while the printable file is made
+            // the coloured model is on disk before the slow repair starts: the page shows it while the printable file is made,
+            // in its light copy for the browser (GlbLight: a phone waited a minute for 57 MB, Roman 28 Nov 2026)
+            $light = null;
             if (is_file((string) $status->meshPath) && str_ends_with(strtolower((string) $status->meshPath), '.glb')) {
-                $req->update(['description' => ['preview_glb' => (string) $status->meshPath] + (array) $req->description]);
+                $light = $status->meshPath.'.light.glb';
+                if (! app(GlbLight::class)->make((string) $status->meshPath, $light)) {
+                    $light = null;
+                }
+                $req->update(['description' => ['preview_glb' => $light ?? (string) $status->meshPath] + (array) $req->description]);
             }
             $normalizer->toPrintableStl((string) $status->meshPath, $abs, (float) ($req->target_mm ?: config('ai.default_target_mm', 80)), str_ends_with(strtolower((string) $status->meshPath), '.glb'), $options, array_filter([
                 'pedestal' => $req->description['pedestal'] ?? null,
@@ -325,6 +332,10 @@ class GenerateModel implements ShouldQueue
             $raw = dirname($abs).'/raw.'.(strtolower(pathinfo((string) $status->meshPath, PATHINFO_EXTENSION)) ?: 'glb');
             if (! @rename((string) $status->meshPath, $raw)) {
                 @unlink((string) $status->meshPath);
+            }
+            // pruned with raw.glb (raw.*, engines.raw_keep_days); ModelFile::previewGlbPath() serves it
+            if ($light !== null && ! @rename($light, dirname($abs).'/raw.light.glb')) {
+                @unlink($light);
             }
 
             $name = Str::slug(Str::limit((string) ($req->description['name_en'] ?? $req->prompt ?? 'model'), 40, '')) ?: 'model';
