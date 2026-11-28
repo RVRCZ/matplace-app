@@ -801,6 +801,11 @@ class ToolPageTest extends TestCase
             // the consent mirrored from the panel (no name: only the panel's travels with the form), with its red frame
             $this->assertMatchesRegularExpression('/<input id="figure-drop-consent" type="checkbox" required/', $d);
             $this->assertStringNotContainsString('name="consent"', $d, $url);
+            // what to change on the photo, there too (Roman, 28 Nov 2026): a mirror without a name, the panel's field is sent
+            $this->assertStringContainsString('<textarea id="figure-drop-wish"', $d, $url);
+            $this->assertStringContainsString(e(__('figure.wish')), $d, $url);
+            $this->assertStringNotContainsString('name="wish"', $d, $url);
+            $this->assertSame(1, substr_count($page, 'name="wish"'), $url);
             $this->assertStringContainsString(e(__($consent)), $d, $url);
             // the limit and the time beside the one orange Create, which waits for the front photo
             $this->assertStringContainsString(e(trans_choice('figure.limits', 1, ['n' => 1, 'm' => 3])), $d, $url);

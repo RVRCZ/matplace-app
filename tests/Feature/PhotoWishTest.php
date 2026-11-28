@@ -112,6 +112,41 @@ class PhotoWishTest extends TestCase
         }
     }
 
+    public function test_a_picture_failed_only_for_a_busy_tripo_is_drawn_again_and_the_wish_kept(): void
+    {
+        // 28 Nov 2026: Sára the female dog came out male, Tripo failed the redrawn photo with "exceeded the limit of generation"
+        FakeAssistant::$answers['wish'] = ['ok' => true, 'instruction' => 'The belly plain and smooth.', 'reason' => ''];
+        FakeGenerator::$imageBusy = 1;
+        try {
+            $this->pet(['wish' => 'je to fena'])->assertCreated();
+            $req = GenerationRequest::latest('id')->firstOrFail();
+            $this->assertSame('running', $req->status, 'it waits for Tripo, the model is not made without the wish');
+            $this->assertSame(1, $req->description['clean_retries']);
+            $this->assertArrayNotHasKey('clean_failed', $req->description);
+            dispatch_sync(new GenerateModel($req->id));
+            $req->refresh();
+            $this->assertSame('done', $req->status);
+            $this->assertArrayNotHasKey('clean_failed', $req->description);
+            $this->assertCount(2, FakeGenerator::$restyled, 'the same picture asked for twice');
+            $this->assertStringEndsWith('The belly plain and smooth. Make exactly that change and keep everything else as described above.', FakeGenerator::$restyled[1]);
+
+            // several sides: the busy one is drawn again within the same run, every side ends up redrawn
+            FakeGenerator::$restyled = [];
+            FakeGenerator::$imageBusy = 1;
+            $this->pet(['wish' => 'je to fena', 'image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated();
+            $req = GenerationRequest::latest('id')->firstOrFail();
+            for ($i = 0; $i < 3 && $req->status !== 'done'; $i++) {
+                dispatch_sync(new GenerateModel($req->id));
+                $req->refresh();
+            }
+            $this->assertSame('done', $req->status);
+            $this->assertArrayNotHasKey('clean_failed', $req->description);
+            $this->assertCount(3, FakeGenerator::$restyled, 'front and left, and the busy one again');
+        } finally {
+            FakeGenerator::$imageBusy = 0;
+        }
+    }
+
     public function test_a_cleaning_refused_when_sent_still_makes_the_model_of_the_photo(): void
     {
         FakeAssistant::$answers['wish'] = ['ok' => true, 'instruction' => 'The belly plain and smooth.', 'reason' => ''];
