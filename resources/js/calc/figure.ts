@@ -69,6 +69,12 @@ export function bootFigure(stage: Stage): void {
     };
     window.addEventListener('scroll', scrolled, { passive: true });
     let madeWith: Record<string, string> | null = null; // the choices it was made with (and the photos): what "changed" is measured against
+    // the choices as they were sent (a new model, a new base): what the coming model is made of. A visitor who changes a
+    // name or a style while the model is being made (Roman, 28 Nov 2026) gets the model of what was sent, and the page
+    // then offers the change ("Změnit podstavec" / "Přegenerovat"); taking the panel as it is when the model came made
+    // those changes look applied while they were not
+    let sentWith: Record<string, string> | null = null;
+    let busy = false;                                    // a model or a base on its way: nothing to offer until it is here
 
     // what the model on the stage was made with, to tell when the panel no longer says the same (Roman, 15 Nov 2026): every
     // field of the form but the consent, and the photos by name, size and date. After a change the card offers the way to
@@ -84,7 +90,7 @@ export function bootFigure(stage: Stage): void {
     };
     const BASE_KEYS = ['pedestal', 'pedestal_name', 'pedestal_dedication', 'name_side'];
     const stale = (): void => {
-        if (!madeWith || !cfg.i18n['figure.again']) { stage.secondary(null); return; }
+        if (busy || !madeWith || !cfg.i18n['figure.again']) { stage.secondary(null); return; }
         const now = snapshot();
         let base = false; let other = false;
         for (const k of new Set([...Object.keys(now), ...Object.keys(madeWith)])) {
@@ -313,6 +319,7 @@ export function bootFigure(stage: Stage): void {
     let moved = false;
     const idle = (text: string): void => {
         waiting = 0;
+        busy = false; sentWith = null;
         msg.textContent = text; btn.disabled = false; $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
         // the page went up to the viewer for the work; what went wrong is said in the form, so it comes back to that line
@@ -321,6 +328,7 @@ export function bootFigure(stage: Stage): void {
         stale();
     };
     const working = (text: string): void => {
+        busy = true;
         stage.secondary(null);
         btn.disabled = true; $('figure-progress').classList.remove('hidden'); msg.textContent = text;
         const box = viewerBox();
@@ -398,7 +406,8 @@ export function bootFigure(stage: Stage): void {
         try { await stage.fileResult(ready, { colored: true }); } catch { return idle(t('figure.failed')); }
         await dots?.finish(); dots = null;
         made = ready;
-        madeWith = snapshot();
+        madeWith = sentWith ?? snapshot();
+        sentWith = null; busy = false;
         stale();
         measured(ready);
         sizeOf(ready);
@@ -531,6 +540,7 @@ export function bootFigure(stage: Stage): void {
             data.set(input.name, sent);
         }
         stage.error(null);
+        sentWith = snapshot();
         working(t('figure.generating'));
         // on a phone the panel is under the viewer: the page goes up to where the model is being made
         stage.revealStage();
@@ -588,6 +598,7 @@ export function bootFigure(stage: Stage): void {
         rebase.onclick = async () => {
             if (!made) return;
             const data = new FormData(form);
+            sentWith = snapshot();
             rebase.disabled = true;
             working(t('figure.rebase.working'));
             bar.style.width = '60%';

@@ -614,6 +614,14 @@ společné kusy níže (commit 19dfe46c a navazující). Žádná změna výpoč
   pro klávesnici >120 px ani při zoomu). Safari 26 má známé chyby s fixed/sticky prvky (WebKit 297779), obecné
   řešení není; `?vv=1` na kterékoli stránce s lištou ukáže čísla okna (safe area, innerHeight, visual viewport, karta,
   lišta) pro snímek z telefonu, kdyby to nestačilo.
+- **Změny během generování, 28. 11. 2026 (Roman: „co se děje, když zákazník při generování změní parametr nebo přidá
+  text, a co po dogenerování“):** server dělá model z toho, co se odeslalo stiskem „Vytvořit“. Dřív si stránka po
+  příchodu modelu zapamatovala panel, jak byl v tu chvíli (`madeWith = snapshot()`), takže jméno napsané během
+  generování vypadalo jako použité, i když na modelu nebylo, a nabídka „Změnit podstavec“ nepřišla. Teď se pamatuje
+  stav při odeslání (`sentWith`, i u změny podstavce) a během práce se nic nenabízí (`busy`); po příchodu modelu
+  tlačítko v liště rovnou ukáže „Změnit podstavec“ (jméno, podstavec) nebo „Přegenerovat“ (styl, fotky). Během
+  generování drží náhled s animací nahoře (karta je sticky, jakmile zmizí místo pro fotky); po dokončení se stránka
+  nehýbe, karta jen blikne. Ověřeno místně 390 px (`gen_change`).
 - Kroky v liště: klik přepíná sekci uvnitř panelu (`revealIfHidden(sec, 'start')` pod sticky lištu), bez `#hash`
   a bez pohybu stránky; `reveal()` modulů (chyby, výsledky, barvy) roluje panel jen když cíl není vidět, prstenec zůstává.
   Na telefonu (panel není rolující) se stránka posune k sekci, jen když není vidět.
