@@ -2945,7 +2945,7 @@
     "pet.thin.owner": "The thinnest place (a hand, a leg or the tail) is about :mm mm. Under 2.5 mm it breaks easily in print. Choose a bigger size.",
     "figure.again": "Generate again",
     "figure.again.why": "You have changed the settings: the model in the preview is still made by the earlier ones. A new generation counts towards the day's free models.",
-    "figure.again.rebase": "Change the base",
+    "figure.again.rebase": "Apply the changes",
     "figure.again.rebase.why": "You have changed the base or the name: the model in the preview is still made by the earlier ones. The change is free, without a new generation.",
     "figure.photo_tips.figure": "One whole person from head to feet, or a whole toy or object. A light background, a sharp photo.",
     "figure.howto.frame.figure": "Frame the whole person from head to feet, with free space around.",

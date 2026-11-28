@@ -621,6 +621,17 @@ společné kusy níže (commit 19dfe46c a navazující). Žádná změna výpoč
   zobrazení (`pressed`, nastaví se až po odpovědi serveru), i když stránka běh řezu neviděla (známá cena, telefon na pozadí).
   Ověřeno na produkci Playwrightem 390 px s místním sestavením podstrčeným stránce: během řezu y 245 (náhled + stav),
   po ceně „Objednávka“ od 322 px pod náhledem.
+- **Změny během generování, 28. 11. 2026 (Roman: „co se děje, když zákazník při generování změní parametr nebo přidá
+  text, a co po dogenerování“):** server dělá model z toho, co se odeslalo stiskem „Vytvořit“. Dřív si stránka po
+  příchodu modelu zapamatovala panel, jak byl v tu chvíli (`madeWith = snapshot()`), takže jméno napsané během
+  generování vypadalo jako použité, i když na modelu nebylo, a nabídka „Změnit podstavec“ nepřišla. Teď se pamatuje
+  stav při odeslání (`sentWith`, i u změny podstavce) a během práce se nic nenabízí (`busy`); po příchodu modelu
+  tlačítko v liště rovnou ukáže „Změnit podstavec“ (jméno, podstavec) nebo „Přegenerovat“ (styl, fotky). Během
+  generování drží náhled s animací nahoře (karta je sticky, jakmile zmizí místo pro fotky); po dokončení se stránka
+  nehýbe, karta jen blikne. Ověřeno místně 390 px (`gen_change`).
+- **Popisek bezplatné změny je „Použít změny“ (28. 11. 2026, Roman: „Změnit podstavec není správně, když jen přidá
+  jméno“):** `figure.again.rebase` cs/en/es. Velikost (posuvník) změnu nevyvolá: model se zvětší/zmenší hned v náhledu
+  a objedná se v nové velikosti (`target_mm` se v `stale()` nepočítá).
 - Kroky v liště: klik přepíná sekci uvnitř panelu (`revealIfHidden(sec, 'start')` pod sticky lištu), bez `#hash`
   a bez pohybu stránky; `reveal()` modulů (chyby, výsledky, barvy) roluje panel jen když cíl není vidět, prstenec zůstává.
   Na telefonu (panel není rolující) se stránka posune k sekci, jen když není vidět.

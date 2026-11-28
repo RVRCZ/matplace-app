@@ -73,7 +73,7 @@ export class Stage {
         // the second action (secondary(): the card's button beside the main one)
         document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-again]')) void this.againAction?.(); });
         // a phone has one button in its bar (Roman, 28 Nov 2026: two buttons and the line why took most of the screen): while
-        // the design was changed after the model it is that change ("Změnit podstavec" / "Přegenerovat"), else the way on
+        // the design was changed after the model it is that change ("Použít změny" / "Přegenerovat"), else the way on
         document.querySelector('[data-action-bar][data-for="tool-go"]')?.addEventListener('click', (e) => {
             if (!this.againAction || !(e.target as HTMLElement).closest('[data-bar-button]')) return;
             e.stopPropagation();
