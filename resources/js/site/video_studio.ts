@@ -74,9 +74,97 @@ function changed(): void {
     window.setTimeout(watchState, 1500);
 }
 
+const mb = (bytes: number): string => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} MB`;
+
+/** One file sent with its progress; resolves with the HTTP status (0 when the connection broke). */
+function upload(url: string, name: string, file: File, progress: (share: number) => void): Promise<{ status: number; message: string }> {
+    return new Promise((resolve) => {
+        const form = new FormData();
+        form.append(name, file);
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        xhr.setRequestHeader('X-CSRF-TOKEN', csrf());
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) progress(e.loaded / e.total); };
+        xhr.onload = () => {
+            let message = '';
+            try { message = String((JSON.parse(xhr.responseText) as { message?: string }).message ?? ''); } catch { /* not JSON */ }
+            resolve({ status: xhr.status, message });
+        };
+        xhr.onerror = () => resolve({ status: 0, message: '' });
+        xhr.send(form);
+    });
+}
+
+/**
+ * "Přidat videa a fotky" and "Fotka hotového tisku" (Roman, 29 Nov 2026: "the window does not open and one cannot see what is
+ * uploading"): big buttons that open the picker or the camera, and the chosen files go at once, one by one, each with its name,
+ * size and share sent. A media file reloads the page (the list and the build); the photo is processed on the server (the
+ * background off, the backdrop), so the page waits for it in the studio's state and reloads when it is there.
+ */
+function bootUploads(): void {
+    document.querySelectorAll<HTMLElement>('[data-studio-upload]').forEach((box) => {
+        const out = box.querySelector<HTMLElement>('[data-upload-progress]');
+        const say = (text: string, bad = false): void => {
+            if (!out) return;
+            out.hidden = false;
+            out.textContent = text;
+            out.classList.toggle('text-red-700', bad);
+        };
+        const busy = (on: boolean): void => box.querySelectorAll('label').forEach((l) => { l.classList.toggle('pointer-events-none', on); l.classList.toggle('opacity-60', on); });
+        box.querySelectorAll<HTMLInputElement>('[data-upload-input]').forEach((input) => input.addEventListener('change', async () => {
+            const files = Array.from(input.files ?? []);
+            if (!files.length) return;
+            busy(true);
+            for (const [i, file] of files.entries()) {
+                const count = files.length > 1 ? ` (${i + 1} z ${files.length})` : '';
+                say(`Nahrávám ${file.name}, ${mb(file.size)}${count}: 0 %`);
+                const r = await upload(box.dataset.url ?? '', input.name, file, (share) => say(`Nahrávám ${file.name}, ${mb(file.size)}${count}: ${Math.round(share * 100)} %`));
+                if (r.status < 200 || r.status >= 300) {
+                    say(`${file.name} se nenahrál${r.status === 413 ? ': soubor je moc velký' : r.status === 0 ? ': spojení se přerušilo' : r.message ? `: ${r.message}` : ` (chyba ${r.status})`}. Zkuste to znovu.`, true);
+                    busy(false);
+                    input.value = '';
+                    return;
+                }
+            }
+            input.value = '';
+            if (box.dataset.studioUpload === 'photo') {
+                say('Nahráno. Fotka se zpracovává (pozadí, podklad), pak se videa přestaví…');
+                waitForPhoto(box.dataset.photoAt ?? '', say, () => busy(false));
+            } else {
+                say(files.length > 1 ? `Nahráno (${files.length}), videa se přestaví…` : 'Nahráno, videa se přestaví…');
+                window.location.reload();
+            }
+        }));
+    });
+}
+
+/** Asks the studio's state until the finished print's photo is newer than `before`, then reloads (at most about 4 minutes). */
+function waitForPhoto(before: string, say: (text: string, bad?: boolean) => void, done: () => void): void {
+    const url = document.querySelector<HTMLElement>('[data-studio-state]')?.dataset.stateUrl;
+    if (!url) { window.location.reload(); return; }
+    let tries = 0;
+    const tick = async (): Promise<void> => {
+        tries++;
+        try {
+            const s = (await (await fetch(url, { headers: { Accept: 'application/json' } })).json()) as { photo: string | null; photo_error: string | null };
+            if (s.photo && s.photo !== before) {
+                if (s.photo_error) { say(`Fotka se nepoužila: ${s.photo_error}`, true); done(); return; }
+                say('Fotka je hotová, videa se přestavují…');
+                window.location.reload();
+                return;
+            }
+        } catch { /* try again */ }
+        if (tries < 60) window.setTimeout(tick, 4000);
+        else { say('Zpracování trvá déle než obvykle; obnovte stránku za chvíli.'); done(); }
+    };
+    window.setTimeout(tick, 4000);
+}
+
 export function bootVideoStudio(): void {
     const list = document.querySelector<HTMLElement>('[data-studio-media]');
     if (!list) return;
+    bootUploads();
     watchState();
     if (list.hasAttribute('data-locked')) return;
     const saveOrder = async () => {

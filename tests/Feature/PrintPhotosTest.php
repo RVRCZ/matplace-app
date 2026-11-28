@@ -224,7 +224,8 @@ final class PrintPhotosTest extends TestCase
     public function test_the_video_queue_links_each_order_to_the_photo_upload(): void
     {
         $src = file_get_contents(resource_path('views/admin/youtube/studio.blade.php'));
-        $this->assertStringContainsString('#foto', $src);
+        // the studio photographs the print itself since 29 Nov 2026 (Roman), with the order page's own upload route
+        $this->assertStringContainsString("route('admin.farm.orders.print_photo', \$order)", $src);
         $this->assertStringContainsString('Přidat fotku', $src);
     }
 
