@@ -277,6 +277,20 @@ export function bootFigure(stage: Stage): void {
             theirs.addEventListener('change', () => { mine.checked = theirs.checked; if (theirs.checked) sayInDrop(''); });
             mine.addEventListener('change', () => { theirs.checked = mine.checked; });
         }
+        // what to change on the photo, there too (Roman, 28 Nov 2026): only the panel's field travels with the form
+        const wish = form.querySelector<HTMLTextAreaElement>('textarea[name="wish"]');
+        const dropWish = document.getElementById('figure-drop-wish') as HTMLTextAreaElement | null;
+        if (wish && dropWish) {
+            dropWish.placeholder = wish.placeholder;
+            if (wish.maxLength > 0) dropWish.maxLength = wish.maxLength;
+            const fromPanel = (): void => { dropWish.value = wish.value; };
+            fromPanel();
+            dropWish.addEventListener('input', () => { wish.value = dropWish.value; });
+            wish.addEventListener('input', fromPanel);
+            form.addEventListener('figure:filled', () => setTimeout(fromPanel, 0));
+        } else {
+            dropWish?.closest('label')?.remove();
+        }
         // "Create" there: the same submit as the button in the panel; a missing consent is said right there
         create?.addEventListener('click', () => {
             if (!photo.files?.length) { free().click(); return; }

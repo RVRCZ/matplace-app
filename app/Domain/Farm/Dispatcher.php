@@ -113,7 +113,7 @@ final class Dispatcher
         $blocked = match (true) {
             FarmState::holds($order) => 'pause',                             // the farm is paused: nothing of a customer starts
             ! $printer->isOnline() => 'offline',
-            $order->status === FarmOrder::STATUS_PAID => 'approval',
+            $order->status === FarmOrder::STATUS_PAID => $order->isIndividual() && $order->approved_at === null ? 'individual' : 'approval',
             ! $job && $ahead === 0 && ! $printer->bed_clear => 'plate',      // next in line, waits for the operator
             default => null,
         };

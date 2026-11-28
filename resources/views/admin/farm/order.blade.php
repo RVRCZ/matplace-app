@@ -204,7 +204,7 @@
                 <dt class="text-slate-500">{{ __('farm.order.weight') }}</dt><dd>{{ $order->est_grams }} g · {{ $order->est_meters }} m</dd>
                 <dt class="text-slate-500">{{ __('farm.order.supports') }}</dt><dd>{{ $order->supports_used ? '✓' : '—' }}</dd>
                 <dt class="text-slate-500">{{ __('farm.order.price') }}</dt><dd class="font-semibold">@if($order->price_total)@money($order->total())@if($order->shipping_price > 0) <span class="font-normal text-slate-500">({{ __('farm.order.b_shipping') }} @money($order->shipping_price, $order->currency))</span>@endif @else — @endif</dd>
-                <dt class="text-slate-500">{{ __('farm.order.delivery') }}</dt><dd>{{ __('farm.delivery.'.$order->delivery) }}@if($order->shipping_address) · {{ implode(', ', array_filter(\Illuminate\Support\Arr::only($order->shipping_address, ['name', 'phone', 'pickup_point_name', 'street', 'zip', 'city', 'country']))) }}@endif
+                <dt class="text-slate-500">{{ __('farm.order.delivery') }}</dt><dd>{{ __('farm.delivery.'.$order->delivery) }}@if($order->shipping_address) · {{ implode(', ', array_filter(\Illuminate\Support\Arr::only($order->shipping_address, ['name', 'phone', 'email', 'pickup_point_name', 'street', 'zip', 'city', 'country']))) }}@endif
                     @if($order->isParcel())<span class="block text-xs text-slate-500">{{ app(\App\Domain\Farm\Shipping::class)->parcelGrams($order) }} g @if($order->shipping_address['carrier_id'] ?? null)· carrier {{ $order->shipping_address['carrier_id'] }}@endif @if($order->shipping_address['pickup_point_id'] ?? null)· {{ $order->shipping_address['pickup_point_id'] }}@endif</span>@endif
                     @if($order->packeta_barcode)<span class="block text-xs"><a href="{{ $order->tracking_url }}" target="_blank" rel="noopener" class="text-action-dark underline">{{ $order->packeta_barcode }}</a> · {{ $order->shipped_at?->format('j. n. Y H:i') }} · <a href="{{ route('admin.farm.orders.label', $order) }}" target="_blank" class="text-action-dark underline">{{ __('farm.admin.label') }}</a> <span title="{{ __('farm.admin.label_a4_hint') }}">({{ __('farm.admin.label_a4') }} @for($q = 1; $q <= 4; $q++) <a href="{{ route('admin.farm.orders.label', $order) }}?pos={{ $q }}" target="_blank" class="text-action-dark underline">{{ $q }}</a>@endfor)</span>@if($order->packeta_consign_code) · {{ __('farm.admin.zbox_code') }}: <b class="font-mono">{{ trim(chunk_split($order->packeta_consign_code, 3, ' ')) }}</b>@endif</span>@endif</dd>
                 @if($order->note)<dt class="text-slate-500">{{ __('farm.admin.note') }}</dt><dd>{{ $order->note }}</dd>@endif
@@ -221,8 +221,12 @@
         </section>
 
         @if($order->status === 'paid' && ! $order->approved_at)
-            <form method="post" action="{{ route('admin.farm.orders.approve', $order) }}" class="rounded-2xl border border-amber-300 bg-amber-50 p-4">@csrf
-                <button class="btn-primary w-full">{{ __('farm.admin.approve') }}</button>
+            <form method="post" action="{{ route('admin.farm.orders.approve', $order) }}" class="rounded-2xl border border-amber-300 bg-amber-50 p-4" id="farm-approve">@csrf
+                {{-- a delivery to agree (Shipping::INDIVIDUAL): the operator calls first; approving is what starts the print --}}
+                @if($order->isIndividual())
+                    <p class="mb-3 text-sm text-amber-900">{{ __('farm.admin.individual_todo', ['phone' => $order->shipping_address['phone'] ?? '—', 'email' => $order->shipping_address['email'] ?? $order->user?->email ?? '—']) }}</p>
+                @endif
+                <button class="btn-primary w-full">{{ __($order->isIndividual() ? 'farm.admin.approve_individual' : 'farm.admin.approve') }}</button>
             </form>
         @endif
 

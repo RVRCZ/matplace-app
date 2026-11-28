@@ -462,9 +462,26 @@ export class Stage {
             // the viewer may have welded the STL into its own copy (generated models): the swap must name THAT geometry
             const shown = this.viewer.shownGeometry() ?? geom;
             void loadColoredModel(file.glb_url)
-                .then((color) => { if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [] } : null)) console.debug('colored preview not applied (another model shown, or it did not fit)'); })
+                .then((color) => {
+                    if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [] } : null)) { console.debug('colored preview not applied (another model shown, or it did not fit)'); return; }
+                    // the print's video opens with this design in its colours (Roman, 28 Nov 2026); raw.glb is gone after a few days
+                    if (file.shot_url) void this.sendShot(file.shot_url, shown);
+                })
                 .catch((e) => { console.debug('colored preview failed, the STL stays', e); });
         }
+    }
+
+    /** The coloured model as a still in the two sizes of the print's video, sent once; any failure only leaves the video without it. */
+    private async sendShot(url: string, shown: BufferGeometry): Promise<void> {
+        await new Promise((r) => setTimeout(r, 400));
+        const portrait = await this.viewer.still(1080, 1920, shown);
+        const landscape = portrait ? await this.viewer.still(1920, 1080, shown) : null;
+        if (!portrait || !landscape) return;
+        const form = new FormData();
+        form.append('portrait', portrait, 'portrait.jpg');
+        form.append('landscape', landscape, 'landscape.jpg');
+        await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '' }, body: form })
+            .catch(() => undefined);
     }
 
     /** "Send me my bust" (tools/page.blade.php #tool-keep): the e-mail goes to `url`, the box says it went or failed. */

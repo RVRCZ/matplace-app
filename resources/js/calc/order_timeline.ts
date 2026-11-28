@@ -32,5 +32,5 @@ export function timelinePrint(s: TimelineState, tr: Tr, duration: (min: number) 
 
 /** The "Dispatch" line once the parcel has left; null = the rule (on the day the print ends, working days). */
 export function timelineDispatch(s: TimelineState, tr: Tr): string | null {
-    return s.status === 'handed_over' && s.delivery !== 'pickup' ? tr('farm.order.tl.dispatched') : null;
+    return s.status === 'handed_over' && s.delivery !== 'pickup' && s.delivery !== 'individual' ? tr('farm.order.tl.dispatched') : null;
 }

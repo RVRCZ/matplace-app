@@ -74,6 +74,33 @@ class ModelFile extends Model
         return $this->stl_path ? Storage::disk(self::DISK)->path($this->stl_path) : null;
     }
 
+    /** Where the browser's still of the coloured model is kept, by size (the print's video: 1080x1920 Short, 1920x1080). */
+    public function colourShotPath(int $width, int $height): string
+    {
+        return $this->dir().sprintf('/colour_shot_%dx%d.jpg', $width, $height);
+    }
+
+    /**
+     * The still of the coloured model as the customer saw it before going on to the print (absolute path), null when there
+     * is none. A painted copy (origin paint: a bust going to print in its filament colours) has it on the generated file it
+     * was painted from (origin_ref = that file's uuid). The still outlives raw.glb, which goes after a few days.
+     */
+    public function colourShot(int $width, int $height): ?string
+    {
+        $disk = Storage::disk(self::DISK);
+        if ($disk->exists($rel = $this->colourShotPath($width, $height))) {
+            return $disk->path($rel);
+        }
+        if ($this->origin === 'paint' && $this->origin_ref) {
+            $source = static::query()->where('uuid', $this->origin_ref)->first();
+            if ($source && $source->id !== $this->id && $disk->exists($rel = $source->colourShotPath($width, $height))) {
+                return $disk->path($rel);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * The coloured model a generator stored next to the STL (raw.glb, Tripo with the texture), or null. Only for the
      * preview: printing, slicing and price go on from the STL.

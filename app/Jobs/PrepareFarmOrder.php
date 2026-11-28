@@ -650,7 +650,7 @@ class PrepareFarmOrder implements ShouldQueue
             $order->fill(['stage' => null])->save();
             $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
             $flow->move($order, FarmOrder::STATUS_PAID, 'system');
-            if (! $settings->get('require_approval')) {
+            if (! $order->waitsForOperator((bool) $settings->get('require_approval'))) {
                 $flow->move($order, FarmOrder::STATUS_QUEUED, 'system');
             }
 

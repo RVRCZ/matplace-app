@@ -20,6 +20,15 @@ final class Shipping
 
     public const HOME = 'packeta_home';
 
+    /**
+     * "Domluvit individuálně": no parcel and no fixed place. The customer leaves a phone and an e-mail, the operator gets
+     * a mail and agrees on handing the print over or bringing it; the paid order waits until the operator starts it.
+     */
+    public const INDIVIDUAL = 'individual';
+
+    /** the ways without a parcel: nothing to weigh, no country, nothing to pay for the delivery itself */
+    public const LOCAL = [self::PICKUP, self::INDIVIDUAL];
+
     /** delivery → the column of the price table */
     public const KINDS = [self::POINT => 'point', self::HOME => 'home'];
 
@@ -28,7 +37,13 @@ final class Shipping
     /** @return list<string> the kinds of delivery the farm offers right now (admin's setting) */
     public function modes(): array
     {
-        return array_values(array_intersect([self::POINT, self::HOME, self::PICKUP], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
+        return array_values(array_intersect([self::POINT, self::HOME, self::PICKUP, self::INDIVIDUAL], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
+    }
+
+    /** No parcel: picked up in person, or handed over the way agreed with the operator. */
+    public static function isLocal(?string $delivery): bool
+    {
+        return in_array($delivery, self::LOCAL, true);
     }
 
     /** The customer can come for the print. */
@@ -72,11 +87,11 @@ final class Shipping
 
     /**
      * The price of delivery with VAT; null = this kind is not offered for that country or weight.
-     * Pickup in person costs nothing (whether it is offered at all is modes()).
+     * Pickup in person and a delivery agreed with the operator cost nothing here (whether they are offered at all is modes()).
      */
     public function price(string $delivery, ?string $country, int $grams, string $currency): ?Money
     {
-        if ($delivery === self::PICKUP) {
+        if (self::isLocal($delivery)) {
             return new Money(0, $currency);
         }
         $kind = self::KINDS[$delivery] ?? null;
@@ -164,7 +179,7 @@ final class Shipping
      * @param  array<string, mixed>  $input  the customer's form: name, phone, country, street, city, zip, point{id, name, country, carrier_id}
      * @return array<string, mixed>|null null for pickup in person
      *
-     * @throws FarmRefusal delivery | delivery_too_big | delivery_country | delivery_point | delivery_address
+     * @throws FarmRefusal delivery | delivery_too_big | delivery_country | delivery_point | delivery_address | delivery_contact
      */
     public function destination(string $delivery, array $input, FarmOrder $order, string $currency): ?array
     {
@@ -173,6 +188,16 @@ final class Shipping
         }
         if ($delivery === self::PICKUP) {
             return null;
+        }
+        if ($delivery === self::INDIVIDUAL) {
+            // the operator calls or writes to agree on the handover: both are needed (the account's e-mail when none is typed)
+            $phone = trim((string) ($input['phone'] ?? ''));
+            $email = strtolower(trim((string) ($input['email'] ?? ''))) ?: strtolower((string) $order->user?->email);
+            if (preg_match('/\d.*\d.*\d.*\d.*\d.*\d.*\d.*\d.*\d/', $phone) !== 1 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                throw new FarmRefusal('delivery_contact');
+            }
+
+            return array_filter(['name' => mb_substr(trim((string) ($input['name'] ?? '')), 0, 120), 'phone' => mb_substr($phone, 0, 30), 'email' => mb_substr($email, 0, 190)], fn ($v) => $v !== '');
         }
         if ($this->tooBig($order)) {
             throw new FarmRefusal('delivery_too_big');

@@ -690,7 +690,7 @@ class FarmCatalogController extends Controller
         foreach (OrderFlow::ADMIN_KINDS as $kind) {
             $data['notify_'.$kind] = $request->boolean('notify_'.$kind);
         }
-        $data['delivery_modes'] = array_values(array_intersect(['packeta_point', 'packeta_home', 'pickup'], (array) $request->input('delivery_modes', []))) ?: ['packeta_point', 'packeta_home'];
+        $data['delivery_modes'] = array_values(array_intersect(['packeta_point', 'packeta_home', 'pickup', 'individual'], (array) $request->input('delivery_modes', []))) ?: ['packeta_point', 'packeta_home'];
         foreach ($data as $key => $value) {
             $settings->set($key, $value);
         }
