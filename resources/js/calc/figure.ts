@@ -71,7 +71,7 @@ export function bootFigure(stage: Stage): void {
     let madeWith: Record<string, string> | null = null; // the choices it was made with (and the photos): what "changed" is measured against
     // the choices as they were sent (a new model, a new base): what the coming model is made of. A visitor who changes a
     // name or a style while the model is being made (Roman, 28 Nov 2026) gets the model of what was sent, and the page
-    // then offers the change ("Změnit podstavec" / "Přegenerovat"); taking the panel as it is when the model came made
+    // then offers the change ("Použít změny" / "Přegenerovat"); taking the panel as it is when the model came made
     // those changes look applied while they were not
     let sentWith: Record<string, string> | null = null;
     let busy = false;                                    // a model or a base on its way: nothing to offer until it is here

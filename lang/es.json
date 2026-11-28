@@ -2945,7 +2945,7 @@
     "pet.thin.owner": "El punto más fino (una mano, una pierna o la cola) mide unos :mm mm. Por debajo de 2,5 mm se rompe fácilmente al imprimir. Elija un tamaño mayor.",
     "figure.again": "Generar de nuevo",
     "figure.again.why": "Ha cambiado los ajustes: el modelo de la vista previa sigue hecho con los anteriores. Una nueva generación cuenta para los modelos gratuitos del día.",
-    "figure.again.rebase": "Cambiar la base",
+    "figure.again.rebase": "Aplicar los cambios",
     "figure.again.rebase.why": "Ha cambiado la base o el nombre: el modelo de la vista previa sigue hecho con los anteriores. El cambio es gratis, sin generar de nuevo.",
     "figure.photo_tips.figure": "Una persona entera de la cabeza a los pies, o un juguete u objeto entero. Fondo claro, foto nítida.",
     "figure.howto.frame.figure": "Encuadre a la persona entera, de la cabeza a los pies, con espacio libre alrededor.",

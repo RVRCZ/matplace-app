@@ -622,6 +622,9 @@ společné kusy níže (commit 19dfe46c a navazující). Žádná změna výpoč
   tlačítko v liště rovnou ukáže „Změnit podstavec“ (jméno, podstavec) nebo „Přegenerovat“ (styl, fotky). Během
   generování drží náhled s animací nahoře (karta je sticky, jakmile zmizí místo pro fotky); po dokončení se stránka
   nehýbe, karta jen blikne. Ověřeno místně 390 px (`gen_change`).
+- **Popisek bezplatné změny je „Použít změny“ (28. 11. 2026, Roman: „Změnit podstavec není správně, když jen přidá
+  jméno“):** `figure.again.rebase` cs/en/es. Velikost (posuvník) změnu nevyvolá: model se zvětší/zmenší hned v náhledu
+  a objedná se v nové velikosti (`target_mm` se v `stale()` nepočítá).
 - Kroky v liště: klik přepíná sekci uvnitř panelu (`revealIfHidden(sec, 'start')` pod sticky lištu), bez `#hash`
   a bez pohybu stránky; `reveal()` modulů (chyby, výsledky, barvy) roluje panel jen když cíl není vidět, prstenec zůstává.
   Na telefonu (panel není rolující) se stránka posune k sekci, jen když není vidět.
