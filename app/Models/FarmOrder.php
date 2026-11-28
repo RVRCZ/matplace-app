@@ -140,6 +140,21 @@ class FarmOrder extends Model
         return in_array($this->delivery, ['packeta_point', 'packeta_home'], true);
     }
 
+    /** "Domluvit individuálně": the operator agrees on the handover with the customer (Shipping::INDIVIDUAL). */
+    public function isIndividual(): bool
+    {
+        return $this->delivery === 'individual';
+    }
+
+    /**
+     * A paid order stays paid (out of the queue) until the operator lets it go: every order when the farm asks for
+     * approvals, and one whose delivery is to be agreed until the operator has started it.
+     */
+    public function waitsForOperator(bool $requireApproval): bool
+    {
+        return $requireApproval || ($this->isIndividual() && $this->approved_at === null);
+    }
+
     public function getRouteKeyName(): string
     {
         return 'token';

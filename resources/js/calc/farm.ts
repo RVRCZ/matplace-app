@@ -346,6 +346,17 @@ export function bootFarmOrder(): void {
     // where a parcel would go: the country of the profile when we send there, else the first one on offer
     let country = cfg.prefill?.country ?? 'CZ';
     const kind = (): 'point' | 'home' | null => (delivery === 'packeta_point' ? 'point' : delivery === 'packeta_home' ? 'home' : null);
+    // no parcel: picked up in person, or "Domluvit individuálně" – a phone and an e-mail, the operator gets in touch (Shipping::INDIVIDUAL)
+    const LOCAL = ['pickup', 'individual'];
+    const contactVal = (f: string): string => (document.querySelector<HTMLInputElement>(`#farm-individual [name="contact[${f}]"]`)?.value ?? '').trim();
+    // a guest's e-mail is the one of the card payment; an account's is in the box (it starts as the account's)
+    const contactEmailField = (): HTMLInputElement | null => (cfg.guest ? $<HTMLInputElement>('farm-email') : document.querySelector<HTMLInputElement>('#farm-individual [name="contact[email]"]'));
+    const contactMissing = (): HTMLInputElement | null => {
+        const phone = document.querySelector<HTMLInputElement>('#farm-individual [name="contact[phone]"]');
+        if (phone && (phone.value.match(/\d/g) ?? []).length < 9) return phone;
+        const email = contactEmailField();
+        return email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) ? email : null;
+    };
     const pointBox = $('farm-point');
     const pointOf = (): { id: string; name: string; carrier_id: string; country: string } => {
         const v = (f: string) => pointBox?.querySelector<HTMLInputElement>(`[data-pickup="${f}"]`)?.value ?? '';
@@ -474,7 +485,7 @@ export function bootFarmOrder(): void {
     const total = (): number | null => {
         const c = state.colors.find((x) => x.slot === picked);
         if (!c) return state.total;
-        if (delivery === 'pickup') return c.total;
+        if (LOCAL.includes(delivery)) return c.total;
         return kind() && quoted?.key === quoteKey() ? quoted.total : null;
     };
     // the price of the print alone (with VAT and the designer's share, without delivery): the big number of the page.
@@ -500,21 +511,23 @@ export function bootFarmOrder(): void {
         }
         if (select) select.value = country;
         const pickup = (ship?.modes ?? []).includes('pickup');
+        const local = (mode: string): boolean => LOCAL.includes(mode) && (ship?.modes ?? []).includes(mode);
         const kindOf = (mode: string): 'point' | 'home' | null => (mode === 'packeta_point' ? 'point' : mode === 'packeta_home' ? 'home' : null);
-        const offered = (mode: string): boolean => { const k = kindOf(mode); return k === null ? mode === 'pickup' && pickup : (here?.[k] ?? null) !== null; };
+        const offered = (mode: string): boolean => { const k = kindOf(mode); return k === null ? local(mode) : (here?.[k] ?? null) !== null; };
         // a kind that is not offered in the chosen country (or at all) cannot stay chosen: the next one on offer takes its place
-        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'pickup'].find(offered) ?? '';
+        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'pickup', 'individual'].find(offered) ?? '';
         document.querySelectorAll<HTMLButtonElement>('#farm-delivery .seg').forEach((b) => {
             const mode = b.dataset.value!;
             const k = kindOf(mode);
-            const anywhere = k === null ? pickup : codes.some((c) => countries[c][k] !== null);
+            const anywhere = k === null ? local(mode) : codes.some((c) => countries[c][k] !== null);
             const amount = k === null ? 0 : here?.[k] ?? null;
             b.classList.toggle('hidden', !anywhere);
             b.classList.toggle('seg-on', mode === delivery);
             b.disabled = amount === null;
             const label = b.querySelector<HTMLElement>('[data-price]');
-            if (label) label.textContent = amount === null ? tr('farm.delivery.not_here') : amount > 0 ? money(amount) : tr('farm.delivery.free');
+            if (label) label.textContent = mode === 'individual' ? tr('farm.delivery.individual_price') : amount === null ? tr('farm.delivery.not_here') : amount > 0 ? money(amount) : tr('farm.delivery.free');
         });
+        show($('farm-individual'), delivery === 'individual');
         const note = $('farm-delivery-note');
         if (note) { note.textContent = ship?.too_big ? tr(pickup ? 'farm.delivery.too_big_pickup' : 'farm.delivery.too_big') : ''; show(note, !!ship?.too_big); }
         show($('farm-parcel'), kind() !== null);
@@ -533,6 +546,7 @@ export function bootFarmOrder(): void {
     /** What is still missing before a parcel can be paid for: null = nothing. */
     const deliveryMissing = (): string | null => {
         if (delivery === 'pickup') return null;
+        if (delivery === 'individual') return contactMissing() ? tr('farm.delivery.fill_contact') : null;
         // nothing on offer for this print (too big for a parcel and nobody hands prints over), or nothing chosen yet
         if (!kind()) return tr(state.shipping?.too_big ? 'farm.delivery.too_big' : 'farm.delivery.none');
         const val = (f: string) => (document.querySelector<HTMLInputElement>(`#farm-address [name="address[${f}]"]`)?.value ?? '').trim();
@@ -541,6 +555,7 @@ export function bootFarmOrder(): void {
     };
     // the field the delivery still needs: the way, the pickup point, or the first empty line of the address
     const deliveryField = (): HTMLElement | null => {
+        if (delivery === 'individual') return contactMissing() ?? $('farm-individual');
         if (!kind()) return $('farm-delivery');
         const empty = (f: string) => { const i = document.querySelector<HTMLInputElement>(`#farm-address [name="address[${f}]"]`); return i && i.value.trim() === '' ? i : null; };
         // a field not on the page (no picker without the carrier's key): the choice of the way above it instead
@@ -645,7 +660,7 @@ export function bootFarmOrder(): void {
         box.querySelectorAll<HTMLButtonElement>('button[data-slot]').forEach((b) => b.addEventListener('click', () => { picked = Number(b.dataset.slot); step('o_color'); clashNote = ''; machineSwitched = true; render(); }));
         const c = state.colors.find((x) => x.slot === picked);
         // the farm is paused (FarmState): the server's sentence with the day instead of "starts now" / "goes to the queue"
-        $('farm-start-note')!.textContent = state.pause ?? (c ? tr(c.starts_now ? 'farm.order.starts_now' : 'farm.order.goes_to_queue') : '');
+        $('farm-start-note')!.textContent = state.pause ?? (c ? tr(delivery === 'individual' ? 'farm.order.individual_start' : c.starts_now ? 'farm.order.starts_now' : 'farm.order.goes_to_queue') : '');
         viewer.setColor(c?.hex ?? null, c?.finish ?? null);   // the spool's finish: silk shines, matte does not
         const colorTitle = $('farm-color-title');
         if (colorTitle) colorTitle.textContent = `${colorTitle.dataset.plain ?? ''}${state.first_label ? `: ${state.first_label}` : ''}`;
@@ -1079,8 +1094,12 @@ export function bootFarmOrder(): void {
     const renderSummary = (): void => {
         const box = $('farm-summary');
         if (!box) return;
+        box.innerHTML = summaryTags() ?? `<li class="text-slate-600">${esc(tr('farm.order.no_colors'))}</li>`;
+    };
+    /** The chosen colours as tags (first colour, then the parts or the changes); null while no colour is chosen. */
+    const summaryTags = (): string | null => {
         const c = state.colors.find((x) => x.slot === picked);
-        if (!c) { box.innerHTML = `<li class="text-slate-600">${esc(tr('farm.order.no_colors'))}</li>`; return; }
+        if (!c) return null;
         // every spool a change may have taken: the first colour (here, and on the machine the changes settled on), that machine's others, the flat offer
         const spools = [{ slot: c.slot, name: c.name, kind: c.kind ?? '', hex: c.hex, code: c.code ?? null },
             ...(machine ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, code: machine.code ?? c.code ?? null }, ...machine.colors.map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, code: s.code ?? null }))] : []),
@@ -1098,7 +1117,21 @@ export function bootFarmOrder(): void {
                 if (s && (i > 0 || (s.slot !== c.slot && s.slot !== machine?.main))) tags.push(tag((state.changes ?? []).length === 1 ? `${tr('farm.order.second_color')}:` : `${w.label ?? tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })}:`, s));
             });
         }
-        box.innerHTML = tags.join('');
+        return tags.join('');
+    };
+    /**
+     * While the price is being computed, and next to the price once it is there: the colours it is for (Roman, 28 Nov
+     * 2026). Only before the payment; a paid order names its spools in the line under its number.
+     */
+    const renderSliceColors = (working: boolean): void => {
+        const box = $('farm-slice-colors');
+        if (!box) return;
+        const open = !state.number && (working || state.status === 'sliced');
+        const tags = open ? summaryTags() : null;
+        show(box, !!tags);
+        if (!tags) return;
+        box.querySelector('[data-title]')!.textContent = tr(working ? 'farm.order.slicing_colors' : 'farm.order.sliced_colors');
+        box.querySelector('[data-tags]')!.innerHTML = tags;
     };
 
     /**
@@ -1259,8 +1292,8 @@ export function bootFarmOrder(): void {
             if (tlDispatch) tlDispatch.textContent = timelineDispatch(s, tr) ?? tlDispatch.dataset.rule ?? '';
             const tlDelivery = $('farm-tl-delivery');
             const chosen = s.status === 'sliced' ? delivery : s.delivery;
-            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
-            show($('farm-tl-dispatch'), chosen !== 'pickup');
+            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen === 'individual' ? 'farm.order.tl.individual' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
+            show($('farm-tl-dispatch'), !LOCAL.includes(chosen ?? ''));
             $('farm-grams')!.textContent = `${s.grams} g${s.meters ? ` · ${s.meters} m` : ''}`;
             $('farm-supports')!.textContent = tr(s.supports ? 'farm.order.supports_yes' : s.supports_mode === 'off' ? 'farm.order.supports_off' : 'farm.order.supports_no');
         }
@@ -1387,7 +1420,7 @@ export function bootFarmOrder(): void {
             // the bar: the amount big (it must fit next to the button on a phone), what it is under it – the sum with the
             // delivery, the sum with the carrier's list price, or the print alone with the line about the delivery
             const print = printPrice();
-            const [amount, what] = print === null ? [null, ''] : delivery === 'pickup' ? [print, tr('farm.order.bar.total')] : quotedNow ? [quotedNow.total, tr('farm.order.bar.total')]
+            const [amount, what] = print === null ? [null, ''] : LOCAL.includes(delivery) ? [print, tr('farm.order.bar.total')] : quotedNow ? [quotedNow.total, tr('farm.order.bar.total')]
                 : k && offered !== null ? [Math.round((print + offered) * 100) / 100, tr('farm.order.bar.total_estimate')] : [print, shippingLine()];
             const barTotal = $('farm-bar-total');
             if (barTotal) {
@@ -1425,6 +1458,8 @@ export function bootFarmOrder(): void {
             sayWhy();
         }
 
+        renderSliceColors(working);
+
         const print = s.print && ['sent', 'printing', 'paused', 'done', 'unknown'].includes(s.print.status) && ['queued', 'printing', 'done', 'handed_over'].includes(s.status) ? s.print : null;
         show($('farm-print'), !!print || !!s.timelapse_url);
         const photo = $<HTMLImageElement>('farm-photo');
@@ -1458,6 +1493,7 @@ export function bootFarmOrder(): void {
             const lines = [s.queue.ahead > 0 ? tr('farm.order.queue_ahead', { n: s.queue.ahead }) : '', s.queue.start_in > 0 ? tr('farm.order.queue_start', { time: duration(s.queue.start_in) }) : tr('farm.order.queue_starting'), tr('farm.order.queue_finish', { time: duration(s.queue.finish_in) })];
             // a paused farm: no start and finish times, they would not be true; the sentence of the pause alone
             if (s.queue.blocked === 'pause') lines.splice(0, lines.length, s.pause ?? '');
+            else if (s.queue.blocked === 'individual') lines.splice(0, lines.length, tr('farm.order.blocked_individual'));
             else if (s.queue.blocked) lines.unshift(tr(`farm.order.blocked_${s.queue.blocked}`));
             q.innerHTML = lines.filter(Boolean).map(esc).join('<br>');
         } else if (s.queue) {
@@ -1568,6 +1604,7 @@ export function bootFarmOrder(): void {
     $('farm-country')?.addEventListener('change', (e) => { country = (e.target as HTMLSelectElement).value; render(); });
     pointBox?.addEventListener('pickup:change', () => render());
     $('farm-address')?.addEventListener('input', () => render());
+    $('farm-individual')?.addEventListener('input', () => render());
     $('farm-recolor')?.addEventListener('click', () => ($('farm-presets') as HTMLFormElement | null)?.requestSubmit());
     // "Spočítat přesnou cenu": the same request as a recalculation, the first one of a waiting big model
     $('farm-slice-start')?.addEventListener('click', () => ($('farm-presets') as HTMLFormElement | null)?.requestSubmit());
@@ -1606,12 +1643,13 @@ export function bootFarmOrder(): void {
         const address: Record<string, unknown> = { country };
         new FormData(form).forEach((v, k) => { const m = k.match(/^address\[(\w+)\]$/); if (m) address[m[1]] = String(v); });
         if (kind() === 'point') address.point = pointOf();
+        const contact = delivery === 'individual' ? { name: contactVal('name'), phone: contactVal('phone'), email: contactEmailField()?.value.trim() ?? '' } : null;
         btn.dataset.busy = '1'; btn.setAttribute('aria-disabled', 'true'); btn.textContent = tr('farm.order.paying'); say(''); show($('farm-topup'), false);
         // short of credit: the gateway's page for what is missing; the webhook then pays the order with these very choices
         const r = await post(btn.dataset.need ? cfg.routes.checkout : cfg.routes.pay, {
             slot: resolved().slot, change_slots: changes, part_slots: resolved().part_slots, delivery, terms: ($('farm-terms') as HTMLInputElement).checked, expected_total: total(),
             video_consent: ($('farm-video-consent') as HTMLInputElement | null)?.checked ?? false,
-            note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : null,
+            note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : contact,
             // a guest: the e-mail the account is made for when the bank confirms the payment
             ...(cfg.guest ? { email: ($('farm-email') as HTMLInputElement | null)?.value.trim() ?? '' } : {}),
         });

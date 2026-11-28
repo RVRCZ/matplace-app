@@ -860,7 +860,7 @@ final class OrderService
         $delivery ??= $order->delivery;
         $material ??= $order->material;
         $currency = strtoupper((string) ($currency ?: $order->currency ?: Money::CZK));
-        $country = $delivery === Shipping::PICKUP ? 'CZ' : strtoupper((string) ($country ?: ($order->shipping_address['country'] ?? 'CZ')));
+        $country = Shipping::isLocal($delivery) ? 'CZ' : strtoupper((string) ($country ?: ($order->shipping_address['country'] ?? 'CZ')));
 
         $price = $this->withRoyalty($order, $this->prices->price((int) $order->est_minutes, (float) $order->est_grams, [
             'hourly_rate' => $printer->hourly_rate ?? (float) $this->settings->get('hourly_rate'),
@@ -879,7 +879,7 @@ final class OrderService
         // so the page, the quote, the stored price, the credit held and the card's amount are all this number (docs/AT.md §3)
         $breakdown = $this->coupons->applyToPrice($order, self::inCurrency($price, $currency, (float) $parcel?->amount), (float) $price['print_total']);
 
-        return $breakdown + ['delivery' => $delivery, 'country' => $delivery === Shipping::PICKUP ? null : $country,
+        return $breakdown + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
             // a plate of several filaments: how often the machine changes the spool (the purge is in the grams already; the time in the minutes)
             'changes' => (int) ($order->slice_result['changes'] ?? 0)];
     }

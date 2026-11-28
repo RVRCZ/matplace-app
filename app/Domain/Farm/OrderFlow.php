@@ -202,6 +202,9 @@ final class OrderFlow
                 $order->events()->create(['from' => FarmOrder::STATUS_PAID, 'to' => FarmOrder::STATUS_UPLOADED, 'actor' => 'system', 'note' => $offer['printer']->id !== $slicedFor ? 'reslice for '.$offer['printer']->key : ($partsChanged ? 'reslice for the spools of the parts' : ($toolChanged ? 'reslice for the tools' : 'reslice for the tuned profile'))]);
                 PrepareFarmOrder::dispatch($order->id);
                 $situation = 'reslice';
+            } elseif ($order->isIndividual()) {
+                // the handover is agreed first: the operator gets the contact and starts the print by approving it
+                $situation = 'individual';
             } elseif ($this->settings->get('require_approval')) {
                 $situation = 'approval';   // the "paid" mail says so; no second mail about the approval
             } else {
@@ -213,6 +216,10 @@ final class OrderFlow
         }
         // one mail to the operator per payment: who, what, which spool, where it prints and when (or what it waits for)
         $this->adminPaid($order->refresh(), $situation);
+        // the customer of a delivery to be agreed hears at once that we get in touch and start the print after that
+        if ($order->isIndividual()) {
+            $this->notifyCustomer($order, 'paid_individual');
+        }
 
         return $order->refresh();
     }
@@ -544,7 +551,7 @@ final class OrderFlow
         return $this->move($order, FarmOrder::STATUS_HANDED_OVER, 'admin', $adminId, 'parcel '.$order->packeta_barcode);
     }
 
-    private function notifyCustomer(FarmOrder $order): void
+    private function notifyCustomer(FarmOrder $order, ?string $text = null): void
     {
         $user = $order->user;
         if (! $user || ! $user->email || $user->notify_email === false) {
@@ -554,7 +561,7 @@ final class OrderFlow
         if ($this->reprinting === $order->id && $order->status === FarmOrder::STATUS_FAILED) {
             return;
         }
-        $status = $this->reprinting === $order->id && $order->status === FarmOrder::STATUS_QUEUED ? FarmOrderStatus::REPRINT : $order->status;
+        $status = $text ?? ($this->reprinting === $order->id && $order->status === FarmOrder::STATUS_QUEUED ? FarmOrderStatus::REPRINT : $order->status);
         try {
             Mail::to($user->email)->locale($user->locale ?: config('app.locale'))->queue(new FarmOrderStatus($order, $status));
         } catch (\Throwable $e) {
@@ -571,11 +578,12 @@ final class OrderFlow
      * @param  string  $kind  paid | printing | done | problem | paused | inquiry | partner (ADMIN_KINDS)
      * @param  string|null  $attachment  a JPEG to ride along (the camera's last picture)
      * @param  string|null  $url  where the mail's button leads when it is not an order (a request of the home page's router)
+     * @param  bool  $always  a mail the operator has to act on (a delivery to agree): sent even with its kind switched off
      */
-    public function alertAdmin(string $subject, ?FarmOrder $order = null, array $lines = [], string $kind = 'problem', ?string $attachment = null, ?string $url = null): void
+    public function alertAdmin(string $subject, ?FarmOrder $order = null, array $lines = [], string $kind = 'problem', ?string $attachment = null, ?string $url = null, bool $always = false): void
     {
         $to = (string) $this->settings->get('admin_email');
-        if ($to === '' || ! $this->settings->get('notify_'.$kind)) {
+        if ($to === '' || (! $always && ! $this->settings->get('notify_'.$kind))) {
             return;
         }
         try {
@@ -607,7 +615,7 @@ final class OrderFlow
         }
     }
 
-    /** @param string $situation queued | approval | reslice – what happened to the order right after the payment */
+    /** @param string $situation queued | approval | individual | reslice – what happened to the order right after the payment */
     private function adminPaid(FarmOrder $order, string $situation): void
     {
         $lines = $this->orderLines($order);
@@ -616,6 +624,11 @@ final class OrderFlow
             $lines[] = $this->t('line_price', ['total' => $total->format()]);
         }
         $lines[] = $this->t('line_delivery', ['how' => $this->deliveryText($order)]);
+        if ($order->isIndividual()) {
+            $a = (array) $order->shipping_address;
+            $lines[] = $this->t('line_contact', ['phone' => (string) ($a['phone'] ?? '—'), 'email' => (string) ($a['email'] ?? $order->user?->email ?? '—')]);
+            $lines[] = $this->t('line_individual_todo');
+        }
         if ($order->note) {
             $lines[] = $this->t('line_note', ['note' => mb_substr($order->note, 0, 300)]);
         }
@@ -625,10 +638,12 @@ final class OrderFlow
         }
         $subject = match ($situation) {
             'approval' => $this->t('paid_approval', ['number' => $order->number]),
+            'individual' => $this->t('paid_individual', ['number' => $order->number]),
             'reslice' => $this->t('paid_reslice', ['number' => $order->number, 'printer' => (string) $order->printer?->name]),
             default => $this->t('paid', ['number' => $order->number]),
         };
-        $this->alertAdmin($subject, $order, $lines, 'paid');
+        // a delivery to agree is the operator's task: its mail goes out even with the "paid" mails switched off
+        $this->alertAdmin($subject, $order, $lines, 'paid', always: $order->isIndividual());
     }
 
     private function adminPrinting(FarmOrder $order): void
@@ -654,6 +669,7 @@ final class OrderFlow
         $lines[] = match (true) {
             $order->isTest() => $this->t('line_next_test'),
             $order->isParcel() => $this->t('line_next_parcel', ['where' => $this->deliveryText($order)]),
+            $order->isIndividual() => $this->t('line_next_individual', ['phone' => (string) ($order->shipping_address['phone'] ?? '—'), 'email' => (string) ($order->shipping_address['email'] ?? $order->user?->email ?? '—')]),
             default => $this->t('line_next_pickup'),
         };
         $snapshot = $this->snapshotFor($order);
@@ -745,6 +761,9 @@ final class OrderFlow
         }
         if ($situation === 'approval') {
             return $this->t('line_queue_approval');
+        }
+        if ($situation === 'individual') {
+            return $this->t('line_queue_individual');
         }
         if (FarmState::holds($order)) {
             return Lang::get(FarmState::isClosed() ? 'farm.state.admin.line_queue_closed' : 'farm.state.admin.line_queue_pause', [], 'cs');
