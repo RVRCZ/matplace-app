@@ -907,6 +907,9 @@ export function bootFarmOrder(): void {
                         moved.set(r.id, to); taken.add(to);
                     });
                     apply(printer, main, rows.map((r) => moved.get(r.id) ?? r.id));
+                    // the rows of this set's colours come next (Roman, 29 Nov 2026: on a phone they were 14 sets further down
+                    // and it looked as if the colours could not be changed one by one)
+                    requestAnimationFrame(() => requestAnimationFrame(toRows));
                 }));
             }
             // the rows of dots: one tap gives the row a colour of the set; the machine's number of colours is the only limit
@@ -1236,6 +1239,15 @@ export function bootFarmOrder(): void {
         if (!status || !card) return;
         const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;
         window.scrollTo({ top: Math.max(0, window.scrollY + status.getBoundingClientRect().top - under), behavior: 'smooth' });
+    };
+    // A colour set picked: the rows "which part in which colour" of that set, on a phone right under the pinned model
+    const toRows = (): void => {
+        const rows = $('farm-second');
+        if (!rows || rows.classList.contains('hidden')) return;
+        if (window.matchMedia('(min-width: 64rem)').matches) { revealIfHidden(rows, 'start'); return; }
+        const card = $('farm-viewer')?.parentElement;
+        const under = card ? (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8 : 8;
+        window.scrollTo({ top: Math.max(0, window.scrollY + rows.getBoundingClientRect().top - under), behavior: 'smooth' });
     };
     // the slice was asked for in this page view: when its price comes (after a slice seen running, or at once when the
     // server knew it), the delivery and the payment come under the model
