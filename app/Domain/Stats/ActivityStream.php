@@ -3,7 +3,9 @@
 namespace App\Domain\Stats;
 
 use App\Http\Controllers\Api\StepController;
+use App\Http\Controllers\Api\ExitController;
 use App\Models\Event;
+use App\Models\ExitAnswer;
 use App\Models\FarmOrder;
 use App\Models\FarmOrderEvent;
 use App\Models\GenerationRequest;
@@ -52,6 +54,7 @@ class ActivityStream
         'share' => ['model', 'Sdílel model', 'info', true],
         'failed' => ['model', 'Chyba', 'bad', false],
         'photo_rejected' => ['model', 'Fotka odmítnuta', 'bad', false],
+        ExitController::TYPE => ['visit', 'Řekl, proč odchází', 'warn', false],
         'order_started' => ['order', 'Otevřel návrh tisku', 'info', false],
         'order_created' => ['order', 'Založil zakázku (návrh tisku)', 'info', false],
         'price_shown' => ['order', 'Uviděl přesnou cenu', 'info', false],
@@ -112,6 +115,8 @@ class ActivityStream
         'img_camera' => ['model', 'Fotí mobilem', 'muted', true],
         'img_close' => ['model', 'Zavřel okno bez obrázku', 'muted', true],
         'img_qty' => ['model', 'Mění počet kusů', 'muted', true],
+        'exit_seen' => ['visit', 'Dostal otázku, proč odchází', 'muted', true],
+        'exit_skip' => ['visit', 'Otázku na odchod zavřel bez odpovědi', 'muted', true],
     ];
 
     /** farm_order_events.to => [label, tone, only in the detailed view]; all of them in the group "print". */
@@ -197,6 +202,7 @@ class ActivityStream
         $users = User::whereIn('id', $events->pluck('user_id')->filter()->unique())->pluck('email', 'id');
         $files = ModelFile::whereIn('id', $events->where('subject_type', 'model_file')->pluck('subject_id')->unique())->get(['id', 'original_name', 'origin', 'origin_ref'])->keyBy('id');
         $intakes = Intake::whereIn('id', $events->where('subject_type', 'intake')->pluck('subject_id')->unique())->get()->keyBy('id');
+        $exits = ExitAnswer::whereIn('id', $events->where('subject_type', 'exit_answer')->pluck('subject_id')->unique())->get(['id', 'reason', 'text', 'step'])->keyBy('id');
         $orders = FarmOrder::whereIn('id', $events->map(fn (Event $e) => (int) ($e->meta['order'] ?? 0))->filter()->unique())->get(['id', 'number', 'token', 'status'])->keyBy('id');
         // the generations behind the events: their own (generate, notify, a failure) and the one that made a generated file
         $tokens = $files->where('origin', 'generated')->pluck('origin_ref')->filter()->unique();
@@ -225,6 +231,14 @@ class ActivityStream
             $generation = $e->subject_type === 'generation_request' ? $generations->get($e->subject_id)
                 : ($file?->origin === 'generated' ? $byToken->get($file->origin_ref) : null);
             $detail = $this->detail($e->type, $meta, $file, $intake);
+            if ($e->type === ExitController::TYPE) {
+                $answer = $exits->get($e->subject_id);
+                $detail[] = ExitAnswer::REASONS[(string) ($answer->reason ?? $meta['code'] ?? '')] ?? null;
+                $detail[] = $answer?->text ? '„'.mb_strimwidth((string) $answer->text, 0, 200, '…').'“' : null;
+                $last = self::STEPS[(string) ($meta['step'] ?? '')][1] ?? null;
+                $detail[] = $last ? 'poslední krok: '.mb_strtolower($last) : null;
+                $detail = array_values(array_filter($detail));
+            }
             if ($e->type === 'failed' && $generation?->error) {
                 $detail[] = mb_strimwidth((string) $generation->error, 0, 140, '…');
             }

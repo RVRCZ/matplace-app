@@ -14,6 +14,7 @@ import { FileInfo } from './api';
 import { startParticles, viewerBox, type Particles } from './particles';
 import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
+import { exitStage, exitDone } from './exit_survey';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -39,6 +40,7 @@ export function bootFigure(stage: Stage): void {
     const told = new Set<string>();
     let waiting = 0;
     const step = (name: string, ms?: number): void => {
+        exitStage(name);
         if (told.has(name) || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         const body = new URLSearchParams({ tool: form.dataset.kind || 'figure', step: name });
@@ -508,7 +510,7 @@ export function bootFigure(stage: Stage): void {
     watch(mine, 'consent_seen', hasPhoto); watch(theirs, 'consent_seen', hasPhoto);
     [mine, theirs].forEach((box) => box?.addEventListener('change', () => { if (box.checked) step('consent_on'); }));
     const goOn = [document.getElementById('tool-go'), goBar?.querySelector('[data-bar-button]') ?? null];
-    goOn.forEach((b) => { watch(b, 'cta_seen', isMade); b?.addEventListener('click', () => { ordered = true; }); });
+    goOn.forEach((b) => { watch(b, 'cta_seen', isMade); b?.addEventListener('click', () => { ordered = true; exitDone(); }); });
     ['pointerdown', 'wheel'].forEach((ev) => document.getElementById('tool-viewer')?.parentElement?.addEventListener(ev, () => { if (made) step('model_touch'); }, { passive: true, capture: true }));
     document.querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', () => step('again')));
     ['tool-download', 'tool-download-menu'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => step('dl_click')));

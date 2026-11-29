@@ -214,4 +214,5 @@
     <p data-again-why class="mb-1 text-xs text-ink" hidden></p>
     <button type="button" data-again class="btn-secondary mb-1 w-full text-sm" hidden></button>
 </x-action-bar>
+@include('partials.exit_survey', ['page' => $tool])
 @endsection
