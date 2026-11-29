@@ -106,7 +106,20 @@ export function bootFigure(stage: Stage): void {
     form.addEventListener('input', stale);
     form.addEventListener('figure:filled', stale);
 
-    const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; resized(); };
+    // The fixed price of a statue of the size on the slider (StatuePrice tiers, in the visitor's currency; the server leaves
+    // the element out when the farm is not offered or the prices are off). The tier is the first whose limit holds the size.
+    const priceBox = document.getElementById('figure-price');
+    const priced = (): void => {
+        if (!priceBox) return;
+        const tiers = JSON.parse(priceBox.dataset.tiers ?? '[]') as [number, string][];
+        if (!tiers.length) return;
+        const mm = Number(size.value);
+        const hit = tiers.find(([upTo]) => mm <= upTo + 1e-6);
+        const text = hit ? hit[1] : (priceBox.dataset.over ?? tiers[tiers.length - 1][1]);
+        const out = priceBox.querySelector('[data-price-text]');
+        if (out) out.textContent = (priceBox.dataset.label ?? ':price').replace(':price', text);
+    };
+    const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; priced(); resized(); };
     // After the model is made the slider still means what it says (Roman, 15 Nov 2026: a new size asked for a paid new
     // generation, while the note beside it said the size can be changed later): the model on the stage is shown in
     // that size, the status line and the badge say it, and the order is made with it (ToolPage.orderScale). The file
@@ -184,7 +197,7 @@ export function bootFigure(stage: Stage): void {
         thumbs.classList.toggle('hidden', chosen.length === 0); thumbs.classList.toggle('flex', chosen.length > 0);
         // without the front photo it asks for one again, and there is nothing to make yet; with it the "add photos"
         // button gives way to the sentence about more photos and the places of the free sides
-        document.getElementById('figure-drop-pick')?.classList.toggle('hidden', front);
+        document.getElementById('figure-drop-start')?.classList.toggle('hidden', front);
         document.getElementById('figure-drop-more')?.classList.toggle('hidden', !front || chosen.length === inputs.length);
         if (create) create.disabled = !front;
         // the consent, the limit and the button only once there is a photo to make the model from
@@ -272,6 +285,18 @@ export function bootFigure(stage: Stage): void {
         if (url) void fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => undefined);
     }));
     syncConsent();
+    // Two ways to a photo (Roman, 29 Nov 2026): "upload" opens the picker, "take a photo" (a phone or tablet only; the same
+    // test as imgwindow.ts) opens the camera at once. A shot goes into the same inputs as a picked file, so the checks, the
+    // shrinking and the steps are those of the picker; a computer shows no camera, only the button and the drop.
+    const touch = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
+    document.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));
+    document.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
+    ['figure-shot', 'figure-drop-shot'].forEach((id) => {
+        const shot = document.getElementById(id) as HTMLInputElement | null;
+        if (!shot) return;
+        shot.addEventListener('click', () => step('pick'));
+        shot.addEventListener('change', () => { const f = shot.files?.[0]; shot.value = ''; if (f) put(free(), f); });
+    });
     if (drop) {
         document.getElementById('figure-drop-pick')?.addEventListener('click', () => free().click());
         const area = document.getElementById('tool-empty') ?? drop;

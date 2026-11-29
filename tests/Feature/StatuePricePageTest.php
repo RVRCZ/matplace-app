@@ -1,0 +1,28 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Farm\FarmSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** The fixed price under the size slider of the bust and pet tools (tools/_statue_price.blade.php). */
+class StatuePricePageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_price_shows_only_with_tiers_and_an_open_farm(): void
+    {
+        config(['farm.enabled' => true, 'farm.open' => true, 'farm.public' => true, 'features.marketplace' => false]);
+        app(FarmSettings::class)->set('statue_prices', [[80, 490], [160, 690]]);
+        foreach (['tools.figure', 'tools.pet'] as $route) {
+            $this->get(route($route))->assertOk()->assertSee('id="figure-price"', false)->assertSee('Soška na míru včetně modelu: 690')->assertSee('za kus, bez dopravy')
+                ->assertSee('Nahrát fotku')->assertSee('capture="environment"', false);
+        }
+        config(['farm.open' => false]);
+        $this->get(route('tools.pet'))->assertOk()->assertDontSee('id="figure-price"', false);
+        config(['farm.open' => true]);
+        app(FarmSettings::class)->set('statue_prices', []);
+        $this->get(route('tools.pet'))->assertOk()->assertDontSee('id="figure-price"', false);
+    }
+}

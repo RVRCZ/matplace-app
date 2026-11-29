@@ -98,6 +98,7 @@
             <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.size.hint') }}</span>
             <span id="pet-owner-size" class="mt-1 hidden text-xs font-normal text-ink">{{ __('pet.owner.size') }}</span>
         </label>
+        @include('tools._statue_price', ['mm' => (int) config('ai.default_target_mm', 150)])
 
         <fieldset>
             <legend class="lbl">{{ __('pet.base') }}</legend>

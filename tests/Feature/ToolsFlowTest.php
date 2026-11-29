@@ -540,7 +540,7 @@ class ToolsFlowTest extends TestCase
 
     public function test_tool_pages_address_the_visitor_formally(): void
     {
-        $this->get('/tools/figure')->assertOk()->assertSee('Vyberte nebo vyfoťte fotku')->assertDontSee('Zkus ');
+        $this->get('/tools/figure')->assertOk()->assertSee('Nahrát fotku')->assertDontSee('Zkus ');
         $this->get('/tools/mold')->assertOk()->assertSee('Přetáhněte sem model')->assertDontSee('Přetáhni');
         $this->get('/tools')->assertOk()->assertSee('Nahrajte fotku, za 2 až 4 minuty máte 3D model');
         $this->get('/es/tools/figure')->assertOk()->assertSee('Elija o haga una foto');

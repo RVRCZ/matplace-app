@@ -34,7 +34,7 @@ return [
         'order' => [
             ['q' => 'Kolik stojí vytištěná busta a jak bude velká?', 'farm' => true, 'a' => 'Busta z fotky má pevnou cenu podle velikosti včetně modelu na míru: do 8 cm 490 Kč, do 12 cm 690 Kč, do 16 cm 990 Kč a do 21 cm 1 490 Kč (jeden kus, bez dopravy). Velikost změníte před objednáním a cena se podle ní upraví.'],
             ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Model vzniká 2 až 4 minuty. Tisk busty 80 mm trvá asi hodinu, 150 mm necelé tři hodiny. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů.'],
-            ['q' => 'Z čeho a v jaké barvě se busta tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Na figurky se hodí matné odstíny, na kterých jsou vrstvy tisku méně vidět.'],
+            ['q' => 'Z čeho a v jaké barvě se busta tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Na sošky se hodí matné odstíny, na kterých jsou vrstvy tisku méně vidět.'],
             ['q' => 'Co když se mi model nelíbí?', 'a' => 'Model si nejdřív prohlédnete ve 3D. V rámci denního limitu (:guest bez účtu, :account s účtem) můžete zkusit jinou fotku; podstavec, jméno a věnování změníte i bez nového generování.'],
             ['q' => 'Mohu model stáhnout a vytisknout sám?', 'a' => 'Ano, jako STL nebo projekt pro svou tiskárnu. Busty, které jsme tiskli, podpěry nepotřebovaly; kontrola v kalkulaci to u vašeho modelu ověří.'],
             ['q' => 'Jak výtisk dostanu?', 'farm' => true, 'a' => 'Pošleme ho Zásilkovnou na výdejní místo nebo na adresu v EU (v Česku od :cz_point). Jakmile balík předáme, přijde e-mail s odkazem na sledování zásilky.'],
@@ -42,22 +42,22 @@ return [
         'who' => [
             ['t' => 'Dárek s osobním věnováním', 'text' => 'Busta 120 mm se jménem a věnováním na podstavci, k narozeninám, k výročí nebo jako poděkování. Vejde se na poličku i na pracovní stůl.'],
             ['t' => 'Kolega, trenér, učitelka', 'text' => 'Na rozlučku nebo konec sezóny: jedna fotka zepředu stačí, podpis týmu se vejde na podstavec.'],
-            ['t' => 'Sami pro sebe', 'text' => 'Vlastní figurka 80 mm na stůl nebo jako předloha pro malování akrylovými barvami.'],
+            ['t' => 'Sami pro sebe', 'text' => 'Vlastní soška 80 mm na stůl nebo jako předloha pro malování akrylovými barvami.'],
         ],
     ],
 
     'pet' => [
         'order' => [
-            ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Model vzniká 2 až 4 minuty, tisk figurky podle velikosti hodinu až tři. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů.'],
-            ['q' => 'Z čeho a v jaké barvě se figurka tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Srst a detaily nese tvar, ne barva; matné odstíny je ukážou nejlépe.'],
+            ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Model vzniká 2 až 4 minuty, tisk sošky podle velikosti hodinu až tři. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů.'],
+            ['q' => 'Z čeho a v jaké barvě se soška tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Srst a detaily nese tvar, ne barva; matné odstíny je ukážou nejlépe.'],
             ['q' => 'Co když se mi model nelíbí?', 'a' => 'Model si nejdřív prohlédnete ve 3D. V rámci denního limitu (:guest bez účtu, :account s účtem) můžete zkusit jinou fotku nebo jiný styl; podstavec změníte i bez nového generování.'],
             ['q' => 'Mohu model stáhnout a vytisknout sám?', 'a' => 'Ano, jako STL nebo projekt pro svou tiskárnu. Kontrola v kalkulaci upozorní na tenké nohy, uši nebo ocas, které by se tiskly špatně.'],
             ['q' => 'Jak výtisk dostanu?', 'farm' => true, 'a' => 'Pošleme ho Zásilkovnou na výdejní místo nebo na adresu v EU (v Česku od :cz_point). Jakmile balík předáme, přijde e-mail s odkazem na sledování zásilky.'],
         ],
         'who' => [
-            ['t' => 'Dárek pro pejskaře a kočičkáře', 'text' => 'Figurka 80 až 100 mm se jménem zvířete na podstavci, na poličku nebo vedle misky.'],
+            ['t' => 'Dárek pro pejskaře a kočičkáře', 'text' => 'Soška 80 až 100 mm se jménem zvířete na podstavci, na poličku nebo vedle misky.'],
             ['t' => 'Na památku', 'text' => 'Z oblíbené fotky mazlíčka, který už není s vámi. Stačí jedna ostrá fotka celé postavy z boku nebo zepředu.'],
-            ['t' => 'Do auta nebo na stůl', 'text' => 'Menší figurka kolem 60 mm, která se vejde k monitoru nebo na palubní desku.'],
+            ['t' => 'Do auta nebo na stůl', 'text' => 'Menší soška kolem 60 mm, která se vejde k monitoru nebo na palubní desku.'],
         ],
     ],
 
