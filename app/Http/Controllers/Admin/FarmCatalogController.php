@@ -634,6 +634,16 @@ class FarmCatalogController extends Controller
             'alert_email' => ['nullable', 'email'],   // the watch (docs/AU.md)
             'qualities' => ['required', 'json'],
             'strengths' => ['required', 'json'],
+            'statue_prices' => ['nullable', 'json', function ($attr, $value, $fail) {
+                $list = json_decode((string) $value, true);
+                $ok = is_array($list) && array_is_list($list);
+                foreach ($ok ? $list : [] as $pair) {
+                    $ok = $ok && is_array($pair) && array_is_list($pair) && count($pair) === 2 && is_numeric($pair[0]) && is_numeric($pair[1]) && $pair[0] > 0 && $pair[1] > 0;
+                }
+                if (! $ok) {
+                    $fail('Pevné ceny sošek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo [].');
+                }
+            }],
             // the home page's router (docs/AN.md §22): an empty date takes the Christmas line off the page
             'christmas_deadline' => ['nullable', 'date_format:Y-m-d'],
             'intake_reply_hours' => ['nullable', 'integer', 'min:1', 'max:168'],
@@ -658,6 +668,12 @@ class FarmCatalogController extends Controller
         $data['topup_amounts'] = array_values(array_filter(array_map('intval', preg_split('/[\s,;]+/', $data['topup_amounts']))));
         $data['qualities'] = json_decode($data['qualities'], true);
         $data['strengths'] = json_decode($data['strengths'], true);
+        // a form without the box (an older one) keeps the tiers; "[]" switches the fixed prices off
+        if (isset($data['statue_prices'])) {
+            $data['statue_prices'] = json_decode($data['statue_prices'], true);
+        } else {
+            unset($data['statue_prices']);
+        }
         $data['require_approval'] = $request->boolean('require_approval');
         $data['auto_reprint_start'] = $request->boolean('auto_reprint_start');
         $data['marketplace'] = $request->boolean('marketplace');

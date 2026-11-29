@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
 /** Everything the customer can do with a farm order before it is paid: create, change presets, see colours and price. */
 final class OrderService
 {
-    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons) {}
+    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues) {}
 
     /**
      * Nothing is sliced before the customer asks for the price (`farm.slice_on_demand`, docs/AN.md §26): the order is
@@ -866,7 +866,7 @@ final class OrderService
         $currency = strtoupper((string) ($currency ?: $order->currency ?: Money::CZK));
         $country = Shipping::isLocal($delivery) ? 'CZ' : strtoupper((string) ($country ?: ($order->shipping_address['country'] ?? 'CZ')));
 
-        $price = $this->withRoyalty($order, $this->prices->price((int) $order->est_minutes, (float) $order->est_grams, [
+        $price = $this->prices->price((int) $order->est_minutes, (float) $order->est_grams, [
             'hourly_rate' => $printer->hourly_rate ?? (float) $this->settings->get('hourly_rate'),
             'price_per_gram' => (float) $material->price_per_gram,
             'fixed_fee' => (float) $this->settings->get('fixed_fee'),
@@ -876,7 +876,8 @@ final class OrderService
             'time_factor' => $printer->time_factor,
             'weight_factor' => $printer->weight_factor,
             'currency' => Money::CZK,
-        ]));
+        ]);
+        $price = $this->withRoyalty($order, $this->withStatuePrice($order, $price));
         $parcel = $this->shipping->price($delivery, $country, $this->shipping->parcelGrams($order), $currency);
 
         // THE one place a price is made: a usable discount code takes its share off the print price here (App\Domain\Affiliate\Coupons),
@@ -886,6 +887,29 @@ final class OrderService
         return $breakdown + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
             // a plate of several filaments: how often the machine changes the spool (the purge is in the grams already; the time in the minutes)
             'changes' => (int) ($order->slice_result['changes'] ?? 0)];
+    }
+
+    /**
+     * A statue made from a photo costs the fixed price of its size (StatuePrice) when that is more than the computed one.
+     * The lines stay consistent: the fixed line grows by the difference, so time + material + fixed = net and net + vat = print price.
+     *
+     * @param  array<string,mixed>  $price  computed in crowns
+     * @return array<string,mixed>
+     */
+    private function withStatuePrice(FarmOrder $order, array $price): array
+    {
+        $statue = $this->statues->forOrder($order);
+        if (! $statue || (float) $statue['total'] <= (float) $price['print_total']) {
+            return $price;
+        }
+        $total = (float) $statue['total'];
+        $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
+
+        return [
+            'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
+            'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
+            'total' => round($total + (float) $price['shipping'], 2), 'statue' => $statue,
+        ] + $price;
     }
 
     /**

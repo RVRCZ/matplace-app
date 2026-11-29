@@ -127,6 +127,7 @@
         <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <label class="{{ $lb }}">Předvolby kvality (JSON: klíč → layer_mm; klíč = procesní profil tiskárny)<textarea name="qualities" rows="6" required class="{{ $in }} font-mono text-xs">{{ old('qualities', $json($settings['qualities'])) }}</textarea></label>
             <label class="{{ $lb }}">Předvolby pevnosti (JSON: klíč → infill %)<textarea name="strengths" rows="6" required class="{{ $in }} font-mono text-xs">{{ old('strengths', $json($settings['strengths'])) }}</textarea></label>
+            <label class="{{ $lb }}">Pevné ceny sošek z fotky (JSON: [[do mm, cena Kč s DPH za kus], …]; [] = vypnuto)<textarea name="statue_prices" rows="3" required class="{{ $in }} font-mono text-xs">{{ old('statue_prices', json_encode($settings['statue_prices'])) }}</textarea></label>
         </div>
     </section>
 

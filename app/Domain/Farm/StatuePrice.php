@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Domain\Farm;
+
+use App\Engines\DTO\Dimensions;
+use App\Models\FarmOrder;
+use App\Models\GenerationRequest;
+use App\Models\ModelFile;
+
+/**
+ * Fixed prices of statues made from a photo (bust, whole figure, pet), by the model's largest dimension (decided 29 Nov 2026:
+ * the computed price of a statue was around 200 Kč). The tiers are the setting `statue_prices`, pairs [up to mm, CZK with VAT
+ * per piece]; an empty list switches the feature off. Everything else keeps the computed price.
+ */
+final class StatuePrice
+{
+    public const KINDS = ['bust', 'figure', 'pet'];
+
+    public function __construct(private readonly FarmSettings $settings) {}
+
+    /** @return list<array{0: float, 1: float}> valid pairs, smallest size first */
+    public function tiers(): array
+    {
+        $out = [];
+        foreach ((array) $this->settings->get('statue_prices') as $pair) {
+            if (is_array($pair) && count($pair) === 2 && is_numeric($pair[0] ?? null) && is_numeric($pair[1] ?? null) && $pair[0] > 0 && $pair[1] > 0) {
+                $out[] = [(float) $pair[0], (float) $pair[1]];
+            }
+        }
+        usort($out, fn ($a, $b) => $a[0] <=> $b[0]);
+
+        return $out;
+    }
+
+    /**
+     * bust | figure | pet when the model is a statue made from a photo, else null. A coloured twin (origin `paint`, origin_ref = the
+     * source's uuid) is followed to its source. Every photo generation records its kind (GenerationService::fromPhoto).
+     */
+    public function kindOf(?ModelFile $file): ?string
+    {
+        for ($hops = 0; $file && $hops < 5; $hops++) {
+            if ($file->origin === 'generated' && $file->origin_ref) {
+                $kind = GenerationRequest::where('token', $file->origin_ref)->first()?->description['kind'] ?? null;
+
+                return in_array($kind, self::KINDS, true) ? $kind : null;
+            }
+            if ($file->origin !== 'paint' || ! $file->origin_ref) {
+                return null;
+            }
+            $file = ModelFile::where('uuid', $file->origin_ref)->first();
+        }
+
+        return null;
+    }
+
+    /** @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null */
+    public function forOrder(FarmOrder $order): ?array
+    {
+        $tiers = $this->tiers();
+        if (! $tiers || ! ($kind = $this->kindOf($order->modelFile))) {
+            return null;
+        }
+        $box = $order->check['piece_dims'] ?? $order->check['dims'] ?? null;
+        $dims = is_array($box) ? Dimensions::fromArray($box)
+            : (is_array($order->modelFile?->bbox) ? Dimensions::fromArray($order->modelFile->bbox)->scaled((float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1)) : null);
+        if (! $dims || $dims->max() <= 0) {
+            return null;
+        }
+        $size = $dims->max();
+        // above the last tier the computed price applies, never under the last tier's price (a floor)
+        $unit = end($tiers)[1];
+        foreach ($tiers as [$upTo, $price]) {
+            if ($size <= $upTo + 1e-6) {
+                $unit = $price;
+                break;
+            }
+        }
+        $copies = max(1, (int) $order->copies);
+
+        return ['kind' => $kind, 'size_mm' => round($size, 1), 'unit' => $unit, 'copies' => $copies, 'total' => round($unit * $copies, 2)];
+    }
+}
