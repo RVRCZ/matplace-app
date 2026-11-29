@@ -852,7 +852,8 @@ class PrepareFarmOrder implements ShouldQueue
 
     /**
      * Where the prime tower goes on a plate whose parts stay where the tool laid them (`size` = their bounds together,
-     * centred on the bed): the free band below them when it is deep enough for the tower, else the band left of them
+     * centred on the bed): the free band behind them (the far edge of the bed: the cameras look from the front, and a tower
+     * in front of the print stood between the camera and the bust, Roman 29 Nov 2026) when it is deep enough for the tower, else the band left of them
      * when it is wide enough for it, else the parts are pushed off the band that can be made deep enough, and the
      * tower goes there. Null when no band can hold it: Orca puts the tower where its profile says (the top left,
      * 15/220) and stops when it lands on a part (the medal, 19 Oct 2026: "gcode path conflicts between WipeTower
@@ -865,20 +866,20 @@ class PrepareFarmOrder implements ShouldQueue
     {
         $t = self::TOWER;
         $depth = $t['depth_per_filament'] * max(1, $filaments - 1);
-        $needY = $depth + 2 * $t['brim'] + $t['gap'];     // below the parts: the tower's depth runs across the band
+        $needY = $depth + 2 * $t['brim'] + $t['gap'];     // behind the parts: the tower's depth runs across the band
         $needX = $t['width'] + 2 * $t['brim'] + $t['gap'];   // left of the parts: its width does
         $bandY = ($bed->y - $size[1]) / 2 - $margin;     // the free room on either side once the parts are centred
         $bandX = ($bed->x - $size[0]) / 2 - $margin;
-        $below = ['x' => round($bed->x / 2 - $t['width'] / 2, 2), 'y' => round($margin + $t['brim'], 2)];
+        $behind = ['x' => round($bed->x / 2 - $t['width'] / 2, 2), 'y' => round($bed->y - $margin - $t['brim'] - $depth, 2)];
         $left = ['x' => round($margin + $t['brim'], 2), 'y' => round($bed->y / 2 - $depth / 2, 2)];
         if ($bandY >= $needY) {
-            return $below + ['shift' => [0.0, 0.0]];
+            return $behind + ['shift' => [0.0, 0.0]];
         }
         if ($bandX >= $needX) {
             return $left + ['shift' => [0.0, 0.0]];
         }
         if (2 * $bandY >= $needY) {
-            return $below + ['shift' => [0.0, round($needY - $bandY, 2)]];   // pushed up: the band below grows to what the tower needs
+            return $behind + ['shift' => [0.0, -round($needY - $bandY, 2)]];   // pushed to the front: the band behind grows to what the tower needs
         }
         if (2 * $bandX >= $needX) {
             return $left + ['shift' => [round($needX - $bandX, 2), 0.0]];

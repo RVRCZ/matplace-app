@@ -259,13 +259,13 @@ class FarmOnePlateCopiesTest extends TestCase
         $this->assertTrue($order->onePlate(), json_encode($order->timings));
         $this->assertSame([1, 4], [$order->plates, $order->plate_copies]);
         $this->assertSame([2, 2], $order->slice_params['copies_grid']['grid']);
-        // the tower: on, below the set, its spot in the process; the set pushed up when the band needs it (small pieces: not)
+        // the tower: on, behind the set, its spot in the process; the set pushed to the front when the band needs it (small pieces: not)
         $tower = $order->slice_params['tower'];
         $this->assertNotNull($tower);
         $this->assertSame('1', $order->slice_params['overrides']['process']['enable_prime_tower']);
         $this->assertSame([(string) $tower['x']], $order->slice_params['overrides']['process']['wipe_tower_x']);
         $this->assertSame([(string) $tower['y']], $order->slice_params['overrides']['process']['wipe_tower_y']);
-        $this->assertSame(7.0, (float) $tower['y'], 'below the pieces: the bed margin and the brim');
+        $this->assertSame(231.0, (float) $tower['y'], 'behind the pieces, at the far edge: the bed less the margin, the brim and the depth');
         $this->assertEquals([0, 0], $tower['shift']);
         $this->assertGreaterThan(0, $order->slice_result['changes']);
         $this->assertCount(4, $this->items(Storage::disk('farm')->path($order->dir().'/plate.3mf')));

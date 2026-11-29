@@ -21,19 +21,21 @@ final class OnePlateTowerTest extends TestCase
         $this->bed = new Dimensions(260, 260, 260);
     }
 
-    public function test_the_tower_goes_below_small_parts_in_the_middle(): void
+    public function test_the_tower_goes_behind_small_parts_in_the_middle(): void
     {
         $spot = PrepareFarmOrder::towerSpot([60.0, 60.0, 3.0], $this->bed, 5.0, 2);
-        $this->assertSame(['x' => 117.5, 'y' => 10.0, 'shift' => [0.0, 0.0]], $spot);
+        // behind the parts, at the far edge: the cameras look from the front (Roman, 29 Nov 2026: the tower stood before the bust)
+        $this->assertSame(['x' => 117.5, 'y' => 238.0, 'shift' => [0.0, 0.0]], $spot);
     }
 
-    public function test_the_medal_keeps_its_place_and_the_tower_takes_the_band_below(): void
+    public function test_the_medal_keeps_its_place_and_the_tower_takes_the_band_behind(): void
     {
-        // the medal of 19 Oct 2026: 195 × 176.5 mm on the Kobra X; the band below it is 36.75 mm with a 5 mm margin
+        // the medal of 19 Oct 2026: 195 × 176.5 mm on the Kobra X; the band behind it is 36.75 mm with a 5 mm margin
         $spot = PrepareFarmOrder::towerSpot([195.0, 176.5, 4.4], $this->bed, 5.0, 2);
         $this->assertSame([0.0, 0.0], $spot['shift']);
-        $this->assertSame(10.0, $spot['y']);
-        $this->assertLessThan(260 - 176.5, $spot['y'] + 9 + 5, 'the tower (9 mm deep for two filaments) stays off the medal');
+        $this->assertSame(238.0, $spot['y']);
+        $this->assertGreaterThan(130 + 176.5 / 2, $spot['y'] - 5, 'the tower with its brim stays off the medal');
+        $this->assertLessThanOrEqual(260 - 5, $spot['y'] + 12 + 5, 'and on the bed');
     }
 
     public function test_tall_parts_send_the_tower_to_the_left_band(): void
@@ -46,10 +48,10 @@ final class OnePlateTowerTest extends TestCase
 
     public function test_a_tight_plate_is_pushed_off_the_band_the_tower_takes(): void
     {
-        // 220 deep: 15 mm free above and below, the tower of two filaments needs 25 below; the parts move up 10
+        // 220 deep: 15 mm free in front and behind, the tower of two filaments needs 25 behind; the parts move 10 to the front
         $spot = PrepareFarmOrder::towerSpot([200.0, 220.0, 10.0], $this->bed, 5.0, 2);
-        $this->assertSame(['x' => 117.5, 'y' => 10.0, 'shift' => [0.0, 10.0]], $spot);
-        // 230 deep: 10 mm free, 20 together is too little below; 25 mm left and right, 50 together take the 38 the tower needs
+        $this->assertSame(['x' => 117.5, 'y' => 238.0, 'shift' => [0.0, -10.0]], $spot);
+        // 230 deep: 10 mm free, 20 together is too little behind; 25 mm left and right, 50 together take the 38 the tower needs
         $spot = PrepareFarmOrder::towerSpot([200.0, 230.0, 10.0], $this->bed, 5.0, 2);
         $this->assertSame(['x' => 10.0, 'y' => 124.0, 'shift' => [13.0, 0.0]], $spot);
     }
@@ -59,7 +61,8 @@ final class OnePlateTowerTest extends TestCase
         $two = PrepareFarmOrder::towerSpot([200.0, 200.0, 10.0], $this->bed, 5.0, 2);
         $four = PrepareFarmOrder::towerSpot([200.0, 200.0, 10.0], $this->bed, 5.0, 4);
         $this->assertSame([0.0, 0.0], $two['shift']);
-        $this->assertSame([0.0, 24.0], $four['shift'], '36 + 13 = 49 mm needed, 25 free: pushed up by 24');
+        $this->assertSame([0.0, -24.0], $four['shift'], '36 + 13 = 49 mm needed, 25 free: pushed to the front by 24');
+        $this->assertSame(214.0, $four['y']);
     }
 
     public function test_a_plate_the_parts_fill_has_no_room_for_the_tower(): void
