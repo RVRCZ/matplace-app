@@ -345,3 +345,20 @@ Společné kusy navrhla session 3 v commitu 19dfe46c: třídy v `app.css`, `reso
 - Spodek přilepeného sloupce je nad lištami, až když se stránka odroluje pod hlavičku. Hned po načtení sloupec
   začíná pod hlavičkou na 113 px.
 - Nové texty: `lang/src/layout_order.json` má teď 8 klíčů.
+
+## 6. Host s e-mailem účtu v jiné měně (29. 11. 2026)
+
+Účet má jednu měnu, daná první řádkou účtu (`users.currency`, `CreditTransaction::booted`). Host, který na pokladně napsal
+e‑mail existujícího účtu vedeného v EUR a zaplatil 99 Kč, dostal peníze stržené, ale `Wallet::topUp` skončil na
+`CurrencyMismatch`, zakázka zůstala `sliced` a zákazník se nic nedozvěděl.
+
+- Teď se to řeší **před platbou**. `OrderController::checkout` si e‑mail hosta zapíše do relace (`farm.guest_email`) a
+  `currencyFor` ho pro zakázku bez účtu čte: má-li účet toho e‑mailu pevnou měnu, zakázka se počítá v ní (stejně jako
+  `quote` a `status`, takže stránka ukáže novou celkovou cenu).
+- První stisk tedy skončí běžným `price_changed` (422, žádný `Payment`, nic nejde k bráně) s větou
+  `farm.refuse.account_currency` („na tento e‑mail máme účet v EUR, nová cena je …“). Stránka cenu přepočte a zákazník
+  potvrdí podruhé, už v měně účtu. Účet bez měny (žádný pohyb peněz) a účet ve stejné měně jdou rovnou ke kartě.
+- Jiný e‑mail v poli po přepočtu vrátí měnu návštěvníka stejnou cestou (další `price_changed`).
+- `CurrencyMismatch` ve webhooku (`CreditController::webhook`) zůstává jako záchranná síť (dvě otevřené platby ve dvou
+  měnách); řeší ji člověk (vrácení u brány).
+- Test: `FarmGuestCheckoutTest` (měna jiná / stejná / bez měny).

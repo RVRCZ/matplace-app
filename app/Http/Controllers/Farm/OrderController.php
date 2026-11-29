@@ -38,6 +38,7 @@ use App\Models\FarmPrinterSlot;
 use App\Models\Intake;
 use App\Models\ModelFile;
 use App\Models\Payment;
+use App\Models\User;
 use App\Support\Bots;
 use App\Support\Countries;
 use App\Support\Currency;
@@ -826,6 +827,11 @@ class OrderController extends Controller
             return response()->json(['error' => 'promo_'.$reason, 'message' => __('farm.promo.refuse.'.$reason)], 422);
         }
 
+        // an e-mail of an account kept in another currency: the order is priced in that one from here on (currencyFor), so
+        // the first press ends in price_changed and the page shows the new total; nothing goes to the gateway before the customer confirms it
+        $accountCurrency = $guest ? $this->guestAccountCurrency($request) : null;
+        $switched = $accountCurrency !== null && $accountCurrency !== Currency::current();
+
         try {
             // a guest's order holds no credit (Wallet::hold): the card pays all of it
             return $this->payFromRequest($request, $order, $flow, $videos, $data);
@@ -850,8 +856,10 @@ class OrderController extends Controller
             return response()->json(['checkout_url' => $url, 'amount' => $amount, 'currency' => $e->currency]);
         } catch (FarmRefusal $e) {
             Track::event('failed', $order->modelFile, ['step' => 'checkout', 'code' => $e->reason, 'order' => $order->id]);
+            // the same refusal (the page asks the price again), told with the reason: the currency changed under the customer
+            $message = $switched && $e->reason === 'price_changed' ? __('farm.refuse.account_currency', ['currency' => $accountCurrency] + $e->data) : $e->text();
 
-            return response()->json(['error' => $e->reason, 'message' => $e->text()] + $e->data, 422);
+            return response()->json(['error' => $e->reason, 'message' => $message] + $e->data, 422);
         }
     }
 
@@ -1023,11 +1031,25 @@ class OrderController extends Controller
         if ($order->paid_at !== null) {
             return (string) $order->currency;
         }
-        // a guest's order: the currency its visitor sees prices in, until the payment fixes it
+        // a guest's order: the currency its visitor sees prices in, until the payment fixes it, or the one of the account
+        // the typed e-mail belongs to (the card payment goes to that account, which keeps one currency for good)
         $mine = $order->user_id === null ? $request->user() === null : $request->user()?->id === $order->user_id;
         $owner = $order->user_id === null ? null : ($mine ? $request->user() : $order->user);
+        $accountCurrency = $mine && $order->user_id === null ? $this->guestAccountCurrency($request) : null;
 
-        return (string) ($owner?->currency ?: ($mine ? Currency::current($owner) : $order->currency));
+        return (string) ($owner?->currency ?: ($mine ? ($accountCurrency ?: Currency::current($owner)) : $order->currency));
+    }
+
+    /**
+     * The currency of the account the e-mail a guest typed at the checkout belongs to, once money has moved on it. Null
+     * without such an e-mail or account, or while the account has no currency yet. Without it the card would be paid
+     * in the visitor's currency and the webhook could not credit the account (CurrencyMismatch): money taken, order unpaid.
+     */
+    private function guestAccountCurrency(Request $request): ?string
+    {
+        $email = $request->hasSession() ? strtolower(trim((string) $request->session()->get('farm.guest_email'))) : '';
+
+        return $email === '' ? null : (User::where('email', $email)->value('currency') ?: null);
     }
 
     /**

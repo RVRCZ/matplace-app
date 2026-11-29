@@ -254,6 +254,7 @@ return [
         'too_many_triangles' => 'Model má přes :max milionů trojúhelníků, to naše tiskárny nespočítají. Zmenšete počet trojúhelníků v programu (Blender: Decimate, Meshmixer: Reduce) a nahrajte ho znovu.',
         'filament_low' => 'Na téhle cívce už není dost materiálu. Vyberte prosím jinou barvu.',
         'price_changed' => 'Cena se mezitím změnila na :total. Zkontrolujte ji prosím a potvrďte znovu.',
+        'account_currency' => 'Na tento e-mail už máme účet vedený v měně :currency, proto zakázku počítáme v ní: nová cena je :total. Zkontrolujte ji prosím a potvrďte znovu.',
         'credit' => 'Na účtu je o :missing méně, než zakázka stojí. Rozdíl zaplatíte kartou tlačítkem na stránce zakázky.',
         'slot_kind' => 'V tomhle slotu je jiný druh materiálu, než který ladíte.',
         'no_python' => 'Generátor testovacích objektů není na serveru k dispozici.',

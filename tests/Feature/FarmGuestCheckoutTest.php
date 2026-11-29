@@ -254,6 +254,45 @@ class FarmGuestCheckoutTest extends TestCase
         $this->stranger()->actingAs($owner)->getJson("/farm/orders/{$order->token}/status")->assertOk();
     }
 
+    public function test_an_e_mail_of_an_account_in_another_currency_is_priced_in_that_currency_before_any_card_is_asked_for(): void
+    {
+        $owner = User::factory()->create(['email' => 'euro@example.com']);
+        $owner->forceFill(['currency' => 'EUR'])->save();
+        $order = $this->guestOrder();
+
+        // the page shows crowns; the e-mail's account keeps euros: nothing goes to the gateway, the price is told in euros
+        $refused = $this->checkout($order, ['email' => 'euro@example.com'])->assertStatus(422)->assertJsonPath('error', 'price_changed');
+        $this->assertStringContainsString('EUR', (string) $refused->json('message'));
+        $this->assertSame(0, Payment::count(), 'no payment, so no money taken that the account could not receive');
+        $this->assertNull($order->refresh()->paid_at);
+
+        // the page asks again and shows the new total in euros
+        $state = $this->asGuest()->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertSame('EUR', $state['currency']);
+
+        // confirmed: the card is charged in euros and the account gets the money and the order
+        $this->checkout($order, ['email' => 'euro@example.com'])->assertOk()->assertJsonPath('currency', 'EUR');
+        $payment = Payment::firstOrFail();
+        $this->assertSame('EUR', $payment->currency);
+        $this->bankConfirms($payment);
+        $order->refresh();
+        $this->assertSame($owner->id, $order->user_id);
+        $this->assertContains($order->status, ['paid', 'queued']);
+        $this->assertSame('EUR', $order->currency);
+    }
+
+    public function test_an_e_mail_of_an_account_in_the_same_currency_or_without_one_goes_to_the_card_at_once(): void
+    {
+        $crowns = User::factory()->create(['email' => 'kc@example.com']);
+        $crowns->forceFill(['currency' => 'CZK'])->save();
+        User::factory()->create(['email' => 'nova@example.com']);   // no money has moved: no currency yet
+
+        $this->checkout($this->guestOrder(), ['email' => 'kc@example.com'])->assertOk()->assertJsonPath('currency', 'CZK');
+        $this->checkout($this->guestOrder(), ['email' => 'nova@example.com'])->assertOk();
+        $this->checkout($this->guestOrder(), ['email' => 'nobody@example.com'])->assertOk();
+        $this->assertSame(3, Payment::count());
+    }
+
     public function test_signing_in_takes_the_guest_order_into_the_account(): void
     {
         $user = User::factory()->create(['email' => 'prihlasim@example.com', 'password' => 'heslo1234']);

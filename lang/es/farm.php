@@ -254,6 +254,7 @@ return [
         'too_many_triangles' => 'El modelo tiene más de :max millones de triángulos, más de lo que nuestras impresoras pueden calcular. Reduzca los triángulos en un programa (Blender: Decimate, Meshmixer: Reduce) y súbalo de nuevo.',
         'filament_low' => 'No queda suficiente material en esta bobina. Elija otro color.',
         'price_changed' => 'Entretanto el precio ha cambiado a :total. Revíselo y confirme de nuevo.',
+        'account_currency' => 'Este correo ya tiene una cuenta en :currency, así que el pedido se calcula en esa moneda: el nuevo precio es :total. Revíselo y confirme de nuevo.',
         'credit' => 'En su cuenta hay :missing menos de lo que cuesta el pedido. La diferencia la paga con tarjeta con el botón de la página del pedido.',
         'slot_kind' => 'Esta ranura contiene otro tipo de material que el que se está ajustando.',
         'no_python' => 'El generador de objetos de prueba no está disponible en el servidor.',
