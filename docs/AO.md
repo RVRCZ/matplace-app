@@ -296,8 +296,9 @@ Společné kusy navrhla session 3 v commitu 19dfe46c: třídy v `app.css`, `reso
 - **Po zaplacení na telefonu (Roman, 29. 11. 2026).** Karta s modelem zůstává přišpendlená nahoře (`data-pin`) i ve stavech
   `paid`, `queued` a `printing` (canvas 36 vh jako při volbě barev); stav, průběh, kamera a zbytek rolují pod ní. Běžící tisk
   (`status printing` a úloha `sent|printing|paused|unknown`) ukazuje model rostoucí do výšky podle hlášeného průběhu:
-  `viewer.setPrinting(true, progress 0–1)` – pevná část stoupá plynule k poslednímu hlášení, tryska jezdí po pokládané
-  vrstvě, duch celku nad tím. Bez průběhu (řez) běží dosavadní smyčka.
+  `viewer.setPrinting(true, progress 0–1)` – pevná část stoupá plynule k poslednímu hlášení, duch celku nad tím, **bez
+  trysky** (Roman, 29. 11. 2026: tisk trvá hodiny a přibývá po kouscích, kdo se podívá, vidí, kam stojí). Bez průběhu
+  (řez) běží dosavadní smyčka s tryskou.
 - **Přepočítat a volby.** Během přepočtu zůstanou stará čísla a krabice s placením na místě, jen zašedlé
   (`opacity-50`, placení `inert`). Stránka pod prstem se nezmenší a nic neposkočí. Nová cena dostane prstenec
   (`flash`) na kartě, nová částka v liště taky. Chyba přepočtu se ukáže v kartě a na telefonu vjede do okna.
