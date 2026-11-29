@@ -2626,7 +2626,11 @@ umí 7 barev, my dovolíme jen 4.“
   všechny pozice stroje v pořadí obsluhy (`OrderService::positionsOf`): `label` („Stojan 1“, „ACE 2“), cívka (barva, druh,
   hex, foto, kód), `main` (pozice hlavní barvy), `offer` (smí tisknout díl vedle hlavní barvy = přesně to, co dává
   `secondSpools`) a `reason`, proč ne: `empty`, `main` (hlavní barva nebo její druhá cívka), `off` (slot, barva nebo druh
-  vypnutý), `kind` (jiná rodina plastu), `manual_only`, `low` (≤ 30 g).
+  vypnutý), `kind` (jiná rodina plastu), `manual_only`, `low` (méně než `MIN_SPOOL_G` = 50 g, stejná hranice jako u první
+  barvy; do 29. 11. 2026 to bylo ≤ 30 g a černá s 31 g se nabízela v sadách Kobry X). Cívka pod hranicí v sadách není vůbec.
+  Cívka, která má míň, než potřebuje konkrétní díl (gramy dílu × 1,05 + 5 jako u `enough` první barvy), nese v `machines[].colors`
+  `short_for` = klíče těch dílů; stránka ji v řádku takového dílu zašedne s důvodem „málo materiálu“ a při předvolbě ani při
+  přepnutí sady ji pro ten díl nevybere.
 - **Názvy pozic** (`App\Domain\Farm\SpoolPositions`) podle `machineName()` z profilu stroje: Kobra X = stojan a pak ACE po
   čtyřech (7 → Stojan 1 až 3, ACE 1 až 4; 4 → Stojan 1 až 4; 11 → + ACE2 1 až 4), ostatní Kobry = ACE 1 až 4, ACE2 1 až 4,
   jiný stroj = Pozice n. Admin může každé pozici dát vlastní název (`farm_printer_slots.label`, migrace

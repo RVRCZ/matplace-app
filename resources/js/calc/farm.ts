@@ -28,7 +28,8 @@ interface EstimateCfg { volume_mm3: number; area_mm2: number | null; overhang_sh
 /** A spool for a second colour or a part; `main` names the first colour's slot on its machine when it sits in another machine than the chosen spool. */
 interface Second { slot: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; main?: number | null }
 /** One spool of a machine that holds the first colour (by parts): the colour it is, and its slot there. */
-interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null }
+/** `short_for`: the parts (their keys) this spool has not enough filament for, once they are sliced (a purge line and a reserve counted). */
+interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; short_for?: string[] }
 /** One spool position of a machine in the operator's order (docs/AL.md §19): what sits in it, whether it may print a part next to the first colour (`offer`) and, when not, why (`reason`). */
 interface Position { slot: number; n: number; label: string; color_id: number | null; name: string | null; kind: string | null; hex: string | null; finish?: string | null; photo: string | null; code?: string | null; main: boolean; offer: boolean; reason: string | null }
 /** What a tile of the colour chooser shows (docs/AL.md §20): the name, the kind, a part's position (`where`), the admin's codes, why it cannot be chosen (`reason`), a badge ("preselected"), the small mark of the start. */
@@ -805,13 +806,13 @@ export function bootFarmOrder(): void {
          */
         if (free && c && c.color_id !== undefined && machine && any) {
             const mainId = c.color_id;
-            interface Member { id: number; name: string; kind: string; hex: string; photo: string | null }
+            interface Member { id: number; name: string; kind: string; hex: string; photo: string | null; shortFor: string[] }
             interface ColourSet { key: string; printers: string[]; members: Member[] }
             const keyOf = (m: Machine): string => m.key ?? String(m.main);
             const sets: ColourSet[] = [];
             state.colors.forEach((x) => (x.machines ?? []).forEach((m) => {
                 if (x.color_id === undefined || !m.colors.length) return;
-                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, photo: x.photo }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo }))]
+                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, photo: x.photo, shortFor: [] }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo, shortFor: o.short_for ?? [] }))]
                     .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.id - b.id);
                 const key = members.map((a) => a.id).join(',');
                 const known = sets.find((t) => t.key === key);
@@ -828,9 +829,12 @@ export function bootFarmOrder(): void {
             const hereKey = [mainId, ...machine.colors.map((o) => o.color_id)].filter((a, i, all) => all.indexOf(a) === i).sort((a, b) => a - b).join(',');
             const current = sets.find((t) => t.key === hereKey) ?? sets.find((t) => t.printers.includes(here)) ?? null;
             // the rows: the first colour, then the parts or the layers, each with the colour it has now
-            const rows: { label: string; hex: string | null; id: number }[] = [];
-            if (byParts) parts.forEach((p) => rows.push({ label: p.label, hex: p.hex, id: partColours[p.part] ?? mainId }));
-            else { let prev = mainId; wanted.forEach((w, i) => { const id = changes[i] === null || changes[i] === undefined ? prev : colourOfSlot(changes[i]) ?? prev; rows.push({ label: w.label ?? (wanted.length === 1 ? tr('farm.order.second_color') : tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })), hex: w.hex, id }); prev = id; }); }
+            const rows: { label: string; hex: string | null; id: number; part: string | null }[] = [];
+            if (byParts) parts.forEach((p) => rows.push({ label: p.label, hex: p.hex, id: partColours[p.part] ?? mainId, part: p.part }));
+            else { let prev = mainId; wanted.forEach((w, i) => { const id = changes[i] === null || changes[i] === undefined ? prev : colourOfSlot(changes[i]) ?? prev; rows.push({ label: w.label ?? (wanted.length === 1 ? tr('farm.order.second_color') : tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })), hex: w.hex, id, part: null }); prev = id; }); }
+            // a spool with too little filament for a part (Roman, 29 Nov 2026): never picked for that part by the page, greyed in its row
+            const fits = (a: Member, r: { part: string | null }): boolean => !r.part || !a.shortFor.includes(r.part);
+            const fitting = (list: Member[], r: { part: string | null }): Member[] => { const ok = list.filter((a) => fits(a, r)); return ok.length ? ok : list; };
             // a wish (the machine, the first colour, the rows' colours) written into what the page sends
             const apply = (printer: string, main: number, ids: number[]): void => {
                 const on = entryOn(main, printer);
@@ -867,8 +871,9 @@ export function bootFarmOrder(): void {
                     const openers = target.members.filter((a) => entryOn(a.id, printer));
                     const plateHex = (byParts ? first?.hex : state.first_hex) ?? c.hex;
                     if (openers.length) {
-                        const { main, ids } = presetColours(openers, target.members, plateHex, rows.map((r) => r.hex), byParts);
-                        apply(printer, main, ids);
+                        const preset = presetColours(openers, target.members, plateHex, rows.map((r) => r.hex), byParts);
+                        const ids = preset.ids.map((id, i) => { const m = target.members.find((a) => a.id === id); return m && !fits(m, rows[i]) ? nearestIn(fitting(target.members, rows[i]), rows[i].hex, id) : id; });
+                        apply(printer, preset.main, ids);
                         return;
                     }
                 }
@@ -903,7 +908,7 @@ export function bootFarmOrder(): void {
                     rows.forEach((r) => {
                         if (t.members.some((a) => a.id === r.id) || moved.has(r.id)) return;
                         const left = t.members.filter((a) => !taken.has(a.id));
-                        const to = r.id === mainId ? main : nearestIn(left.length ? left : t.members, hexNow(r.id), main);
+                        const to = r.id === mainId ? main : nearestIn(fitting(left.length ? left : t.members, r), hexNow(r.id), main);
                         moved.set(r.id, to); taken.add(to);
                     });
                     apply(printer, main, rows.map((r) => moved.get(r.id) ?? r.id));
@@ -928,7 +933,7 @@ export function bootFarmOrder(): void {
             const clashBox = $('farm-clash-toast'); if (clashBox) show(clashBox, false);
             if (list0) {
                 list0.innerHTML = row(first?.label ?? state.first_label ?? tr('farm.order.part_main'), byParts ? first?.hex ?? null : null, mainId, 'data-row="main"', (a) => (entryOn(a.id, here) ? overLimit(a.id, rows.map((r) => r.id)) : tr('farm.order.low_filament')))
-                    + rows.map((r, i) => row(r.label, r.hex, r.id, `data-row="${i}"`, (a) => overLimit(mainId, rows.map((q, j) => (j === i ? a.id : q.id))))).join('');
+                    + rows.map((r, i) => row(r.label, r.hex, r.id, `data-row="${i}"`, (a) => (fits(a, r) ? overLimit(mainId, rows.map((q, j) => (j === i ? a.id : q.id))) : tr('farm.order.pos_reason.low')))).join('');
                 list0.querySelectorAll<HTMLButtonElement>('button[data-row]').forEach((b) => b.addEventListener('click', () => {
                     const k = Number(b.dataset.colour);
                     if (b.dataset.row === 'main') apply(here, k, rows.map((r) => r.id));

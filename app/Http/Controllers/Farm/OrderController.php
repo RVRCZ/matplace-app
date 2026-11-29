@@ -1125,8 +1125,11 @@ class OrderController extends Controller
         // a design of more colours than one (a plate with a text, a picture in colours one on another, parts): the second
         // colours come from the machine of the first, so every machine holding the first colour is listed (`machines`)
         $multi = $order->wantedChanges() || $order->isByParts();
+        // what every separately printed part takes once it was sliced (a purge line and a little reserve on top, as
+        // availableSlots): a second spool short of that for a part says so (`short_for`), and the page greys it in that part's row
+        $needs = collect($order->partPlates())->filter(fn (array $p) => (float) ($p['grams'] ?? 0) > 0)->mapWithKeys(fn (array $p) => [(string) $p['part'] => (float) $p['grams'] * 1.05 + 5]);
         $colors = $choosing
-            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $required, $currency, $multi, $admin, $place, $where, $positions): array {
+            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $required, $currency, $multi, $admin, $place, $where, $positions, $needs): array {
                 // the spools of this colour that could print the order, this entry's own first: the admin's "Farm U #3 · ACE 3"
                 $places = $r['spools']->map($place)->unique()->values()->all();
 
@@ -1156,7 +1159,8 @@ class OrderController extends Controller
                             // empty and the unfit ones too, each with its reason), for the chooser's machine card (docs/AL.md §19)
                             'limit' => $f->printer->colorLimit(), 'changer' => $f->printer->changesSpools(), 'positions' => $positions($f),
                             'colors' => $this->orders->secondSpools($f)
-                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto()] + $where($s))->values()->all()]
+                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(),
+                                    'short_for' => $needs->filter(fn (float $g) => $s->availableGrams() < $g)->keys()->values()->all()] + $where($s))->values()->all()]
                             + ($admin ? ['code' => $place($f), 'printer_code' => $f->printer->shortCode()] : []))
                         ->values()->all() : [],
                     // the time, the weight and the price on the page were computed for this colour's machine and kind

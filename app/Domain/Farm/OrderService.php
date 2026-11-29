@@ -716,7 +716,7 @@ final class OrderService
                 ! $s->enabled || ! $color->enabled || ! ($color->material?->enabled ?? true) => 'off',
                 self::family($color->material) !== $family => 'kind',
                 ! $s->kindFitsPrinter() => 'manual_only',
-                $s->availableGrams() <= 30 => 'low',
+                $s->availableGrams() < self::MIN_SPOOL_G => 'low',
                 default => null,
             };
             $own = trim((string) ($s->getAttributes()['label'] ?? ''));
@@ -731,7 +731,7 @@ final class OrderService
     }
 
     /**
-     * The other spools of the same machine a second colour can come from: same plastic family, enough left, and a kind
+     * The other spools of the same machine a second colour can come from: same plastic family, at least MIN_SPOOL_G left, and a kind
      * the machine may feed (a kind that breaks in the changer only from a manual printer, FarmPrinterSlot::kindFitsPrinter).
      */
     public function secondSpools(FarmPrinterSlot $main): Collection
@@ -743,11 +743,15 @@ final class OrderService
             ->where('enabled', true)->whereNotNull('farm_color_id')
             ->whereHas('color', fn ($q) => $q->where('enabled', true))
             ->get()
-            ->filter(fn (FarmPrinterSlot $s) => $s->color->id !== $main->color?->id && self::family($s->color->material) === self::family($main->color?->material) && $s->availableGrams() > 30 && $s->mayOffer())
+            ->filter(fn (FarmPrinterSlot $s) => $s->color->id !== $main->color?->id && self::family($s->color->material) === self::family($main->color?->material) && $s->availableGrams() >= self::MIN_SPOOL_G && $s->mayOffer())
             ->values();
     }
 
-    /** A spool with less than this left is not offered at all (a print that needs more sees its colour greyed). */
+    /**
+     * A spool with less than this left is not offered at all: not as the first colour, nor as a second one in a set
+     * (Roman, 29 Nov 2026: a black with 31 g was in the sets of the Kobra X). A print that needs more sees its colour greyed
+     * (`enough` of the first colour; `short_for` of a second spool names the parts it cannot print, OrderController).
+     */
     public const MIN_SPOOL_G = 50;
 
     /** The groups of the colour window in the order a list of colours shows them: colours, then white, grey, black. */

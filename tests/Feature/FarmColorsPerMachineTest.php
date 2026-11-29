@@ -61,6 +61,34 @@ final class FarmColorsPerMachineTest extends TestCase
         FarmColor::findOrFail($this->white->farm_color_id)->update(['hex' => '#F4F4F0', 'enabled' => true]);
     }
 
+    public function test_a_second_spool_with_too_little_filament_is_not_offered_and_one_short_for_a_part_says_so(): void
+    {
+        // Roman, 29 Nov 2026: a black with 31 g sat in the sets of the Kobra X (second spools were offered from 30 g, the
+        // first colour from MIN_SPOOL_G = 50); and a spool that cannot print a part is said so for that part
+        [$x] = $this->kobraX(7, 6);
+        $file = $this->designOf(3);
+        $order = $this->order($file);
+        $this->assertSame(FarmOrder::STATUS_SLICED, $order->status, (string) $order->error);
+        $this->assertSame($x->id, $order->farm_printer_id);
+        // the parts as sliced, with their weight: the first takes 80 g, the others 10 g
+        $plates = $order->partPlates();
+        $this->assertCount(3, $plates);
+        foreach ($plates as $i => $p) {
+            $plates[$i]['grams'] = $i === 0 ? 80.0 : 10.0;
+        }
+        $order->forceFill(['part_plates' => $plates])->save();
+        [$low, $thin] = $x->slots()->whereNotIn('id', array_column($plates, 'slot_id'))->where('slot', '>', 0)->whereNotNull('farm_color_id')->orderBy('slot')->take(2)->get()->all();
+        $low->update(['remaining_g' => 40]);     // under MIN_SPOOL_G: not offered at all, as the first colour would not be
+        $thin->update(['remaining_g' => 60]);    // enough for a 10 g part, not for the 80 g one (80 × 1,05 + 5 = 89)
+        $white = collect($this->stateOf($order)['colors'])->firstWhere('color_id', $this->white->farm_color_id);
+        $card = collect($white['machines'])->firstWhere('key', 'kobra-x-01');
+        $colors = collect($card['colors'])->keyBy('color_id');
+        $this->assertFalse($colors->has($low->farm_color_id), 'a spool with 40 g is in no set');
+        $this->assertSame('low', collect($card['positions'])->firstWhere('slot', $low->id)['reason']);
+        $this->assertSame([$plates[0]['part']], $colors[$thin->farm_color_id]['short_for'], 'short for the heavy part only');
+        $this->assertSame([], $colors->except([$thin->farm_color_id])->pluck('short_for')->flatten()->all(), 'the others hold 900 g');
+    }
+
     /**
      * A Kobra X run by the agent with `$positions` slot rows: the S1's white in the first (the rack), then `$colours`
      * PLA colours of HEXES, the rest empty.
