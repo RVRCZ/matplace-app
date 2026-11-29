@@ -131,6 +131,21 @@ class StatuePriceTest extends TestCase
         $this->assertGreaterThan(30, $price['fixed'], 'the fixed line grew');
     }
 
+    public function test_a_stopped_statue_keeps_the_printed_share_not_the_whole_price(): void
+    {
+        $price = $this->price($this->order($this->generated(), 100));
+        $flow = app(\App\Domain\Farm\OrderFlow::class);
+        $this->assertSame(690.0, (float) $price['print_total']);
+        // nothing printed: only the fee of an order stays, a tenth printed: a little more, everything printed: the whole price
+        $none = $flow->shareOfPrice($price, 0.0);
+        $this->assertLessThan(60, $none);
+        $this->assertGreaterThan(0, $none);
+        $tenth = $flow->shareOfPrice($price, 0.1);
+        $this->assertGreaterThan($none, $tenth);
+        $this->assertLessThan(140, $tenth);
+        $this->assertSame(690.0, $flow->shareOfPrice($price, 1.0));
+    }
+
     public function test_an_order_in_euros_is_converted(): void
     {
         $price = $this->price($this->order($this->generated(), 100, ['currency' => 'EUR']), 'EUR');

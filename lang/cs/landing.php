@@ -32,7 +32,7 @@ return [
 
     'figure' => [
         'order' => [
-            ['q' => 'Kolik stojí vytištěná busta a jak bude velká?', 'farm' => true, 'a' => 'Busta vysoká 120 mm vyjde u nás na 130 Kč a 150 mm na 200 Kč (PLA+, jeden kus, bez dopravy; kalkulace z produkce 17. 10. 2026). Velikost změníte v kalkulaci a cena se přepočítá.'],
+            ['q' => 'Kolik stojí vytištěná busta a jak bude velká?', 'farm' => true, 'a' => 'Busta z fotky má pevnou cenu podle velikosti včetně modelu na míru: do 8 cm 490 Kč, do 12 cm 690 Kč, do 16 cm 990 Kč a do 21 cm 1 490 Kč (jeden kus, bez dopravy). Velikost změníte před objednáním a cena se podle ní upraví.'],
             ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Model vzniká 2 až 4 minuty. Tisk busty 80 mm trvá asi hodinu, 150 mm necelé tři hodiny. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů.'],
             ['q' => 'Z čeho a v jaké barvě se busta tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Na figurky se hodí matné odstíny, na kterých jsou vrstvy tisku méně vidět.'],
             ['q' => 'Co když se mi model nelíbí?', 'a' => 'Model si nejdřív prohlédnete ve 3D. V rámci denního limitu (:guest bez účtu, :account s účtem) můžete zkusit jinou fotku; podstavec, jméno a věnování změníte i bez nového generování.'],

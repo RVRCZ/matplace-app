@@ -517,6 +517,12 @@ final class OrderFlow
             return 0.0;
         }
         $net = (float) $price['fixed'] + $share * ((float) $price['time'] + (float) $price['material']);
+        // a statue from a photo (StatuePrice): its `fixed` line carries the price of the piece itself, not a fee of the order,
+        // so only the order's own fee is kept whole and the rest goes by the printed share like the time and the material
+        if (isset($price['statue'], $price['net'])) {
+            $fee = min((float) $price['net'], (float) ($price['inputs']['fixed_fee'] ?? 0));
+            $net = $fee + $share * ((float) $price['net'] - $fee);
+        }
         $gross = $net * (1 + (float) ($price['inputs']['vat_percent'] ?? 0) / 100);
         // a discount code lowered the print price: the share kept is lowered in the same proportion (docs/AT.md)
         if (isset($price['print_before_discount']) && (float) $price['print_before_discount'] > 0) {
