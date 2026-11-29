@@ -12,7 +12,8 @@ import { bootSpare } from './spare';
 import { bootFarmCta, bootFarmStart, bootFarmOrder, bootFarmAdminViewer, bootFarmDashboard } from './farm';
 import { bootPhotobox } from './photobox';
 import { bootAdminActivity } from './activity';
+import { bootExitSurvey } from './exit_survey';
 
 export function bootCalc(): void {
-    boot(); bootSearch(); bootChat(); bootMiniViewers(); bootToolPage(); bootSpare(); bootFarmCta(); bootFarmStart(); bootFarmOrder(); bootFarmAdminViewer(); bootFarmDashboard(); bootPhotobox(); bootAdminActivity();
+    boot(); bootSearch(); bootChat(); bootMiniViewers(); bootToolPage(); bootSpare(); bootFarmCta(); bootFarmStart(); bootFarmOrder(); bootFarmAdminViewer(); bootFarmDashboard(); bootPhotobox(); bootAdminActivity(); bootExitSurvey();
 }

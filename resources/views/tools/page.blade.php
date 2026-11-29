@@ -213,5 +213,5 @@
 {{-- one button only, over the whole width: after a change of the design it is that change (ToolPage.secondary); no line of
      the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}
 <x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />
-
+@include('partials.exit_survey', ['page' => $tool])
 @endsection

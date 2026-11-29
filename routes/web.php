@@ -441,6 +441,8 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('refused', RefusedController::class)->middleware('throttle:30,1,refused')->name('refused');
     // the page's script says how far a visitor got on a tool's page before the server hears of them (the photo picked, the consent missing, left while waiting)
     Route::post('step', StepController::class)->middleware('throttle:60,1,step')->name('step');
+    // the answer of a visitor asked why they leave (resources/js/calc/exit_survey.ts)
+    Route::post('exit', \App\Http\Controllers\Api\ExitController::class)->middleware('throttle:12,1,exit')->name('exit');
     // the page's script says a result was shared (the share sheet or a copied link): a visit that costs nothing (docs/AN.md §12)
     Route::post('shared', ShareController::class)->middleware('throttle:30,1,shared')->name('shared');
     Route::post('search', [SearchController::class, 'text'])->middleware('throttle:60,1,search')->name('search');
@@ -517,6 +519,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::get('/', [$orders, 'dashboard'])->name('dashboard');
     // what happened on the web, newest first (Roman 28 Nov 2026, App\Domain\Stats\ActivityStream)
     Route::get('/activity', \App\Http\Controllers\Admin\ActivityController::class)->name('activity');
+    Route::get('/exits', \App\Http\Controllers\Admin\ExitAnswersController::class)->name('exits');
     Route::post('/attention/clear', [$orders, 'clearAttention'])->name('attention.clear');
     Route::post('/orders/{order}/attention/clear', [$orders, 'clearAttention'])->name('attention.clear.one');
     Route::get('/orders', [$orders, 'index'])->name('orders');

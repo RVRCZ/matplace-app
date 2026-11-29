@@ -458,4 +458,8 @@
         <div class="action-bar-sub">{{ __('farm.order.price_bar_note') }}</div>
     </x-action-bar>
 </div>
+{{-- an order not paid yet, seen by its customer: asked once why they leave (partials/exit_survey) --}}
+@if(empty($state['admin']) && in_array($order->status, [\App\Models\FarmOrder::STATUS_AWAITING_CHOICES, \App\Models\FarmOrder::STATUS_UPLOADED, \App\Models\FarmOrder::STATUS_SLICED], true))
+    @include('partials.exit_survey', ['page' => 'order', 'order' => $order->token])
+@endif
 @endsection
