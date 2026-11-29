@@ -648,6 +648,8 @@ class OrderController extends Controller
                 'point' => ! empty($point['id']) ? ['id' => (string) $point['id'], 'name' => (string) ($point['name'] ?? ''), 'carrier_id' => (string) ($point['carrier_id'] ?? ''), 'country' => strtoupper((string) ($point['country'] ?? ''))] : null,
                 // a guest's e-mail for the card payment, as typed last time in this browser
                 'email' => $user ? null : (string) $request->session()->get('farm.guest_email', ''),
+                // the e-mail of a delivery to agree (Shipping::INDIVIDUAL) starts as the account's
+                'contact_email' => (string) $user?->email,
             ],
             // a guest on the page: no credit, no "my prints"; the card payment asks for the e-mail
             'guest' => $user === null,
@@ -762,7 +764,7 @@ class OrderController extends Controller
         }
         $currency = $this->currencyFor($order, $request);
         $country = strtoupper((string) ($data['country'] ?? 'CZ'));
-        if (! in_array($data['delivery'], $this->shipping->modes(), true) || ($data['delivery'] !== Shipping::PICKUP && ($this->shipping->tooBig($order)
+        if (! in_array($data['delivery'], $this->shipping->modes(), true) || (! Shipping::isLocal($data['delivery']) && ($this->shipping->tooBig($order)
             || $this->shipping->price($data['delivery'], $country, $this->shipping->parcelGrams($order), $currency) === null))) {
             return response()->json(['error' => 'delivery_country', 'message' => __('farm.refuse.delivery_country')], 422);
         }
@@ -875,6 +877,8 @@ class OrderController extends Controller
             'address.zip' => ['nullable', 'string', 'max:12'],
             'address.country' => ['nullable', 'string', 'size:2'],
             'address.phone' => ['nullable', 'string', 'max:30'],
+            // a delivery to agree with the operator (Shipping::INDIVIDUAL): where the operator writes
+            'address.email' => ['nullable', 'email:rfc', 'max:190'],
             'address.point' => ['nullable', 'array'],
             'address.point.id' => ['nullable', 'string', 'max:40'],
             'address.point.name' => ['nullable', 'string', 'max:200'],
@@ -1121,8 +1125,11 @@ class OrderController extends Controller
         // a design of more colours than one (a plate with a text, a picture in colours one on another, parts): the second
         // colours come from the machine of the first, so every machine holding the first colour is listed (`machines`)
         $multi = $order->wantedChanges() || $order->isByParts();
+        // what every separately printed part takes once it was sliced (a purge line and a little reserve on top, as
+        // availableSlots): a second spool short of that for a part says so (`short_for`), and the page greys it in that part's row
+        $needs = collect($order->partPlates())->filter(fn (array $p) => (float) ($p['grams'] ?? 0) > 0)->mapWithKeys(fn (array $p) => [(string) $p['part'] => (float) $p['grams'] * 1.05 + 5]);
         $colors = $choosing
-            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $required, $currency, $multi, $admin, $place, $where, $positions): array {
+            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $required, $currency, $multi, $admin, $place, $where, $positions, $needs): array {
                 // the spools of this colour that could print the order, this entry's own first: the admin's "Farm U #3 · ACE 3"
                 $places = $r['spools']->map($place)->unique()->values()->all();
 
@@ -1152,7 +1159,8 @@ class OrderController extends Controller
                             // empty and the unfit ones too, each with its reason), for the chooser's machine card (docs/AL.md §19)
                             'limit' => $f->printer->colorLimit(), 'changer' => $f->printer->changesSpools(), 'positions' => $positions($f),
                             'colors' => $this->orders->secondSpools($f)
-                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto()] + $where($s))->values()->all()]
+                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(),
+                                    'short_for' => $needs->filter(fn (float $g) => $s->availableGrams() < $g)->keys()->values()->all()] + $where($s))->values()->all()]
                             + ($admin ? ['code' => $place($f), 'printer_code' => $f->printer->shortCode()] : []))
                         ->values()->all() : [],
                     // the time, the weight and the price on the page were computed for this colour's machine and kind
@@ -1309,7 +1317,9 @@ class OrderController extends Controller
             'promo' => $this->promoState($order),
             // what delivery is on offer and for how much, while it can still be chosen
             'shipping' => $order->status === FarmOrder::STATUS_SLICED ? $this->shipping->offer($order, $currency) : null,
-            'destination' => $order->isParcel() ? $this->destinationText($order) : null,
+            // a delivery to agree: the contact the operator will use, so the customer sees it is the right one
+            'destination' => $order->isParcel() ? $this->destinationText($order)
+                : ($order->isIndividual() && $order->paid_at !== null ? __('farm.delivery.individual_contact', ['contact' => implode(', ', array_filter([$order->shipping_address['phone'] ?? null, $order->shipping_address['email'] ?? $order->user?->email]))]) : null),
             'tracking_url' => $order->tracking_url,
             'colors' => $colors,
             // the last card payment made for this order from this page: the page waits for the bank, or says the money stayed as credit
@@ -1394,7 +1404,8 @@ class OrderController extends Controller
     {
         $modes = $this->shipping->modes();
         $last = $order->user_id === null ? null : FarmOrder::where('user_id', $order->user_id)->whereNotNull('paid_at')->where('id', '!=', $order->id)->latest('paid_at')->value('delivery');
-        if ($last && in_array($last, $modes, true)) {
+        // a delivery agreed by hand is an exception the customer picks every time, never the page's first choice
+        if ($last && $last !== Shipping::INDIVIDUAL && in_array($last, $modes, true)) {
             return (string) $last;
         }
         if (in_array(Shipping::PICKUP, $modes, true)) {
@@ -1412,7 +1423,7 @@ class OrderController extends Controller
         }
         asort($prices);
 
-        return (string) (array_key_first($prices) ?? ($modes[0] ?? Shipping::POINT));
+        return (string) (array_key_first($prices) ?? (array_values(array_diff($modes, [Shipping::INDIVIDUAL]))[0] ?? $modes[0] ?? Shipping::POINT));
     }
 
     /** "Z-BOX Praha 9, Českomoravská 12" or "Roman Vzor, Dlouhá 1, 301 00 Plzeň, Česko": where the parcel goes, for the paid order. */

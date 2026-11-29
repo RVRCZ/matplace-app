@@ -156,8 +156,13 @@ class PetFigurineTest extends TestCase
             $this->assertMatchesRegularExpression('/<option value="auto"\s*>'.preg_quote(__('pet.name_side.auto'), '/').'<\/option>/', $html);
             // the name of the dialog in the viewer is the panel's field, found when it is typed in (the dialog comes later in the page)
             $this->assertStringContainsString('id="figure-drop-name"', $html);
-            $this->assertStringContainsString("e.target?.id !== 'figure-drop-name'", $html);
+            $this->assertStringNotContainsString("e.target?.id !== 'figure-drop-name'", $html, 'the mirror lives in figure.ts since 29 Nov 2026');
             $this->assertStringContainsString('name="pedestal_name"', $html);
+            // the name stands under the choice of the base, not with the photo (Roman, 29 Nov 2026)
+            $this->assertGreaterThan(strpos($html, 'name="pedestal" value="none"'), strpos($html, 'name="pedestal_name"'), $lang);
+            $this->assertGreaterThan(strpos($html, 'id="base"'), strpos($html, 'name="pedestal_name"'), $lang);
+            // leaving the miniature gives back the base it took, so going back is no change to apply
+            $this->assertStringContainsString('beforeMini', $html);
         }
         // a request without a base gets the plinth, and one without a name is a sound model: no lettering, no error
         $this->vision(true);

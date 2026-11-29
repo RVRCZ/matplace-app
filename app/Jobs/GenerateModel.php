@@ -10,6 +10,7 @@ use App\Engines\Contracts\ModelGenerator;
 use App\Engines\DTO\GenerationHandle;
 use App\Engines\DTO\GenerationOptions;
 use App\Engines\DTO\GenerationStatus;
+use App\Engines\Generator\GlbLight;
 use App\Engines\Generator\MeshyGenerator;
 use App\Engines\Generator\TripoGenerator;
 use App\Mail\GenerationReady;
@@ -181,7 +182,7 @@ class GenerateModel implements ShouldQueue
                     'description' => ['stage' => 'images', 'image_tasks' => $tasks, 'image_failed' => $refused] + $req->description]);
             }
             if (($req->description['stage'] ?? null) === 'images' && $restyler) {
-                if (! $this->sidesDrawn($req, $restyler)) {
+                if (! $this->sidesDrawn($req, $restyler, (string) $redraw)) {
                     $this->waitOrGiveUp($req);
 
                     return;
@@ -210,6 +211,17 @@ class GenerateModel implements ShouldQueue
                 // with tripo_image_failed, 15 Nov 2026): a bust or a pet alone is then made of the photo as it is, the way
                 // it was before the cleaning existed. A cartoon and a pet with its owner are nothing without the picture
                 $cleaningOnly = $style !== 'cartoon' && empty($req->description['with_person']);
+                // failed only because Tripo was busy (28 Nov 2026, a female dog: "You have exceeded the limit of generation",
+                // the model was made of the photo as it was and the wish was lost): the picture is asked for again
+                if ($drawn->state === GenerationStatus::FAILED && self::busyText((string) $drawn->error)
+                    && (int) ($req->description['clean_retries'] ?? 0) < self::CLEAN_RETRIES && $this->attempts() < $this->tries - 12) {
+                    $d = (array) $req->description;
+                    unset($d['stage']);
+                    $req->update(['external_id' => null, 'status' => 'running', 'description' => ['clean_retries' => (int) ($d['clean_retries'] ?? 0) + 1] + $d]);
+                    $this->release(15);
+
+                    return;
+                }
                 if ($drawn->state === GenerationStatus::FAILED && ! $cleaningOnly) {
                     $req->update(['status' => 'failed', 'error' => $drawn->error]);
                     $this->forgetPhoto($req);
@@ -273,9 +285,15 @@ class GenerateModel implements ShouldQueue
             $abs = Storage::disk(ModelFile::DISK)->path($rel);
             File::ensureDirectoryExists(dirname($abs));
             $options = in_array($kind, ['bust', 'figure', 'pet'], true) ? ['clean', 'pedestal', 'solid'] : ['clean', 'solid'];
-            // the coloured model is on disk before the slow repair starts: the page shows it while the printable file is made
+            // the coloured model is on disk before the slow repair starts: the page shows it while the printable file is made,
+            // in its light copy for the browser (GlbLight: a phone waited a minute for 57 MB, Roman 28 Nov 2026)
+            $light = null;
             if (is_file((string) $status->meshPath) && str_ends_with(strtolower((string) $status->meshPath), '.glb')) {
-                $req->update(['description' => ['preview_glb' => (string) $status->meshPath] + (array) $req->description]);
+                $light = $status->meshPath.'.light.glb';
+                if (! app(GlbLight::class)->make((string) $status->meshPath, $light)) {
+                    $light = null;
+                }
+                $req->update(['description' => ['preview_glb' => $light ?? (string) $status->meshPath] + (array) $req->description]);
             }
             $normalizer->toPrintableStl((string) $status->meshPath, $abs, (float) ($req->target_mm ?: config('ai.default_target_mm', 80)), str_ends_with(strtolower((string) $status->meshPath), '.glb'), $options, array_filter([
                 'pedestal' => $req->description['pedestal'] ?? null,
@@ -315,6 +333,10 @@ class GenerateModel implements ShouldQueue
             if (! @rename((string) $status->meshPath, $raw)) {
                 @unlink((string) $status->meshPath);
             }
+            // pruned with raw.glb (raw.*, engines.raw_keep_days); ModelFile::previewGlbPath() serves it
+            if ($light !== null && ! @rename($light, dirname($abs).'/raw.light.glb')) {
+                @unlink($light);
+            }
 
             $name = Str::slug(Str::limit((string) ($req->description['name_en'] ?? $req->prompt ?? 'model'), 40, '')) ?: 'model';
             $file = ModelFile::create([
@@ -347,6 +369,15 @@ class GenerateModel implements ShouldQueue
         }
     }
 
+    /** How many times a picture Tripo failed only for being busy is asked for again before the model is made without it. */
+    public const CLEAN_RETRIES = 6;
+
+    /** The same as busyGenerator for the error of a task that failed later (pollImage gives the words, not the exception). */
+    private static function busyText(string $error): bool
+    {
+        return $error !== '' && self::busyGenerator(new \RuntimeException($error));
+    }
+
     /** The generator refused a new task only because it is busy (too many at once): worth asking again in a moment. */
     public static function busyGenerator(\Throwable $e): bool
     {
@@ -373,13 +404,16 @@ class GenerateModel implements ShouldQueue
      * ones then take the place of the photos (the front, or the first drawn side when the front failed, is the main
      * picture); when none could be drawn, the model is made of the photos as they were. False while some are still drawn.
      */
-    private function sidesDrawn(GenerationRequest $req, ImageRestyler $restyler): bool
+    private function sidesDrawn(GenerationRequest $req, ImageRestyler $restyler, string $redraw): bool
     {
         $d = (array) $req->description;
         $done = (array) ($d['image_done'] ?? []);
         $failed = (array) ($d['image_failed'] ?? []);
+        $tasks = (array) ($d['image_tasks'] ?? []);
+        $retries = (array) ($d['image_retries'] ?? []);
+        $photos = $req->photoPaths();
         $progress = [];
-        foreach ((array) ($d['image_tasks'] ?? []) as $view => $id) {
+        foreach ($tasks as $view => $id) {
             if (isset($done[$view]) || isset($failed[$view])) {
                 continue;
             }
@@ -390,18 +424,38 @@ class GenerateModel implements ShouldQueue
                 @unlink((string) $drawn->previewPath);
                 $done[$view] = $rel;
             } elseif ($drawn->state === GenerationStatus::FAILED) {
-                $failed[$view] = (string) $drawn->error;
+                // four sides at once meet Tripo's limit easily: a side failed only for that is drawn again
+                $again = null;
+                if (self::busyText((string) $drawn->error) && (int) ($retries[$view] ?? 0) < self::CLEAN_RETRIES && $redraw !== '' && isset($photos[$view])
+                    && $this->attempts() < $this->tries - 12) {
+                    try {
+                        $again = $restyler->restyle(Storage::disk('local')->path((string) $photos[$view]), $redraw)->externalId;
+                    } catch (\Throwable) {
+                        $again = null;   // still busy: asked again on the next look
+                        $retries[$view] = (int) ($retries[$view] ?? 0) + 1;
+                        $progress[] = 0;
+
+                        continue;
+                    }
+                }
+                if ($again !== null) {
+                    $tasks[$view] = $again;
+                    $retries[$view] = (int) ($retries[$view] ?? 0) + 1;
+                    $progress[] = 0;
+                } else {
+                    $failed[$view] = (string) $drawn->error;
+                }
             } else {
                 $progress[] = (int) $drawn->progress;
             }
         }
-        $req->update(['description' => ['image_done' => $done, 'image_failed' => $failed] + $d]);
+        $req->update(['description' => ['image_tasks' => $tasks, 'image_retries' => $retries, 'image_done' => $done, 'image_failed' => $failed] + $d]);
         if ($progress !== []) {
             $req->update(['progress' => max((int) $req->progress, min(30, (int) round(min($progress) * 0.3)))]);
 
             return false;
         }
-        $rest = array_diff_key((array) $req->description, array_flip(['stage', 'image_tasks', 'image_done', 'image_failed']));
+        $rest = array_diff_key((array) $req->description, array_flip(['stage', 'image_tasks', 'image_done', 'image_failed', 'image_retries']));
         if ($done === []) {
             Log::warning('No side could be redrawn with the wish, the model is made of the photos as they are', ['id' => $req->id, 'failed' => $failed]);
             $req->update(['external_id' => null, 'progress' => 30, 'description' => ['stage' => 'model', 'clean_failed' => implode('; ', $failed)] + $rest]);

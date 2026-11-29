@@ -625,6 +625,77 @@ export class Viewer {
         return data.startsWith('data:image/') ? (await fetch(data)).blob() : null;
     }
 
+    /**
+     * A still of the coloured model (showColored) for the print's video, `width` x `height` exactly: framed from the front
+     * three-quarter view on the plain light ground of the server's model pictures, the bed, grid and handles left out. Drawn
+     * by a renderer of its own, so the visitor's view does not move. Null when the colours are not on `geom` (another model
+     * came meanwhile) or drawing failed.
+     */
+    async still(width: number, height: number, geom: BufferGeometry | null = null, background = 0xf4f3f0): Promise<Blob | null> {
+        const mesh = this.mesh;
+        if (!mesh || !this.colored || (geom && mesh.geometry !== geom)) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        let r: WebGLRenderer | null = null;
+        const hidden: Object3D[] = [];
+        const ground = this.scene.background;
+        try {
+            r = new WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+            r.setPixelRatio(1);
+            r.setSize(width, height, false);
+            r.outputColorSpace = this.renderer.outputColorSpace;
+            r.toneMapping = this.renderer.toneMapping;
+            r.localClippingEnabled = this.renderer.localClippingEnabled;
+            mesh.updateMatrixWorld(true);
+            // the printable STL frames it (unseen, under the colours): the generator's whole body would frame a bust too small
+            mesh.geometry.computeBoundingBox();
+            const box = mesh.geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
+            if (!box || box.isEmpty()) { r.dispose(); return null; }
+            const corners: Vector3[] = [];
+            for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new Vector3(x, y, z));
+            const cam = new PerspectiveCamera(30, width / height, 0.1, 100000);
+            const dir = (this.frontal ? new Vector3(0.38, 0.22, 0.9) : new Vector3(0.62, 0.45, 0.7)).normalize();
+            const target = box.getCenter(new Vector3());
+            let dist = (0.5 * box.getSize(new Vector3()).length() || 1) * 4;
+            // a few passes: centre the box in the picture, then bring the camera to where it fills 84 % of the width or 70 % of the height
+            for (let i = 0; i < 5; i++) {
+                cam.position.copy(target).addScaledVector(dir, dist);
+                cam.lookAt(target);
+                cam.updateMatrixWorld(true);
+                let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+                for (const c of corners) {
+                    const p = c.clone().project(cam);
+                    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+                }
+                const halfH = Math.tan((cam.fov * Math.PI) / 360) * dist;
+                const right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+                const up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+                target.addScaledVector(right, ((x0 + x1) / 2) * halfH * cam.aspect).addScaledVector(up, ((y0 + y1) / 2) * halfH);
+                dist *= Math.max((x1 - x0) / 2 / 0.84, (y1 - y0) / 2 / 0.7) || 1;
+            }
+            cam.position.copy(target).addScaledVector(dir, dist);
+            cam.lookAt(target);
+            cam.updateMatrixWorld(true);
+            for (const o of this.scene.children) {
+                if (o !== mesh && !(o as { isLight?: boolean }).isLight && o.visible) { o.visible = false; hidden.push(o); }
+            }
+            this.scene.background = new Color(background);
+            this.clipSync?.();
+            r.render(this.scene, cam);
+        } catch {
+            r?.dispose();
+            return null;
+        } finally {
+            // back before the next frame of the visitor's view
+            this.scene.background = ground;
+            hidden.forEach((o) => { o.visible = true; });
+        }
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+        r.dispose();
+        r.forceContextLoss();
+        return blob;
+    }
+
     setScale(scale: number): void {
         if (!this.mesh) return;
         this.mesh.scale.setScalar(scale);
@@ -740,15 +811,20 @@ export class Viewer {
 
     // ── "Being printed": what the visitor watches while the slicer works (the order page, the calculator) ──────
 
-    private printing: { plane: Plane; ghost: Mesh; head: Group; ring: Mesh; t0: number; still: boolean } | null = null;
+    private printing: { plane: Plane; ghost: Mesh; head: Group; ring: Mesh; t0: number; still: boolean; progress: number | null; shown: number } | null = null;
 
     /**
      * While on, the model is shown as if it were being printed: a pale ghost of the whole, the solid part growing from
      * the bed layer by layer under a nozzle that runs over it, again and again until it is switched off. It shows that
      * something is being worked on; it is not the progress of the slicer (nobody knows that). A visitor who asked the
      * system for less motion gets the ghost and the model half built, standing still.
+     *
+     * With `progress` (0 to 1, the farm's word on a running print; Roman, 29 Nov 2026) the solid part stands at that
+     * height and rises to each new word, and nothing runs about: a real print takes hours and grows a little at a time,
+     * so whoever looks sees how far it stands, not a nozzle racing over it (Roman, 29 Nov 2026).
      */
-    setPrinting(on: boolean): void {
+    setPrinting(on: boolean, progress: number | null = null): void {
+        if (on && this.printing) { this.printing.progress = progress; return; }
         if (on === (this.printing !== null)) return;
         if (!on) {
             const p = this.printing!;
@@ -779,7 +855,7 @@ export class Viewer {
         ring.rotation.x = -Math.PI / 2; ring.renderOrder = 3;
         this.scene.add(ghost, head, ring);
         const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        this.printing = { plane: new Plane(new Vector3(0, -1, 0), 0), ghost, head, ring, t0: performance.now(), still };
+        this.printing = { plane: new Plane(new Vector3(0, -1, 0), 0), ghost, head, ring, t0: performance.now(), still, progress, shown: 0 };
     }
 
     private printSides = new Map<Material, Material['side']>();
@@ -789,7 +865,8 @@ export class Viewer {
         const p = this.printing;
         const mesh = this.mesh;
         if (!p) return;
-        p.ghost.visible = p.head.visible = p.ring.visible = !!mesh;
+        p.ghost.visible = !!mesh;
+        p.head.visible = p.ring.visible = !!mesh && p.progress === null;      // a real print shows no nozzle
         if (!mesh) return;
         // the ghost is the model itself, wherever it stands now (a new model, a turn, another scale)
         if (p.ghost.geometry !== mesh.geometry) p.ghost.geometry = mesh.geometry;
@@ -802,13 +879,22 @@ export class Viewer {
         const box = new Box3().setFromObject(mesh);
         const size = box.getSize(new Vector3());
         const center = box.getCenter(new Vector3());
-        // one print takes a few seconds whatever the height, rests a moment when done, and starts again
-        const build = 5200 + Math.min(2800, size.y * 20), rest = 900;
-        const t = p.still ? build * 0.55 : (performance.now() - p.t0) % (build + rest);
-        const k = Math.min(1, t / build);
-        const eased = k * k * (3 - 2 * k) * 0.85 + k * 0.15;
+        let k: number; let eased: number;
+        if (p.progress !== null) {
+            // a real print: the solid part climbs to the height the farm reports, smoothly, and waits there for the next word
+            p.shown = p.still ? p.progress : p.shown + (p.progress - p.shown) * 0.04;
+            k = p.shown >= p.progress - 0.001 && p.progress >= 0.999 ? 1 : p.shown;
+            eased = Math.max(0, Math.min(1, k));
+        } else {
+            // one print takes a few seconds whatever the height, rests a moment when done, and starts again
+            const build = 5200 + Math.min(2800, size.y * 20), rest = 900;
+            const t = p.still ? build * 0.55 : (performance.now() - p.t0) % (build + rest);
+            k = Math.min(1, t / build);
+            eased = k * k * (3 - 2 * k) * 0.85 + k * 0.15;
+        }
         const y = box.min.y + Math.max(size.y * eased, size.y * 0.02);
         p.plane.constant = y;
+        if (p.progress !== null) return;
         // the nozzle runs a figure over the footprint, a little inside its box, and lifts off when the print is done
         const s = Math.max(size.x, size.z, size.y) || 1;
         const a = (performance.now() - p.t0) / 1000;

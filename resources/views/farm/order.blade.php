@@ -8,7 +8,7 @@
         'farm.order.blocked_approval', 'farm.order.cancel_confirm', 
         'farm.units.guess', 'farm.units.ask', 'farm.top_up', 'farm.copies.max', 'farm.copies.note', 'farm.copies.plates', 'farm.copies.grid', 'farm.copies.plate_of', 'farm.copies.more_plates', 'farm.order.printer', 'farm.order.supports_off', 'farm.order.second_same', 'farm.order.second_same_hint', 'farm.order.second_line', 'farm.order.second_color', 'farm.order.changes_title', 'farm.order.change_title', 'farm.order.change_same', 'farm.order.change_same_hint', 'farm.order.change_first', 'farm.order.change_line', 'farm.order.parts_title', 'farm.order.parts_hint', 'farm.order.part_main', 'farm.order.part_line', 'farm.order.parts_one_plate', 'farm.order.parts_one_machine', 'farm.order.colors_no_machine', 'farm.order.one_plate_required', 'farm.order.painted_plate', 'farm.order.painted_copies', 'farm.order.kind_all', 'farm.order.by_parts', 'farm.order.by_parts_painted', 'farm.order.by_parts_painted_hint', 'farm.order.by_parts_auto', 'farm.order.by_parts_auto_hint', 'farm.order.tile_now', 'farm.order.tile_queue', 'farm.order.kind_switch', 'farm.order.where_hint', 'farm.order.changes_one_machine',
         'farm.units.mm', 'farm.units.cm', 'farm.units.in', 'farm.units.m', 'farm.order.cancel_running_confirm', 'farm.order.supports_hide', 'farm.order.supports_show',
-        'farm.delivery.free', 'farm.delivery.not_here', 'farm.delivery.too_big', 'farm.delivery.too_big_pickup', 'farm.delivery.none', 'farm.delivery.pick_point', 'farm.delivery.fill_address', 'farm.delivery.to', 'farm.delivery.track',
+        'farm.delivery.free', 'farm.delivery.individual_price', 'farm.delivery.fill_contact', 'farm.order.individual_start', 'farm.order.blocked_individual', 'farm.order.ship.individual', 'farm.order.tl.individual', 'farm.order.slicing_colors', 'farm.order.sliced_colors', 'farm.delivery.not_here', 'farm.delivery.too_big', 'farm.delivery.too_big_pickup', 'farm.delivery.none', 'farm.delivery.pick_point', 'farm.delivery.fill_address', 'farm.delivery.to', 'farm.delivery.track',
         'farm.order.tl.print', 'farm.order.tl.printing', 'farm.order.tl.printing_now', 'farm.order.tl.printing_end', 'farm.order.tl.done', 'farm.order.tl.dispatched', 'farm.order.tl.parcel', 'farm.order.tl.pickup', 'farm.order.tl.none', 'farm.order.why.lead', 'farm.order.why.printer', 'farm.order.why.kind', 'farm.order.why.settings', 'farm.order.why.time', 'farm.order.reslicing', 'farm.order.ship.total', 'farm.order.ship.total_estimate', 'farm.order.pay_note_round', 'farm.order.pay_note_min', 'farm.order.while_slicing', 'farm.order.while_slicing_big', 'farm.order.estimate_range', 'farm.order.estimate_time', 'farm.order.estimate_wait', 'farm.order.estimate_running', 'farm.order.slice_start', 'farm.order.slice_start_hint', 'farm.order.restart_slice', 'farm.recalculate', 'farm.order.ship.choose', 'farm.order.ship.pickup', 'farm.order.ship.parcel', 'farm.order.ship.counting', 'farm.order.ship.free', 'farm.order.pay_total', 'farm.order.refunded',
         'farm.order.bar.pay', 'farm.order.bar.pay_card', 'farm.order.bar.pay_card_rest', 'farm.order.bar.pay_free', 'farm.order.bar.pay_delivery', 'farm.order.bar.pick_color', 'farm.order.bar.total', 'farm.order.bar.total_estimate', 'farm.order.bar.email', 'farm.order.bar.terms', 'farm.order.recolor_first',
         // the slice on the customer's word (docs/AN.md §26): the button of a small waiting order, the price out of date after a changed choice
@@ -72,8 +72,8 @@
             {{-- model as it will be printed --}}
             <div id="farm-viewer-card" class="overflow-hidden rounded-2xl border border-slate-200 bg-white max-lg:contents lg:group-data-[choosing]/order:flex lg:group-data-[choosing]/order:min-h-[180px] lg:group-data-[choosing]/order:flex-1 lg:group-data-[choosing]/order:flex-col">
                 {{-- a phone: the model alone is a card that stays at the top while colours are chosen (data-pin, farm.ts); what belongs under it is a card of its own --}}
-                <div class="relative max-lg:overflow-hidden max-lg:rounded-2xl max-lg:border max-lg:border-slate-200 max-lg:bg-white max-lg:group-data-[pin]/order:sticky max-lg:group-data-[pin]/order:top-1 max-lg:group-data-[pin]/order:z-20 max-lg:group-data-[pin]/order:shadow-lg lg:group-data-[choosing]/order:min-h-0 lg:group-data-[choosing]/order:flex-1">
-                    <canvas id="farm-viewer" class="block h-[45vh] w-full touch-none max-lg:group-data-[choosing]/order:h-[36vh] lg:h-[70vh] lg:group-data-[choosing]/order:h-full {{ ($modelHidden ?? false) ? 'hidden' : '' }}"></canvas>
+                <div class="relative max-lg:overflow-hidden max-lg:rounded-2xl max-lg:border max-lg:border-slate-200 max-lg:bg-white max-lg:group-data-[pin]/order:sticky max-lg:group-data-[pin]/order:top-[var(--pin-top)] max-lg:group-data-[pin]/order:z-20 max-lg:group-data-[pin]/order:shadow-lg lg:group-data-[choosing]/order:min-h-0 lg:group-data-[choosing]/order:flex-1">
+                    <canvas id="farm-viewer" class="block h-[45vh] w-full touch-none max-lg:group-data-[choosing]/order:h-[36vh] max-lg:group-data-[pin]/order:h-[36vh] lg:h-[70vh] lg:group-data-[choosing]/order:h-full {{ ($modelHidden ?? false) ? 'hidden' : '' }}"></canvas>
                     @if($modelHidden ?? false)
                         {{-- a designer's model that is not offered for download: its picture instead of the 3D preview --}}
                         @if($card?->coverUrl(false))<img src="{{ $card->coverUrl(false) }}" alt="{{ $card->title }}" class="h-[45vh] w-full bg-slate-50 object-contain lg:h-[70vh] lg:group-data-[choosing]/order:h-full">@else<div class="h-[45vh] bg-slate-50 lg:h-[70vh] lg:group-data-[choosing]/order:h-full"></div>@endif
@@ -114,6 +114,11 @@
                 <div id="farm-progress" class="mt-2 hidden">
                     <div class="h-1.5 overflow-hidden rounded-full bg-slate-100"><div id="farm-progress-bar" class="h-full rounded-full bg-action transition-all duration-500" style="width:0%"></div></div>
                     <p id="farm-progress-step" class="mt-1 text-xs text-slate-500"></p>
+                </div>
+                {{-- the colours the price is being computed (or was computed) for, so the customer sees what the number means (farm.ts) --}}
+                <div id="farm-slice-colors" class="mt-2 hidden">
+                    <div class="text-xs font-semibold text-slate-600" data-title></div>
+                    <ul class="mt-1 flex flex-wrap gap-2 text-sm" data-tags aria-live="polite"></ul>
                 </div>
                 <p id="farm-number" class="mt-1 hidden text-xs text-slate-500"></p>
                 <p id="farm-printer" class="mt-1 hidden text-xs text-slate-500"></p>
@@ -314,7 +319,7 @@
                 {{-- delivery is chosen before the payment: it changes the price (resources/js/calc/farm.ts asks the server for it) --}}
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.order.delivery') }}</div>
                 <div class="mt-2 grid gap-2 sm:grid-cols-3" id="farm-delivery">
-                    @foreach(['packeta_point', 'packeta_home', 'pickup'] as $mode)
+                    @foreach(['packeta_point', 'packeta_home', 'pickup', 'individual'] as $mode)
                         <button type="button" data-value="{{ $mode }}" class="seg hidden">{{ __('farm.delivery.'.$mode) }}<span class="block text-xs font-normal text-slate-500" data-price></span></button>
                     @endforeach
                 </div>
@@ -344,6 +349,18 @@
                         @endforeach
                     </div>
                     <p class="mt-1 text-xs text-slate-500">{{ __('farm.delivery.phone_hint') }}</p>
+                </div>
+                {{-- "Domluvit individuálně" (Shipping::INDIVIDUAL): a phone and an e-mail; the operator gets in touch, the print starts after that.
+                     A guest's e-mail is the one of the card payment below, so the box asks for it only from an account --}}
+                <div id="farm-individual" class="mt-2 hidden">
+                    <p class="text-xs text-slate-600">{{ __('farm.delivery.individual_hint') }}</p>
+                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                        <input name="contact[name]" placeholder="{{ __('farm.order.address.name') }}" aria-label="{{ __('farm.order.address.name') }}" value="{{ $prefill['name'] ?? '' }}" autocomplete="name" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                        <input name="contact[phone]" type="tel" placeholder="{{ __('farm.order.address.phone') }}" aria-label="{{ __('farm.order.address.phone') }}" value="{{ $prefill['phone'] ?? '' }}" autocomplete="tel" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                        @unless($guest ?? false)
+                            <input name="contact[email]" type="email" maxlength="190" placeholder="{{ __('farm.order.address.email') }}" aria-label="{{ __('farm.order.address.email') }}" value="{{ $prefill['contact_email'] ?? '' }}" autocomplete="email" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:col-span-2">
+                        @endunless
+                    </div>
                 </div>
                 @if($guest ?? false)
                     {{-- a guest: the e-mail goes with the card payment; the account is made when the bank confirms it --}}

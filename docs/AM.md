@@ -200,6 +200,17 @@ print“). Oprava v 0.2.1: ovladač si z hlášení `print/report` pamatuje posl
 to paměť procesu; když agent spadne mezi dokončením a dalším dotazem, konec se ztratí a platí dosavadní chování
 agenta (úloha „ztracena“). Tiskárna sama konec jinak neuchovává (aspoň u úloh s `taskid "-1"`).
 
+### 6e. Druhý ACE: 11 pozic (29. 11. 2026, jen čtení)
+
+Roman připojil ke Kobře X druhý ACE. Čtení `multiColorBox getInfo` z PC (skript jen pro čtení, agent na PC farmy běžel dál)
+ukázalo **tři boxy**: Rack `id −1` (4 sloty, index 3 = přívod měniče, `edit_status 3`), ACE `id 0` (4 sloty, `temp` 32) a nový
+ACE `id 1` (4 sloty, `status 2`, `loaded_slot 0`, `temp` 28; dva sloty se stavem 5, dva prázdné se stavem 4 a `type ""`).
+Ovladač (beze změny od 0.2.1) z toho dělá 11 pozic: Stojan 1–3 (sloty 0–2), ACE 1–4 (3–6), ACE2 1–4 (7–10), `ams_index`
+8–11 pro druhý box podle vzorce `pořadí boxu × 4 + index`. **Zavedení z druhého ACE při startu tisku ještě nikdo neviděl** –
+vzorec je ověřený jen pro první ACE (§6c); první tisk z pozice ACE2 je zkouška (Romanovo slovo, malý díl). Test
+`test_a_second_ace_adds_four_positions_after_the_first_one` drží hlášení z toho rána. Server: v adminu u C1 přibudou řádky
+pozic 8–11 (`+ přidat pozici`, názvy `SpoolPositions` „ACE2 1 až 4“), limit barev jednoho tisku je pak 11 (docs/AL.md §19).
+
 ## 7. Časosběr po vrstvách, světlo, sušení (agent 0.2.2, větev `feature/agent-kobra-x-timelapse`, 18. 10. 2026)
 
 Zadání `docs/prompts/kobra-x-casosber.md`. Zjištěno čtením z tiskárny a z kódu integrací (chrisfore/anycubic_ha_local,

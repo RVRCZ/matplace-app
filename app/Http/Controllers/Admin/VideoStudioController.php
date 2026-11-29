@@ -66,7 +66,7 @@ class VideoStudioController extends Controller
             // the app's own pictures shown when they are drawn already (drawing one takes up to a minute: the build does it)
             'pictures' => $items->mapWithKeys(fn (FarmVideoMedia $m) => [$m->id => $m->kind === FarmVideoMedia::KIND_CLIP || $m->kind === FarmVideoMedia::KIND_GROWTH
                 ? null : ($this->media->file($order, $m, FarmVideo::KIND_SHORT, false) !== null)])->all(),
-            'growth' => ['master' => $this->studio->growthMaster($order, false) !== null, 'frames' => app(TimelapseCutter::class)->frames($order)->count()],
+            'growth' => ['master' => $this->studio->growthMaster($order, false) !== null, 'frames' => app(TimelapseCutter::class)->frameCount($order)],
             'state' => BuildStudioVideos::state($order->id),
             'intros' => collect(self::KINDS)->mapWithKeys(fn ($k) => [$k => $this->studio->intro($order, $k, $videos->get($k))])->all(),
             'nextSlot' => $this->videos->nextSlot()->timezone((string) config('youtube.publish_timezone', 'Europe/Prague')),
@@ -81,7 +81,9 @@ class VideoStudioController extends Controller
         $disk = Storage::disk(config('farm.disk'));
         $mtime = fn (?string $path) => $path && $disk->exists($path) ? $disk->lastModified($path) : null;
 
-        return response()->json(BuildStudioVideos::state($order->id) + ['files' => ['short' => $mtime($order->timelapse_short_path), 'wide' => $mtime($order->timelapse_wide_path)]]);
+        return response()->json(BuildStudioVideos::state($order->id) + ['files' => ['short' => $mtime($order->timelapse_short_path), 'wide' => $mtime($order->timelapse_wide_path)],
+            // the finished print's photo: when it was last made (or refused, `photo_error`), for the page that waits for it
+            'photo' => $order->photo_meta['at'] ?? null, 'photo_error' => $order->photo_meta['error'] ?? null]);
     }
 
     /** Build both videos again now (the media and texts as they are). */

@@ -31,9 +31,11 @@ final class StickyLayoutTest extends TestCase
         $this->assertStringContainsString('<nav id="tool-nav" class="sticky top-0', $html);
         $this->assertMatchesRegularExpression('/data-action-bar data-for="tool-go"/', $html);
         $this->assertSame(1, preg_match('/<div[^>]*data-action-bar[^>]*>/', $html, $bar));
-        foreach (['class="action-bar lg:hidden"', 'data-for="tool-go"', 'data-sub-from="tool-status"'] as $piece) {
+        // the button alone over the whole width, no line of the model's size beside it (Roman, iPhone 17, 28 Nov 2026)
+        foreach (['class="action-bar action-bar-solo lg:hidden"', 'data-for="tool-go"'] as $piece) {
             $this->assertStringContainsString($piece, $bar[0]);
         }
+        $this->assertStringNotContainsString('data-sub-from', $bar[0]);
         $this->assertStringContainsString('data-bar-button disabled', $html);
         $this->assertStringContainsString('id="tool-go-card"', $html, 'the card with the buttons stays under the preview');
         $this->assertStringContainsString('<span class="max-lg:hidden lg:contents"><button type="button" id="tool-go"', $html, 'on a phone the button lives in the bar alone');

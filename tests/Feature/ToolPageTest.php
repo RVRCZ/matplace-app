@@ -801,6 +801,16 @@ class ToolPageTest extends TestCase
             // the consent mirrored from the panel (no name: only the panel's travels with the form), with its red frame
             $this->assertMatchesRegularExpression('/<input id="figure-drop-consent" type="checkbox" required/', $d);
             $this->assertStringNotContainsString('name="consent"', $d, $url);
+            // what to change on the photo, there too (Roman, 28 Nov 2026): a mirror without a name, the panel's field is sent
+            $this->assertStringContainsString('<textarea id="figure-drop-wish"', $d, $url);
+            $this->assertStringContainsString(e(__('figure.wish')), $d, $url);
+            $this->assertStringNotContainsString('name="wish"', $d, $url);
+            $this->assertSame(1, substr_count($page, 'name="wish"'), $url);
+            // the name on the base, there too (the pet since 14 Nov, the bust: Roman, 29 Nov 2026): a mirror of the panel's field
+            $this->assertStringContainsString('<input id="figure-drop-name"', $d, $url);
+            $this->assertStringContainsString(e(__($url === '/tools/figure' ? 'figure.pedestal.name' : 'pet.name')), $d, $url);
+            $this->assertStringNotContainsString('name="pedestal_name"', $d, $url);
+            $this->assertSame(1, substr_count($page, 'name="pedestal_name"'), $url);
             $this->assertStringContainsString(e(__($consent)), $d, $url);
             // the limit and the time beside the one orange Create, which waits for the front photo
             $this->assertStringContainsString(e(trans_choice('figure.limits', 1, ['n' => 1, 'm' => 3])), $d, $url);
@@ -808,6 +818,8 @@ class ToolPageTest extends TestCase
             $this->assertMatchesRegularExpression('/<button type="button" id="figure-create" class="btn-primary[^"]*" disabled>/', $d);
             $this->assertStringContainsString(e(__($submit)), $d, $url);
             $this->assertStringContainsString('id="figure-drop-msg"', $d, $url);
+            // the grey button says the model is being made (Roman, 29 Nov 2026), in the page's language
+            $this->assertStringContainsString('"figure.generating.button"', $page, $url);
             // the script has the words for the crosses
             $this->assertStringContainsString(e(__('figure.remove')), $page, $url);
         }

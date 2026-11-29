@@ -189,6 +189,10 @@ předloha: „vylepšená fotka se ukáže v panelu“), aby zákazník neplatil
 Roman vyfotil psa na vodítku s majitelem za ním; kontrola fotky ho ten den přestala odmítat a čištění ho překreslilo
 na samotné zvíře. Teď je na stránce volba: **Jen mazlíček** (výchozí, beze změny) a **Mazlíček s páníčkem**.
 
+> **29 Nov 2026: skryto, dokud není doladěno** (Roman). Přepínač `features.pet_owner` (`FEATURE_PET_OWNER`, výchozí vypnuto):
+> obě volby zůstávají ve stránce, ale nejsou vidět, takže jde vždy zvíře samo. Figurka udělaná s páníčkem se otevře, jak byla.
+> Zapnutí: `FEATURE_PET_OWNER=true` v `.env` serveru a `php artisan config:cache`.
+
 1. **Volba.** Pole `with_person` (`0`/`1`), dva radio v panelu u fotky a stejné dva v okně v prohlížeči (`figure-drop-owner-*`,
    mimo formulář, vložený skript stránky je drží ve shodě; změna na „s páníčkem“ zruší už odškrtnutý souhlas). Do žádosti
    jde `description.with_person = true` a `consent_kind = person`; adresa figurky vrací `options.with_person = "1"`
@@ -232,6 +236,11 @@ Co není ověřené: skutečný výsledek překreslené fotky a vygenerovaného 
   z okna nefungovalo, byla, že vložený skript stránky běží dřív, než okno v DOM je (`getElementById` vrátil `null`).
   Teď skript poslouchá na `document` (`input` pro jméno, `change` pro volbu s páníčkem). Přepnutí oval/plinta podle
   jména odpadlo (plinta je výchozí).
+  **29. 11. 2026:** zrcadlení jména okno ↔ panel přešlo do `figure.ts` (blok s dialogem, vedle přání `figure-drop-wish`):
+  obousměrně, okno vyvolá `input`/`change` panelového pole, na které skripty stránek reagují; stránka bez pole
+  `pedestal_name` o štítek v okně přijde. Busta (`tools/figure.blade.php`) teď okno se jménem má také (`'name' =>
+  figure.pedestal.name`, nad přáním); jméno u podstavce bez jména (`cut`, u figurky `round`) přepne na pojmenovaný
+  (výchozí styl busty, u figurky plinta), ledaže podstavec vybral zákazník sám (`own`, jako u mazlíčka).
 - **Plinta bez jména** je sourodý model: `stand` pro plintu bez textu nic nevyrývá (test: žádný `engraved_lines`,
   žádná chyba, jedno těleso).
 - **Uložené volby:** podstavec se do uložených voleb stránky (a do adresy figurky) dostane jen, když ho zákazník vybral

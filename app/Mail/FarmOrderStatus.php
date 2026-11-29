@@ -31,6 +31,10 @@ class FarmOrderStatus extends Mailable implements ShouldQueue
         if ($this->status === FarmOrder::STATUS_DONE && $this->order->isParcel()) {
             return 'done_parcel';
         }
+        // a delivery agreed with the operator: nobody comes to a counter, we hand it over as agreed
+        if ($this->status === FarmOrder::STATUS_DONE && $this->order->isIndividual()) {
+            return 'done_individual';
+        }
         // paid by card: the money goes back to the card, not to the credit (CardRefunds; a mail of its own follows)
         if (in_array($this->status, [FarmOrder::STATUS_FAILED, FarmOrder::STATUS_CANCELLED], true) && app(CardRefunds::class)->goesToCard($this->order)) {
             return $this->status.'_card';

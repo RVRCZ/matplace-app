@@ -8,7 +8,7 @@
  * of the figure with a warning under 2.5 mm, and another base under the same figure without a new generation.
  * While a model is being made the viewer shows the logo of dots (particles.ts) with the phase and the percent.
  */
-import { focusCalm } from '../site/sticky';
+import { focusCalm, isInView } from '../site/sticky';
 import type { Stage } from './tool_page';
 import { FileInfo } from './api';
 import { startParticles, viewerBox, type Particles } from './particles';
@@ -71,6 +71,12 @@ export function bootFigure(stage: Stage): void {
     };
     window.addEventListener('scroll', scrolled, { passive: true });
     let madeWith: Record<string, string> | null = null; // the choices it was made with (and the photos): what "changed" is measured against
+    // the choices as they were sent (a new model, a new base): what the coming model is made of. A visitor who changes a
+    // name or a style while the model is being made (Roman, 28 Nov 2026) gets the model of what was sent, and the page
+    // then offers the change ("Použít změny" / "Přegenerovat"); taking the panel as it is when the model came made
+    // those changes look applied while they were not
+    let sentWith: Record<string, string> | null = null;
+    let busy = false;                                    // a model or a base on its way: nothing to offer until it is here
 
     // what the model on the stage was made with, to tell when the panel no longer says the same (Roman, 15 Nov 2026): every
     // field of the form but the consent, and the photos by name, size and date. After a change the card offers the way to
@@ -86,7 +92,7 @@ export function bootFigure(stage: Stage): void {
     };
     const BASE_KEYS = ['pedestal', 'pedestal_name', 'pedestal_dedication', 'name_side'];
     const stale = (): void => {
-        if (!madeWith || !cfg.i18n['figure.again']) { stage.secondary(null); return; }
+        if (busy || !madeWith || !cfg.i18n['figure.again']) { stage.secondary(null); return; }
         const now = snapshot();
         let base = false; let other = false;
         for (const k of new Set([...Object.keys(now), ...Object.keys(madeWith)])) {
@@ -95,8 +101,8 @@ export function bootFigure(stage: Stage): void {
         }
         if (!base && !other) { stage.secondary(null); return; }
         stage.secondary(other
-            ? { label: t('figure.again'), why: t('figure.again.why'), run: () => form.requestSubmit() }
-            : { label: t('figure.again.rebase'), why: t('figure.again.rebase.why'), run: () => { document.getElementById('figure-rebase')?.click(); } });
+            ? { label: t('figure.again'), why: t('figure.again.why'), run: () => { step('again'); form.requestSubmit(); } }
+            : { label: t('figure.again.rebase'), why: t('figure.again.rebase.why'), run: () => { step('again'); document.getElementById('figure-rebase')?.click(); } });
     };
     form.addEventListener('change', stale);
     form.addEventListener('input', stale);
@@ -209,6 +215,16 @@ export function bootFigure(stage: Stage): void {
             words.textContent = on ? t('figure.agree_create') : b.dataset.words;
         });
     };
+    // while the model is made the grey button says so (Roman, 29 Nov 2026: "Vytvořit model" in grey looked broken)
+    const busyWords = (on: boolean): void => {
+        [create, btn].forEach((b) => {
+            const words = b?.lastChild;
+            if (!b || !words) return;
+            b.dataset.words ??= words.textContent ?? '';
+            words.textContent = on ? t('figure.generating.button') : (offered ? t('figure.agree_create') : b.dataset.words);
+            b.setAttribute('aria-busy', on ? 'true' : 'false');
+        });
+    };
     const agreed = (ask: (text: string) => void): boolean => {
         if (mine.checked) return true;
         if (offered && Date.now() - offered > 600) {
@@ -273,6 +289,38 @@ export function bootFigure(stage: Stage): void {
             theirs.addEventListener('change', () => { mine.checked = theirs.checked; if (theirs.checked) sayInDrop(''); });
             mine.addEventListener('change', () => { theirs.checked = mine.checked; });
         }
+        // what to change on the photo, there too (Roman, 28 Nov 2026): only the panel's field travels with the form
+        const wish = form.querySelector<HTMLTextAreaElement>('textarea[name="wish"]');
+        const dropWish = document.getElementById('figure-drop-wish') as HTMLTextAreaElement | null;
+        if (wish && dropWish) {
+            dropWish.placeholder = wish.placeholder;
+            if (wish.maxLength > 0) dropWish.maxLength = wish.maxLength;
+            const fromPanel = (): void => { dropWish.value = wish.value; };
+            fromPanel();
+            dropWish.addEventListener('input', () => { wish.value = dropWish.value; });
+            wish.addEventListener('input', fromPanel);
+            form.addEventListener('figure:filled', () => setTimeout(fromPanel, 0));
+        } else {
+            dropWish?.closest('label')?.remove();
+        }
+        // the name on the base, there too (the pet since 14 Nov 2026, the bust: Roman, 29 Nov 2026): the dialog's field is
+        // the panel's field, kept in step both ways; the panel's is the one sent, and the page's own script may answer a
+        // typed name with a base that carries it (it listens to the panel's input)
+        const nameField = form.querySelector<HTMLInputElement>('input[name="pedestal_name"]');
+        const dropName = document.getElementById('figure-drop-name') as HTMLInputElement | null;
+        if (nameField && dropName) {
+            const nameFromPanel = (): void => { if (dropName.value !== nameField.value) dropName.value = nameField.value; };
+            nameFromPanel();
+            dropName.addEventListener('input', () => {
+                if (nameField.value === dropName.value) return;
+                nameField.value = dropName.value;
+                nameField.dispatchEvent(new Event('input', { bubbles: true })); nameField.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            nameField.addEventListener('input', nameFromPanel);
+            form.addEventListener('figure:filled', () => setTimeout(nameFromPanel, 0));
+        } else {
+            dropName?.closest('label')?.remove();
+        }
         // "Create" there: the same submit as the button in the panel; a missing consent is said right there
         create?.addEventListener('click', () => {
             if (!photo.files?.length) { free().click(); return; }
@@ -316,15 +364,22 @@ export function bootFigure(stage: Stage): void {
     const idle = (text: string): void => {
         waiting = 0;
         exitBusy(false);
-        msg.textContent = text; btn.disabled = false; $('figure-progress').classList.add('hidden'); bar.style.width = '0';
+        busy = false; sentWith = null;
+        msg.textContent = text; btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
-        // the page went up to the viewer for the work; what went wrong is said in the form, so it comes back to that line
-        if (moved && text !== '') msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // what went wrong is said where the visitor is (Roman, iPhone, 29 Nov 2026: a refused photo looked like a crash, the
+        // reason was only in the form below the viewer, off the screen): in the photo dialog when that is back on the
+        // viewer, else the page comes to the form's line when it is not in view
+        sayInDrop(text);
+        const inDrop = !!drop && drop.offsetParent !== null && text !== '';
+        if (!inDrop && text !== '' && (moved || !isInView(msg))) msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
         moved = false;
         stale();
     };
     const working = (text: string): void => {
+        busy = true;
         stage.secondary(null);
+        busyWords(true);
         btn.disabled = true; $('figure-progress').classList.remove('hidden'); msg.textContent = text;
         const box = viewerBox();
         if (box && !dots) {
@@ -401,7 +456,8 @@ export function bootFigure(stage: Stage): void {
         try { await stage.fileResult(ready, { colored: true }); } catch { return idle(t('figure.failed')); }
         await dots?.finish(); dots = null;
         made = ready;
-        madeWith = snapshot();
+        madeWith = sentWith ?? snapshot();
+        sentWith = null; busy = false;
         stale();
         measured(ready);
         sizeOf(ready);
@@ -414,7 +470,7 @@ export function bootFigure(stage: Stage): void {
             // the height of the cut and the lean, for a bust whose whole figure is kept: the same rows as the calculator's
             if (rebaseBox) cuts = bindCutControls(rebaseBox, ready.generation?.pedestal ?? null, (deg) => stage.viewer.setTilt(deg));
         }
-        btn.disabled = false; $('figure-progress').classList.add('hidden');
+        btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden');
         if (goBar) goBar.hidden = false;
         moved = false;
         if (waiting) { step('shown', Date.now() - waiting); waiting = 0; }
@@ -514,7 +570,6 @@ export function bootFigure(stage: Stage): void {
     const goOn = [document.getElementById('tool-go'), goBar?.querySelector('[data-bar-button]') ?? null];
     goOn.forEach((b) => { watch(b, 'cta_seen', isMade); b?.addEventListener('click', () => { ordered = true; exitDone(); }); });
     ['pointerdown', 'wheel'].forEach((ev) => document.getElementById('tool-viewer')?.parentElement?.addEventListener(ev, () => { if (made) step('model_touch'); }, { passive: true, capture: true }));
-    document.querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', () => step('again')));
     ['tool-download', 'tool-download-menu'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => step('dl_click')));
 
     form.onsubmit = async (e) => {
@@ -536,6 +591,7 @@ export function bootFigure(stage: Stage): void {
             data.set(input.name, sent);
         }
         stage.error(null);
+        sentWith = snapshot();
         working(t('figure.generating'));
         // on a phone the panel is under the viewer: the page goes up to where the model is being made
         stage.revealStage();
@@ -594,6 +650,7 @@ export function bootFigure(stage: Stage): void {
         rebase.onclick = async () => {
             if (!made) return;
             const data = new FormData(form);
+            sentWith = snapshot();
             rebase.disabled = true;
             working(t('figure.rebase.working'));
             bar.style.width = '60%';

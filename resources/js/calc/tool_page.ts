@@ -70,8 +70,15 @@ export class Stage {
         this.emptyTakesFile();
         this.spy();
         this.el('tool-go').addEventListener('click', () => { if (this.goHref) void this.leave(this.ordered(this.goHref)); else void this.goAction?.(); });
-        // the second action (secondary(): the card's button and its copy in the phone's bar)
+        // the second action (secondary(): the card's button beside the main one)
         document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-again]')) void this.againAction?.(); });
+        // a phone has one button in its bar (Roman, 28 Nov 2026: two buttons and the line why took most of the screen): while
+        // the design was changed after the model it is that change ("Použít změny" / "Přegenerovat"), else the way on
+        document.querySelector('[data-action-bar][data-for="tool-go"]')?.addEventListener('click', (e) => {
+            if (!this.againAction || !(e.target as HTMLElement).closest('[data-bar-button]')) return;
+            e.stopPropagation();
+            void this.againAction();
+        }, true);
         // a row with a colour swatch (class tool-swatch-row): the whole row opens the colour window, not the small circle
         // alone – people click the words "pick a colour". The row's other buttons (move, join) keep their own work.
         document.addEventListener('click', (e) => {
@@ -350,10 +357,13 @@ export class Stage {
 
     /**
      * A second action beside the main one, with the line that says why it is there (the card and the phone's bar both
-     * have it, data-again / data-again-why); `null` takes it away. Nothing else is changed: the main button stays as it is.
+     * have it, data-again / data-again-why); `null` takes it away. The main button stays as it is; the phone's bar, which has
+     * room for one button, shows this one in its place while it is there (data-bar-label, read by site/sticky.ts).
      */
     secondary(o: { label: string; why: string; run: () => void | Promise<void> } | null): void {
         this.againAction = o?.run ?? null;
+        const go = this.el('tool-go');
+        if (o) go.dataset.barLabel = o.label; else delete go.dataset.barLabel;
         document.querySelectorAll<HTMLElement>('[data-again]').forEach((b) => { b.hidden = !o; if (o) b.textContent = o.label; });
         document.querySelectorAll<HTMLElement>('[data-again-why]').forEach((p) => { p.hidden = !o; if (o) p.textContent = o.why; });
     }
@@ -452,9 +462,26 @@ export class Stage {
             // the viewer may have welded the STL into its own copy (generated models): the swap must name THAT geometry
             const shown = this.viewer.shownGeometry() ?? geom;
             void loadColoredModel(file.glb_url)
-                .then((color) => { if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [] } : null)) console.debug('colored preview not applied (another model shown, or it did not fit)'); })
+                .then((color) => {
+                    if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [] } : null)) { console.debug('colored preview not applied (another model shown, or it did not fit)'); return; }
+                    // the print's video opens with this design in its colours (Roman, 28 Nov 2026); raw.glb is gone after a few days
+                    if (file.shot_url) void this.sendShot(file.shot_url, shown);
+                })
                 .catch((e) => { console.debug('colored preview failed, the STL stays', e); });
         }
+    }
+
+    /** The coloured model as a still in the two sizes of the print's video, sent once; any failure only leaves the video without it. */
+    private async sendShot(url: string, shown: BufferGeometry): Promise<void> {
+        await new Promise((r) => setTimeout(r, 400));
+        const portrait = await this.viewer.still(1080, 1920, shown);
+        const landscape = portrait ? await this.viewer.still(1920, 1080, shown) : null;
+        if (!portrait || !landscape) return;
+        const form = new FormData();
+        form.append('portrait', portrait, 'portrait.jpg');
+        form.append('landscape', landscape, 'landscape.jpg');
+        await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '' }, body: form })
+            .catch(() => undefined);
     }
 
     /** "Send me my bust" (tools/page.blade.php #tool-keep): the e-mail goes to `url`, the box says it went or failed. */

@@ -5,6 +5,7 @@ namespace App\Domain\YouTube;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Social\VideoSharer;
 use App\Jobs\BuildStudioVideos;
+use App\Jobs\DrawStudioPictures;
 use App\Jobs\UploadFarmVideo;
 use App\Mail\FarmAdminAlert;
 use App\Mail\FarmVideoPublished;
@@ -440,6 +441,10 @@ class FarmVideos
     {
         $order->forceFill(['video_consent' => $consent, 'video_consent_at' => now()])->save();
         $consent ? $this->queueFor($order) : $this->withdraw($order);
+        // the still after slicing and ordering for the print's video, drawn now (the video studio, docs/AL.md §13.10)
+        if ($consent && $order->paid_at) {
+            DrawStudioPictures::dispatch($order->id);
+        }
     }
 
     /**

@@ -91,4 +91,18 @@ class OrcaProfileVariantTest extends TestCase
         $out = GcodeSlot::retarget($start, 2, ['nozzle' => 215, 'nozzle_first' => 225, 'bed' => 60]);
         $this->assertStringStartsWith("G9111 bedTemp=60 extruderTemp=225\nM117\nM104 S225 ; matplace slot: heat before the spool change\nM109 S225 ; matplace slot: wait for it\nT2 ; slot chosen by matplace farm\n", $out);
     }
+
+    /**
+     * A painted figure is one colour through and through, not a 5 mm skin over an inside in its base's colour (Prusa's
+     * presets limit the painted region's depth to 5 mm; F26-000218, 29 Nov 2026: 457 tool changes and 5 h 55 min instead
+     * of 1 and 2 h 46 min). The same on every machine that prints in colours.
+     */
+    public function test_a_painted_colour_goes_all_the_way_through_on_every_machine(): void
+    {
+        foreach (glob(base_path('engines/orca/profiles/process_*.json')) as $f) {
+            $p = json_decode((string) file_get_contents($f), true);
+            $this->assertIsArray($p, basename($f));
+            $this->assertSame('0', $p['mmu_segmented_region_max_width'] ?? '0', basename($f));
+        }
+    }
 }

@@ -1,5 +1,5 @@
 @php
-    $i18n = collect(['figure.generating', 'figure.done', 'figure.failed', 'figure.rejected', 'figure.skipped_view', 'figure.view.left', 'figure.view.back', 'figure.view.right', 'figure.limit', 'figure.limit.account', 'figure.limit.tomorrow', 'figure.global_limit', 'figure.need_photo', 'figure.need_consent', 'figure.agree_create', 'figure.limit.register', 'figure.remove', 'figure.again', 'figure.again.why', 'figure.notify.sent', 'figure.notify.failed', 'figure.made.height', 'figure.made.rest', 'figure.made.note', 'figure.again.rebase', 'figure.again.rebase.why', 'figure.rebase.working', 'figure.rebase.failed', 'figure.rejected.cropped', 'figure.preparing', 'figure.preparing.badge'])
+    $i18n = collect(['figure.generating', 'figure.generating.button', 'figure.done', 'figure.failed', 'figure.rejected', 'figure.skipped_view', 'figure.view.left', 'figure.view.back', 'figure.view.right', 'figure.limit', 'figure.limit.account', 'figure.limit.tomorrow', 'figure.global_limit', 'figure.need_photo', 'figure.need_consent', 'figure.agree_create', 'figure.limit.register', 'figure.remove', 'figure.again', 'figure.again.why', 'figure.notify.sent', 'figure.notify.failed', 'figure.made.height', 'figure.made.rest', 'figure.made.note', 'figure.again.rebase', 'figure.again.rebase.why', 'figure.rebase.working', 'figure.rebase.failed', 'figure.rejected.cropped', 'figure.preparing', 'figure.preparing.badge'])
         ->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'mm' => ':mm', 'w' => ':w', 'd' => ':d'])])->all() + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]), 'photo.add' => __('photo.add'), 'photo.add.more' => __('photo.add.more'), 'figure.view.front' => __('figure.view.front')];
     $bust = app(\App\Domain\Generation\BustStyles::class);
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
@@ -16,7 +16,8 @@
 
 @section('viewer-empty'){{ __('figure.step.model') }}@endsection
 
-@section('viewer-drop')@include('tools._figure_drop', ['consent' => __('figure.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('figure.submit')])@endsection
+@section('viewer-drop')@include('tools._figure_drop', ['consent' => __('figure.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('figure.submit'),
+    'name' => __('figure.pedestal.name'), 'namePlaceholder' => __('figure.pedestal.name_ph')])@endsection
 
 @section('panel')
 <form id="figure-form" novalidate>
@@ -88,7 +89,18 @@
                     document.getElementById('figure-plaque').classList.toggle('hidden', !named.includes(picked('pedestal')));
                     document.getElementById('figure-dedication').classList.toggle('hidden', !dedicated.includes(picked('pedestal')));
                 };
-                document.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', fields));
+                // a base picked by hand stays whatever the name field says (as on the pet's page)
+                let own = false;
+                document.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', (e) => { if (e.isTrusted) own = true; fields(); }));
+                // a name typed in the panel or in the dialog of the viewer (figure.ts keeps the two in step; Roman, 29 Nov 2026)
+                // wants a base that carries it: a bust's named style stays, the plain foot or a figure's round base turns into
+                // the plaque, unless the base was picked by hand
+                document.querySelector('input[name=pedestal_name]').addEventListener('input', (e) => {
+                    if (own || e.target.value.trim() === '' || named.includes(picked('pedestal'))) return;
+                    const wanted = picked('kind') === 'figure' ? 'plaque' : {{ \Illuminate\Support\Js::from($bust->default()) }};
+                    const r = document.querySelector('input[name=pedestal][value=' + (named.includes(wanted) ? wanted : 'plaque') + ']');
+                    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+                });
                 // the turned foot belongs under a bust; a standing figure starts on the plain round base
                 document.querySelectorAll('input[name=kind]').forEach((r) => r.addEventListener('change', () => {
                     const styles = {{ \Illuminate\Support\Js::from(\App\Domain\Generation\PedestalChanger::BUST_STYLES) }};
@@ -109,7 +121,7 @@
                     if (tips && shown) shown.textContent = figure ? tips.dataset.figure : tips.dataset.bust;
                     document.querySelectorAll('[data-by-kind]').forEach((el) => { el.textContent = figure ? el.dataset.figure : el.dataset.bust; });
                 };
-                document.getElementById('figure-form').addEventListener('figure:filled', () => { fields(); byKind(); });
+                document.getElementById('figure-form').addEventListener('figure:filled', () => { own = own || document.getElementById('figure-form').dataset.pedestalOwn === '1'; fields(); byKind(); });
                 fields();
                 byKind();
             })();

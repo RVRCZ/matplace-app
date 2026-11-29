@@ -27,7 +27,7 @@
         @endisset
         {{-- the animal alone or with its owner (the pet page only): not part of the form, the page's script mirrors it into the panel --}}
         @isset($owner)
-            <fieldset class="text-left">
+            <fieldset @class(['text-left', 'hidden' => ! config('features.pet_owner')])>
                 <legend class="text-xs font-medium text-ink">{{ $owner['label'] }}</legend>
                 <div class="mt-1 grid grid-cols-2 gap-1.5 text-xs" role="radiogroup">
                     @foreach(['0' => 'alone', '1' => 'with'] as $value => $key)
@@ -36,6 +36,11 @@
                 </div>
             </fieldset>
         @endisset
+        {{-- what to change on the photo, with the photos (Roman, 28 Nov 2026): the panel's field (tools._figure_wish) is the
+             one the form sends; figure.ts keeps the two in step and takes this one away on a page without that field --}}
+        <label class="block text-left text-xs font-medium text-ink">{{ __('figure.wish') }} <span class="font-normal text-muted">{{ __('figure.wish.optional') }}</span>
+            <textarea id="figure-drop-wish" rows="2" class="field !mt-1 text-sm"></textarea>
+        </label>
         @include('tools._consent_row', ['class' => 'text-left text-xs'] + (isset($owner) ? ['owner' => true] : []))
         <label data-consent-label class="flex items-start gap-2 text-left text-xs text-ink {{ auth()->user()?->photo_consent_at ? 'hidden' : '' }}"><input id="figure-drop-consent" type="checkbox" required @checked((bool) auth()->user()?->photo_consent_at) class="mt-0.5 h-5 w-5 shrink-0 accent-ink"><span data-drop-consent="0">{{ $consent }}</span>@isset($owner)<span data-drop-consent="1" class="hidden">{{ $owner['consentOwner'] }}</span>@endisset</label>
         <p class="text-xs text-muted">{{ $limits }}</p>

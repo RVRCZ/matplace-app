@@ -29,7 +29,8 @@ interface EstimateCfg { volume_mm3: number; area_mm2: number | null; overhang_sh
 /** A spool for a second colour or a part; `main` names the first colour's slot on its machine when it sits in another machine than the chosen spool. */
 interface Second { slot: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; main?: number | null }
 /** One spool of a machine that holds the first colour (by parts): the colour it is, and its slot there. */
-interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null }
+/** `short_for`: the parts (their keys) this spool has not enough filament for, once they are sliced (a purge line and a reserve counted). */
+interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; short_for?: string[] }
 /** One spool position of a machine in the operator's order (docs/AL.md §19): what sits in it, whether it may print a part next to the first colour (`offer`) and, when not, why (`reason`). */
 interface Position { slot: number; n: number; label: string; color_id: number | null; name: string | null; kind: string | null; hex: string | null; finish?: string | null; photo: string | null; code?: string | null; main: boolean; offer: boolean; reason: string | null }
 /** What a tile of the colour chooser shows (docs/AL.md §20): the name, the kind, a part's position (`where`), the admin's codes, why it cannot be chosen (`reason`), a badge ("preselected"), the small mark of the start. */
@@ -349,6 +350,17 @@ export function bootFarmOrder(): void {
     // where a parcel would go: the country of the profile when we send there, else the first one on offer
     let country = cfg.prefill?.country ?? 'CZ';
     const kind = (): 'point' | 'home' | null => (delivery === 'packeta_point' ? 'point' : delivery === 'packeta_home' ? 'home' : null);
+    // no parcel: picked up in person, or "Domluvit individuálně" – a phone and an e-mail, the operator gets in touch (Shipping::INDIVIDUAL)
+    const LOCAL = ['pickup', 'individual'];
+    const contactVal = (f: string): string => (document.querySelector<HTMLInputElement>(`#farm-individual [name="contact[${f}]"]`)?.value ?? '').trim();
+    // a guest's e-mail is the one of the card payment; an account's is in the box (it starts as the account's)
+    const contactEmailField = (): HTMLInputElement | null => (cfg.guest ? $<HTMLInputElement>('farm-email') : document.querySelector<HTMLInputElement>('#farm-individual [name="contact[email]"]'));
+    const contactMissing = (): HTMLInputElement | null => {
+        const phone = document.querySelector<HTMLInputElement>('#farm-individual [name="contact[phone]"]');
+        if (phone && (phone.value.match(/\d/g) ?? []).length < 9) return phone;
+        const email = contactEmailField();
+        return email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) ? email : null;
+    };
     const pointBox = $('farm-point');
     const pointOf = (): { id: string; name: string; carrier_id: string; country: string } => {
         const v = (f: string) => pointBox?.querySelector<HTMLInputElement>(`[data-pickup="${f}"]`)?.value ?? '';
@@ -477,7 +489,7 @@ export function bootFarmOrder(): void {
     const total = (): number | null => {
         const c = state.colors.find((x) => x.slot === picked);
         if (!c) return state.total;
-        if (delivery === 'pickup') return c.total;
+        if (LOCAL.includes(delivery)) return c.total;
         return kind() && quoted?.key === quoteKey() ? quoted.total : null;
     };
     // the price of the print alone (with VAT and the designer's share, without delivery): the big number of the page.
@@ -503,21 +515,23 @@ export function bootFarmOrder(): void {
         }
         if (select) select.value = country;
         const pickup = (ship?.modes ?? []).includes('pickup');
+        const local = (mode: string): boolean => LOCAL.includes(mode) && (ship?.modes ?? []).includes(mode);
         const kindOf = (mode: string): 'point' | 'home' | null => (mode === 'packeta_point' ? 'point' : mode === 'packeta_home' ? 'home' : null);
-        const offered = (mode: string): boolean => { const k = kindOf(mode); return k === null ? mode === 'pickup' && pickup : (here?.[k] ?? null) !== null; };
+        const offered = (mode: string): boolean => { const k = kindOf(mode); return k === null ? local(mode) : (here?.[k] ?? null) !== null; };
         // a kind that is not offered in the chosen country (or at all) cannot stay chosen: the next one on offer takes its place
-        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'pickup'].find(offered) ?? '';
+        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'pickup', 'individual'].find(offered) ?? '';
         document.querySelectorAll<HTMLButtonElement>('#farm-delivery .seg').forEach((b) => {
             const mode = b.dataset.value!;
             const k = kindOf(mode);
-            const anywhere = k === null ? pickup : codes.some((c) => countries[c][k] !== null);
+            const anywhere = k === null ? local(mode) : codes.some((c) => countries[c][k] !== null);
             const amount = k === null ? 0 : here?.[k] ?? null;
             b.classList.toggle('hidden', !anywhere);
             b.classList.toggle('seg-on', mode === delivery);
             b.disabled = amount === null;
             const label = b.querySelector<HTMLElement>('[data-price]');
-            if (label) label.textContent = amount === null ? tr('farm.delivery.not_here') : amount > 0 ? money(amount) : tr('farm.delivery.free');
+            if (label) label.textContent = mode === 'individual' ? tr('farm.delivery.individual_price') : amount === null ? tr('farm.delivery.not_here') : amount > 0 ? money(amount) : tr('farm.delivery.free');
         });
+        show($('farm-individual'), delivery === 'individual');
         const note = $('farm-delivery-note');
         if (note) { note.textContent = ship?.too_big ? tr(pickup ? 'farm.delivery.too_big_pickup' : 'farm.delivery.too_big') : ''; show(note, !!ship?.too_big); }
         show($('farm-parcel'), kind() !== null);
@@ -536,6 +550,7 @@ export function bootFarmOrder(): void {
     /** What is still missing before a parcel can be paid for: null = nothing. */
     const deliveryMissing = (): string | null => {
         if (delivery === 'pickup') return null;
+        if (delivery === 'individual') return contactMissing() ? tr('farm.delivery.fill_contact') : null;
         // nothing on offer for this print (too big for a parcel and nobody hands prints over), or nothing chosen yet
         if (!kind()) return tr(state.shipping?.too_big ? 'farm.delivery.too_big' : 'farm.delivery.none');
         const val = (f: string) => (document.querySelector<HTMLInputElement>(`#farm-address [name="address[${f}]"]`)?.value ?? '').trim();
@@ -544,6 +559,7 @@ export function bootFarmOrder(): void {
     };
     // the field the delivery still needs: the way, the pickup point, or the first empty line of the address
     const deliveryField = (): HTMLElement | null => {
+        if (delivery === 'individual') return contactMissing() ?? $('farm-individual');
         if (!kind()) return $('farm-delivery');
         const empty = (f: string) => { const i = document.querySelector<HTMLInputElement>(`#farm-address [name="address[${f}]"]`); return i && i.value.trim() === '' ? i : null; };
         // a field not on the page (no picker without the carrier's key): the choice of the way above it instead
@@ -570,8 +586,13 @@ export function bootFarmOrder(): void {
     let hinting = false;
     const say = (text: string, hint = false): void => {
         hinting = hint && text !== '';
-        const box = $('farm-pay-error'); if (box) { box.textContent = text; show(box, text !== ''); }
-        const barErr = $('farm-bar-error'); if (barErr) { barErr.textContent = text; barErr.hidden = text === ''; }
+        [$('farm-pay-error'), $('farm-bar-error')].forEach((el) => {
+            if (!el) return;
+            el.textContent = text;
+            el.hidden = text === '';
+            el.classList.toggle('hidden', text === '');
+            el.classList.toggle('text-red-700', hinting); el.classList.toggle('text-slate-600', !hinting);
+        });
     };
 
     // the admin's "Farm U #3 · ACE 3": where a spool sits, small, after the kind; several spools of one colour with commas.
@@ -648,7 +669,7 @@ export function bootFarmOrder(): void {
         box.querySelectorAll<HTMLButtonElement>('button[data-slot]').forEach((b) => b.addEventListener('click', () => { picked = Number(b.dataset.slot); step('o_color'); clashNote = ''; machineSwitched = true; render(); }));
         const c = state.colors.find((x) => x.slot === picked);
         // the farm is paused (FarmState): the server's sentence with the day instead of "starts now" / "goes to the queue"
-        $('farm-start-note')!.textContent = state.pause ?? (c ? tr(c.starts_now ? 'farm.order.starts_now' : 'farm.order.goes_to_queue') : '');
+        $('farm-start-note')!.textContent = state.pause ?? (c ? tr(delivery === 'individual' ? 'farm.order.individual_start' : c.starts_now ? 'farm.order.starts_now' : 'farm.order.goes_to_queue') : '');
         viewer.setColor(c?.hex ?? null, c?.finish ?? null);   // the spool's finish: silk shines, matte does not
         const colorTitle = $('farm-color-title');
         if (colorTitle) colorTitle.textContent = `${colorTitle.dataset.plain ?? ''}${state.first_label ? `: ${state.first_label}` : ''}`;
@@ -793,13 +814,13 @@ export function bootFarmOrder(): void {
          */
         if (free && c && c.color_id !== undefined && machine && any) {
             const mainId = c.color_id;
-            interface Member { id: number; name: string; kind: string; hex: string; photo: string | null }
+            interface Member { id: number; name: string; kind: string; hex: string; photo: string | null; shortFor: string[] }
             interface ColourSet { key: string; printers: string[]; members: Member[] }
             const keyOf = (m: Machine): string => m.key ?? String(m.main);
             const sets: ColourSet[] = [];
             state.colors.forEach((x) => (x.machines ?? []).forEach((m) => {
                 if (x.color_id === undefined || !m.colors.length) return;
-                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, photo: x.photo }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo }))]
+                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, photo: x.photo, shortFor: [] }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo, shortFor: o.short_for ?? [] }))]
                     .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.id - b.id);
                 const key = members.map((a) => a.id).join(',');
                 const known = sets.find((t) => t.key === key);
@@ -816,9 +837,12 @@ export function bootFarmOrder(): void {
             const hereKey = [mainId, ...machine.colors.map((o) => o.color_id)].filter((a, i, all) => all.indexOf(a) === i).sort((a, b) => a - b).join(',');
             const current = sets.find((t) => t.key === hereKey) ?? sets.find((t) => t.printers.includes(here)) ?? null;
             // the rows: the first colour, then the parts or the layers, each with the colour it has now
-            const rows: { label: string; hex: string | null; id: number }[] = [];
-            if (byParts) parts.forEach((p) => rows.push({ label: p.label, hex: p.hex, id: partColours[p.part] ?? mainId }));
-            else { let prev = mainId; wanted.forEach((w, i) => { const id = changes[i] === null || changes[i] === undefined ? prev : colourOfSlot(changes[i]) ?? prev; rows.push({ label: w.label ?? (wanted.length === 1 ? tr('farm.order.second_color') : tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })), hex: w.hex, id }); prev = id; }); }
+            const rows: { label: string; hex: string | null; id: number; part: string | null }[] = [];
+            if (byParts) parts.forEach((p) => rows.push({ label: p.label, hex: p.hex, id: partColours[p.part] ?? mainId, part: p.part }));
+            else { let prev = mainId; wanted.forEach((w, i) => { const id = changes[i] === null || changes[i] === undefined ? prev : colourOfSlot(changes[i]) ?? prev; rows.push({ label: w.label ?? (wanted.length === 1 ? tr('farm.order.second_color') : tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })), hex: w.hex, id, part: null }); prev = id; }); }
+            // a spool with too little filament for a part (Roman, 29 Nov 2026): never picked for that part by the page, greyed in its row
+            const fits = (a: Member, r: { part: string | null }): boolean => !r.part || !a.shortFor.includes(r.part);
+            const fitting = (list: Member[], r: { part: string | null }): Member[] => { const ok = list.filter((a) => fits(a, r)); return ok.length ? ok : list; };
             // a wish (the machine, the first colour, the rows' colours) written into what the page sends
             const apply = (printer: string, main: number, ids: number[]): void => {
                 const on = entryOn(main, printer);
@@ -855,8 +879,9 @@ export function bootFarmOrder(): void {
                     const openers = target.members.filter((a) => entryOn(a.id, printer));
                     const plateHex = (byParts ? first?.hex : state.first_hex) ?? c.hex;
                     if (openers.length) {
-                        const { main, ids } = presetColours(openers, target.members, plateHex, rows.map((r) => r.hex), byParts);
-                        apply(printer, main, ids);
+                        const preset = presetColours(openers, target.members, plateHex, rows.map((r) => r.hex), byParts);
+                        const ids = preset.ids.map((id, i) => { const m = target.members.find((a) => a.id === id); return m && !fits(m, rows[i]) ? nearestIn(fitting(target.members, rows[i]), rows[i].hex, id) : id; });
+                        apply(printer, preset.main, ids);
                         return;
                     }
                 }
@@ -891,10 +916,13 @@ export function bootFarmOrder(): void {
                     rows.forEach((r) => {
                         if (t.members.some((a) => a.id === r.id) || moved.has(r.id)) return;
                         const left = t.members.filter((a) => !taken.has(a.id));
-                        const to = r.id === mainId ? main : nearestIn(left.length ? left : t.members, hexNow(r.id), main);
+                        const to = r.id === mainId ? main : nearestIn(fitting(left.length ? left : t.members, r), hexNow(r.id), main);
                         moved.set(r.id, to); taken.add(to);
                     });
                     apply(printer, main, rows.map((r) => moved.get(r.id) ?? r.id));
+                    // the rows of this set's colours come next (Roman, 29 Nov 2026: on a phone they were 14 sets further down
+                    // and it looked as if the colours could not be changed one by one)
+                    requestAnimationFrame(() => requestAnimationFrame(toRows));
                 }));
             }
             // the rows of dots: one tap gives the row a colour of the set; the machine's number of colours is the only limit
@@ -913,7 +941,7 @@ export function bootFarmOrder(): void {
             const clashBox = $('farm-clash-toast'); if (clashBox) show(clashBox, false);
             if (list0) {
                 list0.innerHTML = row(first?.label ?? state.first_label ?? tr('farm.order.part_main'), byParts ? first?.hex ?? null : null, mainId, 'data-row="main"', (a) => (entryOn(a.id, here) ? overLimit(a.id, rows.map((r) => r.id)) : tr('farm.order.low_filament')))
-                    + rows.map((r, i) => row(r.label, r.hex, r.id, `data-row="${i}"`, (a) => overLimit(mainId, rows.map((q, j) => (j === i ? a.id : q.id))))).join('');
+                    + rows.map((r, i) => row(r.label, r.hex, r.id, `data-row="${i}"`, (a) => (fits(a, r) ? overLimit(mainId, rows.map((q, j) => (j === i ? a.id : q.id))) : tr('farm.order.pos_reason.low')))).join('');
                 list0.querySelectorAll<HTMLButtonElement>('button[data-row]').forEach((b) => b.addEventListener('click', () => {
                     const k = Number(b.dataset.colour);
                     if (b.dataset.row === 'main') apply(here, k, rows.map((r) => r.id));
@@ -1082,8 +1110,12 @@ export function bootFarmOrder(): void {
     const renderSummary = (): void => {
         const box = $('farm-summary');
         if (!box) return;
+        box.innerHTML = summaryTags() ?? `<li class="text-slate-600">${esc(tr('farm.order.no_colors'))}</li>`;
+    };
+    /** The chosen colours as tags (first colour, then the parts or the changes); null while no colour is chosen. */
+    const summaryTags = (): string | null => {
         const c = state.colors.find((x) => x.slot === picked);
-        if (!c) { box.innerHTML = `<li class="text-slate-600">${esc(tr('farm.order.no_colors'))}</li>`; return; }
+        if (!c) return null;
         // every spool a change may have taken: the first colour (here, and on the machine the changes settled on), that machine's others, the flat offer
         const spools = [{ slot: c.slot, name: c.name, kind: c.kind ?? '', hex: c.hex, code: c.code ?? null },
             ...(machine ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, code: machine.code ?? c.code ?? null }, ...machine.colors.map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, code: s.code ?? null }))] : []),
@@ -1101,7 +1133,21 @@ export function bootFarmOrder(): void {
                 if (s && (i > 0 || (s.slot !== c.slot && s.slot !== machine?.main))) tags.push(tag((state.changes ?? []).length === 1 ? `${tr('farm.order.second_color')}:` : `${w.label ?? tr('farm.order.change_title', { n: i + 2, z: w.z.toFixed(1) })}:`, s));
             });
         }
-        box.innerHTML = tags.join('');
+        return tags.join('');
+    };
+    /**
+     * While the price is being computed, and next to the price once it is there: the colours it is for (Roman, 28 Nov
+     * 2026). Only before the payment; a paid order names its spools in the line under its number.
+     */
+    const renderSliceColors = (working: boolean): void => {
+        const box = $('farm-slice-colors');
+        if (!box) return;
+        const open = !state.number && (working || state.status === 'sliced');
+        const tags = open ? summaryTags() : null;
+        show(box, !!tags);
+        if (!tags) return;
+        box.querySelector('[data-title]')!.textContent = tr(working ? 'farm.order.slicing_colors' : 'farm.order.sliced_colors');
+        box.querySelector('[data-tags]')!.innerHTML = tags;
     };
 
     /**
@@ -1193,18 +1239,45 @@ export function bootFarmOrder(): void {
         const form = $('farm-pay');
         const card = $('farm-viewer')?.parentElement;
         if (!form || form.classList.contains('hidden') || !card) return;
-        const under = 4 + card.getBoundingClientRect().height + 8;   // the pinned card's top-1 and a gap
+        const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;   // the pinned card's top (--pin-top) and a gap
         window.scrollTo({ top: Math.max(0, window.scrollY + form.getBoundingClientRect().top - under), behavior: 'smooth' });
     };
+    // A press of "Spočítat/Přepočítat cenu" on a phone: the pinned model with the slice's animation at the top and the
+    // state of the slice right under it. The choices under them fold away while the slice runs (the page lost 2 300 px and
+    // the window was left at the footer: Roman, 28 Nov 2026 "stránka mě hodila dolů"), so the window goes to what stays.
+    const toStage = (): void => {
+        if (window.matchMedia('(min-width: 64rem)').matches) { revealIfHidden($('farm-viewer'), 'center'); return; }
+        const status = $('farm-card');
+        const card = $('farm-viewer')?.parentElement;
+        if (!status || !card) return;
+        const under = (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8;
+        window.scrollTo({ top: Math.max(0, window.scrollY + status.getBoundingClientRect().top - under), behavior: 'smooth' });
+    };
+    // A colour set picked: the rows "which part in which colour" of that set, on a phone right under the pinned model
+    const toRows = (): void => {
+        const rows = $('farm-second');
+        if (!rows || rows.classList.contains('hidden')) return;
+        if (window.matchMedia('(min-width: 64rem)').matches) { revealIfHidden(rows, 'start'); return; }
+        const card = $('farm-viewer')?.parentElement;
+        const under = card ? (parseFloat(getComputedStyle(card).top) || 8) + card.getBoundingClientRect().height + 8 : 8;
+        window.scrollTo({ top: Math.max(0, window.scrollY + rows.getBoundingClientRect().top - under), behavior: 'smooth' });
+    };
+    // the slice was asked for in this page view: when its price comes (after a slice seen running, or at once when the
+    // server knew it), the delivery and the payment come under the model
+    let pressed = false;
     let wasWorking: boolean | null = null;
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
         exitBusy(working);                // being sliced: the customer waits for the price, nobody asks why they leave
-        viewer.setPrinting(working);      // while the order is being prepared and sliced the model is shown being printed
+        // while the order is being prepared and sliced the model is shown being printed; a print that runs on the farm is
+        // shown at its progress, climbing with every report (Roman, 29 Nov 2026: the model pinned at the top of a phone, growing)
+        const live = s.status === 'printing' && s.print && ['sent', 'printing', 'paused', 'unknown'].includes(s.print.status) ? s.print : null;
+        viewer.setPrinting(working || !!live, live ? Math.min(1, Math.max(0, (live.progress ?? 0) / 100)) : null);
         // a slice started from the choices further down: the page goes up to the model being "printed" (Roman, 19 Nov 2026)
-        if (working && wasWorking === false) revealIfHidden($('farm-viewer'), 'center');
-        const sliceEnded = wasWorking === true && !working && s.status === 'sliced';
+        if (working && wasWorking === false) requestAnimationFrame(() => requestAnimationFrame(toStage));
+        const sliceEnded = (wasWorking === true || pressed) && !working && s.status === 'sliced';
+        if (!working && s.status !== 'awaiting_choices') pressed = false;
         wasWorking = working;
         // a big model (docs/AL.md §11): waiting for the choices and the colour before any slice; while its slice runs a
         // change of the choices starts it over
@@ -1237,7 +1310,9 @@ export function bootFarmOrder(): void {
         const choosing = ['uploaded', 'awaiting_choices', 'sliced'].includes(s.status) || (s.status === 'failed' && !s.number);
         $('farm-order')?.toggleAttribute('data-choosing', choosing);
         $('farm-side')?.classList.toggle('stick-stage', choosing);
-        pinWanted = choosing; pin();
+        // on a phone the model stays at the top while the colours are chosen and, once paid, while it waits and prints
+        // (Roman, 29 Nov 2026): the state, the progress, the camera and the rest scroll under it
+        pinWanted = choosing || ['paid', 'queued', 'printing'].includes(s.status); pin();
         // after the whole render (the payment's card is shown further down in it) and the browser's layout
         if (sliceEnded) requestAnimationFrame(() => requestAnimationFrame(toPayment));
         const hasResult = s.minutes !== null && s.status !== 'uploaded' && !(s.status === 'failed' && !s.number);
@@ -1280,8 +1355,8 @@ export function bootFarmOrder(): void {
             if (tlDispatch) tlDispatch.textContent = timelineDispatch(s, tr) ?? tlDispatch.dataset.rule ?? '';
             const tlDelivery = $('farm-tl-delivery');
             const chosen = s.status === 'sliced' ? delivery : s.delivery;
-            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
-            show($('farm-tl-dispatch'), chosen !== 'pickup');
+            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen === 'individual' ? 'farm.order.tl.individual' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
+            show($('farm-tl-dispatch'), !LOCAL.includes(chosen ?? ''));
             $('farm-grams')!.textContent = `${s.grams} g${s.meters ? ` · ${s.meters} m` : ''}`;
             $('farm-supports')!.textContent = tr(s.supports ? 'farm.order.supports_yes' : s.supports_mode === 'off' ? 'farm.order.supports_off' : 'farm.order.supports_no');
         }
@@ -1403,12 +1478,17 @@ export function bootFarmOrder(): void {
                         : freePrint && t !== null ? tr('farm.order.bar.pay_delivery')
                             : tr('farm.order.bar.pay');
             }
+            // a choice or a colour changed after the price was computed (Roman, 29 Nov 2026: "the button goes grey and the
+            // customer has to find the recalculation"): the main button itself recalculates, on the page and in the bar;
+            // a change taken back again leaves nothing to recalculate and the button pays as before
+            const again = !payBtn.dataset.busy && (stalePrice() || (picked !== null && s.colors.find((c) => c.slot === picked)?.sliced === false));
+            if (again) { payBtn.textContent = tr('farm.order.recalculate_price'); payBtn.dataset.barLabel = tr('farm.order.recalculate_price'); payBtn.dataset.again = '1'; } else delete payBtn.dataset.again;
             // not ready yet: the button looks off but still answers, by showing what is missing (payBlocker)
-            payBtn.setAttribute('aria-disabled', String(!!payBtn.dataset.busy || payBlocker() !== null));
+            payBtn.setAttribute('aria-disabled', String(!!payBtn.dataset.busy || (!again && payBlocker() !== null)));
             // the bar: the amount big (it must fit next to the button on a phone), what it is under it – the sum with the
             // delivery, the sum with the carrier's list price, or the print alone with the line about the delivery
             const print = printPrice();
-            const [amount, what] = print === null ? [null, ''] : delivery === 'pickup' ? [print, tr('farm.order.bar.total')] : quotedNow ? [quotedNow.total, tr('farm.order.bar.total')]
+            const [amount, what] = print === null ? [null, ''] : LOCAL.includes(delivery) ? [print, tr('farm.order.bar.total')] : quotedNow ? [quotedNow.total, tr('farm.order.bar.total')]
                 : k && offered !== null ? [Math.round((print + offered) * 100) / 100, tr('farm.order.bar.total_estimate')] : [print, shippingLine()];
             const barTotal = $('farm-bar-total');
             if (barTotal) {
@@ -1419,7 +1499,9 @@ export function bootFarmOrder(): void {
             const barSub = $('farm-bar-sub');
             if (barSub) { barSub.textContent = what; barSub.hidden = what === ''; }
             // a hint shown by a press of the button follows the choices: the next thing missing, or gone once nothing is
-            if (hinting) say(payBlocker()?.text ?? '', true);
+            // what is still missing (the delivery, the terms, a guest's e-mail) is said under the button and in the bar at once,
+            // calmly (Roman, 29 Nov 2026: a grey button said nothing); a press of the button says it in red and brings the field
+            say(again && !hinting ? '' : payBlocker()?.text ?? '', hinting);
             // under the button: the card takes a little more than the shortfall (rounding, or the gateway's floor), the rest stays as credit
             const payNote = $('farm-pay-note');
             if (payNote) {
@@ -1445,6 +1527,8 @@ export function bootFarmOrder(): void {
             show($('farm-recolor'), recolor); show($('farm-recolor-note'), recolor); show($('farm-pay-recolor'), recolor);
             sayWhy();
         }
+
+        renderSliceColors(working);
 
         const print = s.print && ['sent', 'printing', 'paused', 'done', 'unknown'].includes(s.print.status) && ['queued', 'printing', 'done', 'handed_over'].includes(s.status) ? s.print : null;
         show($('farm-print'), !!print || !!s.timelapse_url);
@@ -1479,6 +1563,7 @@ export function bootFarmOrder(): void {
             const lines = [s.queue.ahead > 0 ? tr('farm.order.queue_ahead', { n: s.queue.ahead }) : '', s.queue.start_in > 0 ? tr('farm.order.queue_start', { time: duration(s.queue.start_in) }) : tr('farm.order.queue_starting'), tr('farm.order.queue_finish', { time: duration(s.queue.finish_in) })];
             // a paused farm: no start and finish times, they would not be true; the sentence of the pause alone
             if (s.queue.blocked === 'pause') lines.splice(0, lines.length, s.pause ?? '');
+            else if (s.queue.blocked === 'individual') lines.splice(0, lines.length, tr('farm.order.blocked_individual'));
             else if (s.queue.blocked) lines.unshift(tr(`farm.order.blocked_${s.queue.blocked}`));
             q.innerHTML = lines.filter(Boolean).map(esc).join('<br>');
         } else if (s.queue) {
@@ -1574,24 +1659,26 @@ export function bootFarmOrder(): void {
         step('o_slice');
         // the page goes up to the model at the press, not only when the answer says a slice runs: a price the server
         // already knew comes back at once (no "running" in between) and the page stayed down (Roman, 28 Nov 2026)
-        revealIfHidden($('farm-viewer'), 'center');
+        toStage();
         const btn = $<HTMLButtonElement>('farm-reslice');
         const recolor = $<HTMLButtonElement>('farm-recolor');
         const start = $<HTMLButtonElement>('farm-slice-start');
+        const main = $<HTMLButtonElement>('farm-pay-btn');
         before = { total: printPrice(), printer: state.printer?.name ?? null, kind: kindOf(), minutes: state.minutes, settings: settingsKey() };
-        // the request takes a moment: the buttons say so and cannot be pressed twice
-        [btn, recolor, start].forEach((b) => { if (b) { b.disabled = true; b.dataset.label = b.textContent ?? ''; b.textContent = tr('farm.order.reslicing'); } });
+        // the request takes a moment: the buttons say so and cannot be pressed twice (the pay button too when it recalculates)
+        [btn, recolor, start, main].forEach((b) => { if (b && (b !== main || b.dataset.again)) { b.disabled = true; b.dataset.label = b.textContent ?? ''; b.textContent = tr('farm.order.reslicing'); if (b === main) b.dataset.barLabel = tr('farm.order.reslicing'); } });
         show($('farm-error'), false);
         // the spools of the parts travel with the first colour: the server keeps them on its machine (20 Oct 2026, order 198)
         const r = await post(cfg.routes.reslice, { ...wanted, slot: resolved().slot, ...otherSlots() });
-        [btn, recolor, start].forEach((b) => { if (b) { b.disabled = false; b.textContent = b.dataset.label ?? ''; delete b.dataset.label; } });
+        [btn, recolor, start, main].forEach((b) => { if (b && b.dataset.label !== undefined) { b.disabled = false; b.textContent = b.dataset.label ?? ''; delete b.dataset.label; } });
         // a refusal is said in the card with the price; on a phone that card is above the choices, so it is brought into sight
-        if (r.ok) { state = r.json as unknown as FarmState; picked = state.slot ?? null; wanted.by_parts = !!state.by_parts; render(); poll(); } else { before = null; const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err); }
+        if (r.ok) { state = r.json as unknown as FarmState; picked = state.slot ?? null; wanted.by_parts = !!state.by_parts; pressed = true; render(); poll(); } else { before = null; const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err); }
     });
     document.querySelectorAll<HTMLElement>('#farm-delivery .seg').forEach((b) => b.addEventListener('click', () => { delivery = b.dataset.value!; step('o_delivery', delivery); render(); }));
     $('farm-country')?.addEventListener('change', (e) => { country = (e.target as HTMLSelectElement).value; render(); });
     pointBox?.addEventListener('pickup:change', () => render());
     $('farm-address')?.addEventListener('input', () => render());
+    $('farm-individual')?.addEventListener('input', () => render());
     $('farm-recolor')?.addEventListener('click', () => ($('farm-presets') as HTMLFormElement | null)?.requestSubmit());
     // "Spočítat přesnou cenu": the same request as a recalculation, the first one of a waiting big model
     $('farm-slice-start')?.addEventListener('click', () => ($('farm-presets') as HTMLFormElement | null)?.requestSubmit());
@@ -1619,23 +1706,31 @@ export function bootFarmOrder(): void {
         }));
         return true;
     };
-    payBtn?.addEventListener('click', (e) => { if (payBtn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); guide(); } });
+    payBtn?.addEventListener('click', (e) => {
+        // the button says "Přepočítat cenu": the recalculation at the click itself, before the browser checks the form's
+        // required fields (an empty e-mail or an unticked box would stop the submit and nothing would happen)
+        if (payBtn.dataset.again) { e.preventDefault(); ($('farm-presets') as HTMLFormElement | null)?.requestSubmit(); return; }
+        if (payBtn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); guide(); }
+    });
 
     $('farm-pay')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = payBtn!;
         const form = e.target as HTMLFormElement;
+        // the button says "Přepočítat cenu": the same recalculation as the buttons by the choices (farm-presets)
+        if (btn.dataset.again) { ($('farm-presets') as HTMLFormElement | null)?.requestSubmit(); return; }
         if (guide()) return;   // Enter in a field of an order not complete yet
         step('o_pay');
         const address: Record<string, unknown> = { country };
         new FormData(form).forEach((v, k) => { const m = k.match(/^address\[(\w+)\]$/); if (m) address[m[1]] = String(v); });
         if (kind() === 'point') address.point = pointOf();
+        const contact = delivery === 'individual' ? { name: contactVal('name'), phone: contactVal('phone'), email: contactEmailField()?.value.trim() ?? '' } : null;
         btn.dataset.busy = '1'; btn.setAttribute('aria-disabled', 'true'); btn.textContent = tr('farm.order.paying'); say(''); show($('farm-topup'), false);
         // short of credit: the gateway's page for what is missing; the webhook then pays the order with these very choices
         const r = await post(btn.dataset.need ? cfg.routes.checkout : cfg.routes.pay, {
             slot: resolved().slot, change_slots: changes, part_slots: resolved().part_slots, delivery, terms: ($('farm-terms') as HTMLInputElement).checked, expected_total: total(),
             video_consent: ($('farm-video-consent') as HTMLInputElement | null)?.checked ?? false,
-            note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : null,
+            note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : contact,
             // a guest: the e-mail the account is made for when the bank confirms the payment
             ...(cfg.guest ? { email: ($('farm-email') as HTMLInputElement | null)?.value.trim() ?? '' } : {}),
         });

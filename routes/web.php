@@ -418,6 +418,7 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::get('files/{modelFile}/model.glb', [ModelFileController::class, 'glb'])->middleware('file')->name('files.glb');
     Route::get('files/{modelFile}/preview.webp', [ModelPreviewController::class, 'show'])->name('files.preview');
     Route::post('files/{modelFile}/preview', [ModelPreviewController::class, 'store'])->middleware('throttle:60,1,preview-store')->name('files.preview.store');
+    Route::post('files/{modelFile}/shot', [ModelPreviewController::class, 'shot'])->middleware('throttle:20,1,colour-shot')->name('files.shot');
     Route::get('files/{modelFile}/project.3mf', [ModelFileController::class, 'project'])->middleware(['file:project', 'throttle:20,1,project'])->name('files.project');
     // "send me my bust": the link by e-mail, the address kept, one reminder only when ticked (App\Models\ModelLead)
     Route::post('files/{modelFile}/keep', [ModelLeadController::class, 'store'])->middleware('throttle:10,1,keep')->name('files.keep');

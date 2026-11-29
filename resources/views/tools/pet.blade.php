@@ -4,7 +4,7 @@
     pet's own, handed to it under the keys it already asks for.
 --}}
 @php
-    $say = ['generating' => 'pet.generating', 'done' => 'pet.done', 'failed' => 'pet.failed', 'rejected' => 'pet.rejected', 'skipped_view' => 'figure.skipped_view',
+    $say = ['generating' => 'pet.generating', 'generating.button' => 'figure.generating.button', 'done' => 'pet.done', 'failed' => 'pet.failed', 'rejected' => 'pet.rejected', 'skipped_view' => 'figure.skipped_view',
         'view.left' => 'figure.view.left', 'view.back' => 'figure.view.back', 'view.right' => 'figure.view.right', 'limit' => 'figure.limit', 'limit.account' => 'figure.limit.account', 'limit.tomorrow' => 'figure.limit.tomorrow', 'global_limit' => 'figure.global_limit',
         'need_photo' => 'figure.need_photo', 'need_consent' => 'figure.need_consent', 'agree_create' => 'figure.agree_create', 'limit.register' => 'figure.limit.register', 'remove' => 'figure.remove', 'back' => 'pet.back', 'gone' => 'pet.gone', 'thin' => 'pet.thin', 'thin.ok' => 'pet.thin.ok',
         'rebase.working' => 'pet.rebase.working', 'rebase.failed' => 'pet.rebase.failed', 'notify.sent' => 'figure.notify.sent', 'notify.failed' => 'figure.notify.failed',
@@ -50,8 +50,9 @@
 
         {{-- the animal alone (the default) or with its owner (Roman, 15 Nov 2026): a person in the figure changes the photo
              check, the cleaning of the photo, the styles offered and the consent; the dialog in the viewer has the same choice
-             (figure-drop-owner-*), the script below keeps the two in step --}}
-        <fieldset>
+             (figure-drop-owner-*), the script below keeps the two in step. Hidden until it is tuned (config features.pet_owner,
+             Roman 29 Nov 2026). --}}
+        <fieldset @class(['hidden' => ! config('features.pet_owner')])>
             <legend class="lbl">{{ __('pet.owner.label') }}</legend>
             <div class="mt-2 grid gap-2" role="radiogroup">
                 @foreach(['0' => 'alone', '1' => 'with'] as $value => $key)
@@ -63,11 +64,6 @@
             </div>
         </fieldset>
 
-        {{-- asked with the photo (Roman, 14 Nov 2026): a figurine with the name is a gift; with a name the plinth that
-             carries it is the base offered first. Not required. --}}
-        <label class="lbl">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
-            <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
-        </label>
         @include('tools._figure_wish', ['placeholder' => __('pet.wish.ph')])
     </x-tool-section>
 
@@ -110,6 +106,11 @@
                     <label class="{{ $choice }} px-2 py-1.5 text-center"><input type="radio" name="pedestal" value="{{ $base }}" class="sr-only" @checked($i === 0)>{{ __('pet.base.'.$base) }}</label>
                 @endforeach
             </div>
+            {{-- the name under the choice of the base it stands on (Roman, 29 Nov 2026; asked with the photo before): a figurine
+                 with the name is a gift; with a name the plinth that carries it is the base offered first. Not required. --}}
+            <label class="lbl mt-3">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
+                <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
+            </label>
             <p id="pet-base-note" class="mt-2 hidden text-xs text-ink">{{ __('pet.base.miniature') }}</p>
             <p id="pet-base-none" class="tool-warn mt-2 hidden text-sm">{{ __('pet.base.none.hint') }}</p>
             <p class="mt-2 text-xs text-muted">{{ __('pet.base.hint') }}</p>
@@ -135,6 +136,7 @@
                 const consent = document.getElementById('figure-consent');
                 const dropConsent = document.getElementById('figure-drop-consent');
                 let wasOwner = false;
+                let beforeMini = null;   // the base picked before the miniature took the disc
                 const fields = () => {
                     const withOwner = owner();
                     if (withOwner) {
@@ -157,6 +159,14 @@
                     const miniature = picked('style') === 'miniature';
                     document.getElementById('pet-roughness').classList.toggle('hidden', !miniature);
                     document.getElementById('pet-base-note').classList.toggle('hidden', !miniature);
+                    // the miniature takes the disc and gives back the base it took (Roman, 29 Nov 2026: realistic → miniature →
+                    // realistic again left the disc, and the page offered a change nobody made)
+                    if (miniature && beforeMini === null) beforeMini = picked('pedestal') ?? null;
+                    if (!miniature && beforeMini !== null) {
+                        const back = form.querySelector('input[name=pedestal][value="' + beforeMini + '"]');
+                        beforeMini = null;
+                        if (back && picked('pedestal') === 'round' && !back.checked) back.checked = true;
+                    }
                     form.querySelectorAll('input[name=pedestal]').forEach((r) => { r.disabled = miniature && r.value !== 'round'; });
                     if (miniature) form.querySelector('input[name=pedestal][value=round]').checked = true;
                     document.getElementById('pet-dedication').classList.toggle('hidden', picked('pedestal') !== 'plaque');
@@ -165,13 +175,11 @@
                 };
                 // the plinth with the name on its front is the base the page opens with (Roman, 15 Nov 2026); the miniature
                 // takes the disc and gives the plinth back when it is left, until the visitor picks a base by hand (or a stored
-                // figurine brings its own). The name field of the dialog in the viewer is the same field: the dialog comes
-                // later in the page than this script, so it is found by delegation, not by id at this moment.
+                // figurine brings its own). The name field of the dialog in the viewer is the same field: figure.ts keeps the
+                // two in step and fires the panel's input, which is answered here.
                 const name = form.querySelector('input[name=pedestal_name]');
                 let own = false;
                 const byName = () => {
-                    const first = document.getElementById('figure-drop-name');
-                    if (first && first.value !== name.value) first.value = name.value;
                     if (!own && picked('style') !== 'miniature') {
                         const base = form.querySelector('input[name=pedestal][value=plaque]');
                         if (base && !base.checked) { base.checked = true; base.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -179,11 +187,6 @@
                     fields();
                 };
                 name.addEventListener('input', byName);
-                document.addEventListener('input', (e) => {
-                    if (e.target?.id !== 'figure-drop-name') return;
-                    name.value = e.target.value;
-                    name.dispatchEvent(new Event('input', { bubbles: true })); name.dispatchEvent(new Event('change', { bubbles: true }));
-                });
                 form.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', (e) => { if (e.isTrusted) { own = true; form.dataset.pedestalOwn = '1'; } fields(); }));
                 form.querySelectorAll('input[name=style]').forEach((r) => r.addEventListener('change', byName));
                 form.querySelectorAll('input[name=with_person]').forEach((r) => r.addEventListener('change', byName));
@@ -195,7 +198,6 @@
                 });
                 form.addEventListener('figure:filled', () => {
                     own = form.dataset.pedestalOwn === '1' || own;
-                    const first = document.getElementById('figure-drop-name'); if (first) first.value = name.value;
                     fields();
                 });
                 fields();

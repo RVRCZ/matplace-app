@@ -396,6 +396,37 @@ class AnycubicLanTest(unittest.IsolatedAsyncioTestCase):
                     await d.start(self.gcode(filaments=line, tools=tools), "mp31-badge.gcode", 2)
                 self.assertEqual(uploads, len(p.uploads), line)
 
+    async def test_a_second_ace_adds_four_positions_after_the_first_one(self):
+        # a second ACE unit behind the first (Roman, 29 Nov 2026: "11 positions"): the printer lists it as box id 1 with its
+        # four slots (read on the Kobra X that morning: loaded_slot 0, two spools in, two empty with status 4); the
+        # driver numbers it after the first ACE, ams_index 8 to 11 by the box's order (docs/AM.md §6e). The ams_index of
+        # the second box is the formula's, not yet seen to feed on the printer.
+        async with FakePrinter() as p:
+            p.boxes.append({"id": 1, "status": 2, "loaded_slot": 0, "temp": 28, "humidity": 40, "slots": [
+                {"index": 0, "type": "PLA", "color": [146, 121, 104], "status": 5, "edit_status": 1}, {"index": 1, "type": "PLA Silk", "color": [124, 77, 58], "status": 5, "edit_status": 1},
+                {"index": 2, "type": "", "color": [111, 111, 111], "status": 4, "edit_status": 2}, {"index": 3, "type": "", "color": [111, 111, 111], "status": 4, "edit_status": 2}]})
+            d = await self.driver(p)
+            s = await d.spools()
+            self.assertEqual(3, s.boxes)
+            self.assertEqual(11, len(s.positions))
+            self.assertEqual(list(range(11)), [q.slot for q in s.positions])
+            self.assertEqual([("ACE 4", 0, 1, 3, 7), ("ACE2 1", 1, 2, 0, 8), ("ACE2 2", 1, 2, 1, 9), ("ACE2 3", 1, 2, 2, 10), ("ACE2 4", 1, 2, 3, 11)],
+                             [(q.name, q.box, q.ordinal, q.index, q.ams_index) for q in s.positions[6:]])
+            self.assertEqual(("#7C4D3A", "PLA Silk", 5), ((q := s.at(8)).colour, q.material, q.status))
+            self.assertEqual("PLA", s.at(9).material, "an empty position reads as PLA until a spool is in")
+            self.assertEqual("ACE2 1", s.loaded.name)
+            # a start from the second ACE: the paint goes to that box's ams_index with the spool's colour (the material is the file's)
+            await d.start(self.gcode(tool=8), "mp18-cube.gcode", 8)
+            self.assertEqual([{"paint_index": 0, "ams_index": 9, "paint_color": [124, 77, 58, 255], "ams_color": [124, 77, 58, 255], "material_type": "PLA"}],
+                             p.sent[-1][2]["ams_settings"]["ams_box_mapping"])
+            s = await d.status()
+            self.assertEqual(("ACE2 1", 7), (s.telemetry["spool"], s.telemetry["slot"]))
+            await d.cancel()
+            # the first ACE's dryer is the one shown, the second has none on the dashboard
+            self.assertEqual(28, (await d.spools()).dryer["dryer_temp"])
+            with self.assertRaisesRegex(DriverError, r"slot 12: the printer offers 11 spool positions"):
+                await d.spool_at(11, "#000000", "PLA")
+
     async def test_a_start_from_the_ace_maps_the_paint_to_the_ace_position(self):
         async with FakePrinter() as p:
             d = await self.driver(p)

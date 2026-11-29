@@ -1,0 +1,12 @@
+{
+    "param.go.order": [
+        "Pokračovat",
+        "Continue",
+        "Continuar"
+    ],
+    "farm.order.edit_design_hint": [
+        "Vrátíte se do nástroje s tímto návrhem. Upravený návrh sem pošlete znovu tlačítkem Pokračovat.",
+        "You go back to the tool with this design open. Send the changed design here again with Continue.",
+        "Vuelve a la herramienta con este diseño abierto. Envíe aquí de nuevo el diseño cambiado con Continuar."
+    ]
+}

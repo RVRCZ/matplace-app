@@ -204,6 +204,8 @@ class UploadController extends Controller
             'stl_url' => $f->stl_path ? route('api.files.stl', $f->uuid) : null,
             // the coloured look of a generated model (raw.glb with the texture), for the viewer only; null when there is none or it is too big
             'glb_url' => $f->glbOffered() ? route('api.files.glb', $f->uuid) : null,
+            // the viewer sends a still of those colours once (the print's video shows the design so; raw.glb goes after a few days)
+            'shot_url' => $f->glbOffered() && $f->colourShot(1080, 1920) === null ? route('api.files.shot', $f->uuid) : null,
             // where that GLB lies over the STL, exactly (4x4 row-major) and the height the figure stands on its base; null for older files: the browser estimates
             'glb_matrix' => ($glbFit = $f->glbOffered() ? $f->glbFit() : null)['matrix'] ?? null,
             'glb_base_top_z' => $glbFit['base_top_z'] ?? null,

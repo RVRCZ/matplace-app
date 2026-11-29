@@ -67,6 +67,9 @@
     /* numbers line up under each other: sizes, prices, tables */
     :where(input[type='number'], output, dd, td, .num) { font-variant-numeric: tabular-nums; }
     body { font-feature-settings: 'cv11', 'ss03'; }
+    /* a card that stays at the top of a phone's window (tool page viewer, order page model): under the iPhone's status bar
+       when the page runs edge to edge (viewport-fit=cover; Roman, iPhone 17, 28 Nov 2026: the model went half under it) */
+    :root { --pin-top: calc(env(safe-area-inset-top, 0px) + 0.5rem); }
     /* room for the cookie bar while it shows (resources/js/site/bar.ts) */
     html { scroll-padding-bottom: calc(var(--consent-h, 0px) + var(--action-bar-h, 0px)); }
     body { padding-bottom: var(--consent-h, 0px); }
@@ -213,7 +216,7 @@
     /* the model stays at the top of the window while the options are scrolled (Roman, 28 Nov 2026, like the order page's colours):
        a block of the page's grid (#tool-stage is display: contents here), so it sticks until the grid ends; a little lower
        than before so the options keep room. Not while the viewer is still the place for the photos or the file (#tool-empty) */
-    #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer-card { position: sticky; top: 0.25rem; z-index: 20; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
+    #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer-card { position: sticky; top: var(--pin-top); z-index: 20; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
     #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer { height: 36vh; }
     #tool-view-toggle[aria-expanded='true'] svg:last-child { rotate: 180deg; }
     #param-dims > div.text-muted { display: none; }
@@ -254,10 +257,13 @@
     .stick-actions { @apply sticky bottom-0 z-10 -mx-1 bg-page/95 px-1 pb-1 pt-2 backdrop-blur; }
     /* the bar fixed to the bottom of the window with the price and the one main action (components/action-bar.blade.php, site/sticky.ts):
        above the cookie bar while that shows (--consent-h, site/bar.ts); the page gets room for it through body.has-action-bar */
-    .action-bar { @apply fixed inset-x-0 z-30 border-t border-line bg-card/95 px-4 pt-2 shadow-[0_-8px_24px_rgba(23,43,77,0.12)] backdrop-blur; bottom: var(--consent-h, 0px); padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
+    .action-bar { @apply fixed inset-x-0 z-30 border-t border-line bg-card/95 px-4 pt-2 shadow-[0_-8px_24px_rgba(23,43,77,0.12)] backdrop-blur; bottom: calc(var(--consent-h, 0px) + var(--vv-bottom, 0px)); padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
     .action-bar-inner { @apply mx-auto flex max-w-6xl items-center justify-between gap-3; }
     .action-bar-price { @apply truncate text-xl font-extrabold leading-tight text-ink; font-variant-numeric: tabular-nums; }
     .action-bar-sub { @apply truncate text-xs text-muted; }
+    /* a bar with nothing but its button (the tool page on a phone, Roman 28 Nov 2026): the button over the whole width */
+    .action-bar-solo .action-bar-inner > div:first-child { display: none; }
+    .action-bar-solo [data-bar-button] { flex: 1 1 auto; }
     /* a change that happened out of sight (a new price, a model ready): a ring that fades, nothing moves (sticky.ts flash()) */
     .flash-change { animation: mp-flash 1.2s ease-out; }
     @keyframes mp-flash { from { box-shadow: 0 0 0 3px rgb(201 71 20 / 0.55); } to { box-shadow: 0 0 0 3px rgb(201 71 20 / 0); } }

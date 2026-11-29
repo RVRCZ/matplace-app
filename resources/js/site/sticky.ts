@@ -138,7 +138,67 @@ export function holdOnResize(box: HTMLElement | null, skip: string | null = null
 }
 
 export function mountActionBars(): void {
-    document.querySelectorAll<HTMLElement>('[data-action-bar]').forEach(mountActionBar);
+    const bars = document.querySelectorAll<HTMLElement>('[data-action-bar]');
+    bars.forEach(mountActionBar);
+    if (bars.length) aboveBrowserBar();
+    if (new URLSearchParams(location.search).has('vv')) measureOverlay();
+}
+
+/**
+ * iPhone Safari (iOS 26) lays its own bar over the bottom of the page while it scrolls, and the action bar went under
+ * it (Roman, iPhone 17, 28 Nov 2026). What the browser covers is the part of the window the visual viewport does not
+ * reach: the bar is lifted by that much (--vv-bottom, app.css). Not for the keyboard (a gap of more than 120 px) and
+ * not while zoomed in: there the bar stays where it always was.
+ */
+function aboveBrowserBar(): void {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    let last = -1;
+    const place = () => {
+        const gap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        const lift = gap > 120 || vv.scale > 1.01 ? 0 : gap;
+        if (lift === last) return;
+        last = lift;
+        root.style.setProperty('--vv-bottom', `${lift}px`);
+    };
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+    window.addEventListener('scroll', place, { passive: true });
+    place();
+}
+
+/**
+ * `?vv=1`: the numbers of the window in a small box (what an iPhone's browser bars do to the page, read off a screenshot
+ * of the phone): the safe areas, the window and the visual viewport, where the pinned model and the action bar are.
+ */
+function measureOverlay(): void {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+    const box = document.createElement('pre');
+    box.style.cssText = 'position:fixed;left:8px;top:45%;z-index:9999;margin:0;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.75);color:#fff;font:11px/1.35 monospace;pointer-events:none';
+    document.body.append(probe, box);
+    const vv = window.visualViewport;
+    const pinned = () => document.getElementById('tool-viewer-card') ?? document.getElementById('farm-viewer')?.parentElement ?? null;
+    const draw = () => {
+        const cs = getComputedStyle(probe);
+        const card = pinned()?.getBoundingClientRect();
+        const bar = [...document.querySelectorAll<HTMLElement>('[data-action-bar]')].find((b) => getComputedStyle(b).display !== 'none')?.getBoundingClientRect();
+        box.textContent = [
+            `safe top ${cs.paddingTop} bottom ${cs.paddingBottom}`,
+            `inner ${window.innerWidth}x${window.innerHeight} scrollY ${Math.round(window.scrollY)}`,
+            vv ? `vv h ${Math.round(vv.height)} top ${Math.round(vv.offsetTop)} scale ${vv.scale.toFixed(2)}` : 'vv none',
+            `lift ${getComputedStyle(document.documentElement).getPropertyValue('--vv-bottom') || '0'}`,
+            card ? `card top ${Math.round(card.top)} bottom ${Math.round(card.bottom)}` : 'card none',
+            bar ? `bar top ${Math.round(bar.top)} bottom ${Math.round(bar.bottom)}` : 'bar none',
+        ].join('\n');
+    };
+    vv?.addEventListener('resize', draw);
+    vv?.addEventListener('scroll', draw);
+    window.addEventListener('scroll', draw, { passive: true });
+    window.addEventListener('resize', draw);
+    setInterval(draw, 500);
+    draw();
 }
 
 function mountActionBar(bar: HTMLElement): void {

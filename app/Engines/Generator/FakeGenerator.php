@@ -25,6 +25,9 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     /** A test of a cleaning refused at once, when it is sent (Tripo "violation of content policy", 27 Nov 2026). */
     public static bool $imageRefused = false;
 
+    /** How many next pictures fail after they were taken, Tripo being busy (28 Nov 2026: a female dog's wish was lost so). */
+    public static int $imageBusy = 0;
+
     /** How many next tasks are refused as "too many at once" (Tripo's limit of tasks running together). */
     public static int $busy = 0;
 
@@ -68,6 +71,11 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     {
         if (self::$imageFails) {
             return new GenerationStatus(GenerationStatus::FAILED, error: 'fake_image_failed');
+        }
+        if (self::$imageBusy > 0) {
+            self::$imageBusy--;
+
+            return new GenerationStatus(GenerationStatus::FAILED, error: 'Tripo task failed: You have exceeded the limit of generation');
         }
         $path = sys_get_temp_dir().'/mp_fakeimg_'.Str::random(8).'.png';
         $img = imagecreatetruecolor(8, 8);
