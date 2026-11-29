@@ -8,7 +8,7 @@
  * of the figure with a warning under 2.5 mm, and another base under the same figure without a new generation.
  * While a model is being made the viewer shows the logo of dots (particles.ts) with the phase and the percent.
  */
-import { focusCalm } from '../site/sticky';
+import { focusCalm, isInView } from '../site/sticky';
 import type { Stage } from './tool_page';
 import { FileInfo } from './api';
 import { startParticles, viewerBox, type Particles } from './particles';
@@ -346,8 +346,12 @@ export function bootFigure(stage: Stage): void {
         busy = false; sentWith = null;
         msg.textContent = text; btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
-        // the page went up to the viewer for the work; what went wrong is said in the form, so it comes back to that line
-        if (moved && text !== '') msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // what went wrong is said where the visitor is (Roman, iPhone, 29 Nov 2026: a refused photo looked like a crash, the
+        // reason was only in the form below the viewer, off the screen): in the photo dialog when that is back on the
+        // viewer, else the page comes to the form's line when it is not in view
+        sayInDrop(text);
+        const inDrop = !!drop && drop.offsetParent !== null && text !== '';
+        if (!inDrop && text !== '' && (moved || !isInView(msg))) msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
         moved = false;
         stale();
     };
