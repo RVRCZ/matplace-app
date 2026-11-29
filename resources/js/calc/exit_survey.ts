@@ -5,7 +5,7 @@
  *   - a phone: the page comes back after being put away, or nothing was touched for a minute.
  * One click on a reason sends it (POST /api/exit); words may follow. Asked at most once in 30 days in a browser, never
  * in the first seconds, never over another window, never after the visitor went on to the order or the payment, and not
- * while a model or a price is being made (the wait is not leaving). Shown / skipped are steps of the page (/api/step).
+ * while a model or a price is being made, by any of the three ways (the wait is not leaving; exitBusy and the steps). Shown / skipped are steps of the page (/api/step).
  */
 const KEY = 'exit_asked';
 const DAYS = 30;
@@ -19,6 +19,7 @@ const END = ['shown', 'error', 'rejected', 'limit'];
 let stage = 'opened';
 let busyUntil = 0;
 let done = false;
+let working = false;
 
 /** The pages' own steps (figure.ts, farm.ts) tell how far the visitor is; sent with the answer. */
 export function exitStage(name: string): void {
@@ -27,6 +28,9 @@ export function exitStage(name: string): void {
     if (BUSY[name]) busyUntil = Date.now() + BUSY[name];
     else if (END.includes(name)) busyUntil = 0;
 }
+
+/** The page itself makes the visitor wait (a model is being made, an order is being sliced): nothing is asked meanwhile. */
+export function exitBusy(on: boolean): void { working = on; if (!on) busyUntil = 0; }
 
 /** The visitor went on (to the order, to the payment): leaving this page is no loss, nothing is asked. */
 export function exitDone(): void { done = true; }
@@ -58,7 +62,7 @@ export function bootExitSurvey(): void {
         } catch { /* the answer is lost; the visitor is not bothered with it */ }
     };
     const open = (trigger: string): void => {
-        if (shown || done || asked() || Date.now() - opened < MIN_OPEN_MS || document.hidden || document.querySelector('dialog[open]')) return;
+        if (shown || done || working || Date.now() < busyUntil || asked() || Date.now() - opened < MIN_OPEN_MS || document.hidden || document.querySelector('dialog[open]')) return;
         shown = true;
         try { localStorage.setItem(KEY, String(Date.now())); } catch { /* a private window: asked once a page then */ }
         d.dataset.trigger = trigger;

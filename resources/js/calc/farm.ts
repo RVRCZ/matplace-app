@@ -17,7 +17,7 @@ import { money as moneyText } from '../site/money';
 import { timelinePrint, timelineDispatch } from './order_timeline';
 import { printOnly, shippingText, totalText } from './order_price';
 import { estimate as roughEstimate, shapeOf, rangeFactors, type RoughConfig } from './rough';
-import { exitStage, exitDone } from './exit_survey';
+import { exitStage, exitDone, exitBusy } from './exit_survey';
 
 interface Price { time: number; material: number; fixed: number; min_price_applied: boolean; net: number; vat: number; shipping: number; total: number; print_total: number; royalty?: number; discount?: number; print_before_discount?: number; coupon?: { code: string }; inputs: { vat_percent: number } }
 /** A colour on offer: one per colour and kind (`group` joins the kinds of one colour into one tile, docs/AL.md §20). The admin's state names where its spools sit (`codes`, "Farm U #3 · ACE 3"), the customer's names no spool. Its price once sliced; before that the rates the page estimates with. */
@@ -1200,6 +1200,7 @@ export function bootFarmOrder(): void {
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
+        exitBusy(working);                // being sliced: the customer waits for the price, nobody asks why they leave
         viewer.setPrinting(working);      // while the order is being prepared and sliced the model is shown being printed
         // a slice started from the choices further down: the page goes up to the model being "printed" (Roman, 19 Nov 2026)
         if (working && wasWorking === false) revealIfHidden($('farm-viewer'), 'center');

@@ -14,7 +14,7 @@ import { FileInfo } from './api';
 import { startParticles, viewerBox, type Particles } from './particles';
 import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
-import { exitStage, exitDone } from './exit_survey';
+import { exitStage, exitDone, exitBusy } from './exit_survey';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -315,6 +315,7 @@ export function bootFigure(stage: Stage): void {
     let moved = false;
     const idle = (text: string): void => {
         waiting = 0;
+        exitBusy(false);
         msg.textContent = text; btn.disabled = false; $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
         // the page went up to the viewer for the work; what went wrong is said in the form, so it comes back to that line
@@ -417,6 +418,7 @@ export function bootFigure(stage: Stage): void {
         if (goBar) goBar.hidden = false;
         moved = false;
         if (waiting) { step('shown', Date.now() - waiting); waiting = 0; }
+        exitBusy(false);
         shownAt = Date.now();
         stage.revealResult();
         lookAgain();
@@ -578,6 +580,7 @@ export function bootFigure(stage: Stage): void {
             // from now on the model has an address: the visitor may leave and come back by it
             address(body.generation.token);
             waiting = Date.now();
+            exitBusy(true);
             await follow(body.generation as Generation, note);
         } catch {
             step('error');
