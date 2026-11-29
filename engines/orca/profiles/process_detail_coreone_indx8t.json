@@ -216,7 +216,7 @@
     "wipe_tower_cone_angle": "25",
     "wipe_tower_extra_flow": "200%",
     "wipe_tower_extra_spacing": "125%",
-    "mmu_segmented_region_max_width": "5",
+    "mmu_segmented_region_max_width": "0",
     "wall_sequence": "inner wall/outer wall",
     "toolchange_ordering": "cyclic",
     "accel_to_decel_enable": "1",
