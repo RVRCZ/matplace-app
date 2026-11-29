@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 /**
@@ -23,6 +24,7 @@ class GlbLightTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Sleep::fake();
         $this->cli = tempnam(sys_get_temp_dir(), 'gltfpack');
         config(['engines.glb_light' => ['enabled' => true, 'node' => 'node', 'cli' => $this->cli, 'ratio' => 0.05, 'timeout' => 30]]);
     }
@@ -54,11 +56,33 @@ class GlbLightTest extends TestCase
         Process::fake(fn () => Process::result(exitCode: 1, errorOutput: 'bad glb'));
         $this->assertFalse(app(GlbLight::class)->make($src, $src.'.light.glb'));
         $this->assertFileDoesNotExist($src.'.light.glb');
+        Process::assertRanTimes(fn () => true, 2);
 
         config(['engines.glb_light.cli' => sys_get_temp_dir().'/no-such-gltfpack.js']);
         $this->assertFalse(app(GlbLight::class)->make($src, $src.'.light.glb'));
         config(['engines.glb_light.enabled' => false, 'engines.glb_light.cli' => $this->cli]);
         $this->assertFalse(app(GlbLight::class)->make($src, $src.'.light.glb'));
+    }
+
+    /** 29 Nov 2026: a bust was generated in the second a deploy's npm ci was rewriting gltfpack's library.wasm. */
+    public function test_a_failure_during_a_deploy_is_tried_once_more(): void
+    {
+        $src = tempnam(sys_get_temp_dir(), 'glb');
+        file_put_contents($src, str_repeat('g', 50_000));
+        $runs = 0;
+        Process::fake(function (PendingProcess $p) use (&$runs) {
+            if (++$runs === 1) {
+                return Process::result(exitCode: 1, errorOutput: 'section (code 10, "Code") extends past end of the module');
+            }
+            $args = (array) $p->command;
+            file_put_contents($args[array_search('-o', $args, true) + 1], str_repeat('l', 4_000));
+
+            return Process::result();
+        });
+
+        $this->assertTrue(app(GlbLight::class)->make($src, $src.'.light.glb'));
+        $this->assertSame(2, $runs);
+        Sleep::assertSleptTimes(1);
     }
 
     public function test_the_browser_gets_the_light_copy_and_the_full_one_stays_for_the_fit(): void

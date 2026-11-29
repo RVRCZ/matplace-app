@@ -4,6 +4,7 @@ namespace App\Engines\Generator;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 /**
@@ -16,12 +17,31 @@ use Throwable;
  */
 class GlbLight
 {
-    /** Writes the light copy to $dest; false when it is switched off, the tool is missing or it failed (the full GLB is used). */
+    /**
+     * Writes the light copy to $dest; false when it is switched off, the tool is missing or it failed (the full GLB is used).
+     * A failure is tried once more after a pause: a deploy's npm ci rewrites node_modules for some seconds, and a bust
+     * generated just then read half a library.wasm (29 Nov 2026).
+     */
     public function make(string $source, string $dest): bool
     {
         $c = (array) config('engines.glb_light');
-        $cli = (string) ($c['cli'] ?? '');
-        if (! ($c['enabled'] ?? false) || ! is_file($source) || $cli === '' || ! is_file($cli)) {
+        if (! ($c['enabled'] ?? false) || ! is_file($source) || (string) ($c['cli'] ?? '') === '') {
+            return false;
+        }
+        if ($this->run($c, $source, $dest)) {
+            return true;
+        }
+        Sleep::for((int) ($c['retry_s'] ?? 20))->seconds();
+
+        return $this->run($c, $source, $dest);
+    }
+
+    private function run(array $c, string $source, string $dest): bool
+    {
+        $cli = (string) $c['cli'];
+        if (! is_file($cli)) {
+            Log::warning('Light GLB failed', ['source' => $source, 'error' => 'gltfpack is missing: '.$cli]);
+
             return false;
         }
         try {

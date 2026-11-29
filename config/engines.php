@@ -175,6 +175,8 @@ return [
         'cli' => env('GLTFPACK_CLI', base_path('node_modules/gltfpack/cli.js')),
         'ratio' => (float) env('AI_GLB_LIGHT_RATIO', 0.05),
         'timeout' => 120,
+        // a failure is tried once more after this many seconds (a deploy's npm ci rewrites node_modules meanwhile)
+        'retry_s' => 20,
     ],
 
     'python' => [
