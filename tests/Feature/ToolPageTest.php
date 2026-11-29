@@ -806,6 +806,11 @@ class ToolPageTest extends TestCase
             $this->assertStringContainsString(e(__('figure.wish')), $d, $url);
             $this->assertStringNotContainsString('name="wish"', $d, $url);
             $this->assertSame(1, substr_count($page, 'name="wish"'), $url);
+            // the name on the base, there too (the pet since 14 Nov, the bust: Roman, 29 Nov 2026): a mirror of the panel's field
+            $this->assertStringContainsString('<input id="figure-drop-name"', $d, $url);
+            $this->assertStringContainsString(e(__($url === '/tools/figure' ? 'figure.pedestal.name' : 'pet.name')), $d, $url);
+            $this->assertStringNotContainsString('name="pedestal_name"', $d, $url);
+            $this->assertSame(1, substr_count($page, 'name="pedestal_name"'), $url);
             $this->assertStringContainsString(e(__($consent)), $d, $url);
             // the limit and the time beside the one orange Create, which waits for the front photo
             $this->assertStringContainsString(e(trans_choice('figure.limits', 1, ['n' => 1, 'm' => 3])), $d, $url);

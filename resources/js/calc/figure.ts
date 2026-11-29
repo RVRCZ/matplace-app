@@ -301,6 +301,24 @@ export function bootFigure(stage: Stage): void {
         } else {
             dropWish?.closest('label')?.remove();
         }
+        // the name on the base, there too (the pet since 14 Nov 2026, the bust: Roman, 29 Nov 2026): the dialog's field is
+        // the panel's field, kept in step both ways; the panel's is the one sent, and the page's own script may answer a
+        // typed name with a base that carries it (it listens to the panel's input)
+        const nameField = form.querySelector<HTMLInputElement>('input[name="pedestal_name"]');
+        const dropName = document.getElementById('figure-drop-name') as HTMLInputElement | null;
+        if (nameField && dropName) {
+            const nameFromPanel = (): void => { if (dropName.value !== nameField.value) dropName.value = nameField.value; };
+            nameFromPanel();
+            dropName.addEventListener('input', () => {
+                if (nameField.value === dropName.value) return;
+                nameField.value = dropName.value;
+                nameField.dispatchEvent(new Event('input', { bubbles: true })); nameField.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            nameField.addEventListener('input', nameFromPanel);
+            form.addEventListener('figure:filled', () => setTimeout(nameFromPanel, 0));
+        } else {
+            dropName?.closest('label')?.remove();
+        }
         // "Create" there: the same submit as the button in the panel; a missing consent is said right there
         create?.addEventListener('click', () => {
             if (!photo.files?.length) { free().click(); return; }
