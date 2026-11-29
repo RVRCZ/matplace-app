@@ -583,8 +583,13 @@ export function bootFarmOrder(): void {
     let hinting = false;
     const say = (text: string, hint = false): void => {
         hinting = hint && text !== '';
-        const box = $('farm-pay-error'); if (box) { box.textContent = text; show(box, text !== ''); }
-        const barErr = $('farm-bar-error'); if (barErr) { barErr.textContent = text; barErr.hidden = text === ''; }
+        [$('farm-pay-error'), $('farm-bar-error')].forEach((el) => {
+            if (!el) return;
+            el.textContent = text;
+            el.hidden = text === '';
+            el.classList.toggle('hidden', text === '');
+            el.classList.toggle('text-red-700', hinting); el.classList.toggle('text-slate-600', !hinting);
+        });
     };
 
     // the admin's "Farm U #3 · ACE 3": where a spool sits, small, after the kind; several spools of one colour with commas.
@@ -1464,8 +1469,13 @@ export function bootFarmOrder(): void {
                         : freePrint && t !== null ? tr('farm.order.bar.pay_delivery')
                             : tr('farm.order.bar.pay');
             }
+            // a choice or a colour changed after the price was computed (Roman, 29 Nov 2026: "the button goes grey and the
+            // customer has to find the recalculation"): the main button itself recalculates, on the page and in the bar;
+            // a change taken back again leaves nothing to recalculate and the button pays as before
+            const again = !payBtn.dataset.busy && (stalePrice() || (picked !== null && s.colors.find((c) => c.slot === picked)?.sliced === false));
+            if (again) { payBtn.textContent = tr('farm.order.recalculate_price'); payBtn.dataset.barLabel = tr('farm.order.recalculate_price'); payBtn.dataset.again = '1'; } else delete payBtn.dataset.again;
             // not ready yet: the button looks off but still answers, by showing what is missing (payBlocker)
-            payBtn.setAttribute('aria-disabled', String(!!payBtn.dataset.busy || payBlocker() !== null));
+            payBtn.setAttribute('aria-disabled', String(!!payBtn.dataset.busy || (!again && payBlocker() !== null)));
             // the bar: the amount big (it must fit next to the button on a phone), what it is under it – the sum with the
             // delivery, the sum with the carrier's list price, or the print alone with the line about the delivery
             const print = printPrice();
@@ -1480,7 +1490,9 @@ export function bootFarmOrder(): void {
             const barSub = $('farm-bar-sub');
             if (barSub) { barSub.textContent = what; barSub.hidden = what === ''; }
             // a hint shown by a press of the button follows the choices: the next thing missing, or gone once nothing is
-            if (hinting) say(payBlocker()?.text ?? '', true);
+            // what is still missing (the delivery, the terms, a guest's e-mail) is said under the button and in the bar at once,
+            // calmly (Roman, 29 Nov 2026: a grey button said nothing); a press of the button says it in red and brings the field
+            say(again && !hinting ? '' : payBlocker()?.text ?? '', hinting);
             // under the button: the card takes a little more than the shortfall (rounding, or the gateway's floor), the rest stays as credit
             const payNote = $('farm-pay-note');
             if (payNote) {
@@ -1642,13 +1654,14 @@ export function bootFarmOrder(): void {
         const btn = $<HTMLButtonElement>('farm-reslice');
         const recolor = $<HTMLButtonElement>('farm-recolor');
         const start = $<HTMLButtonElement>('farm-slice-start');
+        const main = $<HTMLButtonElement>('farm-pay-btn');
         before = { total: printPrice(), printer: state.printer?.name ?? null, kind: kindOf(), minutes: state.minutes, settings: settingsKey() };
-        // the request takes a moment: the buttons say so and cannot be pressed twice
-        [btn, recolor, start].forEach((b) => { if (b) { b.disabled = true; b.dataset.label = b.textContent ?? ''; b.textContent = tr('farm.order.reslicing'); } });
+        // the request takes a moment: the buttons say so and cannot be pressed twice (the pay button too when it recalculates)
+        [btn, recolor, start, main].forEach((b) => { if (b && (b !== main || b.dataset.again)) { b.disabled = true; b.dataset.label = b.textContent ?? ''; b.textContent = tr('farm.order.reslicing'); if (b === main) b.dataset.barLabel = tr('farm.order.reslicing'); } });
         show($('farm-error'), false);
         // the spools of the parts travel with the first colour: the server keeps them on its machine (20 Oct 2026, order 198)
         const r = await post(cfg.routes.reslice, { ...wanted, slot: resolved().slot, ...otherSlots() });
-        [btn, recolor, start].forEach((b) => { if (b) { b.disabled = false; b.textContent = b.dataset.label ?? ''; delete b.dataset.label; } });
+        [btn, recolor, start, main].forEach((b) => { if (b && b.dataset.label !== undefined) { b.disabled = false; b.textContent = b.dataset.label ?? ''; delete b.dataset.label; } });
         // a refusal is said in the card with the price; on a phone that card is above the choices, so it is brought into sight
         if (r.ok) { state = r.json as unknown as FarmState; picked = state.slot ?? null; wanted.by_parts = !!state.by_parts; pressed = true; render(); poll(); } else { before = null; const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err); }
     });
@@ -1684,12 +1697,19 @@ export function bootFarmOrder(): void {
         }));
         return true;
     };
-    payBtn?.addEventListener('click', (e) => { if (payBtn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); guide(); } });
+    payBtn?.addEventListener('click', (e) => {
+        // the button says "Přepočítat cenu": the recalculation at the click itself, before the browser checks the form's
+        // required fields (an empty e-mail or an unticked box would stop the submit and nothing would happen)
+        if (payBtn.dataset.again) { e.preventDefault(); ($('farm-presets') as HTMLFormElement | null)?.requestSubmit(); return; }
+        if (payBtn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); guide(); }
+    });
 
     $('farm-pay')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = payBtn!;
         const form = e.target as HTMLFormElement;
+        // the button says "Přepočítat cenu": the same recalculation as the buttons by the choices (farm-presets)
+        if (btn.dataset.again) { ($('farm-presets') as HTMLFormElement | null)?.requestSubmit(); return; }
         if (guide()) return;   // Enter in a field of an order not complete yet
         step('o_pay');
         const address: Record<string, unknown> = { country };

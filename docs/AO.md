@@ -288,6 +288,11 @@ Společné kusy navrhla session 3 v commitu 19dfe46c: třídy v `app.css`, `reso
   doručení a jeho pole, potom první neplatné pole formuláře (e‑mail hosta, souhlas s podmínkami, se zprávou
   prohlížeče). Pole dostane focus bez skoku (`focusCalm`) a vjede do okna, jen když vidět není. Roluje se až po
   dvou snímcích, protože text chyby lištu zvětší. Enter v poli dělá totéž.
+  **29. 11. 2026 (Roman, telefon):** co chybí, se říká hned, bez stisku, šedě pod tlačítkem i v liště (`say(text, false)`,
+  `text-slate-600`); po stisku červeně s polem v okně jako dřív. A když po nařezání zákazník změní volbu nebo barvu,
+  která chce přepočet (`stalePrice()` nebo barva se `sliced === false`), hlavní tlačítko i lišta říkají **Přepočítat cenu**
+  (`data-again`), stisk spustí tentýž přepočet jako tlačítka u voleb (`farm-presets` `requestSubmit`, už při `click`,
+  protože `submit` by prohlížeč zastavil na povinných polích); vrácená změna přepočet nechce a tlačítko zase platí.
 - **Přepočítat a volby.** Během přepočtu zůstanou stará čísla a krabice s placením na místě, jen zašedlé
   (`opacity-50`, placení `inert`). Stránka pod prstem se nezmenší a nic neposkočí. Nová cena dostane prstenec
   (`flash`) na kartě, nová částka v liště taky. Chyba přepočtu se ukáže v kartě a na telefonu vjede do okna.
