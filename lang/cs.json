@@ -3186,5 +3186,7 @@
     "farm.admin.mail.line_next_individual": "Další krok: předat podle domluvy se zákazníkem (tel. :phone, e-mail :email)",
     "farm.admin.approve_individual": "Domluveno se zákazníkem – spustit tisk",
     "farm.admin.individual_todo": "Doručení se domlouvá individuálně. Ozvěte se zákazníkovi (tel. :phone, e-mail :email), domluvte odběr nebo dodání a potom tisk spusťte.",
-    "figure.generating.button": "Generuji…"
+    "figure.generating.button": "Generuji…",
+    "farm.order.sign_in_register": "Přihlásit se nebo zaregistrovat",
+    "farm.order.signin_needed": "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce."
 }

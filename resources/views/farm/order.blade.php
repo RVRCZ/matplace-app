@@ -12,7 +12,7 @@
         'farm.order.tl.print', 'farm.order.tl.printing', 'farm.order.tl.printing_now', 'farm.order.tl.printing_end', 'farm.order.tl.done', 'farm.order.tl.dispatched', 'farm.order.tl.parcel', 'farm.order.tl.pickup', 'farm.order.tl.none', 'farm.order.why.lead', 'farm.order.why.printer', 'farm.order.why.kind', 'farm.order.why.settings', 'farm.order.why.time', 'farm.order.reslicing', 'farm.order.ship.total', 'farm.order.ship.total_estimate', 'farm.order.pay_note_round', 'farm.order.pay_note_min', 'farm.order.while_slicing', 'farm.order.while_slicing_big', 'farm.order.estimate_range', 'farm.order.estimate_time', 'farm.order.estimate_wait', 'farm.order.estimate_running', 'farm.order.slice_start', 'farm.order.slice_start_hint', 'farm.order.restart_slice', 'farm.recalculate', 'farm.order.ship.choose', 'farm.order.ship.pickup', 'farm.order.ship.parcel', 'farm.order.ship.counting', 'farm.order.ship.free', 'farm.order.pay_total', 'farm.order.refunded',
         'farm.order.bar.pay', 'farm.order.bar.pay_card', 'farm.order.bar.pay_card_rest', 'farm.order.bar.pay_free', 'farm.order.bar.pay_delivery', 'farm.order.bar.pick_color', 'farm.order.bar.total', 'farm.order.bar.total_estimate', 'farm.order.bar.email', 'farm.order.bar.terms', 'farm.order.recolor_first',
         // the slice on the customer's word (docs/AN.md §26): the button of a small waiting order, the price out of date after a changed choice
-        'farm.order.price_start', 'farm.order.price_start_hint', 'farm.order.price_stale_pay', 'farm.order.recalculate_price',
+        'farm.order.price_start', 'farm.order.price_start_hint', 'farm.order.price_stale_pay', 'farm.order.recalculate_price', 'farm.order.signin_needed', 'farm.refuse.free_needs_account',
         // the chooser by machine (docs/AL.md §19): the card of the printer with its positions, the reasons a position cannot print a part
         'farm.order.machine_title', 'farm.order.machine_hint', 'farm.order.colors_count', 'farm.order.positions_n', 'farm.order.machine_best', 'farm.order.machine_chosen', 'farm.order.preselected', 'farm.order.machine_repicked', 'farm.order.free.hint', 'farm.order.sets.rows', 'farm.order.sets.rows_hint', 'farm.order.free.clash', 'farm.order.free.repicked', 'farm.order.free.fell_back', 'farm.order.design_color', 'farm.order.machine_fell_back',
         // the discount code field (docs/AT.md; only on the page while the codes are switched on)
@@ -399,6 +399,8 @@
                 <p id="farm-pay-error" class="mt-2 hidden text-sm text-red-700" role="alert"></p>
                 <p id="farm-card-note" class="mt-2 hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-900" aria-live="polite"></p>
                 <a id="farm-topup" href="{{ route('account.credit', ['back' => $order->token]) }}" class="btn-secondary mt-2 hidden w-full text-sm">{{ __('farm.top_up') }}</a>
+                {{-- a guest's free order, or a press that got a 401: the login page sends the visitor back here (AuthController::rememberOrigin) and signing in takes this order into the account (User::claimSession) --}}
+                <a id="farm-signin" href="{{ route('login') }}" class="btn-secondary mt-2 hidden w-full text-sm">{{ __('farm.order.sign_in_register') }}</a>
                 <p id="farm-pay-recolor" class="mt-3 hidden text-sm text-amber-900">{{ __('farm.order.recolor_first') }}</p>
                 {{-- what is paid: the print and the delivery together, once the delivery is known --}}
                 <p id="farm-pay-total" class="mt-3 hidden text-sm text-ink" aria-live="polite"></p>

@@ -1,0 +1,12 @@
+{
+    "farm.order.sign_in_register": [
+        "Přihlásit se nebo zaregistrovat",
+        "Sign in or register",
+        "Iniciar sesión o registrarse"
+    ],
+    "farm.order.signin_needed": [
+        "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce.",
+        "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order.",
+        "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido."
+    ]
+}

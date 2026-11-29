@@ -255,6 +255,7 @@ return [
         'filament_low' => 'There is not enough filament left on this spool. Please pick another colour.',
         'price_changed' => 'The price has changed to :total in the meantime. Please check it and confirm again.',
         'account_currency' => 'This e-mail already has an account kept in :currency, so the order is priced in it: the new price is :total. Please check it and confirm again.',
+        'free_needs_account' => 'A free order needs an account. Sign in or register, the order stays with you and you confirm it there.',
         'credit' => 'Your account holds :missing less than the order costs. You pay the difference by card with the button on the order page.',
         'slot_kind' => 'This slot holds another kind of material than the one being tuned.',
         'no_python' => 'The test object generator is not available on the server.',

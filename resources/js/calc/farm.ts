@@ -581,6 +581,11 @@ export function bootFarmOrder(): void {
     // what keeps the order from being paid, said under the pay button and in the bar at the bottom ('' = nothing);
     // `hinting` = the words came from a press of the button and follow the choices until nothing is missing
     let hinting = false;
+    // the server's refusal of the last press (price changed, a free order for a guest, not signed in): render() redraws the
+    // line under the button on every change, so a refusal said once would be wiped at once; it stays until the next press or edit
+    let refused = '';
+    // a sign-in link is on the page: a guest's free order needs an account, or a signed-out press got a 401
+    let signinNeeded = false;
     const say = (text: string, hint = false): void => {
         hinting = hint && text !== '';
         [$('farm-pay-error'), $('farm-bar-error')].forEach((el) => {
@@ -1497,11 +1502,14 @@ export function bootFarmOrder(): void {
             // a hint shown by a press of the button follows the choices: the next thing missing, or gone once nothing is
             // what is still missing (the delivery, the terms, a guest's e-mail) is said under the button and in the bar at once,
             // calmly (Roman, 29 Nov 2026: a grey button said nothing); a press of the button says it in red and brings the field
-            say(again && !hinting ? '' : payBlocker()?.text ?? '', hinting);
+            say(refused !== '' ? refused : again && !hinting ? '' : payBlocker()?.text ?? '', hinting || refused !== '');
             // under the button: the card takes a little more than the shortfall (rounding, or the gateway's floor), the rest stays as credit
             const payNote = $('farm-pay-note');
+            const guestFree = !!cfg.guest && s.status === 'sliced' && total() !== null && total()! <= 0.005;
+            show($('farm-signin'), guestFree || signinNeeded);
             if (payNote) {
-                payNote.textContent = need > 0 && need - short > 0.005 ? tr(need - Math.ceil(short) > 0.005 ? 'farm.order.pay_note_min' : 'farm.order.pay_note_round', { amount: money(need) }) : '';
+                // a guest's order with nothing to pay has no card to confirm it: it needs an account (the server refuses it as well)
+                payNote.textContent = guestFree ? tr('farm.refuse.free_needs_account') : need > 0 && need - short > 0.005 ? tr(need - Math.ceil(short) > 0.005 ? 'farm.order.pay_note_min' : 'farm.order.pay_note_round', { amount: money(need) }) : '';
                 show(payNote, payNote.textContent !== '');
             }
             // the sum is said here, where it is paid: the print and the delivery
@@ -1709,6 +1717,9 @@ export function bootFarmOrder(): void {
         if (payBtn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); guide(); }
     });
 
+    // an edit answers the refusal: the line under the button goes back to what is missing
+    $('farm-pay')?.addEventListener('input', () => { refused = ''; });
+
     $('farm-pay')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = payBtn!;
@@ -1721,9 +1732,11 @@ export function bootFarmOrder(): void {
         new FormData(form).forEach((v, k) => { const m = k.match(/^address\[(\w+)\]$/); if (m) address[m[1]] = String(v); });
         if (kind() === 'point') address.point = pointOf();
         const contact = delivery === 'individual' ? { name: contactVal('name'), phone: contactVal('phone'), email: contactEmailField()?.value.trim() ?? '' } : null;
-        btn.dataset.busy = '1'; btn.setAttribute('aria-disabled', 'true'); btn.textContent = tr('farm.order.paying'); say(''); show($('farm-topup'), false);
-        // short of credit: the gateway's page for what is missing; the webhook then pays the order with these very choices
-        const r = await post(btn.dataset.need ? cfg.routes.checkout : cfg.routes.pay, {
+        btn.dataset.busy = '1'; btn.setAttribute('aria-disabled', 'true'); btn.textContent = tr('farm.order.paying'); refused = ''; say(''); show($('farm-topup'), false);
+        // short of credit: the gateway's page for what is missing; the webhook then pays the order with these very choices.
+        // A guest has no credit and no right to POST /pay (it needs an account: a bare 401): always the checkout, which
+        // refuses a free order with free_needs_account instead
+        const r = await post(btn.dataset.need || cfg.guest ? cfg.routes.checkout : cfg.routes.pay, {
             slot: resolved().slot, change_slots: changes, part_slots: resolved().part_slots, delivery, terms: ($('farm-terms') as HTMLInputElement).checked, expected_total: total(),
             video_consent: ($('farm-video-consent') as HTMLInputElement | null)?.checked ?? false,
             note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : contact,
@@ -1734,7 +1747,10 @@ export function bootFarmOrder(): void {
         delete btn.dataset.busy;
         // paid from credit: the choices give way to the order's state, which is brought into sight instead of the page's end
         if (r.ok) { state = r.json as unknown as FarmState; render(); revealIfHidden($('farm-card')); poll(); return; }
-        say(String(r.json.message ?? (r.json.errors ? Object.values(r.json.errors as Record<string, string[]>)[0][0] : '')));
+        // not signed in (a session that ran out, a guest's order that needs an account): never silent, the way in is shown
+        if (r.status === 401 || r.json.error === 'free_needs_account') signinNeeded = true;
+        refused = r.status === 401 ? tr('farm.order.signin_needed') : String(r.json.message ?? (r.json.errors ? Object.values(r.json.errors as Record<string, string[]>)[0][0] : ''));
+        say(refused, true);
         if (r.status === 402 && r.json.topup_url) { const a = $<HTMLAnchorElement>('farm-topup')!; a.href = String(r.json.topup_url); show(a, true); }
         quoted = null;   // whatever went wrong, the price is asked again
         if (r.json.error === 'price_changed' || r.json.error === 'color_gone' || r.json.error === 'filament_low') await poll();

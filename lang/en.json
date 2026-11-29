@@ -3186,5 +3186,7 @@
     "farm.admin.mail.line_next_individual": "Next: hand it over as agreed with the customer (phone :phone, e-mail :email)",
     "farm.admin.approve_individual": "Agreed with the customer – start the print",
     "farm.admin.individual_todo": "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print.",
-    "figure.generating.button": "Generating…"
+    "figure.generating.button": "Generating…",
+    "farm.order.sign_in_register": "Sign in or register",
+    "farm.order.signin_needed": "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order."
 }

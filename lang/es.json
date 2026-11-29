@@ -3186,5 +3186,7 @@
     "farm.admin.mail.line_next_individual": "Siguiente paso: entregar según lo acordado con el cliente (tel. :phone, e-mail :email)",
     "farm.admin.approve_individual": "Acordado con el cliente – iniciar la impresión",
     "farm.admin.individual_todo": "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión.",
-    "figure.generating.button": "Generando…"
+    "figure.generating.button": "Generando…",
+    "farm.order.sign_in_register": "Iniciar sesión o registrarse",
+    "farm.order.signin_needed": "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido."
 }

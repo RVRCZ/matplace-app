@@ -297,7 +297,11 @@ class AffiliateCouponsTest extends TestCase
         $a = $this->apply($order, 'JARO10', true)->assertOk()->json();
         $this->assertEqualsWithDelta(0.0, $a['total'], 0.001);
 
-        $this->checkoutGuest($order)->assertStatus(422)->assertJsonPath('error', 'free_needs_account');
+        $refused = $this->checkoutGuest($order)->assertStatus(422)->assertJsonPath('error', 'free_needs_account');
+        $this->assertSame(__('farm.refuse.free_needs_account'), $refused->json('message'));
+        $this->assertNotSame('farm.refuse.free_needs_account', $refused->json('message'), 'the refusal has its text in every language');
+        // the credit route is an account's: a guest who got there (an older page) hears 401, never a payment
+        $this->asGuest()->postJson("/farm/orders/{$order->token}/pay", ['slot' => 1, 'delivery' => 'pickup', 'terms' => true])->assertUnauthorized();
         $this->assertSame(0, Payment::count(), 'no card is asked for 0 Kč, nor for the gateway minimum');
         $order->refresh();
         $this->assertSame('sliced', $order->status);

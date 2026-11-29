@@ -362,3 +362,19 @@ e‑mail existujícího účtu vedeného v EUR a zaplatil 99 Kč, dostal peníze
 - `CurrencyMismatch` ve webhooku (`CreditController::webhook`) zůstává jako záchranná síť (dvě otevřené platby ve dvou
   měnách); řeší ji člověk (vrácení u brány).
 - Test: `FarmGuestCheckoutTest` (měna jiná / stejná / bez měny).
+
+## 7. Zakázka hosta za 0 a odpověď 401 (29. 11. 2026)
+
+Host s kódem na 100 % a dopravou zdarma má celkem 0, takže stránka (`farm.ts`, submit `#farm-pay`) neměla co doplácet
+kartou a poslala `POST /farm/orders/{order}/pay`. Ta cesta je za `auth` (kredit je věc účtu), host dostal holé 401 a
+stránka neřekla nic. Navíc se po každé odpovědi volal `render()`, který řádek pod tlačítkem přepsal tím, co chybí, takže
+žádné odmítnutí serveru nezůstalo vidět.
+
+- Host jde vždy na `checkout` (`cfg.guest`): zakázku za 0 odmítne `OrderFlow::pay` jako `free_needs_account` (422).
+  Text `farm.refuse.free_needs_account` v `lang/{cs,en,es}/farm.php` do té doby chyběl.
+- Stránka u hosta s celkem 0 hned píše, že zakázka zdarma potřebuje účet, a ukáže tlačítko „Přihlásit se nebo
+  zaregistrovat“ (`#farm-signin`, odkaz na `login`). Po přihlášení i registraci vede `AuthController::rememberOrigin` zpět
+  na stránku zakázky a `claimSession` převede nezaplacené zakázky relace na účet; tam se zakázka potvrdí z kreditu (0).
+- Odmítnutí serveru (`refused` ve `farm.ts`) zůstává pod tlačítkem do dalšího stisku nebo úpravy formuláře. Odpověď 401
+  (vypršelé přihlášení) už nikdy nekončí potichu: věta `farm.order.signin_needed` a tentýž odkaz.
+- Texty: `lang/src/guest_free_order.json` (2 klíče cs/en/es). Test: `AffiliateCouponsTest` (text odmítnutí, host na `pay` dostane 401).
