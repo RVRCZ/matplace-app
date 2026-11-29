@@ -189,6 +189,10 @@ předloha: „vylepšená fotka se ukáže v panelu“), aby zákazník neplatil
 Roman vyfotil psa na vodítku s majitelem za ním; kontrola fotky ho ten den přestala odmítat a čištění ho překreslilo
 na samotné zvíře. Teď je na stránce volba: **Jen mazlíček** (výchozí, beze změny) a **Mazlíček s páníčkem**.
 
+> **29 Nov 2026: skryto, dokud není doladěno** (Roman). Přepínač `features.pet_owner` (`FEATURE_PET_OWNER`, výchozí vypnuto):
+> obě volby zůstávají ve stránce, ale nejsou vidět, takže jde vždy zvíře samo. Figurka udělaná s páníčkem se otevře, jak byla.
+> Zapnutí: `FEATURE_PET_OWNER=true` v `.env` serveru a `php artisan config:cache`.
+
 1. **Volba.** Pole `with_person` (`0`/`1`), dva radio v panelu u fotky a stejné dva v okně v prohlížeči (`figure-drop-owner-*`,
    mimo formulář, vložený skript stránky je drží ve shodě; změna na „s páníčkem“ zruší už odškrtnutý souhlas). Do žádosti
    jde `description.with_person = true` a `consent_kind = person`; adresa figurky vrací `options.with_person = "1"`

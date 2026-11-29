@@ -27,7 +27,7 @@
         @endisset
         {{-- the animal alone or with its owner (the pet page only): not part of the form, the page's script mirrors it into the panel --}}
         @isset($owner)
-            <fieldset class="text-left">
+            <fieldset @class(['text-left', 'hidden' => ! config('features.pet_owner')])>
                 <legend class="text-xs font-medium text-ink">{{ $owner['label'] }}</legend>
                 <div class="mt-1 grid grid-cols-2 gap-1.5 text-xs" role="radiogroup">
                     @foreach(['0' => 'alone', '1' => 'with'] as $value => $key)

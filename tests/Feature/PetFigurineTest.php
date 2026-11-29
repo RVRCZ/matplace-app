@@ -158,6 +158,11 @@ class PetFigurineTest extends TestCase
             $this->assertStringContainsString('id="figure-drop-name"', $html);
             $this->assertStringContainsString("e.target?.id !== 'figure-drop-name'", $html);
             $this->assertStringContainsString('name="pedestal_name"', $html);
+            // the name stands under the choice of the base, not with the photo (Roman, 29 Nov 2026)
+            $this->assertGreaterThan(strpos($html, 'name="pedestal" value="none"'), strpos($html, 'name="pedestal_name"'), $lang);
+            $this->assertGreaterThan(strpos($html, 'id="base"'), strpos($html, 'name="pedestal_name"'), $lang);
+            // leaving the miniature gives back the base it took, so going back is no change to apply
+            $this->assertStringContainsString('beforeMini', $html);
         }
         // a request without a base gets the plinth, and one without a name is a sound model: no lettering, no error
         $this->vision(true);

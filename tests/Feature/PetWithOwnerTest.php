@@ -75,6 +75,15 @@ class PetWithOwnerTest extends TestCase
             // the consent of a person is the bust's kind: "the photo shows me or I have the person's consent"
             $this->assertNotSame(__('pet.consent'), __('pet.consent.owner'));
         }
+        // hidden until it is tuned (Roman, 29 Nov 2026): the radios stay, the choice is not shown in the panel nor in the dialog
+        config(['features.pet_owner' => false]);
+        $html = (string) $this->get('/tools/pet-figurine')->getContent();
+        $this->assertSame(1, preg_match('/<fieldset class="hidden">\s*<legend class="lbl">'.preg_quote(e(__('pet.owner.label')), '/').'/', $html));
+        $this->assertSame(1, preg_match('/<fieldset class="text-left hidden">\s*<legend[^>]*>'.preg_quote(e(__('pet.owner.label')), '/').'/', $html));
+        config(['features.pet_owner' => true]);
+        $html = (string) $this->get('/tools/pet-figurine')->getContent();
+        $this->assertStringNotContainsString('<fieldset class="hidden">', $html);
+        $this->assertStringNotContainsString('<fieldset class="text-left hidden">', $html);
         // the bust page has no such choice
         $this->get('/tools/figure')->assertOk()->assertDontSee('with_person', false);
     }

@@ -9,4 +9,7 @@ return [
     // public printer pages, the printer role. Phase 1 of the public print farm runs without it: the calculator
     // shows the slicer's facts (size, time, material) and the only price is the farm's.
     'marketplace' => (bool) env('FEATURE_MARKETPLACE', false),
+    // The pet figurine together with its owner (15 Nov 2026): hidden until it is tuned (Roman, 29 Nov 2026). Off, the choice
+    // stays in the page but is not shown, so the animal goes alone; a figurine made with its owner still opens as it was.
+    'pet_owner' => (bool) env('FEATURE_PET_OWNER', false),
 ];

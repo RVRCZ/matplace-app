@@ -50,8 +50,9 @@
 
         {{-- the animal alone (the default) or with its owner (Roman, 15 Nov 2026): a person in the figure changes the photo
              check, the cleaning of the photo, the styles offered and the consent; the dialog in the viewer has the same choice
-             (figure-drop-owner-*), the script below keeps the two in step --}}
-        <fieldset>
+             (figure-drop-owner-*), the script below keeps the two in step. Hidden until it is tuned (config features.pet_owner,
+             Roman 29 Nov 2026). --}}
+        <fieldset @class(['hidden' => ! config('features.pet_owner')])>
             <legend class="lbl">{{ __('pet.owner.label') }}</legend>
             <div class="mt-2 grid gap-2" role="radiogroup">
                 @foreach(['0' => 'alone', '1' => 'with'] as $value => $key)
@@ -63,11 +64,6 @@
             </div>
         </fieldset>
 
-        {{-- asked with the photo (Roman, 14 Nov 2026): a figurine with the name is a gift; with a name the plinth that
-             carries it is the base offered first. Not required. --}}
-        <label class="lbl">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
-            <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
-        </label>
         @include('tools._figure_wish', ['placeholder' => __('pet.wish.ph')])
     </x-tool-section>
 
@@ -110,6 +106,11 @@
                     <label class="{{ $choice }} px-2 py-1.5 text-center"><input type="radio" name="pedestal" value="{{ $base }}" class="sr-only" @checked($i === 0)>{{ __('pet.base.'.$base) }}</label>
                 @endforeach
             </div>
+            {{-- the name under the choice of the base it stands on (Roman, 29 Nov 2026; asked with the photo before): a figurine
+                 with the name is a gift; with a name the plinth that carries it is the base offered first. Not required. --}}
+            <label class="lbl mt-3">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
+                <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
+            </label>
             <p id="pet-base-note" class="mt-2 hidden text-xs text-ink">{{ __('pet.base.miniature') }}</p>
             <p id="pet-base-none" class="tool-warn mt-2 hidden text-sm">{{ __('pet.base.none.hint') }}</p>
             <p class="mt-2 text-xs text-muted">{{ __('pet.base.hint') }}</p>
@@ -135,6 +136,7 @@
                 const consent = document.getElementById('figure-consent');
                 const dropConsent = document.getElementById('figure-drop-consent');
                 let wasOwner = false;
+                let beforeMini = null;   // the base picked before the miniature took the disc
                 const fields = () => {
                     const withOwner = owner();
                     if (withOwner) {
@@ -157,6 +159,14 @@
                     const miniature = picked('style') === 'miniature';
                     document.getElementById('pet-roughness').classList.toggle('hidden', !miniature);
                     document.getElementById('pet-base-note').classList.toggle('hidden', !miniature);
+                    // the miniature takes the disc and gives back the base it took (Roman, 29 Nov 2026: realistic → miniature →
+                    // realistic again left the disc, and the page offered a change nobody made)
+                    if (miniature && beforeMini === null) beforeMini = picked('pedestal') ?? null;
+                    if (!miniature && beforeMini !== null) {
+                        const back = form.querySelector('input[name=pedestal][value="' + beforeMini + '"]');
+                        beforeMini = null;
+                        if (back && picked('pedestal') === 'round' && !back.checked) back.checked = true;
+                    }
                     form.querySelectorAll('input[name=pedestal]').forEach((r) => { r.disabled = miniature && r.value !== 'round'; });
                     if (miniature) form.querySelector('input[name=pedestal][value=round]').checked = true;
                     document.getElementById('pet-dedication').classList.toggle('hidden', picked('pedestal') !== 'plaque');
