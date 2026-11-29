@@ -1266,7 +1266,10 @@ export function bootFarmOrder(): void {
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
-        viewer.setPrinting(working);      // while the order is being prepared and sliced the model is shown being printed
+        // while the order is being prepared and sliced the model is shown being printed; a print that runs on the farm is
+        // shown at its progress, climbing with every report (Roman, 29 Nov 2026: the model pinned at the top of a phone, growing)
+        const live = s.status === 'printing' && s.print && ['sent', 'printing', 'paused', 'unknown'].includes(s.print.status) ? s.print : null;
+        viewer.setPrinting(working || !!live, live ? Math.min(1, Math.max(0, (live.progress ?? 0) / 100)) : null);
         // a slice started from the choices further down: the page goes up to the model being "printed" (Roman, 19 Nov 2026)
         if (working && wasWorking === false) requestAnimationFrame(() => requestAnimationFrame(toStage));
         const sliceEnded = (wasWorking === true || pressed) && !working && s.status === 'sliced';
@@ -1303,7 +1306,9 @@ export function bootFarmOrder(): void {
         const choosing = ['uploaded', 'awaiting_choices', 'sliced'].includes(s.status) || (s.status === 'failed' && !s.number);
         $('farm-order')?.toggleAttribute('data-choosing', choosing);
         $('farm-side')?.classList.toggle('stick-stage', choosing);
-        pinWanted = choosing; pin();
+        // on a phone the model stays at the top while the colours are chosen and, once paid, while it waits and prints
+        // (Roman, 29 Nov 2026): the state, the progress, the camera and the rest scroll under it
+        pinWanted = choosing || ['paid', 'queued', 'printing'].includes(s.status); pin();
         // after the whole render (the payment's card is shown further down in it) and the browser's layout
         if (sliceEnded) requestAnimationFrame(() => requestAnimationFrame(toPayment));
         const hasResult = s.minutes !== null && s.status !== 'uploaded' && !(s.status === 'failed' && !s.number);

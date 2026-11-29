@@ -293,6 +293,11 @@ Společné kusy navrhla session 3 v commitu 19dfe46c: třídy v `app.css`, `reso
   která chce přepočet (`stalePrice()` nebo barva se `sliced === false`), hlavní tlačítko i lišta říkají **Přepočítat cenu**
   (`data-again`), stisk spustí tentýž přepočet jako tlačítka u voleb (`farm-presets` `requestSubmit`, už při `click`,
   protože `submit` by prohlížeč zastavil na povinných polích); vrácená změna přepočet nechce a tlačítko zase platí.
+- **Po zaplacení na telefonu (Roman, 29. 11. 2026).** Karta s modelem zůstává přišpendlená nahoře (`data-pin`) i ve stavech
+  `paid`, `queued` a `printing` (canvas 36 vh jako při volbě barev); stav, průběh, kamera a zbytek rolují pod ní. Běžící tisk
+  (`status printing` a úloha `sent|printing|paused|unknown`) ukazuje model rostoucí do výšky podle hlášeného průběhu:
+  `viewer.setPrinting(true, progress 0–1)` – pevná část stoupá plynule k poslednímu hlášení, tryska jezdí po pokládané
+  vrstvě, duch celku nad tím. Bez průběhu (řez) běží dosavadní smyčka.
 - **Přepočítat a volby.** Během přepočtu zůstanou stará čísla a krabice s placením na místě, jen zašedlé
   (`opacity-50`, placení `inert`). Stránka pod prstem se nezmenší a nic neposkočí. Nová cena dostane prstenec
   (`flash`) na kartě, nová částka v liště taky. Chyba přepočtu se ukáže v kartě a na telefonu vjede do okna.

@@ -811,15 +811,19 @@ export class Viewer {
 
     // ── "Being printed": what the visitor watches while the slicer works (the order page, the calculator) ──────
 
-    private printing: { plane: Plane; ghost: Mesh; head: Group; ring: Mesh; t0: number; still: boolean } | null = null;
+    private printing: { plane: Plane; ghost: Mesh; head: Group; ring: Mesh; t0: number; still: boolean; progress: number | null; shown: number } | null = null;
 
     /**
      * While on, the model is shown as if it were being printed: a pale ghost of the whole, the solid part growing from
      * the bed layer by layer under a nozzle that runs over it, again and again until it is switched off. It shows that
      * something is being worked on; it is not the progress of the slicer (nobody knows that). A visitor who asked the
      * system for less motion gets the ghost and the model half built, standing still.
+     *
+     * With `progress` (0 to 1, the farm's word on a running print; Roman, 29 Nov 2026) the solid part stands at that
+     * height and rises to each new word, the nozzle running over the layer being laid: the print as it climbs.
      */
-    setPrinting(on: boolean): void {
+    setPrinting(on: boolean, progress: number | null = null): void {
+        if (on && this.printing) { this.printing.progress = progress; return; }
         if (on === (this.printing !== null)) return;
         if (!on) {
             const p = this.printing!;
@@ -850,7 +854,7 @@ export class Viewer {
         ring.rotation.x = -Math.PI / 2; ring.renderOrder = 3;
         this.scene.add(ghost, head, ring);
         const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        this.printing = { plane: new Plane(new Vector3(0, -1, 0), 0), ghost, head, ring, t0: performance.now(), still };
+        this.printing = { plane: new Plane(new Vector3(0, -1, 0), 0), ghost, head, ring, t0: performance.now(), still, progress, shown: 0 };
     }
 
     private printSides = new Map<Material, Material['side']>();
@@ -873,11 +877,19 @@ export class Viewer {
         const box = new Box3().setFromObject(mesh);
         const size = box.getSize(new Vector3());
         const center = box.getCenter(new Vector3());
-        // one print takes a few seconds whatever the height, rests a moment when done, and starts again
-        const build = 5200 + Math.min(2800, size.y * 20), rest = 900;
-        const t = p.still ? build * 0.55 : (performance.now() - p.t0) % (build + rest);
-        const k = Math.min(1, t / build);
-        const eased = k * k * (3 - 2 * k) * 0.85 + k * 0.15;
+        let k: number; let eased: number;
+        if (p.progress !== null) {
+            // a real print: the solid part climbs to the height the farm reports, smoothly, and waits there for the next word
+            p.shown = p.still ? p.progress : p.shown + (p.progress - p.shown) * 0.04;
+            k = p.shown >= p.progress - 0.001 && p.progress >= 0.999 ? 1 : p.shown;
+            eased = Math.max(0, Math.min(1, k));
+        } else {
+            // one print takes a few seconds whatever the height, rests a moment when done, and starts again
+            const build = 5200 + Math.min(2800, size.y * 20), rest = 900;
+            const t = p.still ? build * 0.55 : (performance.now() - p.t0) % (build + rest);
+            k = Math.min(1, t / build);
+            eased = k * k * (3 - 2 * k) * 0.85 + k * 0.15;
+        }
         const y = box.min.y + Math.max(size.y * eased, size.y * 0.02);
         p.plane.constant = y;
         // the nozzle runs a figure over the footprint, a little inside its box, and lifts off when the print is done
