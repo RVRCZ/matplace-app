@@ -156,7 +156,7 @@ class PetFigurineTest extends TestCase
             $this->assertMatchesRegularExpression('/<option value="auto"\s*>'.preg_quote(__('pet.name_side.auto'), '/').'<\/option>/', $html);
             // the name of the dialog in the viewer is the panel's field, found when it is typed in (the dialog comes later in the page)
             $this->assertStringContainsString('id="figure-drop-name"', $html);
-            $this->assertStringContainsString("e.target?.id !== 'figure-drop-name'", $html);
+            $this->assertStringNotContainsString("e.target?.id !== 'figure-drop-name'", $html, 'the mirror lives in figure.ts since 29 Nov 2026');
             $this->assertStringContainsString('name="pedestal_name"', $html);
             // the name stands under the choice of the base, not with the photo (Roman, 29 Nov 2026)
             $this->assertGreaterThan(strpos($html, 'name="pedestal" value="none"'), strpos($html, 'name="pedestal_name"'), $lang);

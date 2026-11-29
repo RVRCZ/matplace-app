@@ -175,13 +175,11 @@
                 };
                 // the plinth with the name on its front is the base the page opens with (Roman, 15 Nov 2026); the miniature
                 // takes the disc and gives the plinth back when it is left, until the visitor picks a base by hand (or a stored
-                // figurine brings its own). The name field of the dialog in the viewer is the same field: the dialog comes
-                // later in the page than this script, so it is found by delegation, not by id at this moment.
+                // figurine brings its own). The name field of the dialog in the viewer is the same field: figure.ts keeps the
+                // two in step and fires the panel's input, which is answered here.
                 const name = form.querySelector('input[name=pedestal_name]');
                 let own = false;
                 const byName = () => {
-                    const first = document.getElementById('figure-drop-name');
-                    if (first && first.value !== name.value) first.value = name.value;
                     if (!own && picked('style') !== 'miniature') {
                         const base = form.querySelector('input[name=pedestal][value=plaque]');
                         if (base && !base.checked) { base.checked = true; base.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -189,11 +187,6 @@
                     fields();
                 };
                 name.addEventListener('input', byName);
-                document.addEventListener('input', (e) => {
-                    if (e.target?.id !== 'figure-drop-name') return;
-                    name.value = e.target.value;
-                    name.dispatchEvent(new Event('input', { bubbles: true })); name.dispatchEvent(new Event('change', { bubbles: true }));
-                });
                 form.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', (e) => { if (e.isTrusted) { own = true; form.dataset.pedestalOwn = '1'; } fields(); }));
                 form.querySelectorAll('input[name=style]').forEach((r) => r.addEventListener('change', byName));
                 form.querySelectorAll('input[name=with_person]').forEach((r) => r.addEventListener('change', byName));
@@ -205,7 +198,6 @@
                 });
                 form.addEventListener('figure:filled', () => {
                     own = form.dataset.pedestalOwn === '1' || own;
-                    const first = document.getElementById('figure-drop-name'); if (first) first.value = name.value;
                     fields();
                 });
                 fields();

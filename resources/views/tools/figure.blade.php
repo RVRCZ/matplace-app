@@ -16,7 +16,8 @@
 
 @section('viewer-empty'){{ __('figure.step.model') }}@endsection
 
-@section('viewer-drop')@include('tools._figure_drop', ['consent' => __('figure.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('figure.submit')])@endsection
+@section('viewer-drop')@include('tools._figure_drop', ['consent' => __('figure.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('figure.submit'),
+    'name' => __('figure.pedestal.name'), 'namePlaceholder' => __('figure.pedestal.name_ph')])@endsection
 
 @section('panel')
 <form id="figure-form" novalidate>
@@ -88,7 +89,18 @@
                     document.getElementById('figure-plaque').classList.toggle('hidden', !named.includes(picked('pedestal')));
                     document.getElementById('figure-dedication').classList.toggle('hidden', !dedicated.includes(picked('pedestal')));
                 };
-                document.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', fields));
+                // a base picked by hand stays whatever the name field says (as on the pet's page)
+                let own = false;
+                document.querySelectorAll('input[name=pedestal]').forEach((r) => r.addEventListener('change', (e) => { if (e.isTrusted) own = true; fields(); }));
+                // a name typed in the panel or in the dialog of the viewer (figure.ts keeps the two in step; Roman, 29 Nov 2026)
+                // wants a base that carries it: a bust's named style stays, the plain foot or a figure's round base turns into
+                // the plaque, unless the base was picked by hand
+                document.querySelector('input[name=pedestal_name]').addEventListener('input', (e) => {
+                    if (own || e.target.value.trim() === '' || named.includes(picked('pedestal'))) return;
+                    const wanted = picked('kind') === 'figure' ? 'plaque' : {{ \Illuminate\Support\Js::from($bust->default()) }};
+                    const r = document.querySelector('input[name=pedestal][value=' + (named.includes(wanted) ? wanted : 'plaque') + ']');
+                    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+                });
                 // the turned foot belongs under a bust; a standing figure starts on the plain round base
                 document.querySelectorAll('input[name=kind]').forEach((r) => r.addEventListener('change', () => {
                     const styles = {{ \Illuminate\Support\Js::from(\App\Domain\Generation\PedestalChanger::BUST_STYLES) }};
@@ -109,7 +121,7 @@
                     if (tips && shown) shown.textContent = figure ? tips.dataset.figure : tips.dataset.bust;
                     document.querySelectorAll('[data-by-kind]').forEach((el) => { el.textContent = figure ? el.dataset.figure : el.dataset.bust; });
                 };
-                document.getElementById('figure-form').addEventListener('figure:filled', () => { fields(); byKind(); });
+                document.getElementById('figure-form').addEventListener('figure:filled', () => { own = own || document.getElementById('figure-form').dataset.pedestalOwn === '1'; fields(); byKind(); });
                 fields();
                 byKind();
             })();

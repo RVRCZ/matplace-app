@@ -236,6 +236,11 @@ Co není ověřené: skutečný výsledek překreslené fotky a vygenerovaného 
   z okna nefungovalo, byla, že vložený skript stránky běží dřív, než okno v DOM je (`getElementById` vrátil `null`).
   Teď skript poslouchá na `document` (`input` pro jméno, `change` pro volbu s páníčkem). Přepnutí oval/plinta podle
   jména odpadlo (plinta je výchozí).
+  **29. 11. 2026:** zrcadlení jména okno ↔ panel přešlo do `figure.ts` (blok s dialogem, vedle přání `figure-drop-wish`):
+  obousměrně, okno vyvolá `input`/`change` panelového pole, na které skripty stránek reagují; stránka bez pole
+  `pedestal_name` o štítek v okně přijde. Busta (`tools/figure.blade.php`) teď okno se jménem má také (`'name' =>
+  figure.pedestal.name`, nad přáním); jméno u podstavce bez jména (`cut`, u figurky `round`) přepne na pojmenovaný
+  (výchozí styl busty, u figurky plinta), ledaže podstavec vybral zákazník sám (`own`, jako u mazlíčka).
 - **Plinta bez jména** je sourodý model: `stand` pro plintu bez textu nic nevyrývá (test: žádný `engraved_lines`,
   žádná chyba, jedno těleso).
 - **Uložené volby:** podstavec se do uložených voleb stránky (a do adresy figurky) dostane jen, když ho zákazník vybral
