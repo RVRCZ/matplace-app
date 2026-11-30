@@ -238,6 +238,15 @@
             </form>
         @endif
 
+        {{-- the parcel was lost, came back or a replacement print goes out: a second parcel with the order's numbers (OrderFlow::reship);
+             the first one stays in the history below and the customer gets the tracking mail again --}}
+        @if($order->status === 'handed_over' && $order->packeta_packet_id)
+            <form method="post" action="{{ route('admin.farm.orders.reship', $order) }}" class="rounded-2xl border border-line bg-white p-4 text-sm" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('farm.admin.reship_confirm', ['barcode' => $order->packeta_barcode]) }}">@csrf
+                <button class="btn-secondary w-full">{{ __('farm.admin.reship') }}</button>
+                <p class="mt-2 text-xs text-slate-600">{{ __('farm.admin.reship_hint') }}</p>
+            </form>
+        @endif
+
         @if($targets)
             <form method="post" action="{{ route('admin.farm.orders.status', $order) }}" class="rounded-2xl border border-slate-200 bg-white p-4 text-sm">@csrf
                 <h2 class="font-bold">{{ __('farm.admin.change_status') }}</h2>

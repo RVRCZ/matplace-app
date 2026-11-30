@@ -5,6 +5,8 @@
         @if($key === 'dashboard')
             {{-- what happened on the web, newest first (App\Domain\Stats\ActivityStream) --}}
             <a href="{{ route('admin.farm.activity') }}" class="chip {{ request()->routeIs('admin.farm.activity') ? 'chip-on' : '' }}">Aktivita na webu</a>
+            {{-- the answers of visitors asked why they leave (App\Http\Controllers\Admin\ExitAnswersController) --}}
+            <a href="{{ route('admin.farm.exits') }}" class="chip {{ request()->routeIs('admin.farm.exits') ? 'chip-on' : '' }}">Proč odcházejí</a>
         @endif
     @endforeach
     {{-- partners and discount codes (docs/AT.md) --}}

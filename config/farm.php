@@ -107,6 +107,10 @@ return [
         'min_price' => 99.0,                // per order, without VAT
         'vat_percent' => 21.0,              // 0 = not a VAT payer
         'rounding' => 10.0,                 // final price rounded up to a multiple of this (0 = no rounding); 10 = like the calculator
+        // statues made from a photo (bust, whole figure, pet) cost a fixed price by size instead of the computed one (StatuePrice):
+        // pairs [up to mm of the largest dimension, CZK with VAT per piece]; above the last tier the computed price applies but
+        // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč).
+        'statue_prices' => [[80, 490], [120, 690], [160, 990], [210, 1490]],
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.
         // The parcel prices are the table `shipping` below.

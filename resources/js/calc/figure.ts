@@ -14,6 +14,7 @@ import { FileInfo } from './api';
 import { startParticles, viewerBox, type Particles } from './particles';
 import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
+import { exitStage, exitDone, exitBusy } from './exit_survey';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -39,6 +40,7 @@ export function bootFigure(stage: Stage): void {
     const told = new Set<string>();
     let waiting = 0;
     const step = (name: string, ms?: number): void => {
+        exitStage(name);
         if (told.has(name) || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         const body = new URLSearchParams({ tool: form.dataset.kind || 'figure', step: name });
@@ -106,7 +108,20 @@ export function bootFigure(stage: Stage): void {
     form.addEventListener('input', stale);
     form.addEventListener('figure:filled', stale);
 
-    const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; resized(); };
+    // The fixed price of a statue of the size on the slider (StatuePrice tiers, in the visitor's currency; the server leaves
+    // the element out when the farm is not offered or the prices are off). The tier is the first whose limit holds the size.
+    const priceBox = document.getElementById('figure-price');
+    const priced = (): void => {
+        if (!priceBox) return;
+        const tiers = JSON.parse(priceBox.dataset.tiers ?? '[]') as [number, string][];
+        if (!tiers.length) return;
+        const mm = Number(size.value);
+        const hit = tiers.find(([upTo]) => mm <= upTo + 1e-6);
+        const text = hit ? hit[1] : (priceBox.dataset.over ?? tiers[tiers.length - 1][1]);
+        const out = priceBox.querySelector('[data-price-text]');
+        if (out) out.textContent = (priceBox.dataset.label ?? ':price').replace(':price', text);
+    };
+    const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; priced(); resized(); };
     // After the model is made the slider still means what it says (Roman, 15 Nov 2026: a new size asked for a paid new
     // generation, while the note beside it said the size can be changed later): the model on the stage is shown in
     // that size, the status line and the badge say it, and the order is made with it (ToolPage.orderScale). The file
@@ -184,7 +199,7 @@ export function bootFigure(stage: Stage): void {
         thumbs.classList.toggle('hidden', chosen.length === 0); thumbs.classList.toggle('flex', chosen.length > 0);
         // without the front photo it asks for one again, and there is nothing to make yet; with it the "add photos"
         // button gives way to the sentence about more photos and the places of the free sides
-        document.getElementById('figure-drop-pick')?.classList.toggle('hidden', front);
+        document.getElementById('figure-drop-start')?.classList.toggle('hidden', front);
         document.getElementById('figure-drop-more')?.classList.toggle('hidden', !front || chosen.length === inputs.length);
         if (create) create.disabled = !front;
         // the consent, the limit and the button only once there is a photo to make the model from
@@ -272,6 +287,18 @@ export function bootFigure(stage: Stage): void {
         if (url) void fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => undefined);
     }));
     syncConsent();
+    // Two ways to a photo (Roman, 29 Nov 2026): "upload" opens the picker, "take a photo" (a phone or tablet only; the same
+    // test as imgwindow.ts) opens the camera at once. A shot goes into the same inputs as a picked file, so the checks, the
+    // shrinking and the steps are those of the picker; a computer shows no camera, only the button and the drop.
+    const touch = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
+    document.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));
+    document.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
+    ['figure-shot', 'figure-drop-shot'].forEach((id) => {
+        const shot = document.getElementById(id) as HTMLInputElement | null;
+        if (!shot) return;
+        shot.addEventListener('click', () => step('pick'));
+        shot.addEventListener('change', () => { const f = shot.files?.[0]; shot.value = ''; if (f) put(free(), f); });
+    });
     if (drop) {
         document.getElementById('figure-drop-pick')?.addEventListener('click', () => free().click());
         const area = document.getElementById('tool-empty') ?? drop;
@@ -361,6 +388,7 @@ export function bootFigure(stage: Stage): void {
     let moved = false;
     const idle = (text: string): void => {
         waiting = 0;
+        exitBusy(false);
         busy = false; sentWith = null;
         msg.textContent = text; btn.disabled = false; busyWords(false); $('figure-progress').classList.add('hidden'); bar.style.width = '0';
         void dots?.fail(); dots = null;
@@ -471,6 +499,7 @@ export function bootFigure(stage: Stage): void {
         if (goBar) goBar.hidden = false;
         moved = false;
         if (waiting) { step('shown', Date.now() - waiting); waiting = 0; }
+        exitBusy(false);
         shownAt = Date.now();
         stage.revealResult();
         lookAgain();
@@ -564,7 +593,7 @@ export function bootFigure(stage: Stage): void {
     watch(mine, 'consent_seen', hasPhoto); watch(theirs, 'consent_seen', hasPhoto);
     [mine, theirs].forEach((box) => box?.addEventListener('change', () => { if (box.checked) step('consent_on'); }));
     const goOn = [document.getElementById('tool-go'), goBar?.querySelector('[data-bar-button]') ?? null];
-    goOn.forEach((b) => { watch(b, 'cta_seen', isMade); b?.addEventListener('click', () => { ordered = true; }); });
+    goOn.forEach((b) => { watch(b, 'cta_seen', isMade); b?.addEventListener('click', () => { ordered = true; exitDone(); }); });
     ['pointerdown', 'wheel'].forEach((ev) => document.getElementById('tool-viewer')?.parentElement?.addEventListener(ev, () => { if (made) step('model_touch'); }, { passive: true, capture: true }));
     ['tool-download', 'tool-download-menu'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => step('dl_click')));
 
@@ -632,6 +661,7 @@ export function bootFigure(stage: Stage): void {
             // from now on the model has an address: the visitor may leave and come back by it
             address(body.generation.token);
             waiting = Date.now();
+            exitBusy(true);
             await follow(body.generation as Generation, note);
         } catch {
             step('error');

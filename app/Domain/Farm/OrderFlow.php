@@ -517,6 +517,12 @@ final class OrderFlow
             return 0.0;
         }
         $net = (float) $price['fixed'] + $share * ((float) $price['time'] + (float) $price['material']);
+        // a statue from a photo (StatuePrice): its `fixed` line carries the price of the piece itself, not a fee of the order,
+        // so only the order's own fee is kept whole and the rest goes by the printed share like the time and the material
+        if (isset($price['statue'], $price['net'])) {
+            $fee = min((float) $price['net'], (float) ($price['inputs']['fixed_fee'] ?? 0));
+            $net = $fee + $share * ((float) $price['net'] - $fee);
+        }
         $gross = $net * (1 + (float) ($price['inputs']['vat_percent'] ?? 0) / 100);
         // a discount code lowered the print price: the share kept is lowered in the same proportion (docs/AT.md)
         if (isset($price['print_before_discount']) && (float) $price['print_before_discount'] > 0) {
@@ -549,6 +555,32 @@ final class OrderFlow
         }
 
         return $this->move($order, FarmOrder::STATUS_HANDED_OVER, 'admin', $adminId, 'parcel '.$order->packeta_barcode);
+    }
+
+    /**
+     * A second parcel for an order that already left as one (Roman, 30 Nov 2026: the first was lost, came back, or a
+     * replacement print goes out). The carrier is told the same parcel again, the order carries the new numbers (barcode,
+     * Z-BOX code, tracking link, time), the first parcel stays in the order's history, and the customer gets the tracking
+     * mail again with the new link. The status stays "handed over". When the carrier refuses, nothing changes.
+     *
+     * @throws ShippingFailed|\DomainException
+     */
+    public function reship(FarmOrder $order, int $adminId): FarmOrder
+    {
+        if ($order->status !== FarmOrder::STATUS_HANDED_OVER || ! $order->packeta_packet_id) {
+            throw new \DomainException("Farm order {$order->id} has no parcel to make again.");
+        }
+        $first = $order->packeta_barcode;
+        $packet = $this->carrier->createPacket($order);
+        $order->forceFill([
+            'packeta_packet_id' => $packet->id, 'packeta_barcode' => $packet->barcode, 'tracking' => $packet->barcode,
+            'packeta_consign_code' => $this->carrier->consignCode($packet->id),
+            'tracking_url' => $this->carrier->trackingUrl($packet->barcode, $order->user?->locale), 'shipped_at' => now(),
+        ])->save();
+        $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'admin', 'actor_id' => $adminId, 'note' => 'new parcel '.$packet->barcode.' instead of '.$first]);
+        $this->notifyCustomer($order);
+
+        return $order;
     }
 
     private function notifyCustomer(FarmOrder $order, ?string $text = null): void

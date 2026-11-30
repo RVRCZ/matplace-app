@@ -5,10 +5,19 @@
      resources/js/calc/figure.ts drives it; the logo of dots takes its place while the model is made, the model after.
      $consent, $limits (with the time a model takes), $submit: the texts of the tool (bust or pet). --}}
 <div id="figure-drop" class="flex max-h-full w-full max-w-sm flex-col items-center gap-2 overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-center shadow-sm">
-    <button type="button" id="figure-drop-pick" class="flex w-full flex-col items-center gap-0.5 rounded-lg px-2 py-1 transition hover:bg-slate-50">
-        <span class="flex items-center gap-2"><x-icon name="camera" class="h-6 w-6 text-ink" /><span data-drop-title class="text-lg font-semibold text-ink">{{ __('photo.add') }}</span></span>
+    {{-- the start: two plain ways to give a photo (Roman, 29 Nov 2026): upload one (gallery, files) or, on a phone or tablet, take one
+         with the camera at once; a computer has the first button and the drop only. figure.ts shows the camera and hides the
+         drop sentence by the device; both feed the same inputs as the panel (the shot goes through put()). --}}
+    <div id="figure-drop-start" class="flex w-full flex-col items-center gap-2">
+        <span data-drop-title class="text-lg font-semibold text-ink">{{ __('photo.add') }}</span>
+        <div class="grid w-full grid-cols-1 gap-2 [&:has([data-touch-only]:not(.hidden))]:grid-cols-2">
+            <button type="button" id="figure-drop-pick" class="btn-secondary flex-col gap-1 !py-4 text-base"><x-icon name="upload" class="h-6 w-6" />{{ __('photo.upload') }}</button>
+            <label data-touch-only class="btn-secondary hidden cursor-pointer flex-col gap-1 !py-4 text-base has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action"><x-icon name="camera" class="h-6 w-6" />{{ __('photo.shoot') }}
+                <input id="figure-drop-shot" type="file" accept="image/*" capture="environment" class="sr-only"></label>
+        </div>
         <span data-drop-hint class="text-xs text-muted">{{ __('photo.add.hint') }}</span>
-    </button>
+        <span data-desktop-only class="text-xs text-muted">{{ __('photo.drag') }}</span>
+    </div>
     {{-- once the front photo is there, the other sides are offered at once, each as a place of its own (Roman, 14 Nov 2026) --}}
     <div id="figure-drop-more" class="hidden">
         <p class="text-base font-semibold text-ink">{{ __('figure.drop.more') }}</p>

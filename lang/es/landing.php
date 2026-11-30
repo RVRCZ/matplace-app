@@ -31,7 +31,7 @@ return [
 
     'figure' => [
         'order' => [
-            ['q' => '¿Cuánto cuesta un busto impreso y de qué tamaño es?', 'farm' => true, 'a' => 'Un busto de 120 mm de alto sale con nosotros por 130 CZK y de 150 mm por 200 CZK (PLA+, una pieza, sin envío; cálculos en la web del 17/10/2026). Cambie el tamaño en el cálculo y el precio se ajusta.'],
+            ['q' => '¿Cuánto cuesta un busto impreso y de qué tamaño es?', 'farm' => true, 'a' => 'Un busto a partir de una foto tiene un precio fijo según el tamaño, con el modelo a medida incluido: hasta 8 cm 490 CZK, hasta 12 cm 690 CZK, hasta 16 cm 990 CZK y hasta 21 cm 1 490 CZK (una pieza, sin envío). Cambie el tamaño antes de pedir y el precio se ajusta.'],
             ['q' => '¿Cuánto tardan la impresión y la entrega?', 'farm' => true, 'a' => 'El modelo tarda de 2 a 4 minutos. Un busto de 80 mm se imprime en una hora aproximadamente, uno de 150 mm en algo menos de tres horas. Enviamos el mismo día en que termina, en días laborables, y Packeta suele entregar en 1 a 2 días laborables en Chequia.'],
             ['q' => '¿De qué y en qué color se imprime el busto?', 'a' => 'En un solo color de PLA o PLA+. A las figuras les van mejor los tonos mate, en los que se notan menos las capas.'],
             ['q' => '¿Y si el modelo no me gusta?', 'a' => 'Primero lo ve en 3D. Dentro del límite diario (:guest sin cuenta, :account con cuenta) puede probar otra foto; la base, el nombre y la dedicatoria se cambian sin generar de nuevo.'],

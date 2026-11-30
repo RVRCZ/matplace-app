@@ -3,11 +3,14 @@
         <div class="relative">
             <label data-view-box="front" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-line px-4 py-6 text-center hover:border-ink">
                 <img id="figure-preview" data-view-preview="front" src="" alt="" class="mb-2 hidden max-h-44 rounded-lg">
-                <x-icon name="camera" class="h-7 w-7 text-muted" />
+                <x-icon name="upload" class="h-7 w-7 text-muted" />
                 <span class="mt-1 font-medium text-ink">{{ $pick ?? __('figure.pick_photo') }}</span>
                 <span data-photo-tips class="text-sm text-muted">{{ $tips ?? __('figure.photo_tips') }}</span>
                 <input id="figure-photo" name="image" data-view="front" data-intake-photo type="file" accept="image/*" class="sr-only">
             </label>
+            {{-- the same second way as in the viewer: on a phone the camera opens at once (figure.ts shows it by the device) --}}
+            <label data-touch-only class="btn-secondary mt-2 hidden w-full cursor-pointer gap-1.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action"><x-icon name="camera" class="h-5 w-5" />{{ __('photo.shoot') }}
+                <input id="figure-shot" type="file" accept="image/*" capture="environment" class="sr-only"></label>
             <button type="button" data-view-remove="front" class="tool-icon-btn absolute right-2 top-2 hidden" aria-label="{{ __('figure.remove') }}" title="{{ __('figure.remove') }}"><x-icon name="x" class="h-4 w-4" /></button>
         </div>
         <p class="text-xs text-muted">{{ __('photo.limit', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]) }}</p>

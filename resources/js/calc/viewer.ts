@@ -820,7 +820,8 @@ export class Viewer {
      * system for less motion gets the ghost and the model half built, standing still.
      *
      * With `progress` (0 to 1, the farm's word on a running print; Roman, 29 Nov 2026) the solid part stands at that
-     * height and rises to each new word, the nozzle running over the layer being laid: the print as it climbs.
+     * height and rises to each new word, and nothing runs about: a real print takes hours and grows a little at a time,
+     * so whoever looks sees how far it stands, not a nozzle racing over it (Roman, 29 Nov 2026).
      */
     setPrinting(on: boolean, progress: number | null = null): void {
         if (on && this.printing) { this.printing.progress = progress; return; }
@@ -864,7 +865,8 @@ export class Viewer {
         const p = this.printing;
         const mesh = this.mesh;
         if (!p) return;
-        p.ghost.visible = p.head.visible = p.ring.visible = !!mesh;
+        p.ghost.visible = !!mesh;
+        p.head.visible = p.ring.visible = !!mesh && p.progress === null;      // a real print shows no nozzle
         if (!mesh) return;
         // the ghost is the model itself, wherever it stands now (a new model, a turn, another scale)
         if (p.ghost.geometry !== mesh.geometry) p.ghost.geometry = mesh.geometry;
@@ -892,6 +894,7 @@ export class Viewer {
         }
         const y = box.min.y + Math.max(size.y * eased, size.y * 0.02);
         p.plane.constant = y;
+        if (p.progress !== null) return;
         // the nozzle runs a figure over the footprint, a little inside its box, and lifts off when the print is done
         const s = Math.max(size.x, size.z, size.y) || 1;
         const a = (performance.now() - p.t0) / 1000;

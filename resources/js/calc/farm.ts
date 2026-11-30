@@ -17,6 +17,7 @@ import { money as moneyText } from '../site/money';
 import { timelinePrint, timelineDispatch } from './order_timeline';
 import { printOnly, shippingText, totalText } from './order_price';
 import { estimate as roughEstimate, shapeOf, rangeFactors, type RoughConfig } from './rough';
+import { exitStage, exitDone, exitBusy } from './exit_survey';
 
 interface Price { time: number; material: number; fixed: number; min_price_applied: boolean; net: number; vat: number; shipping: number; total: number; print_total: number; royalty?: number; discount?: number; print_before_discount?: number; coupon?: { code: string }; inputs: { vat_percent: number } }
 /** A colour on offer: one per colour and kind (`group` joins the kinds of one colour into one tile, docs/AL.md §20). The admin's state names where its spools sit (`codes`, "Farm U #3 · ACE 3"), the customer's names no spool. Its price once sliced; before that the rates the page estimates with. */
@@ -321,6 +322,8 @@ export function bootFarmOrder(): void {
     let lastStep = 'opened';
     const unpaid = (): boolean => !state.admin && ['awaiting_choices', 'uploaded', 'sliced'].includes(state.status);
     const step = (name: string, what?: string, ms?: number): void => {
+        exitStage(name);
+        if (name === 'o_pay') exitDone();
         if (told.has(name) || !unpaid() || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         if (name !== 'o_left') lastStep = name;
@@ -1271,6 +1274,7 @@ export function bootFarmOrder(): void {
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
+        exitBusy(working);                // being sliced: the customer waits for the price, nobody asks why they leave
         // while the order is being prepared and sliced the model is shown being printed; a print that runs on the farm is
         // shown at its progress, climbing with every report (Roman, 29 Nov 2026: the model pinned at the top of a phone, growing)
         const live = s.status === 'printing' && s.print && ['sent', 'printing', 'paused', 'unknown'].includes(s.print.status) ? s.print : null;

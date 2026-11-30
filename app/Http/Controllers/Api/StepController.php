@@ -27,7 +27,9 @@ class StepController extends Controller
         // the order's page (farm.ts, 20 Nov 2026)
         'o_color', 'o_setting', 'o_slice', 'o_delivery', 'o_email', 'o_terms', 'o_blocked', 'o_pay', 'o_left',
         // the image-upload window on the image tools (21 Nov 2026)
-        'img_seen', 'img_pick', 'img_camera', 'img_close', 'img_qty'];
+        'img_seen', 'img_pick', 'img_camera', 'img_close', 'img_qty',
+        // "why are you leaving?" shown, closed without an answer (exit_survey.ts, 29 Nov 2026)
+        'exit_seen', 'exit_skip'];
 
     public function __invoke(Request $request): Response
     {
