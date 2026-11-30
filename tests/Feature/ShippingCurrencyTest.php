@@ -528,6 +528,54 @@ class ShippingCurrencyTest extends TestCase
         Mail::assertQueued(FarmOrderStatus::class, fn (FarmOrderStatus $mail) => ! str_contains($mail->render(), 'tracking.packeta.com'));
     }
 
+    /** A lost or returned parcel, a replacement print (Roman, 30 Nov 2026): "Nová zásilka" makes a second parcel, the first stays in the history. */
+    public function test_a_new_parcel_replaces_the_first_one_keeps_it_in_the_history_and_mails_the_new_link(): void
+    {
+        $user = $this->customer(['name' => 'Roman Vzor']);
+        $this->topUp($user, 1000);
+        $admin = $this->admin();
+        $order = $this->order($user);
+        $state = $this->actingAs($user)->getJson("/farm/orders/{$order->token}/status")->json();
+        $this->actingAs($user)->postJson("/farm/orders/{$order->token}/pay", ['slot' => $state['colors'][0]['slot'], 'terms' => true, 'delivery' => 'packeta_home', 'expected_total' => (float) $state['colors'][0]['total'] + 149,
+            'address' => ['name' => 'Roman Vzor', 'phone' => '+420 777 000 111', 'country' => 'CZ', 'street' => 'Dlouhá 12/3a', 'city' => 'Plzeň', 'zip' => '301 00']])->assertOk();
+        // before the first parcel there is nothing to make again
+        $this->finish($order);
+        $this->actingAs($admin)->get("/admin/farm/orders/{$order->token}")->assertOk()->assertDontSee(__('farm.admin.reship'));
+        $this->actingAs($admin)->post("/admin/farm/orders/{$order->token}/reship")->assertSessionHas('error');
+        $this->assertCount(0, FakeCarrier::$parcels);
+        $this->actingAs($admin)->post("/admin/farm/orders/{$order->token}/ship")->assertSessionHas('status');
+        $order->refresh();
+        $first = ['id' => $order->packeta_packet_id, 'barcode' => $order->packeta_barcode, 'code' => $order->packeta_consign_code, 'at' => $order->shipped_at];
+        $this->actingAs($admin)->get("/admin/farm/orders/{$order->token}")->assertOk()->assertSee(__('farm.admin.reship'))->assertSee(__('farm.admin.reship_confirm', ['barcode' => $first['barcode']]));
+
+        // the carrier refuses: the first parcel stays as it was, nobody is mailed
+        Mail::fake();
+        FakeCarrier::$refuse = 'PacketAttributesFault: addressId is not valid';
+        $this->actingAs($admin)->post("/admin/farm/orders/{$order->token}/reship")->assertSessionHas('error', __('farm.admin.ship_failed', ['reason' => 'PacketAttributesFault: addressId is not valid']));
+        $this->assertSame($first['barcode'], $order->fresh()->packeta_barcode);
+        Mail::assertNothingQueued();
+
+        // accepted: new numbers on the order, the same parcel at the carrier, the first parcel in the history, the mail again
+        FakeCarrier::$refuse = null;
+        $this->travel(5)->minutes();
+        $this->actingAs($admin)->post("/admin/farm/orders/{$order->token}/reship")->assertSessionHas('status');
+        $order->refresh();
+        $this->assertSame(FarmOrder::STATUS_HANDED_OVER, $order->status);
+        $this->assertNotSame($first['id'], $order->packeta_packet_id);
+        $this->assertSame('Z'.$order->packeta_packet_id, $order->packeta_barcode);
+        $this->assertSame(substr((string) $order->packeta_packet_id, -9), $order->packeta_consign_code);
+        $this->assertSame('https://tracking.packeta.com/cs/?id='.$order->packeta_barcode, $order->tracking_url);
+        $this->assertTrue($order->shipped_at->gt($first['at']));
+        $this->assertCount(2, FakeCarrier::$parcels);
+        $this->assertEquals(FakeCarrier::$parcels[0], FakeCarrier::$parcels[1], 'the same parcel is announced again');
+        $this->assertTrue($order->events()->where('note', 'like', '%'.$first['barcode'].'%')->where('note', 'like', '%'.$order->packeta_barcode.'%')->exists());
+        Mail::assertQueued(FarmOrderStatus::class, fn (FarmOrderStatus $mail) => $mail->hasTo($user->email) && $mail->status === FarmOrder::STATUS_HANDED_OVER
+            && str_contains($mail->render(), $order->tracking_url));
+        $label = $this->actingAs($admin)->get("/admin/farm/orders/{$order->token}/label.pdf")->assertOk();
+        $this->assertStringContainsString('parcel '.$order->packeta_packet_id, $label->getContent(), 'the label is the new parcel\'s');
+        $this->actingAs($admin)->get("/admin/farm/orders/{$order->token}")->assertOk()->assertSee($order->packeta_barcode)->assertSee($first['barcode']);
+    }
+
     public function test_an_unpaid_order_follows_the_currency_its_customer_switches_to(): void
     {
         $user = $this->customer(['country' => 'CZ']);

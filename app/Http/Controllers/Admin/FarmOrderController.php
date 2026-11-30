@@ -387,6 +387,20 @@ class FarmOrderController extends Controller
         return back()->with('status', __('farm.admin.shipped', ['barcode' => $order->packeta_barcode]));
     }
 
+    /** "New parcel": a second parcel of a handed-over order (lost, returned, a replacement); the first stays in the history. */
+    public function reship(Request $request, FarmOrder $order): RedirectResponse
+    {
+        try {
+            $this->flow->reship($order, $request->user()->id);
+        } catch (ShippingFailed $e) {
+            return back()->with('error', __('farm.admin.ship_failed', ['reason' => $e->getMessage()]));
+        } catch (\DomainException) {
+            return back()->with('error', __('farm.admin.bad_transition'));
+        }
+
+        return back()->with('status', __('farm.admin.reshipped', ['barcode' => $order->packeta_barcode]));
+    }
+
     /** The label to stick on the box; ?pos=1–4 lays it into that quarter of an A4 sheet of peel-off labels. */
     public function label(Request $request, FarmOrder $order, ShippingCarrier $carrier): Response|RedirectResponse
     {

@@ -37,8 +37,10 @@ final class FakeCarrier implements ShippingCarrier
         if (self::$refuse !== null) {
             throw new ShippingFailed(self::$refuse);
         }
+        // a parcel made again for the same order gets a number of its own, as Packeta would give one
+        $again = count(array_filter(self::$parcels, fn (Parcel $p) => $p->number === $parcel->number));
         self::$parcels[] = $parcel;
-        $id = (string) (4150000000 + $order->id);
+        $id = (string) (4150000000 + $order->id + 1000000 * $again);
 
         return new Packet($id, 'Z'.$id);
     }

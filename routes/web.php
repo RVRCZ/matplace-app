@@ -536,6 +536,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/refund', [$orders, 'refund'])->name('orders.refund');
     Route::post('/orders/{order}/card-refund', [$orders, 'cardRefund'])->name('orders.card_refund');
     Route::post('/orders/{order}/ship', [$orders, 'ship'])->name('orders.ship');
+    Route::post('/orders/{order}/reship', [$orders, 'reship'])->name('orders.reship');
     Route::get('/orders/{order}/label.pdf', [$orders, 'label'])->name('orders.label');
     Route::post('/printers/{printer}/bed', [$orders, 'bed'])->name('printers.bed');
     Route::post('/printers/{printer}/command', [$orders, 'command'])->name('printers.command');
