@@ -49,7 +49,9 @@ class StatuePriceTest extends TestCase
     public function test_the_tier_follows_the_largest_dimension_with_inclusive_boundaries(): void
     {
         $file = $this->generated();
-        foreach ([[60, 490], [80, 490], [81, 690], [120, 690], [121, 990], [160, 990], [161, 1490], [210, 1490]] as [$mm, $czk]) {
+        // the measured piece may run up to 2 % over the limit and keep the tier (120 mm on the slider measured 120.56 mm,
+        // order 589 of 30 Nov 2026); the next size the slider offers (+5 mm) is in the next tier
+        foreach ([[60, 490], [80, 490], [81.6, 490], [81.7, 690], [120, 690], [120.6, 690], [122.4, 690], [123, 990], [160, 990], [163.2, 990], [164, 1490], [210, 1490], [214.2, 1490]] as [$mm, $czk]) {
             $price = $this->price($this->order($file, $mm));
             $this->assertEquals($czk, $price['print_total'], "{$mm} mm");
             $this->assertEquals($czk, $price['total']);

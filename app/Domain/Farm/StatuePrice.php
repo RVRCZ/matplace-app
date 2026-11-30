@@ -16,6 +16,14 @@ final class StatuePrice
 {
     public const KINDS = ['bust', 'figure', 'pet'];
 
+    /**
+     * How far over a tier's limit the measured piece may be and still get that tier. The slider offers whole sizes (120 mm) and
+     * the page promises that tier's price, but the slicer measures the finished piece a little over (order 589, 30 Nov 2026:
+     * 120 mm on the slider, 120.56 mm measured), which must not bump the price. The slider's step of 5 mm is wider than 2 %
+     * of any tier, so the next slider value still lands in the next tier on both the page and the order.
+     */
+    public const TOLERANCE = 0.02;
+
     public function __construct(private readonly FarmSettings $settings) {}
 
     /** @return list<array{0: float, 1: float}> valid pairs, smallest size first */
@@ -70,7 +78,7 @@ final class StatuePrice
         // above the last tier the computed price applies, never under the last tier's price (a floor)
         $unit = end($tiers)[1];
         foreach ($tiers as [$upTo, $price]) {
-            if ($size <= $upTo + 1e-6) {
+            if ($size <= $upTo * (1 + self::TOLERANCE) + 1e-6) {
                 $unit = $price;
                 break;
             }
