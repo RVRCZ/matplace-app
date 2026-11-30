@@ -142,11 +142,13 @@ final class PrintPhotos
      * Renders one photo into `$outDir` as `<stem>-cutout.png` (when the cut worked), `<stem>-web.jpg` + `.webp`,
      * `<stem>-short.jpg`, `<stem>-square.jpg`.
      *
+     * `$asIs` leaves the background where it is (the admin's choice: the cut took a dark base with the name away, F26-000224).
+     *
      * @return array{cut: bool, bg: string, coverage: ?float, cut_error: ?string, files: array<string, string>} absolute paths by name
      *
      * @throws EngineException when the composition itself fails (Python missing, the file not a picture)
      */
-    public function render(string $source, string $outDir, string $stem, ?string $bg = null): array
+    public function render(string $source, string $outDir, string $stem, ?string $bg = null, bool $asIs = false): array
     {
         $bg = in_array($bg, self::backgrounds(), true) ? $bg : self::DEFAULT;
         $this->refuseDark($source);
@@ -155,7 +157,7 @@ final class PrintPhotos
         $cut = false;
         $coverage = null;
         $cutError = null;
-        if ($this->remover->available()) {
+        if (! $asIs && $this->remover->available()) {
             try {
                 $facts = $this->remover->cut($source, $cutout);
                 $coverage = (float) $facts['coverage'];
@@ -230,7 +232,7 @@ final class PrintPhotos
     /**
      * What a stored meta says of the cut: `cut` (the piece on its backdrop), `empty` (cut before the threshold
      * existed, nothing in it: worth a redo), `fitted` (the remover was not there that day: worth a redo), `uncut`
-     * (the remover had its go and failed: fitted, no use trying again unasked).
+     * (the remover had its go and failed, or the admin wants the photo as it is: fitted, no use trying again unasked).
      *
      * @param  array<string, mixed>  $meta
      */
@@ -240,7 +242,7 @@ final class PrintPhotos
             return self::pieceFound(isset($meta['coverage']) ? (float) $meta['coverage'] : null) ? 'cut' : 'empty';
         }
 
-        return empty($meta['cut_error']) ? 'fitted' : 'uncut';
+        return empty($meta['cut_error']) && empty($meta['as_is']) ? 'fitted' : 'uncut';
     }
 
     /**
@@ -248,20 +250,20 @@ final class PrintPhotos
      * the order. Returns the meta as stored; `source` is the photo it was made from on the farm disk when the caller
      * knows it (the photo box's photo, the admin's upload), so a later photo or a redo can tell where it came from.
      *
-     * @return array{bg: string, cut: bool, coverage: ?float, cut_error: ?string, at: string, source: ?string, files: array<string, string>}
+     * @return array{bg: string, cut: bool, coverage: ?float, cut_error: ?string, as_is: bool, at: string, source: ?string, files: array<string, string>}
      *
      * @throws EngineException
      */
-    public function attach(FarmOrder $order, string $source, ?string $bg = null, ?string $sourceRel = null): array
+    public function attach(FarmOrder $order, string $source, ?string $bg = null, ?string $sourceRel = null, bool $asIs = false): array
     {
         $disk = Storage::disk(self::DISK);
         $dir = 'prints/'.$order->token;
         $bg = in_array($bg, self::backgrounds(), true) ? $bg : self::defaultFor($order);
         $this->refuseDark($source);   // before the photo the order has goes: a black frame must not take a good one away
         $disk->deleteDirectory($dir);
-        $r = $this->render($source, $disk->path($dir), 'photo', $bg);
+        $r = $this->render($source, $disk->path($dir), 'photo', $bg, $asIs);
         $rel = fn (string $abs): string => $dir.'/'.basename($abs);
-        $meta = ['bg' => $r['bg'], 'cut' => $r['cut'], 'coverage' => $r['coverage'], 'cut_error' => $r['cut_error'], 'at' => now()->toIso8601String(), 'source' => $sourceRel, 'files' => array_map($rel, $r['files'])];
+        $meta = ['bg' => $r['bg'], 'cut' => $r['cut'], 'coverage' => $r['coverage'], 'cut_error' => $r['cut_error'], 'as_is' => $asIs, 'at' => now()->toIso8601String(), 'source' => $sourceRel, 'files' => array_map($rel, $r['files'])];
         $order->forceFill(['photo_path' => $rel($r['files']['web']), 'photo_meta' => $meta])->save();
         // the photo offered as the picture of every colour of the order, for the admin's yes (docs/AL.md §21.7); never breaks the photo
         try {
