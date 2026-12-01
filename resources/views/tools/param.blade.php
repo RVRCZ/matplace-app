@@ -95,7 +95,9 @@
         $sections = $ordered;
     }
     // the charm's steps in the nav are its tiles; the folded settings are no step
-    $navSections = $foldMore ? array_diff_key($sections, ['decor' => 1]) : $sections;
+    if ($foldMore) {
+        $navSections = array_diff_key($sections, ['decor' => 1]);
+    }
     $firsts = (array) (\App\Domain\Tools\ParametricGenerator::FIRST[$kind] ?? []);      // the choices the first step opens with
     // fields, flags and choices that belong to one choice only: the script hides them for the others
     $whenOf = fn (string $key) => isset($when[$key]) ? 'data-when="'.e($when[$key][0].'='.implode(',', $when[$key][1])).'"' : '';
