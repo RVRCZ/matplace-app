@@ -95,6 +95,7 @@ class RenderScadDesign implements ShouldQueue
                         // "cannot be done": the reason in the visitor's language, nothing is rendered
                         $this->save($req, $d, $clean, [], $calls, $renders);
                         $req->update(['status' => 'failed', 'error' => mb_substr(ScadDesigner::pick((array) $clean['why'], $locale) ?: __('ai_designer.failed', [], $locale), 0, 500)]);
+                        $this->forgetPhotos($req);
 
                         return;
                     }
@@ -157,6 +158,7 @@ class RenderScadDesign implements ShouldQueue
                 ]);
                 $this->save($req, $d, $clean, $values, $calls, $renders, self::echoes($result->echoes));
                 $req->update(['status' => 'done', 'progress' => 100, 'result_model_file_id' => $file->id]);
+                $this->forgetPhotos($req);
                 GenerationReady::sendFor($req);
                 ProcessModelFile::dispatch($file->id);
 
@@ -182,6 +184,15 @@ class RenderScadDesign implements ShouldQueue
     {
         Log::warning('RenderScadDesign gave up', ['id' => $req->id, 'detail' => mb_substr($detail, 0, 300)]);
         $req->update(['status' => 'failed', 'error' => mb_substr(__('ai_designer.failed', [], $locale), 0, 500)]);
+        $this->forgetPhotos($req);
+    }
+
+    /** The run's own copies of the customer's photos are not kept once it is over (as a bust's are not); the intake keeps its own for 30 days. */
+    private function forgetPhotos(GenerationRequest $req): void
+    {
+        if (! empty(((array) $req->description)['delete_photo']) && $req->photoPaths()) {
+            $req->forgetPhotos();
+        }
     }
 
     /**
@@ -216,6 +227,15 @@ class RenderScadDesign implements ShouldQueue
     private function material(GenerationRequest $req, array $d): array
     {
         $intake = ! empty($d['intake']) ? Intake::where('token', $d['intake'])->first() : null;
+        // the photos of this very run (the tool page of a part) first; a change in words has none of its own and takes the intake's
+        $own = [];
+        foreach (array_values((array) ($d['photo_roles'] ?? [])) as $i => $role) {
+            $rel = array_values($req->photoPaths())[$i] ?? null;
+            if ($rel !== null && Storage::disk('local')->exists($rel)) {
+                $own[(string) $role] = Storage::disk('local')->path($rel);
+            }
+        }
+        $photos = $own ?: ($intake ? IntakeDesign::paramPhotos($intake) : []);
 
         return [
             'locale' => (string) ($d['locale'] ?? $intake?->locale ?? 'cs'),
@@ -223,8 +243,33 @@ class RenderScadDesign implements ShouldQueue
             'sentence' => (string) ($intake?->answer['design']['was']['summary'] ?? $intake?->summary ?? ''),
             'questions' => array_values((array) ($intake?->answer['questions'] ?? [])),
             'answers' => (array) ($d['answers'] ?? []),
-            'images' => $intake ? IntakeDesign::paramPhotoPath($intake) : [],
+            'images' => array_values($photos),
+            'roles' => array_keys($photos),
+            'dimensions' => $this->dimensions($intake, (array) ($d['answers'] ?? [])),
         ];
+    }
+
+    /**
+     * The dimensions the customer confirmed or typed on the tool page of a part (answers by key): with the question they answered
+     * (`answer.part_ask`), and whether the number is the estimate offered or their own.
+     *
+     * @param  array<int|string, mixed>  $answers
+     * @return list<array<string, mixed>>
+     */
+    private function dimensions(?Intake $intake, array $answers): array
+    {
+        $asked = collect((array) ($intake?->answer['part_ask']['questions'] ?? []))->keyBy('key');
+        $out = [];
+        foreach ($answers as $key => $value) {
+            if (! is_string($key) || ! preg_match('/^[a-z][a-z0-9_]{0,30}$/', $key) || ! is_numeric($value)) {
+                continue;   // an answer to a question of the router (by its number) is read by ScadDesigner::material from the intake
+            }
+            $q = $asked->get($key);
+            $out[] = ['key' => $key, 'value' => (float) $value, 'unit' => (string) ($q['unit'] ?? ''), 'label' => ScadDesigner::pick((array) ($q['label'] ?? []), 'en') ?: $key,
+                'source' => (string) ($q['source'] ?? 'default'), 'edited' => $q === null || abs((float) $q['estimate'] - (float) $value) > 1e-9];
+        }
+
+        return $out;
     }
 
     /**

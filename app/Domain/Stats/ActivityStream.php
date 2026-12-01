@@ -74,6 +74,7 @@ class ActivityStream
         'intake_designed' => ['intake', 'Rozcestník mu navrhl model', 'ok', false],
         'intake_file_to_calc' => ['intake', 'Rozcestník ho poslal do kalkulačky', 'muted', true],
         'intake_human_created' => ['intake', 'Dotaz pro nás (odpovídá člověk)', 'warn', false],
+        'intake_later' => ['intake', 'Nechal e-mail: napíšeme, až to půjde (návrhář dílů)', 'warn', false],
         'intake_spam' => ['intake', 'Spam v rozcestníku', 'muted', true],
     ];
 
@@ -151,7 +152,7 @@ class ActivityStream
         'several_people' => 'víc lidí najednou',
     ];
 
-    private const VIEWS = ['left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu'];
+    private const VIEWS = ['left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu', 'part' => 'fotka dílu', 'place' => 'fotka místa, kam díl patří', 'ruler' => 'fotka dílu u pravítka'];
 
     private const ACTORS = ['agent' => 'tiskárna', 'system' => 'systém', 'admin' => 'admin', 'user' => 'zákazník'];
 
@@ -347,7 +348,7 @@ class ActivityStream
         if ($type === 'order_paid' && isset($meta['value'])) {
             $out[] = number_format((float) $meta['value'], 0, ',', ' ').' '.($meta['currency'] ?? 'Kč');
         }
-        if ($intake && in_array($type, ['intake_submitted', 'intake_human_created', 'intake_designed', 'intake_routed', 'intake_rerouted'], true)) {
+        if ($intake && in_array($type, ['intake_submitted', 'intake_human_created', 'intake_later', 'intake_designed', 'intake_routed', 'intake_rerouted'], true)) {
             $text = trim((string) ($intake->text ?: $intake->summary));
             $out[] = $text !== '' ? '„'.mb_strimwidth($text, 0, 160, '…').'“' : null;
             $out[] = $type !== 'intake_submitted' && $intake->tool_key ? $this->tool((string) $intake->tool_key) : null;

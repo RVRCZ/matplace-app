@@ -101,7 +101,7 @@
         <p class="mt-2 text-sm text-slate-500">Zákazník nenechal e-mail (nástroj otevřel sám, nebo odešel).</p>
     @else
         <p class="mt-2 text-sm"><span class="font-medium">{{ $made->email }}</span>@if($made->name) · {{ $made->name }}@endif @if($made->phone) · {{ $made->phone }}@endif · souhlas {{ $made->consent_at->format('j. n. Y H:i') }} ·
-            <span class="{{ $made->status === 'new' ? 'font-semibold text-action-dark' : '' }}">{{ ['new' => 'čeká na odpověď', 'answered' => 'odpovězeno', 'closed' => 'uzavřeno'][$made->status] ?? $made->status }}</span></p>
+            <span class="{{ $made->status === 'new' ? 'font-semibold text-action-dark' : '' }}">{{ ['new' => 'čeká na odpověď', 'answered' => 'odpovězeno', 'closed' => 'uzavřeno', 'later' => 'napíšeme, až to půjde (nic nebylo slíbeno, zákazník nedostal e-mail)'][$made->status] ?? $made->status }}</span></p>
         @if($made->reply)
             <div class="mt-3 rounded-xl bg-ok-soft p-3 text-sm"><p class="text-xs text-ok">Odpověď {{ $made->replied_at?->format('j. n. Y H:i') }} · {{ $made->repliedBy?->name ?? '' }}</p><p class="mt-1 whitespace-pre-wrap">{{ $made->reply }}</p></div>
         @endif

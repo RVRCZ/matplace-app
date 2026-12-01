@@ -127,12 +127,18 @@ final class GenerationService
      * from the visitor's words and answers. Goes through the home page's own gate like a free design (a first design and a
      * change in words count, the sliders' renders do not); never scaled (`target_mm` null: the dimensions are the part's).
      *
-     * @param  array<int|string, string>  $answers  the answers to the router's questions, by the question's number
+     * @param  array<int|string, string|int|float>  $answers  the answers to the router's questions, by the question's number; from the tool page of a part the dimensions by their keys
+     * @param  array<string, string>  $photos  the tool page's photos of the part (role → relative path on the local disk): the run's own copies, the job deletes them when it ends
      */
-    public function fromIntakeScad(string $intakeToken, string $text, array $answers, string $locale, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): GenerationRequest
+    public function fromIntakeScad(string $intakeToken, string $text, array $answers, string $locale, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false, array $photos = []): GenerationRequest
     {
+        $photos = array_filter($photos);
+        $roles = array_keys($photos);
         $req = $this->make('scad', $ip, $session, $user, ['prompt' => mb_substr(trim($text), 0, 500), 'image_sha256' => null, 'target_mm' => null,
-            'description' => ['kind' => 'scad', 'intake' => $intakeToken, 'answers' => $answers, 'name_en' => 'part', 'attempts' => 0, 'locale' => $locale]]);
+            // image_path and views carry the files the way a bust's do (GenerationRequest::forgetPhotos); `photos` says which is which
+            'image_path' => $photos ? array_shift($photos) : null, 'views' => $photos ?: null,
+            'description' => ['kind' => 'scad', 'intake' => $intakeToken, 'answers' => $answers, 'name_en' => 'part', 'attempts' => 0, 'locale' => $locale]
+                + ($roles ? ['photo_roles' => $roles, 'delete_photo' => true, 'consent_at' => now()->toIso8601String()] : [])]);
         $req->engine = 'openscad';
 
         return $this->admitScad($req, $pay);

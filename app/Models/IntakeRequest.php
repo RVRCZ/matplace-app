@@ -17,6 +17,9 @@ class IntakeRequest extends Model
 
     public const STATUS_CLOSED = 'closed';
 
+    /** "Write to me when it can be done" (the tool page of a part when the machine could not): no mail to the customer, no promise of a person (docs/AV.md round 2). */
+    public const STATUS_LATER = 'later';
+
     protected $fillable = ['intake_id', 'email', 'name', 'phone', 'consent_at', 'wants_shape', 'status', 'reply', 'replied_at', 'replied_by', 'locale'];
 
     protected $casts = ['consent_at' => 'datetime', 'replied_at' => 'datetime', 'wants_shape' => 'bool'];

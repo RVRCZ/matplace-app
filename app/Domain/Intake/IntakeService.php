@@ -346,7 +346,7 @@ final class IntakeService
         $go = $held || $again ? null : ($tool ? $toolUrl($tool) : ($designUrl ?? $calc));
         // the other ways on the card: the tools that would also do (the chosen one too, on the way back)
         $others = array_values(array_unique(array_filter(array_merge($again && $tool ? [$tool] : [], (array) ($intake->answer['alternatives'] ?? []), $again && $intake->route === Intake::ROUTE_DESIGN ? (array) ($intake->answer['design']['was']['tool_key'] ?? []) : []),
-            fn ($key) => is_string($key) && isset(IntakeRouter::TOOLS[$key]) && ($intake->hasPhoto() || ! in_array($key, ['figure', 'pet'], true)))));
+            fn ($key) => is_string($key) && isset(IntakeRouter::tools()[$key]) && ($intake->hasPhoto() || ! in_array($key, ['figure', 'pet'], true)))));
 
         return [
             'token' => $intake->token,
