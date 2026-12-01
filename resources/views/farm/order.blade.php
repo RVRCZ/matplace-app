@@ -13,6 +13,8 @@
         'farm.order.bar.pay', 'farm.order.bar.pay_card', 'farm.order.bar.pay_card_rest', 'farm.order.bar.pay_free', 'farm.order.bar.pay_delivery', 'farm.order.bar.pick_color', 'farm.order.bar.total', 'farm.order.bar.total_estimate', 'farm.order.bar.email', 'farm.order.bar.terms', 'farm.order.recolor_first',
         // the slice on the customer's word (docs/AN.md §26): the button of a small waiting order, the price out of date after a changed choice
         'farm.order.price_start', 'farm.order.price_start_hint', 'farm.order.price_stale_pay', 'farm.order.recalculate_price', 'farm.order.signin_needed', 'farm.refuse.free_needs_account',
+        // the price before the slice (docs/AN.md §27): paid, the model is being prepared and the print starts by itself
+        'farm.order.preparing_paid', 'farm.order.supports_auto',
         // the chooser by machine (docs/AL.md §19): the card of the printer with its positions, the reasons a position cannot print a part
         'farm.order.machine_title', 'farm.order.machine_hint', 'farm.order.colors_count', 'farm.order.positions_n', 'farm.order.machine_best', 'farm.order.machine_chosen', 'farm.order.preselected', 'farm.order.machine_repicked', 'farm.order.free.hint', 'farm.order.sets.rows', 'farm.order.sets.rows_hint', 'farm.order.free.clash', 'farm.order.free.repicked', 'farm.order.free.fell_back', 'farm.order.design_color', 'farm.order.machine_fell_back',
         // the discount code field (docs/AT.md; only on the page while the codes are switched on)
@@ -154,6 +156,8 @@
                     {{-- the big number is the print (with VAT); delivery is its own small line under it, by the way chosen below,
                          and the sum of both is said only where it is paid (Roman, 22 Oct 2026) --}}
                     <p id="farm-shipping-line" class="mt-1 text-sm text-slate-600" aria-live="polite"></p>
+                    {{-- priced before the slice (docs/AN.md §27): the number is the one paid, whatever the slice says later --}}
+                    <p id="farm-price-final" class="mt-1 hidden text-xs text-slate-600">{{ __('farm.order.price_final') }}</p>
                     {{-- the sum with the delivery right here (the sales path, 25 Oct 2026): exact once the carrier's quote is in, an estimate before --}}
                     <p id="farm-total-line" class="mt-1 hidden text-sm font-semibold text-slate-800" aria-live="polite"></p>
                     <p id="farm-copies-line" class="mt-1 hidden text-sm font-semibold text-slate-700"></p>
@@ -198,7 +202,7 @@
             {{-- step 2 of 3, until paid: material and colours (one list, chosen once), quality and the print settings --}}
             <form id="farm-presets" class="hidden rounded-2xl border border-slate-200 bg-white p-4">
                 <h2 class="text-base font-bold text-slate-800">{{ __('farm.order.step_material') }}</h2>
-                <p class="mt-1 text-xs text-slate-600">{{ __('farm.order.step_material_hint') }}</p>
+                <p class="mt-1 text-xs text-slate-600">{{ __(! empty($state['quote']) ? 'farm.order.step_material_hint_quote' : 'farm.order.step_material_hint') }}</p>
                 <p id="farm-presets-wait" class="mt-1 hidden text-xs text-slate-600">{{ __('farm.order.while_slicing') }}</p>
                 <div id="farm-material" class="mt-3 hidden scroll-mt-4">
                     {{-- the kinds loaded right now (PLA, PLA+, PETG…): a filter over the colours below, the colour sets the kind --}}

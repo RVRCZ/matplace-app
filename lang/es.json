@@ -3270,5 +3270,14 @@
     "part.more.note": "La calidad, la resistencia y los soportes se eligen en la página siguiente, donde se ve el precio exacto.",
     "part.restored": "Cargando tu pieza…",
     "part.gone": "Este diseño ya no existe. Diseña la pieza de nuevo.",
-    "part.fits": "Las medidas son estimaciones. Mide con calibre las que determinan el ajuste antes de pedir."
+    "part.fits": "Las medidas son estimaciones. Mide con calibre las que determinan el ajuste antes de pedir.",
+    "farm.order.price_final": "El precio es definitivo. Tras el pago preparamos el modelo para imprimir y la impresión empieza sola.",
+    "farm.order.step_material_hint_quote": "Elija el color y los ajustes de impresión. El precio cambia al instante según su elección; todavía no paga nada.",
+    "farm.order.quote_failed_credit": "No se pudo preparar el modelo para imprimir; el dinero ha vuelto a su crédito.",
+    "farm.order.quote_failed_card": "No se pudo preparar el modelo para imprimir; devolvemos el dinero a su tarjeta.",
+    "farm.order.preparing_paid": "Pagado. Estamos preparando la impresión, suele tardar menos de un minuto y luego empieza sola.",
+    "farm.admin.quote.title": "Precio por adelantado y tras el laminado",
+    "farm.admin.quote.line": "Precio de impresión prometido y pagado :quoted, tras el laminado :sliced (:diff).",
+    "farm.admin.quote.hold": "El laminado salió más de un :percent % y :czk CZK más caro de lo que pagó el cliente. Apruébelo (se imprime por el precio pagado) o cancele el pedido (se devuelve el dinero).",
+    "farm.order.supports_auto": "donde hagan falta"
 }

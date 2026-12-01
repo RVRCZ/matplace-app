@@ -227,6 +227,26 @@
             @endif
         </section>
 
+        {{-- priced before the slice (docs/AN.md §27): the price paid and the one the slice came to, side by side; a slice much
+             dearer than the price paid holds the order here until it is approved (prints for the price paid) or cancelled --}}
+        @if(isset($order->price['quote'], $order->price['sliced_print_total']))
+            @php($paidPrint = (float) ($order->price['print_before_discount'] ?? $order->price['print_total'] ?? 0))
+            @php($slicedPrint = (float) ($order->price['hold']['sliced'] ?? $order->price['sliced_print_total']))
+            <section class="rounded-2xl border {{ isset($order->price['hold']) ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white' }} p-4 text-sm" id="farm-quote-check">
+                <h2 class="font-bold">{{ __('farm.admin.quote.title') }}</h2>
+                <p class="mt-1">{{ __('farm.admin.quote.line', ['quoted' => \App\Support\Money::of($paidPrint, (string) $order->currency)->format(), 'sliced' => \App\Support\Money::of($slicedPrint, (string) $order->currency)->format(),
+                    'diff' => ($slicedPrint >= $paidPrint ? '+' : '').($paidPrint > 0 ? round(($slicedPrint / $paidPrint - 1) * 100) : 0).' %']) }}</p>
+                @if(isset($order->price['hold']) && $order->status === 'paid' && ! $order->approved_at)
+                    <p class="mt-2 text-amber-900">{{ __('farm.admin.quote.hold', ['percent' => (float) config('farm.quote.hold_percent'), 'czk' => (float) config('farm.quote.hold_czk')]) }}</p>
+                    {{-- the other answer next to "Schválit k tisku" below: cancelled by the operator, the money goes back --}}
+                    <form method="post" action="{{ route('admin.farm.orders.status', $order) }}" class="mt-3" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('farm.order.cancel_confirm') }}">@csrf
+                        <input type="hidden" name="to" value="cancelled"><input type="hidden" name="note" value="dearer slice than the price paid">
+                        <button class="btn-secondary w-full">{{ __('farm.order.cancel') }}</button>
+                    </form>
+                @endif
+            </section>
+        @endif
+
         @if($order->status === 'paid' && ! $order->approved_at)
             <form method="post" action="{{ route('admin.farm.orders.approve', $order) }}" class="rounded-2xl border border-amber-300 bg-amber-50 p-4" id="farm-approve">@csrf
                 {{-- a delivery to agree (Shipping::INDIVIDUAL): the operator calls first; approving is what starts the print --}}

@@ -1349,7 +1349,27 @@ async function restore(c: CalcInfo): Promise<void> {
 }
 
 /** Open a file that already exists on the server (generated model): wait until processed, show it, price it. */
-export async function openFile(uuid: string): Promise<void> {
+/**
+ * A 3D file dropped on the home page's router goes straight to its order (`go=1`, docs/AN.md §27), the way a tool's page
+ * does (tool_page.ts Stage.leave): the order is made with the processed file and its page opens with the price. Where it
+ * cannot be made (the farm closed, a guest's limit, a refusal, the network) the calculator stays with the file and says
+ * the reason next to its button, as for a tool. Not offered (no farm button on the page): the calculator as before.
+ */
+async function orderNow(uuid: string): Promise<boolean> {
+    const btn = document.getElementById('cta-farm') as HTMLButtonElement | null;
+    if (!btn?.dataset.store) return false;
+    try {
+        const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+        const res = await fetch(btn.dataset.store, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ file: uuid, from: 'home' }) });
+        const json = await res.json().catch(() => ({})) as { url?: string; message?: string };
+        if (res.ok && json.url) { location.href = json.url; return true; }
+        const note = document.getElementById('cta-farm-note');
+        if (note && json.message) { note.textContent = json.message; note.classList.remove('hidden'); }
+    } catch { /* offline for a moment: the calculator goes on with the file */ }
+    return false;
+}
+
+export async function openFile(uuid: string, go = false): Promise<void> {
     stopPolling();
     state.geometry = null; state.geo = null; state.calc = null; state.localFile = null;
     showResult();
@@ -1364,6 +1384,8 @@ export async function openFile(uuid: string): Promise<void> {
         } catch { /* retry */ }
         await new Promise((r) => setTimeout(r, 1500));
     }
+    // straight to the order: the page keeps saying "converting" until the order's page opens
+    if (go && state.file?.status === 'ready' && await orderNow(uuid)) return;
     const h = state.file?.hints;
     if (h) {
         if (h.supports !== undefined) state.params.supports = h.supports;
@@ -1474,6 +1496,6 @@ export function boot(): void {
         if (query.get('download') === '1') openDownloadWhenReady();
         buildMaterials();
         history.replaceState(null, '', homeUrl());
-        openFile(open);
+        openFile(open, query.get('go') === '1' && query.get('download') !== '1');
     }
 }

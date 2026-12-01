@@ -33,6 +33,7 @@ use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
 use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
+use App\Support\Money;
 use App\Support\RunGuard;
 use App\Support\Stopwatch;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -646,11 +647,15 @@ class PrepareFarmOrder implements ShouldQueue
             return;
         }
         if ($order->paid_at !== null) {
-            // re-sliced for the chosen spool after payment: the price stays what the customer paid
+            // re-sliced for the chosen spool after payment, or sliced for the first time after a price paid before the
+            // slice (docs/AN.md §27): the price stays what the customer paid
+            $held = isset($order->price['quote']) && $clock->measure('price', fn () => $this->holdForPrice($order, $printer, $orders));
             $order->fill(['stage' => null])->save();
             $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
             $flow->move($order, FarmOrder::STATUS_PAID, 'system');
-            if (! $order->waitsForOperator((bool) $settings->get('require_approval'))) {
+            if ($held) {
+                $flow->priceHeld($order);   // much dearer than promised: the operator approves or cancels it
+            } elseif (! $order->waitsForOperator((bool) $settings->get('require_approval'))) {
                 $flow->move($order, FarmOrder::STATUS_QUEUED, 'system');
             }
 
@@ -659,6 +664,30 @@ class PrepareFarmOrder implements ShouldQueue
         $price = $clock->measure('price', fn () => $orders->priceFor($order, $printer));
         $order->fill(['price' => $price, 'price_total' => $price['total'], 'royalty_czk' => $price['royalty_unit'] ?? null, 'currency' => $price['currency'], 'stage' => null])->save();
         $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
+    }
+
+    /**
+     * A price paid before the slice: the real one (priceFor over the sliced numbers, the same delivery and currency) is
+     * kept next to it for the farm's own measure (`sliced_total`, `sliced_print_total`); the customer's stays. When the
+     * print alone came out dearer than promised by more than farm.quote.hold_percent and farm.quote.hold_czk both, the
+     * order is held for the operator (`hold`). The print price before any discount is compared, so a code used up by
+     * this very payment does not count as a dearer slice.
+     */
+    private function holdForPrice(FarmOrder $order, $printer, OrderService $orders): bool
+    {
+        $paid = (array) $order->price;
+        $sliced = $orders->priceFor($order, $printer, $order->delivery, null, $order->shipping_address['country'] ?? null, (string) $order->currency);
+        $real = (float) ($sliced['print_before_discount'] ?? $sliced['print_total']);
+        $quoted = (float) ($paid['print_before_discount'] ?? $paid['print_total'] ?? 0);
+        $czk = (float) config('farm.quote.hold_czk', 50);
+        $over = ($order->currency ?: Money::CZK) === Money::CZK ? $czk : $czk / max(0.0001, Money::rate());
+        $hold = $quoted > 0 && $real > $quoted * (1 + (float) config('farm.quote.hold_percent', 30) / 100) && $real - $quoted > $over;
+        $order->price = array_merge($paid, ['sliced_total' => $sliced['total'], 'sliced_print_total' => $sliced['print_total']],
+            $hold ? ['hold' => ['sliced' => $real, 'quoted' => $quoted]] : []);
+        $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'system',
+            'note' => 'sliced at '.$real.' against '.$quoted.' paid'.($hold ? ': held for the operator' : '')]);
+
+        return $hold;
     }
 
     /**

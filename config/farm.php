@@ -22,6 +22,32 @@ return [
     // is sliced the moment its order is made, as it was until 14 Nov 2026; a big model waits either way (below).
     'slice_on_demand' => (bool) env('FARM_SLICE_ON_DEMAND', true),
 
+    // The price is known at once and binding, before any slice (docs/AN.md §27, Roman 1 Dec 2026): the waiting order's
+    // page prices the choices from an estimate (App\Domain\Farm\PreSliceQuote), the customer pays from there, the slice
+    // runs after the payment and the print starts by itself. Only with `slice_on_demand` on; off = the button
+    // "Spočítat cenu" and payment after the slice, as before.
+    'quote_before_slice' => (bool) env('FARM_QUOTE_BEFORE_SLICE', true),
+
+    'quote' => [
+        // print minutes of one piece without a slice, fitted on 317 production orders (1 Dec 2026):
+        // exp(intercept + grams·ln g + height·ln h + area·ln a + supports·s + family + quality); g = estimated grams of
+        // one piece, h = height as printed in mm, a = surface of one piece in cm², s = 0…1 supports
+        'minutes' => [
+            'intercept' => 0.50, 'grams' => 0.48, 'height' => 0.15, 'area' => 0.28, 'supports' => 0.27,
+            // by the prefix of FarmPrinter::key; any other machine 0
+            'family' => ['kobra-x' => 0.09, 'core-one' => 0.16, 'kobra-3-max' => -0.10],
+            'quality' => ['fine' => 0.54, 'standard' => 0.12, 'draft' => 0.0],
+        ],
+        // supports left to the slicer (auto): s ramps with the overhanging share of the surface (ShapeRange's edges);
+        // a model whose share nobody measured counts half
+        'overhang_share' => [0.05, 0.3],
+        'supports_unknown' => 0.5,
+        // the slice after the payment costs more than promised by over this share AND over this many crowns: the paid
+        // order waits for the operator (approve or cancel) instead of going to the queue
+        'hold_percent' => (float) env('FARM_QUOTE_HOLD_PERCENT', 30),
+        'hold_czk' => (float) env('FARM_QUOTE_HOLD_CZK', 50),
+    ],
+
     // The colour an order of a figure made from a photo (bust, figure, pet) opens with: the loaded spool whose name holds
     // `name` (accents and case do not matter), else the loaded one nearest to `hex`. Roman, 15 Nov 2026: Marrakech bronze.
     // Supports of a figure made from a photo (bust, figure, pet): overhangs flatter than this are propped. The farm's own
