@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Estatua gigante de foto o modelo, hasta 3 m (impresión 3D)',
-    'description' => 'Una figura a partir de una foto, de tu modelo 3D o de un diseño anterior, de 50 cm a 3 metros. La ampliamos, la cortamos en piezas numeradas con clavijas y ves el precio al instante.',
+    'description' => 'Una figura de una foto, de tu modelo 3D o de un diseño anterior, de 50 cm a 3 metros. La cortamos en piezas numeradas con clavijas y ves el precio al instante.',
     'h1' => 'Estatua gigante a partir de una foto o un modelo, hasta 3 metros',
     'intro' => [
         'La herramienta convierte una figura en una estatua grande. Basta una foto de cuerpo entero, tu propio modelo 3D (STL, 3MF, OBJ), por ejemplo de Printables, o un diseño que ya tengas. Eliges una altura de 50 cm a 3 metros, ampliamos la figura y la cortamos en piezas que caben en nuestra impresora más grande. Los cortes se dibujan sobre el modelo.',

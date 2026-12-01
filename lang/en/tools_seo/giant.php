@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Giant statue from a photo or model, up to 3 m (3D print)',
-    'description' => 'A figure from a photo, your own 3D model or an earlier design, from 50 cm to 3 metres tall. We enlarge it, cut it into numbered pieces with pins and show the price at once.',
+    'description' => 'A figure from a photo, your own 3D model or an earlier design, from 50 cm to 3 metres. We cut it into numbered pieces with pins and show the price at once.',
     'h1' => 'Giant statue from a photo or a model, up to 3 metres tall',
     'intro' => [
         'The tool turns a figure into a large statue. A photo of the whole person is enough, or your own 3D model (STL, 3MF, OBJ), for example from Printables, or a design you have already made. You choose a height from 50 cm to 3 metres, we enlarge the figure and cut it into pieces that fit our biggest printer. The cuts are drawn on the model.',
