@@ -476,7 +476,9 @@ class HomeCreateDirectTest extends TestCase
                 IntakePrefill::understood($case['tool'], $params, $values, (bool) $case['photo'], 'cs')), "#$i {$case['text']}");
             $seen[$case['tool']] = true;
         }
-        $this->assertSame([], array_diff(array_keys(IntakeRouter::TOOLS), array_keys($seen)), 'every tool of the catalogue has a case');
+        // the tools as they are offered now: the AI designer's page (`part`) is in the catalogue only while the designer is on, and its
+        // words lead to a person while it is off (PartToolTest covers the way to it)
+        $this->assertSame([], array_diff(array_keys(IntakeRouter::tools()), array_keys($seen)), 'every tool of the catalogue has a case');
 
         // the values are the form's own: every key is a field, a text, a choice or a flag of that tool
         foreach (array_keys(IntakePrefill::KIND) as $tool) {
