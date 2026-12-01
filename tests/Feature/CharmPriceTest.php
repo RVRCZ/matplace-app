@@ -203,6 +203,38 @@ class CharmPriceTest extends TestCase
         $this->assertSame(Money::price(298)->format(), $data['bands'][0][1][1]);
     }
 
+    public function test_the_charm_page_is_tiles_with_one_fold_and_a_true_sentence_under_the_price(): void
+    {
+        $this->farmOffered();
+        $html = $this->get('/tools/charm')->assertOk()->getContent();
+        // the steps of the nav are the tiles; the folded settings are no step
+        preg_match_all('/data-nav="([a-z]+)"/', $html, $nav);
+        preg_match_all('/data-section="([a-z]+)"/', $html, $sections);
+        $this->assertSame(['input', 'eyelet', 'size', 'colors'], $nav[1]);
+        $this->assertSame($nav[1], $sections[1]);
+        $this->assertSame(1, substr_count($html, 'id="tool-more"'), 'one folded block');
+        $this->assertStringNotContainsString('<details id="tool-more" open', $html);
+        // the old inputs stay, with their data attributes
+        foreach (['data-choice="body"', 'data-choice="eye_at"', 'data-eye-none', 'data-flag="eyelet"', 'data-param="width"', 'data-param="eye_pos"', 'data-param="thickness"', 'id="decor-panel"', 'id="param-qty"', 'id="charm-refused"'] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        // the folded settings are inside the fold, the size is not
+        $fold = substr($html, strpos($html, 'id="tool-more"'));
+        $this->assertStringContainsString('data-param="eye_pos"', $fold);
+        $this->assertStringContainsString('id="param-qty"', $fold);
+        $this->assertStringNotContainsString('data-param="width"', $fold);
+        // no band: the usual sentence only
+        $this->assertStringNotContainsString('data-hint-priced', $html);
+        $this->assertStringNotContainsString(__('param.go.hint.priced'), $html);
+
+        $this->bands([[40, 149], [80, 249]]);
+        $priced = $this->get('/tools/charm')->assertOk()->getContent();
+        $this->assertStringContainsString('data-hint-priced', $priced);
+        $this->assertStringContainsString(__('param.go.hint.priced'), $priced);
+        $this->assertStringNotContainsString('spočítat cenu', __('param.go.hint.priced'));
+        $this->assertStringContainsString('Zatím nic neobjednáváte ani neplatíte.', __('param.go.hint.priced'));
+    }
+
     public function test_the_admin_saves_the_bands_and_empty_means_none(): void
     {
         $admin = User::factory()->create();
