@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Design\PartDesign;
+use App\Domain\Farm\OrderService;
 use App\Domain\Intake\IntakeDesign;
 use App\Domain\Intake\IntakeService;
 use App\Http\Controllers\Controller;
@@ -10,6 +11,7 @@ use App\Models\GenerationRequest;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The tool page of a technical part (/tools/part, docs/AV.md round 2): a question about the two or three dimensions the part
@@ -122,6 +124,26 @@ class PartController extends Controller
         $part->later($intake, $data['email']);
 
         return response()->json(['ok' => true, 'message' => __('part.later.sent')]);
+    }
+
+    /**
+     * GET /api/part/{generation}/quote?copies=&material=: the binding price the waiting order of this part would show at once
+     * (OrderService::quoteForFile, docs/AN.md §27), in crowns, so the page can say "Objednat za X Kč" before the order exists;
+     * `quote` is null when the farm does not price before the slice or has no machine for the part (the page keeps its range).
+     */
+    public function quote(Request $request, GenerationRequest $generation, OrderService $orders): JsonResponse
+    {
+        abort_unless($generation->type === 'scad' && $generation->status === 'done' && $generation->resultFile, 404);
+        $data = $request->validate(['copies' => ['nullable', 'integer', 'min:1', 'max:1000'], 'material' => ['nullable', 'string', 'max:40']]);
+        try {
+            $quote = $orders->quoteForFile($generation->resultFile, $request->user(), $request->attributes->get('anon_session'), (int) ($data['copies'] ?? 1), $data['material'] ?? null);
+        } catch (\Throwable $e) {
+            // a price the page cannot get is no failure of the page: it keeps the range from the estimate
+            Log::warning('Part quote failed', ['generation' => $generation->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $quote = null;
+        }
+
+        return response()->json(['quote' => $quote]);
     }
 
     /**

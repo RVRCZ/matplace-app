@@ -3,7 +3,7 @@
      the panel then holds the dimensions as sliders, the colour, the range of the price and the way into the order. resources/js/calc/part.ts drives it. --}}
 @php
     $keys = ['part.need_input', 'part.rejected', 'part.create', 'part.creating', 'part.block.input', 'part.block.consent', 'part.block.asking', 'part.generating', 'part.done', 'part.failed',
-        'part.later.sent', 'part.later.failed', 'part.refine.working', 'part.price.range', 'part.go.price', 'part.restored', 'part.gone', 'part.fits', 'part.slot.part', 'part.slot.place',
+        'part.later.sent', 'part.later.failed', 'part.refine.working', 'part.price.range', 'part.price.note', 'part.price.note.quote', 'part.go.price', 'part.restored', 'part.gone', 'part.fits', 'part.slot.part', 'part.slot.place',
         'part.slot.ruler', 'part.slot.remove', 'part.unavailable',
         'design.params.hint', 'design.source', 'design.params.rendering', 'design.params.failed', 'design.source.given', 'design.source.photo', 'design.source.default', 'ai_designer.failed', 'figure.consent.change',
         'photo.too_big', 'figure.limit.register', 'figure.limit.tomorrow'];
@@ -61,7 +61,8 @@
 <div id="part-price" class="card mt-3 hidden p-4">
     <div class="text-xs text-muted">{{ __('part.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="part-price-amount" aria-live="polite"></div>
-    <p class="mt-1 text-xs text-muted">{{ __('part.price.note') }}</p>
+    {{-- the range's note, or the binding price's once the farm gave one (part.ts quoted) --}}
+    <p id="part-price-note" class="mt-1 text-xs text-muted">{{ __('part.price.note') }}</p>
 </div>
 
 {{-- "Want to change something?": the wish in words, as the bust has its wish (the designer writes a new script from the old one) --}}

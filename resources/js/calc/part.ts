@@ -345,7 +345,30 @@ export function bootPart(stage: Stage): void {
         const factors = rangeFactors(p.rough.range, shapeOf(f.bbox, 1, est.grams, null, f.triangles ?? null), null, est.minutes);
         const [lo, hi] = range(p.round_to, profiles.map((pr) => price(p.round_to, pr, est.grams, est.minutes, q).total), factors.price);
         out.textContent = lo === hi ? money(lo) : t('part.price.range', { from: money(lo), to: money(hi) });
+        $('part-price-note').textContent = t('part.price.note');
         box.classList.remove('hidden');
+        void quoted();
+    };
+    /**
+     * The binding price the waiting order would show at once (OrderService::quoteForFile, docs/AN.md §27): the same machine,
+     * kind and defaults, so the page can say "Objednat za X Kč" before the order exists. While the farm gives none (the switch
+     * off, no machine, a moment offline) the range from the estimate above stays, and the button keeps its shared word.
+     */
+    let quoteSeq = 0;
+    const quoted = async (): Promise<void> => {
+        if (!current || !made) return;
+        const seq = ++quoteSeq;
+        const q = new URLSearchParams({ copies: String(stage.quantity()), material: stage.material() });
+        try {
+            const res = await fetch(`${cfg.color}/${current.token}/quote?${q.toString()}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const b = await res.json().catch(() => ({})) as { quote?: { total: number } | null };
+            if (seq !== quoteSeq || !res.ok || !b.quote) return;
+            const shown = money(b.quote.total);
+            $('part-price-amount').textContent = shown;
+            $('part-price-note').textContent = t('part.price.note.quote');
+            $('part-price').classList.remove('hidden');
+            if (stage.cfg.order) stage.go({ disabled: !made, label: goLabel(shown) });
+        } catch { /* the range from the estimate stays */ }
     };
     ['param-material', 'param-qty'].forEach((id) => { $(id)?.addEventListener('input', priced); $(id)?.addEventListener('change', priced); });
 

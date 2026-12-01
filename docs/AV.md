@@ -174,3 +174,13 @@ které už existují.
   a do `goLabel()` v `part.ts`.
 - Karta nástroje `public/img/tools/part-*` je zatím kopie karty „víčko“ (testy karet chtějí tři soubory); nová fotka přes `scripts/card_images.py`.
 - Celé jako dvě volání z jedné relace: `throttle:intake` pustí pět za hodinu, takže ve skutečnosti dva návrhy za hodinu.
+
+### 8.x Cena před řezem na stránce dílu (1. 12. 2026, po nasazení `feature/preslice-quote`)
+
+Stránka si po navržení dílu (a po každé změně kusů nebo materiálu) vyžádá `GET /api/part/{generace}/quote?copies=&material=`:
+`OrderService::quoteForFile` sestaví neuloženou zakázku se stejným strojem, druhem a výchozími volbami, jaké by vzalo
+`create()` (kvalita i pevnost standard, podpěry auto, jednotky podle odhadu z rozměrů), a spočítá ji přes `quoteFor` –
+tedy **totéž číslo, které zakázka ukáže ve stavu `awaiting_choices`** (test `PartToolTest`: cena na stránce = `price_total`
+zakázky). V korunách, stránka ji ukáže v měně návštěvníka. Pak je pod dlaždicemi jedna cena s větou „Cena je konečná…“
+(`part.price.note.quote`) a tlačítko **„Objednat za X Kč“** (`part.go.price`). Když farma cenu nedá (přepínač
+`farm.quote_before_slice` vypnutý, zavřená farma, žádný stroj, výpadek), zůstane rozpětí z odhadu a společné slovo tlačítka.

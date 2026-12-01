@@ -216,6 +216,53 @@ final class OrderService
     }
 
     /**
+     * The binding price a waiting order of this file would show at once (docs/AN.md §27), for a page that names it before
+     * the order exists (the part's page: "Objednat za X Kč", docs/AV.md). The machine, the kind and the defaults are those
+     * create() would take, the price is quoteFor's, computed on an order that is never saved; in crowns, the page shows it
+     * in the visitor's currency as it shows every price. Null when the farm does not price before the slice, takes no order
+     * from this visitor, or has no machine for the file: the page then keeps its range from the estimate.
+     *
+     * @return array{total: float, currency: string, minutes: int, grams: float, material: string, printer: string}|null
+     */
+    public function quoteForFile(ModelFile $file, ?User $user, ?AnonymousSession $session, int $copies = 1, ?string $materialCode = null): ?array
+    {
+        if (! self::quoteBeforeSlice() || ! $file->isReady() || ! FarmGate::open($user) || (! $user && ! $session?->id)) {
+            return null;
+        }
+        $largest = $this->printers()->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();
+        if (! $largest) {
+            return null;
+        }
+        $raw = is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null;
+        $unit = null;
+        if ($raw) {
+            $guess = ModelValidator::guessUnit($raw, new Dimensions($largest->bed_x, $largest->bed_y, $largest->bed_z));
+            $unit = $guess['confident'] ? $guess['unit'] : null;
+        }
+        $quality = $this->knownQuality('standard');
+        $fallback = $this->printers()->filter(fn (FarmPrinter $p) => $p->takesQuality($quality))->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();
+        [$printer, $material] = $this->printerAndMaterialFor($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), $quality, $materialCode)
+            ?? [$fallback, $fallback ? $this->loadedMaterials($fallback)->first() : null];
+        if (! $printer || ! $material) {
+            return null;
+        }
+        $order = (new FarmOrder)->forceFill([
+            'user_id' => $user?->id, 'anonymous_session_id' => $user ? null : $session?->id, 'model_file_id' => $file->id,
+            'status' => FarmOrder::STATUS_AWAITING_CHOICES, 'kind' => FarmOrder::KIND_PRINT,
+            'quality' => $quality, 'strength' => $this->knownStrength('standard'), 'supports' => 'auto',
+            'copies' => max(1, min(PlateLayout::MAX_COPIES, $copies)), 'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0, 'scale' => 1.0,
+            'farm_material_id' => $material->id, 'farm_printer_id' => $printer->id, 'delivery' => Shipping::PICKUP, 'currency' => Money::CZK,
+        ]);
+        $order->setRelation('modelFile', $file);
+        $order->setRelation('material', $material);
+        $order->setRelation('printer', $printer);
+        $price = $this->quoteFor($order, $printer, Shipping::PICKUP, $material, null, Money::CZK);
+
+        return ['total' => (float) $price['total'], 'currency' => Money::CZK, 'minutes' => (int) $price['quote']['minutes'], 'grams' => (float) $price['quote']['grams'],
+            'material' => (string) $material->code, 'printer' => (string) $printer->key];
+    }
+
+    /**
      * The estimate for this machine and kind written into the order's minutes and grams (not saved): the checks that
      * read them (enough filament, the parcel's weight) and priceFor then work as after a slice.
      *

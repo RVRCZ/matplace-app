@@ -3279,5 +3279,6 @@
     "farm.admin.quote.title": "Precio por adelantado y tras el laminado",
     "farm.admin.quote.line": "Precio de impresión prometido y pagado :quoted, tras el laminado :sliced (:diff).",
     "farm.admin.quote.hold": "El laminado salió más de un :percent % y :czk CZK más caro de lo que pagó el cliente. Apruébelo (se imprime por el precio pagado) o cancele el pedido (se devuelve el dinero).",
-    "farm.order.supports_auto": "donde hagan falta"
+    "farm.order.supports_auto": "donde hagan falta",
+    "part.price.note.quote": "El precio es definitivo. Tras el pago preparamos el modelo para imprimir y la impresión arranca sola."
 }

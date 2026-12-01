@@ -3279,5 +3279,6 @@
     "farm.admin.quote.title": "Price in advance and after the slice",
     "farm.admin.quote.line": "Print price promised and paid :quoted, after the slice :sliced (:diff).",
     "farm.admin.quote.hold": "The slice came out over :percent % and :czk CZK dearer than the customer paid. Approve it (it prints for the price paid) or cancel the order (the money goes back).",
-    "farm.order.supports_auto": "where needed"
+    "farm.order.supports_auto": "where needed",
+    "part.price.note.quote": "The price is final. After payment we prepare the model for printing and the print starts by itself."
 }

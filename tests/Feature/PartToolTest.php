@@ -105,6 +105,38 @@ class PartToolTest extends TestCase
         return json_decode((string) json_decode('"'.$m[1].'"'), true, 512, JSON_THROW_ON_ERROR);
     }
 
+    /** The binding price before the slice (docs/AN.md §27): the page gets the number the waiting order will show, and no number when the farm gives none. */
+    public function test_the_page_gets_the_binding_price_of_the_waiting_order_before_it_is_made(): void
+    {
+        $this->seed(\Database\Seeders\FarmSeeder::class);
+        config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true]);
+        // an account: a guest's file belongs to the session of the request that made it, and a test keeps no cookie between requests
+        $this->actingAs(\App\Models\User::factory()->create());
+        $this->designer();
+        $r = $this->design(['text' => 'kvádr 30 × 20 × 10 mm'])->assertCreated();
+        $token = $r->json('generation.token');
+        $uuid = $r->json('generation.file.uuid');
+        $this->assertNotNull($uuid);
+
+        $quote = $this->getJson(route('api.part.quote', $token).'?copies=2')->assertOk()->json('quote');
+        $this->assertNotNull($quote, 'the farm prices the part before any slice');
+        $this->assertGreaterThan(0, $quote['total']);
+        $this->assertGreaterThan(0, $quote['minutes']);
+        $this->assertGreaterThan(0, $quote['grams']);
+        $this->assertSame('CZK', $quote['currency']);
+
+        // the very number the order shows at once (the same machine, kind and defaults)
+        $url = $this->postJson('/farm/orders', ['file' => $uuid, 'copies' => 2, 'from' => 'tool'])->assertCreated()->json('url');
+        $order = \App\Models\FarmOrder::where('token', basename((string) $url))->firstOrFail();
+        $this->assertSame(\App\Models\FarmOrder::STATUS_AWAITING_CHOICES, $order->status);
+        $this->assertEqualsWithDelta($quote['total'], (float) $order->price_total, 0.01, 'the page promised what the order asks');
+
+        // without the price before the slice the page keeps its range from the estimate
+        config(['farm.quote_before_slice' => false]);
+        $this->getJson(route('api.part.quote', $token))->assertOk()->assertJsonPath('quote', null);
+        $this->getJson(route('api.part.quote', 'nosuchtoken'))->assertNotFound();
+    }
+
     public function test_the_page_has_the_window_with_three_hinted_photos_the_tiles_and_the_folded_rest(): void
     {
         $html = (string) $this->get('/tools/part')->assertOk()->getContent();

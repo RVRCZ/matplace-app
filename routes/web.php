@@ -466,6 +466,8 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('part/design', [\App\Http\Controllers\Api\PartController::class, 'design'])->middleware('throttle:10,60,part-design')->name('part.design');
     Route::post('part/later', [\App\Http\Controllers\Api\PartController::class, 'later'])->middleware('throttle:10,60,part-later')->name('part.later');
     Route::post('part/{generation}/color', [\App\Http\Controllers\Api\PartController::class, 'color'])->middleware('throttle:60,1,part-color')->name('part.color');
+    // the binding price of the part's waiting order before it is made (docs/AN.md §27): "Objednat za X Kč" on the page
+    Route::get('part/{generation}/quote', [\App\Http\Controllers\Api\PartController::class, 'quote'])->middleware('throttle:60,1,part-quote')->name('part.quote');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');

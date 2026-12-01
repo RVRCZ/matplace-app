@@ -3279,5 +3279,6 @@
     "farm.admin.quote.title": "Cena předem a po řezu",
     "farm.admin.quote.line": "Slíbená a zaplacená cena tisku :quoted, cena po řezu :sliced (:diff).",
     "farm.admin.quote.hold": "Řez vyšel o víc než :percent % a :czk Kč dráž, než zákazník zaplatil. Schvalte (tiskne se za zaplacenou cenu), nebo zakázku zrušte (peníze se vrátí).",
-    "farm.order.supports_auto": "kde budou potřeba"
+    "farm.order.supports_auto": "kde budou potřeba",
+    "part.price.note.quote": "Cena je konečná. Po zaplacení model připravíme k tisku a tisk se spustí sám."
 }
