@@ -1475,3 +1475,65 @@ sluč je; ozdoba na tašku by si taky zasloužila z obrázku jako výchozí.“
 - **Když to stroj odmítne**: hned se ukáže věta a odkaz na nahrání vlastního modelu (`#charm-refused`). E-mail „dáme vědět“
   nejde přes stávající `ModelLeadController`: ten vyžaduje už vytvořený vlastní model (`generated`/`paint`) a posílá odkaz na něj;
   bez modelu by potřeboval novou tabulku a endpoint (migraci), proto se nestavěl. Žádný slib, že se ozve člověk.
+
+## 15. Řetěz tištěný vcelku (1. 12. 2026, `/tools/chain`, `feature/chain-tool`)
+
+Zadání: `docs/prompts/retez-bling.md`. **Nikdo ho zatím nevytiskl**, vše níže je z modelu a z řezu. Proto je schovaný:
+`TOOL_CHAIN=true` v `.env` ho pustí ven (do té doby ho otevře jen správce), po zkušebním tisku se nastaví `CHAIN_GAP_MM`.
+
+| | |
+|---|---|
+| engine | `engines/python/chain_kind.py` (kind `chain`) |
+| typy článku | `cuban`, `round`, `flat` (řádek v `SHAPES`: šířka drátu, poměr délky, výška drátu, zkosení, zesílení na rampě) |
+| pole | `length` 8–120 cm (natažený řetěz, vyjde na celé články), `width` 20–50 mm (šířka článku) |
+| volby | `link`, `heft` (20 / 28 / 35 / 45 mm přes `FILLS`), `closure` (`closed`, `lock`, `open`) |
+| předvolby | `chain_head` 70 cm, `chain_neck` 50 cm, `chain_wrist` 20 cm, `chain_keys` 10 cm; otevře se `chain_head` ve zlaté |
+
+### 15.1 Tvar
+
+- **Článek je sedlo pancéřového řetězu.** Drát ve dvou čtvrtích leží na podložce (pod sousedem) a ve dvou ho přelézá. Všechny články
+  jsou stejné a jen posunuté, takže dva sousedé jsou vždy skutečně provlečení a mezera je všude jedna.
+- **Mezera** `engines.chain.gap_mm` (0,4 mm = dvě vrstvy) je svislá mezera v místě, kde drát přechází přes souseda; jinde je větší.
+- **Bez podpěr**: rampy 50°, zvednutá čtvrť je krátký most nad drátem souseda (nejdál od opory 4 mm u článku 35 mm, 2,5 mm u 20 mm,
+  6 mm u 50 mm). Proto je šířka omezená na 50 mm.
+- Zadání psalo střídání článků po 45° (nastojato). Takový článek stojí na jedné hraně, převažuje a je skoro dvakrát vyšší; sedlo leží
+  na dvou ploškách (článek 35 mm: 2 × 115 mm²). Karabinka není: pružný jazýček chce vlastní zkoušky.
+- **Zámek** (`lock`): dva stejné ploché půlčlánky s mezerou a kolíky. Druhý se překlopí podle delší osy, mezery jsou pak proti sobě
+  a kolíky padnou do děr (průnik obou půlek v modelu 0 mm³, vůle 0,12 mm na průměr, zkusí až tisk).
+
+### 15.2 Na podložce
+
+- Dva články se proti sobě v rovině otočí jen o změřený úhel (`reach`: 24–38° podle typu). Z něj je poloměr zatáčky. Řada, uzavřený
+  **prstenec** (zaoblený čtverec, i pro otevřený řetěz s jedním místem volným), jinak **hranatá spirála**. Had s těsnými otočkami by
+  při tomhle poloměru zabral víc místa než spirála.
+- Po rozložení se měří všechny sousední páry i řady mezi sebou (`_apart`); rozložení, které mezeru nedrží, se nepoužije.
+- 70 cm kubánský 35 mm: 24 článků, 236 × 236 × 16 mm, vejde se na 250. Nad 240 mm upozornění `chain_big` (do 405 mm).
+- Krátký uzavřený řetěz (náramek) naplocho uzavřít nejde: dostane zámek a řekne to (`chain_locked`).
+- Delší řetěz po dílech na víc desek není: do 120 cm a 50 mm se vejde na 420 mm.
+
+### 15.3 Farma
+
+- `printHints` bez podpěr, `process` návrhu `brim_type = no_brim` (nově v `ModelFile::PROCESS_HINTS`): profil S1 jinak brim u celého
+  řetězu sám přidá a ten by články v první vrstvě spojil.
+- **Cena hned** (`ParametricGenerator::QUOTED`, `POST /api/tools/param/quote`, `OrderController::toolQuote`): stejný výběr cívky
+  a stejný odhad jako čekající zakázka, test porovnává obě čísla. Během přepočtu tlačítko říká „Přejít k tisku“, aby u něj nebyla
+  cena předchozího návrhu. Stránka jde rovnou do zakázky.
+
+### 15.4 Řez (OrcaSlicer, profil Anycubic Kobra S1 0.4, 0,2 mm, PLA Silk 230 °C / 55 °C, 2 stěny, 15 %, bez podpěr a brimu)
+
+| co | gramy | čas |
+|---|---|---|
+| kubánský 70 cm, 35 mm | 111 g | 4 h 49 min |
+| kulatý drát 70 cm, 35 mm | 87 g | 3 h 49 min |
+| plochý 70 cm, 35 mm | 70 g | 3 h 2 min |
+| náramek 20 cm, 20 mm, zámek | 15 g | 52 min |
+| tři články 35 mm | 14 g | 36 min |
+
+Odhad farmy před řezem (`PreSliceQuote`) u kubánského 70 cm: 114 g a 3 h 28 min, cena 380 Kč. Gramy sedí, **minuty jsou o 28 % níž**
+než tenhle řez (profil z instalace, ne ladění farmy). Po prvním tisku porovnat a případně pro řetěz přidat koeficient.
+
+### 15.5 Co ověří zkušební tisk
+
+`retez-3-clanky-mezera-0.4.stl` a `-0.6.stl`: nespečou se články, rozhýbou se v ruce, jak vypadá spodek mostů. 0,5 mm zkoušet nemá smysl,
+vrstva je 0,2 mm. Dál kolíky zámku, jak se řetěz skládá na krku (v modelu se články ohnou přes plochu jen spolu s natočením) a minuty.
+Teprve po tisku: rozcestník hlavní strany (slovo „řetěz“), článek blogu, Shorts.

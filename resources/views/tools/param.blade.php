@@ -4,12 +4,12 @@
     $integer = fn (array $f) => $f[3] === 1;
     $unit = fn (string $k) => in_array($k, ['rows', 'cols', 'count', 'ribs', 'colors_n', 'bg_strength', 'spikes', 'links', 'soften'], true) ? '' : (in_array($k, ['angle', 'twist'], true) ? '°' : (in_array($k, ['flute', 'contrast', 'brightness', 'saturation', 'eye_pos', 'text_size', 'text_y', 'darkness'], true) ? '%' : 'mm'));
     $unitOf = $unit;
-    $unit = fn (string $k) => ['density' => '', 'portrait_scale' => '×', 'portrait_turn' => '°', 'detail' => '%', 'trim' => '%', 'cutout_size' => '%', 'motif_size' => '%', 'waists' => '', 'waist_at' => '%', 'waist' => '%', 'head' => 'cm', 'deco' => '%', 'tilt' => '°'][$k] ?? $unitOf($k);
+    $unit = fn (string $k) => ['density' => '', 'portrait_scale' => '×', 'portrait_turn' => '°', 'detail' => '%', 'trim' => '%', 'cutout_size' => '%', 'motif_size' => '%', 'waists' => '', 'waist_at' => '%', 'waist' => '%', 'head' => 'cm', 'length' => $kind === 'chain' ? 'cm' : 'mm', 'deco' => '%', 'tilt' => '°'][$k] ?? $unitOf($k);
     $i18n = collect(['param.working', 'param.failed', 'param.preview_failed', 'param.too_fast', 'param.text_required', 'param.estimate', 'param.outer', 'param.inner', 'param.cell', 'param.slot', 'param.hole', 'param.hole.remove', 'param.creating', 'param.too_many_holes',
         'param.wall.front', 'param.wall.back', 'param.wall.left', 'param.wall.right', 'param.shape.circle', 'param.shape.rect', 'param.hole.w', 'param.hole.d', 'param.hole.h', 'param.hole.x', 'param.hole.z',
         'param.part.body', 'param.part.body.box', 'param.part.lid', 'param.part.all', 'param.part.saucer', 'param.part.handle', 'param.part.stand', 'param.part.imprint', 'param.part.cut', 'param.part.body.logo', 'param.part.stand.logo', 'param.part.body.notes', 'param.part.stand.notes', 'param.part.stripe', 'param.part.body.phone_stand', 'param.part.stand.phone_stand', 'param.part.stripe.phone_stand', 'param.part.body.hair_tie', 'param.part.stand.hair_tie', 'param.part.post.hair_tie', 'param.part.body.candle_stand', 'param.part.stand.candle_stand', 'param.part.body.vase', 'param.part.body.stamp', 'param.part.body.qr', 'param.part.body.lightbox', 'param.need.glue_optional', 'param.part.tray', 'param.part.bin', 'param.bom', 'param.bom.line', 'param.unit', 'param.bins.free', 'param.bins.pick_end', 'param.bins.taken', 'param.bins.bin', 'param.bins.empty',
         'color.white', 'color.black', 'color.grey', 'color.brown', 'color.red', 'color.blue', 'color.green', 'color.yellow', 'color.orange', 'param.part.face', 'param.part.diffuser', 'param.part.back', 'param.part.plate', 'param.part.text', 'param.part.stamp', 'param.bridges', 'param.lightbox.led', 'param.need.led_strip8', 'param.need.led_strip10', 'param.need.led_module', 'param.need.usb_power', 'param.need.tape', 'param.view', 'param.artwork.uploading', 'param.artwork.failed', 'param.artwork.remove',
-        'param.papel.ties', 'param.insert.things', 'param.cup.pocket', 'param.beads.count', 'param.part.body.beads', 'param.part.text.beads', 'param.need.liner', 'param.fits', 'param.need.glue', 'param.needs', 'param.qr.facts', 'param.saucer'])->mapWithKeys(fn ($k) => [$k => __($k)])->all();
+        'param.papel.ties', 'param.chain.facts.closed', 'param.chain.facts.lock', 'param.chain.facts.open', 'param.insert.things', 'param.cup.pocket', 'param.beads.count', 'param.part.body.beads', 'param.part.text.beads', 'param.need.liner', 'param.fits', 'param.need.glue', 'param.needs', 'param.qr.facts', 'param.saucer'])->mapWithKeys(fn ($k) => [$k => __($k)])->all();
     $i18n += \App\Support\CalculatorTexts::partNamesOf($kind);
     // the warnings are not listed by hand: every one that has a text is handed over (the vase once said "param.warn.thin_flutes")
     // a tool that is a picture tool only while a choice says so (the sign whose style is picture) gets the texts of the family too
@@ -125,12 +125,13 @@
 
 @extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
 
-@if($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage())
+@php $quoted = in_array($kind, \App\Domain\Tools\ParametricGenerator::QUOTED, true); @endphp
+@if(($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage()) || ($quoted && \App\Support\NextStep::direct($tool ?? $kind)))
     {{-- with a band price the sentence under the button must be true for it: the price is the print's, shipping is added in the order
          (param.ts shows the second one while a band prices the piece, the first one over the last band) --}}
     @section('price-note')<span data-hint-plain>{{ \App\Support\NextStep::text('param.go.hint', [], $tool ?? $kind) }}</span><span data-hint-priced hidden>{{ __('param.go.hint.priced') }}</span>@endsection
 @endif
-@if($kind === 'charm' && \App\Support\NextStep::direct($tool ?? $kind))
+@if(($kind === 'charm' || $quoted) && \App\Support\NextStep::direct($tool ?? $kind))
     {{-- the main button: "Order for X" once a band prices the piece (param.ts), else "Go to printing" (the shared pattern's words) --}}
     @section('go-label'){{ __('param.go.print') }}@endsection
     @php $i18n += ['param.go.buy' => __('param.go.buy'), 'param.go.print' => __('param.go.print')]; @endphp
@@ -145,6 +146,7 @@
         sample: @json($sample ?? null),
         preset: @json($preset ?? null),
         captioned: @json($captioned ?? false),
+        quote: @json($quoted && \App\Support\NextStep::direct($tool ?? $kind) ? route('api.tools.param.quote') : null),
         preview: @json(route('api.tools.param.preview')),
         create: @json(route('api.tools.param')),
         design: @json($design ? ['url' => route('api.tools.design'), 'tool' => $tool ?? $kind] : null),
@@ -187,9 +189,9 @@
             {{-- what is made of the picture comes before the picture: the rest of the step depends on it --}}
             <fieldset>
                 <legend class="lbl">{{ $tr('c', $first) }}</legend>
-                <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                <div class="mt-2 {{ $kind === 'chain' ? 'grid grid-cols-3' : 'flex flex-wrap' }} gap-1.5" role="radiogroup">
                     @foreach($plainChoices[$first] as $i => $o)
-                        @include('tools._choice', ['key' => $first])
+                        @include('tools._choice', ['key' => $first, 'tile' => $kind === 'chain'])
                     @endforeach
                 </div>
                 @if(\Illuminate\Support\Facades\Lang::has('param.c.'.$kind.'.'.$first.'.hint'))<p class="hint mt-1 !text-xs">{{ __('param.c.'.$kind.'.'.$first.'.hint') }}</p>@endif
@@ -438,9 +440,9 @@
             @continue($at($key, 'input') !== 'size')
             <fieldset {!! $whenOf($key) !!}>
                 <legend class="lbl">{{ $tr('c', $key) }}</legend>
-                <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                <div class="mt-2 {{ $kind === 'chain' ? 'grid grid-cols-3' : 'flex flex-wrap' }} gap-1.5" role="radiogroup">
                     @foreach($options as $i => $o)
-                        @include('tools._choice')
+                        @include('tools._choice', ['tile' => $kind === 'chain'])
                     @endforeach
                 </div>
             </fieldset>

@@ -82,6 +82,11 @@ class ToolExamples extends Command
                     $paintFile = $built['path'].'.json';
                     File::put($paintFile, json_encode(['color' => $built['meta']['notes']['colors']['base'] ?? '#888888', 'regions' => $built['meta']['notes']['regions'], 'parts' => []]));
                 }
+                if (! $paintFile && in_array($kind, ParametricGenerator::QUOTED, true) && ($one = app(Palette::class)->hex((string) ($example['params']['part_colors']['body'] ?? '')))) {
+                    // a thing of one colour that is told by it: a gold chain
+                    $paintFile = $built['path'].'.json';
+                    File::put($paintFile, json_encode(['color' => $one, 'regions' => [], 'parts' => []]));
+                }
                 $result = $python->runScript('render_tool.py', [$built['path'], $target, '800', '600', ...($paintFile ? [$paintFile] : [])], 180);
                 @unlink($built['path']);
                 $paintFile && @unlink($paintFile);

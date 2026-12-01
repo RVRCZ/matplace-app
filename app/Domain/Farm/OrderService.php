@@ -239,7 +239,7 @@ final class OrderService
      *
      * @return array{total: float, currency: string, minutes: int, grams: float, material: string, printer: string}|null
      */
-    public function quoteForFile(ModelFile $file, ?User $user, ?AnonymousSession $session, int $copies = 1, ?string $materialCode = null): ?array
+    public function quoteForFile(ModelFile $file, ?User $user, ?AnonymousSession $session, int $copies = 1, ?string $materialCode = null, ?int $colorId = null): ?array
     {
         if (! self::quoteBeforeSlice() || ! $file->isReady() || ! FarmGate::open($user) || (! $user && ! $session?->id)) {
             return null;
@@ -264,6 +264,12 @@ final class OrderService
         $fallback = $this->printers()->filter(fn (FarmPrinter $p) => $p->takesQuality($quality))->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();
         [$printer, $material] = $this->printerAndMaterialFor($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), $quality, $materialCode)
             ?? [$fallback, $fallback ? $this->loadedMaterials($fallback)->first() : null];
+        // the spool the order would start with (create() takes its machine and kind the same way)
+        $dims = $raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0);
+        $chosen = $colorId ? $this->offeredColors($quality)->first(fn ($r) => $r['color']->id === $colorId && ($dims === null || $r['printer']->fits($dims))) : null;
+        if ($chosen) {
+            [$printer, $material] = [$chosen['printer'], $chosen['color']->material];
+        }
         if (! $printer || ! $material) {
             return null;
         }

@@ -1026,7 +1026,10 @@ def main(argv):
             import sheet_kinds
             import stand_kinds
             import headband_kind
-            if kind in headband_kind.BUILDERS:
+            import chain_kind
+            if kind in chain_kind.BUILDERS:
+                parts, notes = chain_kind.BUILDERS[kind](M, Invalid, p)
+            elif kind in headband_kind.BUILDERS:
                 parts, notes = headband_kind.BUILDERS[kind](M, Invalid, p)
             elif kind in compose_kind.BUILDERS:
                 parts, notes = compose_kind.BUILDERS[kind](M, Invalid, p)

@@ -51,7 +51,7 @@ final class ParametricGenerator
     public const CHOICE_ICONS = ['body' => self::SHAPE_ICONS, 'hang' => ['chain', 'ribbon']];
 
     /** family → field, flag or choice → the section of the tool page it belongs to (fields and flags: size, choices: input, when not named) */
-    public const PLACE = ['sign' => ['ring_at' => 'size', 'colors_n' => 'colors', 'smooth' => 'input'], 'headband' => ['head_size' => 'size', 'mount' => 'size'], 'qr' => ['hidden' => 'input'], 'papel' => self::PAPEL_PLACE, 'shape' => [
+    public const PLACE = ['sign' => ['ring_at' => 'size', 'colors_n' => 'colors', 'smooth' => 'input'], 'headband' => ['head_size' => 'size', 'mount' => 'size'], 'chain' => ['heft' => 'size', 'closure' => 'size'], 'qr' => ['hidden' => 'input'], 'papel' => self::PAPEL_PLACE, 'shape' => [
         'bg_strength' => 'input', 'smooth' => 'input', 'contrast' => 'input', 'brightness' => 'input', 'saturation' => 'input', 'remove_bg' => 'input',
         'colors_n' => 'colors', 'relief' => 'colors', 'flush' => 'colors', 'rim' => 'colors', 'body' => 'size', 'mount' => 'size', 'disc' => 'size', 'floor' => 'size', 'inside' => 'size',
         'straw_d' => 'input',      // the straw is what the topper is for: its size right under the picture and the name, not among the sizes
@@ -72,8 +72,11 @@ final class ParametricGenerator
     /** kind → a step of the tool page that only this tool has → the step it comes after (its name: param.<kind>.step.<id>) */
     public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size'], 'charm' => ['eyelet' => 'input']];
 
+    /** tools whose main button says the order's own price before it exists (OrderController::toolQuote, docs/AN.md §27) */
+    public const QUOTED = ['chain'];
+
     /** kind → the choice the first step opens with, before the picture (what is made of the picture) */
-    public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration'];
+    public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration', 'chain' => 'link'];
 
     /** fields of the input section that sit folded under "adjust the photo" */
     public const FOLDED = ['contrast', 'brightness', 'saturation'];
@@ -250,6 +253,8 @@ final class ParametricGenerator
         // a headband with a decoration on top (engines/python/headband_kind.py, docs/P.md §13): `head` is the head's circumference in cm,
         // `band` the band's width, `deco` the decoration's size in % of its usual one, `spacing` the distance between a pair along the
         // band, `tilt` how far a pair leans outwards, `deco_t` how thick a decoration is, `fit` the play of its tongue in the pocket
+        // a chain printed in one go, already linked (engines/python/chain_kind.py, docs/P.md §15): `length` is in cm, `width` the link's
+        'chain' => ['length' => [8, 120, 70, 1], 'width' => [20, 50, 35, 1]],
         'headband' => ['head' => [44, 64, 52, 0.5], 'band' => [8, 25, 12, 1], 'thickness' => [2, 4, 2.6, 0.2], 'deco' => [60, 160, 100, 1], 'spacing' => [30, 140, 70, 1],
             'tilt' => [-30, 30, 0, 1], 'deco_t' => [3, 8, 4, 0.2], 'fit' => [0.1, 0.4, 0.2, 0.05]],
         // a bead for every character of a text; `size` is the edge of a cube bead, the other shapes follow it
@@ -355,6 +360,7 @@ final class ParametricGenerator
         'papel' => ['treatment' => ['cutout', 'portrait'], 'border' => ['flowers', 'diamonds', 'dots', 'hearts', 'leaves', 'stars', 'folk', 'none'], 'scallop_edge' => ['bottom', 'all'], 'backdrop' => ['plain', 'pattern']],
         'name_cup' => ['typeface' => ['script', 'sans', 'serif', 'mono']],
         // the head by its age (the circumference in cm), any other by its number; the decoration a part of its own pushed into a pocket, or one piece with the band
+        'chain' => ['link' => ['cuban', 'round', 'flat'], 'heft' => ['custom', 'fine', 'strong', 'bling', 'giant'], 'closure' => ['closed', 'lock', 'open']],
         'headband' => ['decoration' => ['horns', 'cat', 'bunny', 'antlers', 'crown', 'halo', 'unicorn', 'none'], 'head_size' => ['custom', 'child', 'kid', 'adult'], 'mount' => ['slot', 'fused']],
         'beads' => ['shape' => ['cube', 'ball', 'heart', 'star'], 'style' => ['raised', 'engraved'], 'typeface' => ['sans', 'serif', 'mono']],
         // `eye_at`: the eyelet on top above the plate's centre of mass (the page's start), or where `eye_pos` says; a design stored without it is `free` (clean())
@@ -441,7 +447,7 @@ final class ParametricGenerator
 
     /** the fields shown first; everything else sits under "more" */
     public const MAIN = [
-        'name_cup' => ['width', 'height'], 'beads' => ['size', 'hole'], 'headband' => ['head', 'band', 'thickness', 'deco', 'spacing', 'tilt'],
+        'name_cup' => ['width', 'height'], 'beads' => ['size', 'hole'], 'headband' => ['head', 'band', 'thickness', 'deco', 'spacing', 'tilt'], 'chain' => ['length', 'width'],
         'charm' => ['width'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
         'magnet' => ['width', 'thickness', 'frame', 'mag_d', 'mag_h'], 'coaster' => ['width', 'thickness', 'frame'], 'gingerbread' => ['width', 'thickness', 'eye_pos', 'eye_hole'], 'name_letter' => ['height', 'thickness'], 'cookie' => ['width', 'thickness', 'frame'], 'topper' => ['width', 'text_size', 'text_y', 'spike', 'spikes'], 'tray' => ['width', 'height', 'frame'], 'badge' => ['width', 'thickness', 'frame', 'mag_d'], 'medallion' => ['width', 'motif_size', 'depth', 'thickness', 'frame', 'links', 'ribbon_w'], 'photo_organizer' => ['width', 'height', 'cell', 'hole_d'], 'bag_charm' => ['width', 'thickness', 'bag_hole', 'bag_wall'], 'straw' => ['width', 'thickness', 'eye_pos'], 'opener' => ['width', 'thickness', 'eye_pos'],
         'organizer' => ['width', 'depth', 'height', 'rows', 'cols', 'radius'], 'box' => ['inner_w', 'inner_d', 'inner_h', 'radius'], 'phone_stand' => ['width', 'device', 'angle', 'back', 'depth', 'vent', 'thickness', 'radius', 'cutout_size', 'rib_pitch', 'band', 'across'],
@@ -536,6 +542,8 @@ final class ParametricGenerator
         'straw' => ['straw_size' => ['s6' => ['straw_d' => 6], 's8' => ['straw_d' => 8], 's12' => ['straw_d' => 12]]],
         // heads by age: a child of 3 to 6, a schoolchild, an adult (the circumference in cm)
         'headband' => ['head_size' => ['child' => ['head' => 51], 'kid' => ['head' => 54], 'adult' => ['head' => 57]]],
+        // how wide the link is: a fine one for the wrist up to a costume's
+        'chain' => ['heft' => ['fine' => ['width' => 20], 'strong' => ['width' => 28], 'bling' => ['width' => 35], 'giant' => ['width' => 45]]],
         'cap' => ['thread' => [
             'pet28' => ['size_a' => 27.4, 'pitch' => 2.7],
             'm6' => ['size_a' => 6, 'pitch' => 1], 'm8' => ['size_a' => 8, 'pitch' => 1.25], 'm10' => ['size_a' => 10, 'pitch' => 1.5], 'm12' => ['size_a' => 12, 'pitch' => 1.75],
@@ -579,6 +587,13 @@ final class ParametricGenerator
     private const SHAPE_WHEN = ['bg_strength' => ['remove_bg', ['on']], 'eye_pos' => ['eyelet', ['on']], 'eye_hole' => ['eyelet', ['on']], 'eye_wall' => ['eyelet', ['on']], 'relief' => ['flush', ['off']]];
 
     public const PRESETS = [
+        // what the chain is for: its length, how it closes and how thick it is; it opens in gold
+        'chain' => [
+            'chain_head' => ['link' => 'cuban', 'length' => 70, 'heft' => 'bling', 'width' => 35, 'closure' => 'closed', 'part_colors' => ['body' => self::HB_GOLD]],
+            'chain_neck' => ['length' => 50, 'heft' => 'fine', 'width' => 20, 'closure' => 'lock'],
+            'chain_wrist' => ['length' => 20, 'heft' => 'fine', 'width' => 20, 'closure' => 'lock'],
+            'chain_keys' => ['length' => 10, 'heft' => 'fine', 'width' => 20, 'closure' => 'open'],
+        ],
         // a headband for each costume: the decoration and the two filaments it is usually made in (the band, the decoration)
         'headband' => [
             'hb_horns' => ['decoration' => 'horns', 'part_colors' => ['body' => self::HB_BLACK, 'details' => ['05_PLA+_cerveny', 'name:červená', 'red']]],
@@ -1175,6 +1190,9 @@ final class ParametricGenerator
         if ($kind === 'qr') {
             $clean['payload'] = self::qrPayload($clean);
         }
+        if ($kind === 'chain') {
+            $clean['gap'] = (float) config('engines.chain.gap_mm', 0.4);
+        }
         if ($kind === 'compose') {
             $palette = app(Palette::class);
             foreach ($clean['layers'] ?? [] as $i => $layer) {
@@ -1480,6 +1498,9 @@ final class ParametricGenerator
         unset($clean['process']);
         if (! empty($clean['ironing'])) {
             $clean['process'] = ['ironing_type' => 'topmost'];
+        }
+        if ($kind === 'chain') {
+            $clean['process'] = ['brim_type' => 'no_brim'];      // a brim would weld the links together on the bed
         }
         if ($kind === 'papel' && ($clean['treatment'] ?? '') === 'portrait') {
             // the backing and the dark layer on it: the filaments the tool chose stay with the design, and so does the one

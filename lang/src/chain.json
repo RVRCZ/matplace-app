@@ -1,0 +1,42 @@
+{
+    "tools.chain.title": ["Řetěz z 3D tisku: na krk, na ruku, na klíče", "3D printed chain: neck, wrist, keys", "Cadena impresa en 3D: cuello, muñeca, llaves"],
+    "tools.chain.hint": ["Masivní zlatý řetěz přes hlavu, náramek nebo řetízek na klíče. Vytiskne se vcelku a už spojený.", "A massive gold chain, a bracelet or a chain for keys. It is printed in one go, already linked.", "Una cadena dorada maciza, una pulsera o una cadena para llaves. Se imprime de una vez, ya enlazada."],
+    "tools.chain.action": ["Navrhnout řetěz", "Design a chain", "Diseñar una cadena"],
+    "tools.keywords.chain": ["řetěz řetízek zlatý řetěz kubánský řetěz bling náhrdelník náramek pancéřový rapper hip hop karneval kostým silvestr párty klíče", "chain gold chain cuban chain bling necklace bracelet curb rapper hip hop carnival costume new year party keys", "cadena cadena de oro cadena cubana bling collar pulsera rapero hip hop carnaval disfraz nochevieja fiesta llaves"],
+
+    "param.chain.lead": ["Vyberte tvar článku, k čemu řetěz bude a jak má být silný. Vytiskne se vcelku a už spojený, nic se neskládá.", "Pick the shape of the link, what the chain is for and how thick it should be. It is printed in one go, already linked; nothing to put together.", "Elija la forma del eslabón, para qué será la cadena y su grosor. Se imprime de una vez, ya enlazada; no hay que montar nada."],
+    "param.chain.tip": ["Články leží naplocho a tisknou se bez podpěr, jeden provlečený druhým s mezerou 0,4 mm. Po sundání z podložky řetěz jemně rozhýbejte v rukou, články se uvolní. Plast je lehký: řetěz vypadá jako zlato, ale váží zlomek.", "The links lie flat and print without supports, one through the other with a 0.4 mm gap. When it comes off the bed, move the chain gently in your hands and the links come free. Plastic is light: it looks like gold and weighs a fraction.", "Los eslabones van planos y se imprimen sin soportes, uno dentro de otro con una holgura de 0,4 mm. Al sacarla de la base, mueva la cadena con cuidado y los eslabones se sueltan. El plástico es ligero: parece oro y pesa una fracción."],
+    "param.chain.size": ["Délka a tloušťka", "Length and thickness", "Largo y grosor"],
+
+    "param.c.chain.link": ["Typ článku", "Type of link", "Tipo de eslabón"],
+    "param.o.chain.cuban": ["Kubánský", "Cuban", "Cubano"],
+    "param.o.chain.round": ["Kulatý drát", "Round wire", "Alambre redondo"],
+    "param.o.chain.flat": ["Plochý", "Flat", "Plano"],
+    "param.presets.chain": ["Délka", "Length", "Largo"],
+    "param.preset.chain.chain_head": ["Přes hlavu 70 cm", "Over the head 70 cm", "Por la cabeza 70 cm"],
+    "param.preset.chain.chain_neck": ["Na krk 50 cm", "Neck 50 cm", "Cuello 50 cm"],
+    "param.preset.chain.chain_wrist": ["Na ruku 20 cm", "Wrist 20 cm", "Muñeca 20 cm"],
+    "param.preset.chain.chain_keys": ["Na klíče 10 cm", "Keys 10 cm", "Llaves 10 cm"],
+    "param.c.chain.heft": ["Tloušťka", "Thickness", "Grosor"],
+    "param.o.chain.custom": ["Vlastní", "My own", "A medida"],
+    "param.o.chain.fine": ["Jemný", "Fine", "Fino"],
+    "param.o.chain.strong": ["Silný", "Strong", "Grueso"],
+    "param.o.chain.bling": ["Bling", "Bling", "Bling"],
+    "param.o.chain.giant": ["Obří", "Giant", "Gigante"],
+    "param.c.chain.closure": ["Zapínání", "Fastening", "Cierre"],
+    "param.o.chain.closed": ["Bez, přes hlavu", "None, over the head", "Sin cierre, por la cabeza"],
+    "param.o.chain.lock": ["Zámek", "Lock", "Con cierre"],
+    "param.o.chain.open": ["Volné konce", "Open ends", "Extremos libres"],
+    "param.f.chain.length": ["Délka", "Length", "Largo"],
+    "param.chain.length.hint": ["Délka nataženého řetězu. Vyjde na celé články, přesnou vidíte pod náhledem.", "The length of the stretched chain. It comes out in whole links; the exact one is under the preview.", "El largo de la cadena estirada. Sale en eslabones enteros; el exacto está bajo la vista previa."],
+    "param.f.chain.width": ["Šířka článku", "Width of the link", "Ancho del eslabón"],
+
+    "param.chain.facts.closed": ["Uzavřený řetěz: :n článků, dokola :l cm, článek :s mm.", "Closed chain: :n links, :l cm round, a link :s mm.", "Cadena cerrada: :n eslabones, :l cm en total, eslabón :s mm."],
+    "param.chain.facts.lock": ["Řetěz se zámkem: :n článků a zámek, se zámkem :l cm, článek :s mm. Zámek jsou dvě půlky: nasadíte je na koncové články z obou stran, mezerami proti sobě, a zacvaknete.", "Chain with a lock: :n links and a lock, :l cm with it, a link :s mm. The lock has two halves: put them on the end links from both sides, gaps apart, and press them together.", "Cadena con cierre: :n eslabones y el cierre, :l cm con él, eslabón :s mm. El cierre tiene dos mitades: colóquelas en los eslabones finales por ambos lados, con los huecos opuestos, y presione."],
+    "param.chain.facts.open": ["Řetěz s volnými konci: :n článků, :l cm, článek :s mm.", "Chain with open ends: :n links, :l cm, a link :s mm.", "Cadena con extremos libres: :n eslabones, :l cm, eslabón :s mm."],
+
+    "param.warn.chain_locked": ["Takhle krátký nebo dlouhý řetěz se uzavřený vytisknout nedá, dostal proto zámek.", "A chain this short or this long cannot be printed closed, so it got a lock.", "Una cadena tan corta o tan larga no se puede imprimir cerrada, por eso lleva un cierre."],
+    "param.warn.chain_big": ["Řetěz se nevejde na podložku 250 × 250 mm, potřebuje větší tiskárnu. Na menší se vejde tenčí nebo kratší.", "The chain does not fit a 250 × 250 mm bed and needs a bigger printer. A thinner or a shorter one fits.", "La cadena no cabe en una base de 250 × 250 mm y necesita una impresora mayor. Una más fina o más corta cabe."],
+    "param.error.chain_long": ["Takhle dlouhý a silný řetěz se na podložku nevejde. Zkraťte ho, nebo zvolte tenčí.", "A chain this long and thick does not fit the bed. Make it shorter or thinner.", "Una cadena tan larga y gruesa no cabe en la base. Hágala más corta o más fina."],
+    "param.error.chain_gap": ["V téhle velikosti by se články při tisku spojily. Zvolte širší článek.", "At this size the links would fuse while printing. Choose a wider link.", "Con este tamaño los eslabones se unirían al imprimir. Elija un eslabón más ancho."]
+}

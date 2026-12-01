@@ -27,6 +27,7 @@ use App\Domain\Farm\Wallet;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
+use App\Domain\Tools\ParametricGenerator;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
 use App\Engines\Mesh\PreviewMesh;
@@ -171,6 +172,35 @@ class OrderController extends Controller
             'scale' => max(0.25, min((float) config('pricing.max_scale', 4), (float) ($p['scale'] ?? 1))),
             'material' => isset($p['material']) ? (string) $p['material'] : null,
         ];
+    }
+
+    /**
+     * POST /api/tools/param/quote {kind, bbox, volume_mm3, area_mm2, color, material, copies}: the binding price the waiting order of
+     * a design would show at once (OrderService::quoteForFile, docs/AN.md §27), for the button of its page before anything is saved.
+     * The numbers are what the page was told of its preview; only words on a page come of them, an order is priced from its own file.
+     */
+    public function toolQuote(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', 'string', 'in:'.implode(',', ParametricGenerator::QUOTED)],
+            'bbox' => ['required', 'array'], 'bbox.x' => ['required', 'numeric', 'min:0.1', 'max:2000'], 'bbox.y' => ['required', 'numeric', 'min:0.1', 'max:2000'], 'bbox.z' => ['required', 'numeric', 'min:0.1', 'max:2000'],
+            'volume_mm3' => ['required', 'numeric', 'min:1', 'max:100000000'], 'area_mm2' => ['required', 'numeric', 'min:1', 'max:100000000'],
+            'color' => ['nullable', 'string', 'max:60'], 'material' => ['nullable', 'string', 'max:20'], 'copies' => ['nullable', 'integer', 'min:1', 'max:1000'],
+        ]);
+        $hex = isset($data['color']) ? app(Palette::class)->hex($data['color']) : null;
+        $file = (new ModelFile)->forceFill(['origin' => 'tool', 'origin_ref' => $data['kind'], 'status' => ModelFile::STATUS_READY, 'stl_path' => '-',
+            'bbox' => array_map('floatval', $data['bbox']), 'volume_mm3' => (float) $data['volume_mm3'], 'area_mm2' => (float) $data['area_mm2'],
+            'tool_params' => $hex ? ['part_colors' => ['body' => ['code' => $data['color'], 'hex' => $hex]]] : []]);
+        try {
+            $pick = $this->preselect($file, 'standard', $data['material'] ?? null, ['color' => null, 'changes' => null, 'by_parts' => null, 'parts' => null]);
+            $quote = $this->orders->quoteForFile($file, $request->user(), $request->attributes->get('anon_session'), (int) ($data['copies'] ?? 1), $data['material'] ?? null, $pick['color'] ?: null);
+        } catch (\Throwable $e) {
+            // a price the page cannot get is no failure of the page: its button keeps the plain word
+            Log::warning('Tool quote failed', ['kind' => $data['kind'], 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $quote = null;
+        }
+
+        return response()->json(['quote' => $quote ? ['total' => $quote['total'], 'text' => Money::price($quote['total'])->format()] : null]);
     }
 
     /**

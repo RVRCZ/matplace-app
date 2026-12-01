@@ -36,6 +36,8 @@ return [
         // pictures of imported cards are fetched only from these hosts (and their subdomains)
         'image_hosts' => ['printables.com', 'bblmw.com', 'bambulab.com', 'makerworld.com'],
     ],
+    // the gap between two links of a chain printed in one go (engines/python/chain_kind.py, docs/P.md §15): set after the test print
+    'chain' => ['gap_mm' => (float) env('CHAIN_GAP_MM', 0.4)],
     'search' => ['local', 'printables', 'makerworld'],       // ModelSearch sources, merged in this order
     'converters' => ['threemf', 'trimesh', 'ocp', 'freecad'], // tried in order; STL needs no conversion
 

@@ -174,6 +174,12 @@ return [
         ['params' => ['artwork' => 'lib:animals/deer', 'width' => 120, 'jar_d' => 103]],
         ['params' => ['line1' => 'Home', 'typeface' => 'script', 'width' => 110, 'jar_d' => 70]],
     ]]],
+    // (docs/P.md §15) a chain printed in one go; hidden (TOOL_CHAIN=false) until the farm printed the three test links
+    'chain' => ['route' => 'tools.chain', 'intent' => 'create', 'categories' => ['toys', 'craft'], 'available' => (bool) env('TOOL_CHAIN', false), 'card' => ['params' => ['link' => 'cuban', 'length' => 50, 'width' => 35, 'closure' => 'closed'], 'colors' => ['body' => '#d4a531']], 'seo' => ['examples' => [
+        ['params' => ['link' => 'cuban', 'length' => 70, 'width' => 35, 'closure' => 'closed', 'part_colors' => ['body' => '#d4a531']]],
+        ['params' => ['link' => 'round', 'length' => 50, 'width' => 20, 'closure' => 'lock', 'part_colors' => ['body' => 'grey']]],
+        ['params' => ['link' => 'flat', 'length' => 20, 'width' => 28, 'closure' => 'lock', 'part_colors' => ['body' => 'black']]],
+    ]]],
     // (docs/P.md §13) a headband sized to the head with a decoration pushed into it; not printed by anybody yet, so no `verified`
     'headband' => ['route' => 'tools.headband', 'intent' => 'create', 'categories' => ['toys', 'craft'], 'available' => true, 'seo' => ['examples' => [
         ['params' => ['decoration' => 'horns', 'head' => 52, 'part_colors' => ['body' => 'black', 'details' => 'red']]],

@@ -220,7 +220,7 @@ class ModelFile extends Model
             'generated' => ! empty($this->tool_params['scad']) ? [] : ['supports' => true],                                           // organic shapes: tree supports
             'lithophane' => ['infill' => 100, 'quality' => 'fine', 'supports' => false],   // must be solid, fine layers = smooth picture
             'vase' => ['supports' => false] + (($this->tool_params['purpose'] ?? 'vase') === 'vase' ? ['vase' => true] : []),   // a plain vase is one closed contour: it prints best in vase mode, one wall and no infill
-            'relief', 'sign', 'logo', 'stamp', 'qr', 'stencil', 'lightbox', 'modular', 'organizer', 'box', 'phone_stand', 'cable_holder', 'cutter', 'holder', 'cap',
+            'relief', 'sign', 'logo', 'stamp', 'qr', 'stencil', 'lightbox', 'modular', 'organizer', 'box', 'phone_stand', 'cable_holder', 'cutter', 'holder', 'cap', 'chain',
             'charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'gingerbread', 'name_letter', 'cookie', 'topper', 'name_cup', 'beads', 'tray' => ['supports' => false],
             // plates of a picture lie flat; the pieces of a split model lie on their cut faces (the tool laid them)
             'filament_art' => ['supports' => false],
@@ -236,6 +236,7 @@ class ModelFile extends Model
      * (a medal's plaque gets a smooth top), the top surface pattern. Anything else a tool writes is dropped.
      */
     public const PROCESS_HINTS = [
+        'brim_type' => ['auto_brim', 'no_brim'],
         'ironing_type' => ['no ironing', 'top', 'topmost', 'solid'],
         'ironing_pattern' => ['concentric', 'zig-zag'],
         'ironing_flow' => '/^(?:100|[1-9]\d?)%$/',

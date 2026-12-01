@@ -192,6 +192,7 @@ $pages = function () {
     Route::get('/tools/sticky-notes', [ToolsController::class, 'param'])->defaults('kind', 'notes')->name('tools.notes');
     Route::get('/tools/hair-tie-holder', [ToolsController::class, 'param'])->defaults('kind', 'hair_tie')->name('tools.hair_tie');
     Route::get('/tools/candle-stand', [ToolsController::class, 'param'])->defaults('kind', 'candle_stand')->name('tools.candle_stand');
+    Route::get('/tools/chain', [ToolsController::class, 'param'])->defaults('kind', 'chain')->defaults('preset', 'chain_head')->name('tools.chain');
     Route::get('/tools/headband', [ToolsController::class, 'param'])->defaults('kind', 'headband')->defaults('preset', 'hb_horns')->name('tools.headband');
     Route::get('/tools/papel-picado', [ToolsController::class, 'param'])->defaults('kind', 'papel')->name('tools.papel');
     Route::get('/tools/illuminated-sign', [ToolsController::class, 'param'])->defaults('kind', 'lightbox')->name('tools.lightbox');
@@ -492,6 +493,7 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('tools/artwork/clean', [ToolsApiController::class, 'artworkClean'])->middleware('throttle:20,1,artclean')->name('tools.artwork.clean');
     Route::get('tools/artwork/clean/{task}', [ToolsApiController::class, 'artworkCleaned'])->where('task', '[0-9a-f-]{36}')->middleware('throttle:90,1,artcleandone')->name('tools.artwork.cleaned');
     Route::post('tools/param/preview', [ToolsApiController::class, 'paramPreview'])->middleware('throttle:90,1,preview')->name('tools.param.preview');
+    Route::post('tools/param/quote', [OrderController::class, 'toolQuote'])->middleware('throttle:90,1,quote')->name('tools.param.quote');
     Route::post('tools/param', [ToolsApiController::class, 'paramCreate'])->middleware('throttle:20,1,create')->name('tools.param');
     Route::post('tools/param/zip', [ToolsApiController::class, 'paramZip'])->middleware('throttle:12,1,zip')->name('tools.param.zip');
     // a wish in the customer's words → the values of a tool's form (the phone stand)

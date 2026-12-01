@@ -18,6 +18,7 @@ import { bootDecor, DecorCfg, DecorFace, DecorPlaced } from './decor';
 interface Cfg {
     /** price bands of the charm in the visitor's currency, per number of pieces (App\Domain\Farm\CharmPrice::forPage); absent = no price shown */
     charmPrices?: { tolerance: number; bands: [number, string[]][] };
+    quote?: string | null;       // where the order's own price is asked for before it exists
     kind: string; family: string | null; familyWhen?: { rule: string; family: string } | null; sample: string | null; preset: string | null; captioned: boolean; preview: string; create: string; home: string; locale: string; artworkUrl: string; files: string; from: string | null;
     decor: Omit<DecorCfg, 'library' | 'file'> | null;  // the tool takes decorations: the limits of the panel "Decoration"
     design: { url: string; tool: string } | null;      // the page has the field "describe what it should look like"
@@ -192,6 +193,8 @@ export function bootParam(stage: Stage): void {
         if (n.saucer_d) facts.push(t('param.saucer', { d: nf.format(n.saucer_d), h: n.drainage_holes ?? 0 }));
         const beadCount = (m.notes as { count?: number; each?: number[] });
         if (cfg.kind === 'beads' && beadCount.count && beadCount.each) facts.push(t('param.beads.count', { n: beadCount.count, s: beadCount.each.map((v) => nf.format(v)).join(' × ') }));
+        const links = m.notes as { links?: number; length?: number; link?: number[]; closure?: string; warnings?: string[] };
+        if (cfg.kind === 'chain' && links.links && links.link) facts.push(t(`param.chain.facts.${links.closure ?? 'closed'}`, { n: links.links, l: nf.format(Math.round(links.length ?? 0) / 10), s: links.link.map((v) => nf.format(v)).join(' × ') }));
         const pocket = (m.notes as { pocket_mm?: number }).pocket_mm;
         if (pocket) facts.push(t('param.cup.pocket', { w: nf.format(pocket) }));
         const magnet = shapeNotes().magnet;
@@ -229,10 +232,36 @@ export function bootParam(stage: Stage): void {
         document.querySelector<HTMLElement>('[data-hint-priced]')?.toggleAttribute('hidden', !priced);
     };
 
+    // "Order for X" where the farm says the waiting order's own price (OrderController::toolQuote): asked again after every change,
+    // the label goes back to the plain word while the new price is on its way, so a shown price is never of another design
+    let quoteSeq = 0; let quoteTimer = 0; let quoteFor = '';
+    const sayPrice = (price: string | null): void => {
+        stage.go({ label: price ? t('param.go.buy', { price }) : t('param.go.print') });
+        document.querySelector<HTMLElement>('[data-hint-plain]')?.toggleAttribute('hidden', !!price);
+        document.querySelector<HTMLElement>('[data-hint-priced]')?.toggleAttribute('hidden', !price);
+    };
+    const quoted = (qty: number): void => {
+        if (!cfg.quote || !lastMeta || saving) return;
+        const body = JSON.stringify({ kind: cfg.kind, bbox: lastMeta.bbox, volume_mm3: lastMeta.volume_mm3, area_mm2: lastMeta.area_mm2, color: partCode('body'), material: stage.material(), copies: qty });
+        if (body === quoteFor) return;
+        quoteFor = body;
+        const seq = ++quoteSeq;
+        sayPrice(null);
+        window.clearTimeout(quoteTimer);
+        quoteTimer = window.setTimeout(async () => {
+            try {
+                const res = await fetch(cfg.quote!, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body });
+                const b = await res.json().catch(() => ({})) as { quote?: { text: string } | null };
+                if (seq === quoteSeq && res.ok && b.quote && !saving) sayPrice(b.quote.text);
+            } catch { /* the plain word stays */ }
+        }, 250);
+    };
+
     const renderPrice = (): void => {
         if (!lastMeta) return;
         const qty = Math.max(1, Math.min(1000, Number(($('param-qty') as HTMLInputElement).value) || 1));
         charmLabel(qty);
+        quoted(qty);
         // a plain vase is priced the way it will be printed: one spiralled wall, no infill (the calculator gets the same hint)
         const vaseMode = cfg.kind === 'vase' && (params().purpose ?? 'vase') === 'vase';
         stage.price(cfg.config, { volume_mm3: lastMeta.volume_mm3, area_mm2: lastMeta.area_mm2 }, {
@@ -509,6 +538,7 @@ export function bootParam(stage: Stage): void {
         partColors[part] = code; rememberColor(code);
         repaintRegions();
         renderParts(); paintParts(); renderWarnings(lastMeta); renderStatus(); commit();
+        if (cfg.quote) renderPrice();      // another spool may be of another kind or machine
     };
 
     /** "Used recently": one click gives the colour to the part (or the colour field) touched last. */
@@ -606,6 +636,7 @@ export function bootParam(stage: Stage): void {
         if (!fieldsOk()) { valid = false; stage.go({ disabled: true }); return; }
         const mine = ++seq;
         stage.busy(true);
+        if (cfg.quote && !saving) { quoteSeq++; quoteFor = ''; sayPrice(null); }      // another design is on its way: the price on the button was the last one's
         try {
             renderViews();
             const res = await post({ kind: cfg.kind, params: params(), view: 'use', part: viewPart, pieces: true });
