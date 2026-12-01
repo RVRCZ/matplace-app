@@ -6,6 +6,7 @@ use App\Domain\Design\ScadDesigner;
 use App\Domain\Intake\IntakeDesign;
 use App\Engines\Ai\FakeAssistant;
 use App\Engines\Scad\FakeScadRenderer;
+use App\Engines\Scad\ScadResolution;
 use App\Models\FarmPrinter;
 use App\Models\GenerationRequest;
 use App\Models\Intake;
@@ -284,6 +285,49 @@ class ScadDesignerTest extends TestCase
 
         $this->getJson(route('api.generate.show', $gen->token))->assertOk()
             ->assertJsonPath('generation.design.notes', null)->assertJsonPath('generation.design.params', []);
+    }
+
+    /**
+     * Roman, 1 Dec 2026, on the first real gear: "the wheel is not quite smooth". The shop's fine resolution goes before every
+     * render (the first one, the sliders, a revision), a global `$fn` of the script is taken out, a `$fn` on one small hole stays,
+     * and the script the customer downloads is the model's own (ScadResolution, docs/AV.md §9).
+     */
+    public function test_every_render_gets_the_shops_fine_resolution_and_the_scripts_global_fn_goes(): void
+    {
+        FakeAssistant::$answers['designer'] = $this->designerAnswer(['script' => "w = 30;\nd = 20;\nh = 10;\n\$fn = 16;\ndifference() { cube([w, d, h]); cylinder(d = 3, h = 50, \$fn = 16); }\n"]);
+        $this->press($this->wish())->assertOk();
+        $gen = GenerationRequest::where('type', 'scad')->firstOrFail();
+        $this->assertSame('done', $gen->status);
+        $rendered = FakeScadRenderer::$calls[0]['script'];
+        $this->assertStringStartsWith(ScadResolution::header(), $rendered);
+        $this->assertStringNotContainsString('$fn = 16;', $rendered, 'the global statement is gone');
+        $this->assertStringContainsString('cylinder(d = 3, h = 50, $fn = 16)', $rendered, 'the argument of one small hole stays');
+        $this->assertStringContainsString('$fn = 16;', (string) $gen->description['script'], 'the saved script is the model\'s own');
+        $this->assertStringNotContainsString('$fa = 2', (string) $gen->description['script']);
+
+        // the sliders render the same script, again with the header
+        $this->postJson(route('api.generate.params', $gen->token), ['values' => ['w' => 60]])->assertOk();
+        $this->assertCount(2, FakeScadRenderer::$calls);
+        $this->assertStringStartsWith(ScadResolution::header(), FakeScadRenderer::$calls[1]['script']);
+    }
+
+    public function test_a_fine_render_that_runs_out_of_time_is_done_once_more_coarser_and_the_notes_say_so(): void
+    {
+        FakeAssistant::$answers['designer'] = $this->designerAnswer();
+        FakeScadRenderer::$timeoutOnce = true;
+        $this->press($this->wish())->assertOk();
+        $gen = GenerationRequest::where('type', 'scad')->firstOrFail();
+        $this->assertSame('done', $gen->status);
+        $this->assertCount(2, FakeScadRenderer::$calls);
+        $this->assertStringStartsWith(ScadResolution::header(), FakeScadRenderer::$calls[0]['script']);
+        $this->assertStringStartsWith(ScadResolution::header(ScadResolution::COARSE), FakeScadRenderer::$calls[1]['script']);
+        $this->assertCount(1, $this->designerCalls(), 'no repair asked of the model: the time, not the script, was the problem');
+        $this->assertSame(2, $gen->description['attempts']);
+        $notes = (array) $gen->description['notes'];
+        $this->assertStringContainsString(__('ai_designer.coarse', [], 'cs'), $notes['cs']);
+        $this->assertStringContainsString('Nevíme, zda bude pasovat.', $notes['cs'], 'the model\'s own note stays first');
+        $this->assertStringContainsString(__('ai_designer.coarse', [], 'es'), $notes['es']);
+        $this->getJson(route('api.generate.show', $gen->token))->assertOk()->assertJsonPath('generation.design.notes', $notes['cs']);
     }
 
     public function test_the_page_gets_the_parameters_and_the_source_can_be_downloaded(): void

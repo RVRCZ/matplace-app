@@ -3330,5 +3330,6 @@
     "farm.admin.letter.parcel_confirm": "Change the delivery to a parcel to the same address? The customer pays nothing more, the difference is yours.",
     "farm.admin.letter.was_sent": "Sent by letter :date, without a tracking number.",
     "farm.admin.letter.done": "The letter is marked as sent and the customer got an e-mail.",
-    "farm.admin.letter.now_parcel": "The order now leaves as a parcel to the same address."
+    "farm.admin.letter.now_parcel": "The order now leaves as a parcel to the same address.",
+    "ai_designer.coarse": "The part is drawn a little coarser (the fine render took too long); the print will not show it."
 }

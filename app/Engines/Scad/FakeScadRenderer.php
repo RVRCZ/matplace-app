@@ -14,10 +14,14 @@ final class FakeScadRenderer implements ScadRenderer
     /** Set to a text: the next render fails with it as its stderr (once). */
     public static ?string $refuse = null;
 
+    /** Set to true: the next render runs out of time (once), as a fine render of a heavy script would. */
+    public static bool $timeoutOnce = false;
+
     public static function reset(): void
     {
         self::$calls = [];
         self::$refuse = null;
+        self::$timeoutOnce = false;
     }
 
     public function available(): bool
@@ -28,6 +32,11 @@ final class FakeScadRenderer implements ScadRenderer
     public function render(string $script, array $values, string $outStl): ScadResult
     {
         self::$calls[] = ['script' => $script, 'values' => $values];
+        if (self::$timeoutOnce) {
+            self::$timeoutOnce = false;
+
+            return new ScadResult(false, 'The render took longer than 120 seconds.', [], 120.0, true);
+        }
         if (self::$refuse !== null) {
             $why = self::$refuse;
             self::$refuse = null;

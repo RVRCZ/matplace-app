@@ -12,7 +12,7 @@ hub_d = 0;            // náboj: průměr, 0 = bez náboje
 hub_h = 0;            // náboj: výška nad kolem
 key_w = 0;            // drážka pro pero: šířka, 0 = bez drážky
 key_h = 0;            // drážka pro pero: hloubka
-$fn = 96;
+// rozlišení kružnic ($fa/$fs) nastavuje dílna před každým skriptem, tady nic
 
 // odvozené rozměry
 m  = outer_d / (teeth + 2);        // modul: vnější průměr = m * (z + 2)

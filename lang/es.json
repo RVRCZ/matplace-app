@@ -3330,5 +3330,6 @@
     "farm.admin.letter.parcel_confirm": "¿Cambiar la entrega a un paquete a la misma dirección? El cliente no paga más, la diferencia es suya.",
     "farm.admin.letter.was_sent": "Enviado por carta :date, sin número de seguimiento.",
     "farm.admin.letter.done": "La carta está marcada como enviada y el cliente ha recibido un e-mail.",
-    "farm.admin.letter.now_parcel": "El pedido saldrá como paquete a la misma dirección."
+    "farm.admin.letter.now_parcel": "El pedido saldrá como paquete a la misma dirección.",
+    "ai_designer.coarse": "La pieza está dibujada algo más gruesa (el renderizado fino tardó demasiado); en la impresión no se notará."
 }

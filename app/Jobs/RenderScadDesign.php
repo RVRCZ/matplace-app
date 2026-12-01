@@ -7,6 +7,8 @@ use App\Domain\Intake\IntakeDesign;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Mesh\StlFile;
 use App\Engines\Scad\ScadRenderer;
+use App\Engines\Scad\ScadResolution;
+use App\Engines\Scad\ScadResult;
 use App\Mail\GenerationReady;
 use App\Models\GenerationRequest;
 use App\Models\Intake;
@@ -116,7 +118,8 @@ class RenderScadDesign implements ShouldQueue
                 $abs = Storage::disk(ModelFile::DISK)->path($rel);
                 File::ensureDirectoryExists(dirname($abs));
                 $renders++;
-                $result = $renderer->render($clean['script'], $values, $abs);
+                [$result, $coarse] = $this->renderSmooth($renderer, $clean['script'], $values, $abs);
+                $renders += $coarse ? 1 : 0;
                 $triangles = $result->ok ? (int) StlFile::binaryCount($abs) : 0;
                 if (! $result->ok || $triangles < self::MIN_TRIANGLES) {
                     File::deleteDirectory(dirname($abs));
@@ -156,6 +159,9 @@ class RenderScadDesign implements ShouldQueue
                     'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $req->token, 'status' => ModelFile::STATUS_UPLOADED,
                     'tool_params' => ['scad' => true],
                 ]);
+                if ($coarse) {
+                    $clean['notes'] = self::withCoarseNote($clean['notes'] ?? null);
+                }
                 $this->save($req, $d, $clean, $values, $calls, $renders, self::echoes($result->echoes));
                 $req->update(['status' => 'done', 'progress' => 100, 'result_model_file_id' => $file->id]);
                 $this->forgetPhotos($req);
@@ -168,6 +174,40 @@ class RenderScadDesign implements ShouldQueue
             Log::warning('RenderScadDesign failed', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
             $this->fail($req, $locale, $e->getMessage());
         }
+    }
+
+    /**
+     * The render at the shop's fine resolution (ScadResolution, docs/AV.md §9: every circle smooth, whatever the script set); when that
+     * one runs out of time, once more at the coarser one. Returns the result and whether the coarse one was taken (the notes say so).
+     *
+     * @param  array<string, int|float>  $values
+     * @return array{0: ScadResult, 1: bool}
+     */
+    private function renderSmooth(ScadRenderer $renderer, string $script, array $values, string $abs): array
+    {
+        $result = $renderer->render(ScadResolution::prepare($script), $values, $abs);
+        if (! $result->timedOut) {
+            return [$result, false];
+        }
+        $result = $renderer->render(ScadResolution::prepare($script, ScadResolution::COARSE), $values, $abs);
+
+        return [$result, $result->ok];
+    }
+
+    /**
+     * The notes with the sentence that the part was drawn a little coarser (the fine render ran out of time), in the three languages.
+     *
+     * @return array<string, string>
+     */
+    public static function withCoarseNote(mixed $notes): array
+    {
+        $out = is_array($notes) ? $notes : [];
+        foreach (Locales::SUPPORTED as $l) {
+            $line = __('ai_designer.coarse', [], $l);
+            $out[$l] = trim(trim((string) ($out[$l] ?? '')).' '.$line);
+        }
+
+        return $out;
     }
 
     /** The queue killed the job (its timeout, a crash): the page must not wait for ever. */

@@ -3330,5 +3330,6 @@
     "farm.admin.letter.parcel_confirm": "Změnit doručení na balík na stejnou adresu? Zákazník neplatí nic navíc, rozdíl v dopravě je na vás.",
     "farm.admin.letter.was_sent": "Odesláno dopisem :date, bez sledovacího čísla.",
     "farm.admin.letter.done": "Dopis je označený jako odeslaný a zákazník dostal e-mail.",
-    "farm.admin.letter.now_parcel": "Zakázka teď půjde jako balík na stejnou adresu."
+    "farm.admin.letter.now_parcel": "Zakázka teď půjde jako balík na stejnou adresu.",
+    "ai_designer.coarse": "Díl je vykreslený o něco hruběji (jemné vykreslení trvalo příliš dlouho); na tisku to nebude znát."
 }

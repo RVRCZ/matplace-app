@@ -184,3 +184,21 @@ tedy **totéž číslo, které zakázka ukáže ve stavu `awaiting_choices`** (t
 zakázky). V korunách, stránka ji ukáže v měně návštěvníka. Pak je pod dlaždicemi jedna cena s větou „Cena je konečná…“
 (`part.price.note.quote`) a tlačítko **„Objednat za X Kč“** (`part.go.price`). Když farma cenu nedá (přepínač
 `farm.quote_before_slice` vypnutý, zavřená farma, žádný stroj, výpadek), zůstane rozpětí z odhadu a společné slovo tlačítka.
+
+## 9. Hladké kružnice: rozlišení nastavuje dílna (větev `fix/scad-smooth`, 1. 12. 2026 večer)
+
+Roman u prvního ostrého ozubeného kola (24 zubů, modul 1,5): „kolečko není úplně hladké“ – v náhledu fazety na díře i na bocích zubů.
+Ve skriptech nebylo žádné `$fn`/`$fa`/`$fs`, OpenSCAD jel na výchozích `$fa = 12°`, `$fs = 2 mm` (~30 segmentů na kružnici).
+
+- `App\Engines\Scad\ScadResolution::prepare($script)`: před každý renderovaný skript (první návrh, posuvníky, revize, oprava) jde hlavička
+  `$fa = 2; $fs = 0.3;` (kružnice r 20 mm ≈ 180 segmentů; žádné pevné `$fn`, ať malé zaoblení nemá tisíce trojúhelníků) a globální příkazy
+  `$fn = …;`, `$fa = …;`, `$fs = …;` skriptu (samostatný řádek, číslo) se nahradí komentářem – model nemůže rozlišení snížit. `$fn` jako argument
+  (`cylinder(d = 3, $fn = 16)`) zůstává. Uložený skript (stažení `source.scad`, předloha pro revizi a opravu) je modelův beze změny; hlavičku
+  dostává jen render (`RenderScadDesign::renderSmooth`).
+- Čas: `OPENSCAD_TIMEOUT` 120 s zůstává; když jemný render vyprší, job to zkusí ještě jednou s `$fa = 4; $fs = 0.6;` (COARSE) a do `notes` všech
+  tří jazyků připíše větu `ai_designer.coarse` („Díl je vykreslený o něco hruběji…“). Teprve druhé vypršení je oprava modelem jako dřív.
+- Prompt návrháře: nenastavovat `$fn`/`$fa`/`$fs` globálně, `$fn` jako argument jen u drobné díry (< 4 mm) a nikdy pod 24, boky zubů evolventou
+  s ≥ 12 body na bok (příklad `gear.scad` má 14 a už bez `$fn = 96`).
+- Testy: `ScadResolutionTest` (hlavička, co se maže a co zůstává; s nainstalovaným OpenSCADem válec s `$fn = 12` vyjde s > 400 trojúhelníky
+  místo 48 – na PC přeskočeno, ověřeno na serveru), `ScadDesignerTest` (hlavička u prvního renderu i posuvníků, uložený skript bez ní;
+  vypršení → druhý render COARSE, `attempts` 2, věta v notes).
