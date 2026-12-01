@@ -202,3 +202,17 @@ Ve skriptech nebylo žádné `$fn`/`$fa`/`$fs`, OpenSCAD jel na výchozích `$fa
 - Testy: `ScadResolutionTest` (hlavička, co se maže a co zůstává; s nainstalovaným OpenSCADem válec s `$fn = 12` vyjde s > 400 trojúhelníky
   místo 48 – na PC přeskočeno, ověřeno na serveru), `ScadDesignerTest` (hlavička u prvního renderu i posuvníků, uložený skript bez ní;
   vypršení → druhý render COARSE, `attempts` 2, věta v notes).
+
+## 10. Barva dílu drží přes přepočet, revizi i obnovení stránky (větev `fix/part-color-keep`, 1. 12. 2026 večer)
+
+Roman po nasazení hladkosti posunul posuvník u ozubeného kola: model hladký, ale bílý, ač v dlaždici Barva byla hnědá. Reprodukováno
+headless prohlížečem na produkci: kolo ⌀39 × 9 mm se kreslilo jako těleso v barvě filamentu, ⌀39 × 6 mm už prošlo heuristikou „deska“
+(`viewer.ts paintByHeight`: nejmenší rozměr pod 20 % nejdelšího → bílý přechod cedulky, barva filamentu se nenanáší). Druhá vada: po
+obnovení stránky s `?generation=` se barva ze souboru nenačítala (dlaždice ukazovala výchozí hnědou, ne vybranou).
+
+- `Viewer::setGeometry(..., plain)` / `Stage.show({plain})` / `fileResult(file, {plain: true})`: navržený díl je vždy jedno těleso v barvě
+  `setColor()`, nikdy deska ani bronz sochy. `part.ts present()` tak soubor ukazuje.
+- Barva se dědí na serveru: `RenderScadDesign::inheritedColors` zkopíruje `part_colors` ze souboru zdrojové generace (posuvníky i změna
+  slovy) na nový soubor; `GenerationController::scadDesign` vrací `design.color`; stránka ji po načtení (i z adresy) nastaví do dlaždice
+  a vieweru hned, pokud si návštěvník mezitím nevybral jinou (`chosen`), a uloží ji i na novou generaci (`saveColor`).
+- Testy: `PartToolTest::test_the_colour_goes_on_the_file…` (posuvníky i revize dědí barvu, `design.color` ji vrací).

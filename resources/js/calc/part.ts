@@ -23,7 +23,7 @@ interface PartCfg { ask: string; design: string; later: string; color: string; s
 interface Question { key: string; label: string; estimate: number; unit: string; min: number; max: number; step: number; source: string }
 interface Asked { intake: string; ok: boolean; why: string; kind: string; note: string | null; failed: boolean; questions: Question[] }
 interface Param { key: string; label: string; value: number; min: number; max: number; step: number; unit: string; source?: string }
-interface Design { params: Param[]; echoes?: string[]; summary: string; notes: string | null; source_url: string | null }
+interface Design { params: Param[]; echoes?: string[]; summary: string; notes: string | null; source_url: string | null; color?: string | null }
 interface Generation { token: string; status: string; progress: number; error: string | null; kind: string | null; design: Design | null; file: FileInfo | null }
 
 const ROLES = ['part', 'place', 'ruler'] as const;
@@ -312,6 +312,7 @@ export function bootPart(stage: Stage): void {
     // ── the part on the stage ──
     const swatch = $('part-color');
     paintSwatch(swatch, color);
+    let chosen = false;                          // the visitor picked a colour on this page: it beats the one saved on a part that comes
     const paint = (): void => { stage.viewer.setColor(color); };
     const saveColor = (): void => {
         if (!current) return;
@@ -321,7 +322,7 @@ export function bootPart(stage: Stage): void {
     swatch.addEventListener('click', async () => {
         const picked = await pickColor(color);
         if (!picked) return;
-        color = picked; paintSwatch(swatch, color); paint(); saveColor();
+        color = picked; chosen = true; paintSwatch(swatch, color); paint(); saveColor();
     });
 
     /**
@@ -462,9 +463,13 @@ export function bootPart(stage: Stage): void {
         const ready = await stage.untilReady(g.file!);
         if (ready.status !== 'ready') return failed(g);
         dots?.say(t('part.done'), 100);
-        try { await stage.fileResult(ready); } catch { return failed(g); }
+        // a plain solid in the picked colour, however flat (never the sign plate's gradient: a 6 mm gear went white after a slider move, Roman 1 Dec 2026)
+        try { await stage.fileResult(ready, { plain: true }); } catch { return failed(g); }
         await dots?.finish(); dots = null;
         made = ready; current = g; busy = false;
+        // the colour saved on the part (a page opened by its address, a part re-rendered or revised: the new file inherits it) unless the
+        // visitor picked one on this page meanwhile; then the viewer gets it at once and the file of this generation too
+        if (!chosen && g.design?.color && /^#[0-9a-f]{6}$/i.test(g.design.color)) { color = g.design.color.toLowerCase(); paintSwatch(swatch, color); }
         paint(); saveColor();
         renderDims(g);
         priced();

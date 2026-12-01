@@ -348,6 +348,8 @@ class GenerationController extends Controller
             'summary' => ScadDesigner::pick((array) ($d['summary'] ?? []), $locale),
             'notes' => ! empty($d['notes']) ? ScadDesigner::pick((array) $d['notes'], $locale) : null,
             'source_url' => ! empty($d['script']) ? route('api.generate.source', $g->token) : null,
+            // the colour picked for the part (PartController::color, kept on its file and inherited by a re-render): the page shows it again
+            'color' => is_string($hex = $g->resultFile?->tool_params['part_colors']['body']['hex'] ?? null) && preg_match('/^#[0-9a-f]{6}$/i', $hex) ? strtolower($hex) : null,
         ];
     }
 

@@ -157,7 +157,7 @@ class RenderScadDesign implements ShouldQueue
                     'uuid' => $uuid, 'owner_user_id' => $req->owner_user_id, 'anonymous_session_id' => $req->anonymous_session_id,
                     'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
                     'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $req->token, 'status' => ModelFile::STATUS_UPLOADED,
-                    'tool_params' => ['scad' => true],
+                    'tool_params' => ['scad' => true] + self::inheritedColors($req),
                 ]);
                 if ($coarse) {
                     $clean['notes'] = self::withCoarseNote($clean['notes'] ?? null);
@@ -192,6 +192,20 @@ class RenderScadDesign implements ShouldQueue
         $result = $renderer->render(ScadResolution::prepare($script, ScadResolution::COARSE), $values, $abs);
 
         return [$result, $result->ok];
+    }
+
+    /**
+     * The colour the customer picked on the part this one is made from (PartController::color on its file): a render with other
+     * values or a change in words keeps it, so the page shows the part in that colour at once (Roman, 1 Dec 2026).
+     *
+     * @return array<string, mixed>
+     */
+    private static function inheritedColors(GenerationRequest $req): array
+    {
+        $source = $req->source_request_id ? GenerationRequest::find($req->source_request_id) : null;
+        $colors = $source?->resultFile?->tool_params['part_colors'] ?? null;
+
+        return is_array($colors) && $colors !== [] ? ['part_colors' => $colors] : [];
     }
 
     /**

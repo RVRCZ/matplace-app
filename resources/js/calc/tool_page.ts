@@ -43,7 +43,8 @@ export interface ToolCfg {
 export interface PriceConfig { rough: RoughConfig; orientation_profiles: Profile[]; round_to: number; materials: { code: string; density: number }[]; default_material?: string; max_colors?: number }
 export type MenuItem = { heading: string } | { label: string; hint?: string; icon?: string; href?: string; download?: string; run?: () => void | Promise<void> };
 export interface PriceOptions { material?: string; quantity?: number; vase?: boolean; infill?: number; supports?: boolean; subText?: (grams: number, time: string, qty: number) => string }
-export interface Shown { scale?: number; kind?: string | null; regions?: Region[] | null; faces?: FacePaint | null; pieces?: Piece[] | null }
+/** `plain`: a solid in one filament colour whatever its shape (a designed part): no plate gradient, no sculpture bronze */
+export interface Shown { scale?: number; kind?: string | null; regions?: Region[] | null; faces?: FacePaint | null; pieces?: Piece[] | null; plain?: boolean }
 export interface Status { bbox: { x: number; y: number; z: number } | null; pieces?: number; colors?: number; each?: number[][]; extra?: string[] }
 type Replace = Record<string, string | number>;
 
@@ -109,7 +110,7 @@ export class Stage {
 
     /** Shows a model; from the second one on the visitor's own view is kept (numbers change, the camera does not jump). */
     show(geom: BufferGeometry, o: Shown = {}): void {
-        this.viewer.setGeometry(geom, o.scale ?? 1, o.kind ?? null, o.regions ?? null, o.faces ?? null);
+        this.viewer.setGeometry(geom, o.scale ?? 1, o.kind ?? null, o.regions ?? null, o.faces ?? null, o.plain ?? false);
         this.viewer.setPieces(o.pieces ?? null);
         // the bed comes with the first model: under an empty viewer it would be a stray line across the picture
         if (this.first) { this.first = false; this.viewer.keepView(true); if (this.el('tool-bed').getAttribute('aria-pressed') === 'true') this.viewer.setBed({ x: this.cfg.bed.x, y: this.cfg.bed.y, margin: this.cfg.bed.margin }); }
@@ -446,7 +447,7 @@ export class Stage {
      */
     async fileResult(file: FileInfo, o: Shown & { goLabel?: string; partLabel?: (part: string) => string; colored?: boolean } = {}): Promise<void> {
         let geom: BufferGeometry | null = null;
-        if (file.stl_url) { geom = await loadGeometryFromUrl(file.stl_url); this.show(geom, { kind: o.kind ?? file.kind ?? null, faces: o.faces ?? null, regions: o.regions ?? null }); }
+        if (file.stl_url) { geom = await loadGeometryFromUrl(file.stl_url); this.show(geom, { kind: o.kind ?? file.kind ?? null, faces: o.faces ?? null, regions: o.regions ?? null, plain: o.plain ?? false }); }
         this.status({ bbox: file.bbox, pieces: (file.parts ?? []).length || 1 });
         this.fileDownloads(file, o.partLabel);
         this.keepBox(file.keep_url ?? null);
