@@ -257,7 +257,8 @@ final class ModelPainter
         if (! $ok) {
             return null;
         }
-        $palette = array_values(array_map('strtolower', (array) config('engines.paint.auto_palette')));
+        // the faceted look is gold on black, like the bear on the owner's picture (docs/X.md): the report says it was made faceted
+        $palette = array_values(array_map('strtolower', (array) config(isset($report['lowpoly_faces']) ? 'engines.paint.auto_palette_lowpoly' : 'engines.paint.auto_palette')));
         // a name only where there is one, and only when the farm has a machine with three spools: else it goes with the figure
         $named = ($counts[2] ?? 0) > 0 && self::maxColors() >= 3 && count($palette) >= 3;
         if (! $named) {
@@ -326,7 +327,8 @@ final class ModelPainter
     /** The address where a ready model is coloured (this file as the one to paint), null when the tool is not open to the visitor. */
     public static function urlFor(ModelFile $f, ?User $user): ?string
     {
-        if (! $f->isReady() || in_array($f->origin, ['portfolio', 'catalog'], true) || ! ToolVisibility::canOpen($user, self::KIND)) {
+        // a faceted figure has no texture and its colours are fixed (gold, black, gold): nothing to colour by hand
+        if (! $f->isReady() || $f->isLowpoly() || in_array($f->origin, ['portfolio', 'catalog'], true) || ! ToolVisibility::canOpen($user, self::KIND)) {
             return null;
         }
 

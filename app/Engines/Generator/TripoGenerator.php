@@ -47,7 +47,7 @@ final class TripoGenerator implements ImageRestyler, ModelGenerator
     {
         return $this->create('/v3/generation/image-to-model', [
             'file' => $this->upload($imagePath),
-        ] + $this->common($options), 20 + $this->detailCredits($options) + $this->textureCredits());
+        ] + $this->common($options), 20 + $this->detailCredits($options) + $this->textureCredits($options));
     }
 
     /** Front + up to three more sides of the same subject: the "files" array is always [front, left, back, right]. */
@@ -66,7 +66,7 @@ final class TripoGenerator implements ImageRestyler, ModelGenerator
             $files[] = isset($views[$view]) ? $this->upload($views[$view]) : (object) [];
         }
 
-        return $this->create('/v3/generation/multiview-to-model', ['files' => $files] + $this->common($options), 20 + $this->detailCredits($options) + $this->textureCredits());
+        return $this->create('/v3/generation/multiview-to-model', ['files' => $files] + $this->common($options), 20 + $this->detailCredits($options) + $this->textureCredits($options));
     }
 
     private const VIEWS = ['front', 'left', 'back', 'right'];
@@ -99,7 +99,7 @@ final class TripoGenerator implements ImageRestyler, ModelGenerator
             throw new GenerationException('Prompt is too short.');
         }
 
-        return $this->create('/v3/generation/text-to-model', ['prompt' => mb_substr($prompt, 0, 1000)] + $this->common($options), 10 + $this->detailCredits($options) + $this->textureCredits());
+        return $this->create('/v3/generation/text-to-model', ['prompt' => mb_substr($prompt, 0, 1000)] + $this->common($options), 10 + $this->detailCredits($options) + $this->textureCredits($options));
     }
 
     /** The photo redrawn by the image model of Tripo itself (the photo goes to no other provider). */
@@ -194,9 +194,9 @@ final class TripoGenerator implements ImageRestyler, ModelGenerator
         return array_filter([
             'model' => $this->config['model'],
             // the texture colours only the stored raw.glb (the owner, 22 Nov 2026); the printed STL stays geometry
-            'texture' => (bool) ($this->config['texture'] ?? false),
+            'texture' => $this->textured($options),
             // standard | detailed (finer map, same price, slower) | extreme (8K, dearer): tattoos need detailed (23 Nov 2026)
-            'texture_quality' => ! empty($this->config['texture']) ? ($this->config['texture_quality'] ?? null) : null,
+            'texture_quality' => $this->textured($options) ? ($this->config['texture_quality'] ?? null) : null,
             'pbr' => false,
             // UV unwrapping cuts the surface into islands; for printing that means hundreds of open patches
             'export_uv' => false,
@@ -213,10 +213,16 @@ final class TripoGenerator implements ImageRestyler, ModelGenerator
         return $this->quality($options) === 'detailed' ? 20 : 0;
     }
 
-    /** The standard texture costs 10 credits on top. */
-    private function textureCredits(): int
+    /** The texture is asked for as configured, unless the request says geometry only (the faceted look has no use for it). */
+    private function textured(?GenerationOptions $options): bool
     {
-        return empty($this->config['texture']) ? 0 : 10;
+        return $options?->texture === false ? false : (bool) ($this->config['texture'] ?? false);
+    }
+
+    /** The standard texture costs 10 credits on top. */
+    private function textureCredits(?GenerationOptions $options = null): int
+    {
+        return $this->textured($options) ? 10 : 0;
     }
 
     /** What the request asks for (a figure that is smoothed anyway needs no fine fur), else what is configured. */

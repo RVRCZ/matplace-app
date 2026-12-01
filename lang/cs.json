@@ -3331,5 +3331,21 @@
     "farm.admin.letter.was_sent": "Odesláno dopisem :date, bez sledovacího čísla.",
     "farm.admin.letter.done": "Dopis je označený jako odeslaný a zákazník dostal e-mail.",
     "farm.admin.letter.now_parcel": "Zakázka teď půjde jako balík na stejnou adresu.",
-    "ai_designer.coarse": "Díl je vykreslený o něco hruběji (jemné vykreslení trvalo příliš dlouho); na tisku to nebude znát."
+    "ai_designer.coarse": "Díl je vykreslený o něco hruběji (jemné vykreslení trvalo příliš dlouho); na tisku to nebude znát.",
+    "pet.style.lowpoly": "Hranatý",
+    "pet.style.lowpoly.hint": "Jako vystříhaný z papíru: ostré plošky místo hladkého povrchu. Zlatá figurka na černém podstavci.",
+    "figure.style": "Styl",
+    "figure.style.smooth": "Hladký",
+    "figure.style.smooth.hint": "Tak, jak ho model vytvoří: hladký, přirozený povrch.",
+    "figure.style.lowpoly": "Hranatý",
+    "figure.style.lowpoly.hint": "Ostré plošky jako vystříhané z papíru. Figura je zlatá, podstavec černý.",
+    "look.faces": "Hrubost",
+    "look.faces.hint": "Méně plošek = hranatější. Počet plošek figury, kolem kterého se model zjednoduší.",
+    "look.lowpoly.note": "Hranatý model se netexturuje ani nevybarvuje: figura je zlatá, podstavec černý a nápis zlatý.",
+    "look.lowpoly.failed": "Hranatost se u tohoto tvaru nepodařila, figura zůstala hladká.",
+    "look.height": "Výška podstavce",
+    "look.height.hint": "Výška modelu je výška figury, podstavec se přičítá.",
+    "look.height.auto": "automaticky",
+    "look.height.reset": "Vrátit automatickou výšku",
+    "look.stable": "Podstavec je větší kvůli stabilitě."
 }

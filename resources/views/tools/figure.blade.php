@@ -6,7 +6,7 @@
 @endphp
 
 @extends('tools.page', ['tool' => 'figure', 'module' => 'figure', 'lead' => __('figure.lead'), 'available' => $generator, 'unavailable' => __('figure.unavailable'), 'sample' => __('toolpage.sample.minutes'),
-    'sections' => ['photo' => __('toolpage.section.photo'), 'base' => __('toolpage.section.base')]])
+    'sections' => ['photo' => __('toolpage.section.photo'), 'style' => __('toolpage.section.style'), 'base' => __('toolpage.section.base')]])
 
 @push('head')
 <script>
@@ -54,6 +54,22 @@
         <span id="figure-tips-by-kind" hidden data-bust="{{ __('figure.photo_tips') }}" data-figure="{{ __('figure.photo_tips.figure') }}"></span>
     </x-tool-section>
 
+    {{-- the look of the model (Roman, 1 Dec 2026, a gold faceted bear on a black base): smooth as the generator makes it, or faceted --}}
+    <x-tool-section id="style" :title="__('toolpage.section.style')">
+        <fieldset>
+            <legend class="sr-only">{{ __('figure.style') }}</legend>
+            <div class="grid gap-2" role="radiogroup">
+                @foreach(['smooth', 'lowpoly'] as $i => $style)
+                    <label class="{{ $choice }} flex items-start gap-3 p-3 text-left">
+                        <input type="radio" name="style" value="{{ $style }}" @checked($i === 0) class="mt-1 h-4 w-4 accent-ink">
+                        <span><span class="block font-medium">{{ __('figure.style.'.$style) }}</span><span class="block text-sm font-normal text-muted">{{ __('figure.style.'.$style.'.hint') }}</span></span>
+                    </label>
+                @endforeach
+            </div>
+        </fieldset>
+        @include('tools._look_controls', ['part' => 'faces'])
+    </x-tool-section>
+
     <x-tool-section id="base" :title="__('toolpage.section.base')">
         <label class="lbl">{{ __('figure.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.bust_target_mm', 110) }} mm</span>
             <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.bust_target_mm', 110) }}" class="mt-1 w-full accent-ink">
@@ -76,6 +92,7 @@
                     </label>
                 @endforeach
             </div>
+            @include('tools._look_controls', ['part' => 'height'])
             <div id="figure-plaque" class="mt-3 grid gap-3">
                 <label class="lbl">{{ __('figure.pedestal.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('figure.pedestal.name_ph') }}"></label>
                 <label id="figure-dedication" class="lbl hidden">{{ __('figure.pedestal.dedication') }}<input name="pedestal_dedication" maxlength="40" class="field" placeholder="{{ __('figure.pedestal.dedication_ph') }}"></label>

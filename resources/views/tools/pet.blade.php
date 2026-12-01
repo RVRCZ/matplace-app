@@ -90,6 +90,7 @@
             </div>
             <p class="mt-2 text-xs text-muted">{{ __('pet.roughness.hint') }}</p>
         </fieldset>
+        @include('tools._look_controls', ['part' => 'faces'])
     </x-tool-section>
 
     <x-tool-section id="base" :title="__('toolpage.section.base')">
@@ -112,6 +113,7 @@
             <label class="lbl mt-3">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
                 <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
             </label>
+            @include('tools._look_controls', ['part' => 'height'])
             <p id="pet-base-note" class="mt-2 hidden text-xs text-ink">{{ __('pet.base.miniature') }}</p>
             <p id="pet-base-none" class="tool-warn mt-2 hidden text-sm">{{ __('pet.base.none.hint') }}</p>
             <p class="mt-2 text-xs text-muted">{{ __('pet.base.hint') }}</p>

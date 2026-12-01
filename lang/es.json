@@ -3331,5 +3331,21 @@
     "farm.admin.letter.was_sent": "Enviado por carta :date, sin número de seguimiento.",
     "farm.admin.letter.done": "La carta está marcada como enviada y el cliente ha recibido un e-mail.",
     "farm.admin.letter.now_parcel": "El pedido saldrá como paquete a la misma dirección.",
-    "ai_designer.coarse": "La pieza está dibujada algo más gruesa (el renderizado fino tardó demasiado); en la impresión no se notará."
+    "ai_designer.coarse": "La pieza está dibujada algo más gruesa (el renderizado fino tardó demasiado); en la impresión no se notará.",
+    "pet.style.lowpoly": "Facetado",
+    "pet.style.lowpoly.hint": "Como recortado en papel: facetas marcadas en lugar de una superficie lisa. Figura dorada sobre una base negra.",
+    "figure.style": "Estilo",
+    "figure.style.smooth": "Liso",
+    "figure.style.smooth.hint": "Tal como lo crea el modelo: una superficie lisa y natural.",
+    "figure.style.lowpoly": "Facetado",
+    "figure.style.lowpoly.hint": "Facetas marcadas como recortadas en papel. La figura es dorada y la base negra.",
+    "look.faces": "Tosquedad",
+    "look.faces.hint": "Menos facetas = más angular. Aproximadamente a cuántas facetas se reduce la figura.",
+    "look.lowpoly.note": "Un modelo facetado no lleva textura ni colores propios: la figura es dorada, la base negra y el nombre dorado.",
+    "look.lowpoly.failed": "El aspecto facetado no funcionó con esta forma, la figura quedó lisa.",
+    "look.height": "Altura de la base",
+    "look.height.hint": "La altura del modelo es la de la figura, la base se suma.",
+    "look.height.auto": "automática",
+    "look.height.reset": "Volver a la altura automática",
+    "look.stable": "La base es más grande por estabilidad."
 }

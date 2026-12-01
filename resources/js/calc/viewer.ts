@@ -50,6 +50,8 @@ export class Viewer {
     private paints = new Map<string, MeshStandardMaterial>();
     // generated busts and figures: light bronze and smooth shading, so the preview reads as a small sculpture, not as facets
     private sculptureMaterial = new MeshStandardMaterial({ color: 0xc98f5a, roughness: 0.42, metalness: 0.25, flatShading: false });
+    // the faceted (low-poly) figure: gold like the bear it is made after, every triangle shaded on its own
+    private facetMaterial = new MeshStandardMaterial({ color: 0xd4a531, roughness: 0.4, metalness: 0.35, flatShading: true });
     // plates (signs, reliefs, lithophanes): colour follows the height, so letters and pictures read like a two-colour print
     private plateMaterial = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, flatShading: true, vertexColors: true });
     private xray = false;
@@ -118,7 +120,7 @@ export class Viewer {
      * faces: one number per triangle of the file and the colours they stand for; the triangles keep their order
      */
     /** `plain`: one solid in the filament colour of setColor(), whatever its shape or kind – never the plate's gradient nor the sculpture's bronze (a designed part) */
-    setGeometry(geom: BufferGeometry, scale = 1, kind: string | null = null, regions: Region[] | null = null, faces: FacePaint | null = null, plain = false): void {
+    setGeometry(geom: BufferGeometry, scale = 1, kind: string | null = null, regions: Region[] | null = null, faces: FacePaint | null = null, plain = false, flat = false): void {
         if (this.mesh) {
             this.scene.remove(this.mesh);
             this.mesh.geometry.dispose();
@@ -133,7 +135,14 @@ export class Viewer {
         this.dropPreview();
         if (this.grid) this.scene.remove(this.grid);
         const painted = !!faces && paintByFaces(geom, faces);
-        const sculpture = !plain && kind === 'generated' && !regions?.length && !painted;
+        // `flat`: a faceted figure keeps its facets: no welded vertices, no smooth normals, no crease pass (a normal per triangle)
+        const facets = flat && !plain && !regions?.length && !painted;
+        const sculpture = !facets && !plain && kind === 'generated' && !regions?.length && !painted;
+        if (facets) {
+            geom.deleteAttribute('normal');
+            if (geom.index) geom = geom.toNonIndexed();
+            geom.computeVertexNormals();
+        }
         if (sculpture) {
             // STL has no shared vertices; weld them so the normals blend across faces
             geom.deleteAttribute('normal');
@@ -149,13 +158,13 @@ export class Viewer {
         // a designed part is a plain solid however flat it is (a thin gear is no sign plate; Roman, 1 Dec 2026: the gear went white after a slider move)
         const plate = !plain && !filament && !regions?.length && paintByHeight(geom, kind === 'lithophane', kind === 'qr');
         // the plate is drawn in facets, as it was; the bust got its smooth normals above
-        if (!plate && !sculpture) creaseNormals(geom, CREASE_DEGREES);
+        if (!plate && !sculpture && !facets) creaseNormals(geom, CREASE_DEGREES);
         const looks = new Set((painted ? [] : regions ?? []).map((r) => lookOf(r.color)));
         this.look = looks.size === 1 ? [...looks][0] : 'solid';
         geom.clearGroups();
         // Z-up files (all print formats) → three.js Y-up
-        this.mesh = new Mesh(geom, filament ? this.paintOf(this.look) : plate ? this.plateMaterial : sculpture ? this.sculptureMaterial : this.material);
-        this.frontal = sculpture;
+        this.mesh = new Mesh(geom, filament ? this.paintOf(this.look) : plate ? this.plateMaterial : facets ? this.facetMaterial : sculpture ? this.sculptureMaterial : this.material);
+        this.frontal = sculpture || facets;
         this.mesh.rotation.x = -Math.PI / 2;
         this.tilt = 0;
         if (this.turned) this.mesh.rotation.y = Math.PI;        // a model that comes while the back is on show is shown from the back too
@@ -766,7 +775,7 @@ export class Viewer {
         if (!this.mesh) return false;
         const painted = !!faces && paintByFaces(this.mesh.geometry, faces);
         // a plate was drawn in facets until now; in a filament's colours it is shaded like everything else
-        if (this.mesh.material !== this.sculptureMaterial) creaseNormals(this.mesh.geometry, CREASE_DEGREES);
+        if (this.mesh.material !== this.sculptureMaterial && this.mesh.material !== this.facetMaterial) creaseNormals(this.mesh.geometry, CREASE_DEGREES);
         this.mesh.geometry.clearGroups();
         // the layers of one print in several filaments: the finish of the colour the model had as a whole
         this.mesh.material = painted ? this.paintOf(this.look = this.plainLook) : this.material;
@@ -831,7 +840,7 @@ export class Viewer {
         if (!on) {
             const p = this.printing!;
             this.printing = null;
-            [this.material, this.sculptureMaterial, this.plateMaterial, ...this.paints.values(), this.mesh?.material as Material | undefined]
+            [this.material, this.sculptureMaterial, this.facetMaterial, this.plateMaterial, ...this.paints.values(), this.mesh?.material as Material | undefined]
                 .forEach((m) => { if (m && m.clippingPlanes) { m.clippingPlanes = null; m.needsUpdate = true; } });
             this.printSides.forEach((side, m) => { m.side = side; m.needsUpdate = true; });
             this.printSides.clear();
@@ -942,7 +951,7 @@ export class Viewer {
         this.baseMaterial = this.mesh ? (this.mesh.material as Material) : null;
         if (this.mesh && !this.mesh.geometry.index) {
             const col = this.mesh.geometry.getAttribute('color');
-            const coloured = this.mesh.material !== this.material && this.mesh.material !== this.sculptureMaterial;
+            const coloured = this.mesh.material !== this.material && this.mesh.material !== this.sculptureMaterial && this.mesh.material !== this.facetMaterial;
             this.baseCol = col && coloured ? new Float32Array(col.array as Float32Array) : null;
         }
         if (this.bed) this.drawBed();
@@ -1020,7 +1029,7 @@ export class Viewer {
         if (this.colored) return;
         const mesh = this.mesh;
         const pos = mesh?.geometry.getAttribute('position');
-        if (!mesh || !pos || mesh.geometry.index || !this.baseMaterial || this.baseMaterial === this.sculptureMaterial) return;
+        if (!mesh || !pos || mesh.geometry.index || !this.baseMaterial || this.baseMaterial === this.sculptureMaterial || this.baseMaterial === this.facetMaterial) return;
         const beyond = this.bed && this.bedCheck ? this.beyondBed() : null;
         this.over = !!beyond;
         mesh.geometry.clearGroups();
@@ -1124,7 +1133,7 @@ export class Viewer {
     /** See-through walls (35 %): what is inside a hollow thing. */
     setXray(on: boolean): void {
         this.xray = on;
-        [this.material, this.sculptureMaterial, this.plateMaterial, ...this.paints.values()].forEach((m) => this.dim(m));
+        [this.material, this.sculptureMaterial, this.facetMaterial, this.plateMaterial, ...this.paints.values()].forEach((m) => this.dim(m));
     }
 
     /** A fixed view, reached in 300 ms; the distance and what is looked at stay. */
