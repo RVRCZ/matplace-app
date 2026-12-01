@@ -165,7 +165,8 @@
 @section('stage')
 @if($foldMore)
     {{-- the machine refused the design (param.ts showError): said at once, with the way that costs nobody's time: our own model --}}
-    <div id="charm-refused" class="note-warn hidden text-sm" role="status">
+    <div id="charm-refused" class="note-warn hidden text-sm" role="alert">
+        <p data-reason class="font-medium"></p>
         <p>{{ __('param.charm.refused') }}</p>
         <p class="mt-1"><a href="{{ route('home') }}" class="font-medium text-ink underline underline-offset-4">{{ __('param.charm.refused.upload') }}</a></p>
     </div>
@@ -230,6 +231,7 @@
                     @include('tools._num', ['key' => $key, 'f' => $f, 'label' => $label($key), 'unit' => $unit($key), 'when' => $whenOf($key)])
                 @endforeach
             </div>
+            @unless($foldMore)
             <details class="text-sm" id="shape-adjust">
                 <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('param.shape.adjust') }}</summary>
                 <div class="mt-3 grid gap-3">
@@ -239,8 +241,10 @@
                     @endforeach
                 </div>
             </details>
+            @endunless
         @endif
 
+        @php ob_start(); @endphp
         @if($texts || ($artwork && $family !== 'shape'))
             {{-- (the phone stand takes a picture only for a shape cut out of its rest or for the silhouette type) --}}
             <fieldset @if($kind === 'phone_stand') data-when="cutout=shape|style=silhouette" @endif>
@@ -285,6 +289,8 @@
                 @endif
             </fieldset>
         @endif
+        @php $textsHtml = ob_get_clean(); @endphp
+        @unless($foldMore){!! $textsHtml !!}@endunless
         @if($kind === 'qr')
             {{-- a tick of the input step after the fields it goes with (the hidden network; the picture tools draw theirs above) --}}
             @foreach($flagsAt('input') as $flag)
@@ -365,6 +371,14 @@
                 @endforeach
             </fieldset>
         @endforeach
+        @if($foldMore)
+            {{-- the name lines, the second line and the symbols: with a picture they are an extra (closed), with "With a name" the line is
+                 there at once (param.ts opens it when the picture goes away) --}}
+            <details id="charm-name" class="text-sm">
+                <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('param.charm.name.add') }}</summary>
+                <div class="mt-3">{!! $textsHtml !!}</div>
+            </details>
+        @endif
         @if($design)
             {{-- the thing in the customer's own words: the designer sets the type and the sizes, the preview shows what came of it.
                  Hidden until the script is there: without it the page works as it always did. --}}

@@ -235,6 +235,31 @@ class CharmPriceTest extends TestCase
         $this->assertStringContainsString('Zatím nic neobjednáváte ani neplatíte.', __('param.go.hint.priced'));
     }
 
+    public function test_the_charm_page_has_the_font_picker_no_raw_keys_and_the_tvar_step_in_order(): void
+    {
+        $this->farmOffered();
+        foreach (['/tools/charm', '/en/tools/charm', '/es/tools/charm'] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            // not one untranslated key on the page (the typeface once came out as param.o.montserrat)
+            $this->assertDoesNotMatchRegularExpression('/\bparam\.(o|c|f)\./', strip_tags(preg_replace('/<script\b.*?<\/script>/s', '', $html)), $path);
+            // the typeface in the folded settings is the picker with the faces drawn in themselves
+            $fold = substr($html, strpos($html, 'id="tool-more"'));
+            $this->assertStringContainsString('data-font-picker', $fold, $path);
+            $this->assertStringNotContainsString('name="c-typeface"', substr($html, 0, strpos($html, 'id="tool-more"')), $path);
+            // "Tvar": start, picture, shape tiles, then the name lines (a closed disclosure), "Upravit fotku" is gone from the step
+            $step = substr($html, strpos($html, 'id="sec-input"'), strpos($html, 'id="sec-eyelet"') - strpos($html, 'id="sec-input"'));
+            $this->assertLessThan(strpos($step, 'data-choice="body"'), strpos($step, 'id="param-artwork-open"'), $path);
+            $this->assertLessThan(strpos($step, 'id="charm-name"'), strpos($step, 'data-choice="body"'), $path);
+            $this->assertLessThan(strpos($step, 'data-text="line1"'), strpos($step, 'id="charm-name"'), $path);
+            $this->assertStringNotContainsString('id="shape-adjust"', $html, $path);
+            $this->assertStringNotContainsString('data-text="line1"', substr($html, strpos($html, 'id="tool-more"')), $path);
+            // a refusal is ONE box with the reason and the two ways on, and the link leads to the page that takes a model
+            $this->assertSame(1, substr_count($html, 'id="charm-refused"'), $path);
+            $this->assertStringContainsString('data-reason', $html);
+        }
+        $this->get('/')->assertOk()->assertSee('.stl', false);
+    }
+
     public function test_the_admin_saves_the_bands_and_empty_means_none(): void
     {
         $admin = User::factory()->create();

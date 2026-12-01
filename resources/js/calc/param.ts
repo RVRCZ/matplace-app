@@ -162,8 +162,16 @@ export function bootParam(stage: Stage): void {
 
     const showError = (msg: string | null): void => {
         stage.error(msg);
-        document.getElementById('charm-refused')?.classList.toggle('hidden', !msg || msg === t('param.text_required'));
-        stage.go({ disabled: !!msg });
+        // the charm says a refusal in ONE box: the engine's reason, then the two ways on; the red box stays for the other messages
+        const refused = document.getElementById('charm-refused');
+        const real = !!msg && msg !== t('param.text_required');
+        if (refused) {
+            refused.classList.toggle('hidden', !real);
+            const why = refused.querySelector('[data-reason]');
+            if (why) why.textContent = real ? (msg ?? '') : '';
+        }
+        if (refused && real) stage.error(null);
+        stage.go({ disabled: !!msg, ...(refused && real && cfg.i18n['param.go.print'] ? { label: t('param.go.print') } : {}) });
     };
 
     /** Facts the tool measured (outer and inner size, a cell, what it fits…): rows under the status line. */
@@ -578,7 +586,17 @@ export function bootParam(stage: Stage): void {
         });
     };
 
+    // the charm's name lines: closed with a picture, open at once without one (the start "With a name")
+    let nameHadPicture: boolean | null = null;
+    const syncName = (): void => {
+        const d = document.getElementById('charm-name') as HTMLDetailsElement | null;
+        if (!d || !!artwork === nameHadPicture) return;
+        nameHadPicture = !!artwork;
+        d.open = !artwork || [...d.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
+    };
+
     const refresh = async (): Promise<void> => {
+        syncName();
         if (asking) {
             const worded = [...form.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
             if (!artwork && !worded) { valid = false; stage.go({ disabled: true }); showAsk(); return; }
