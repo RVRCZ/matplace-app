@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'Velká socha z fotky nebo modelu, až 3 metry (3D tisk na zakázku)',
+    'title' => 'Velká socha z fotky nebo modelu až 3 m (3D tisk)',
     'description' => 'Postava z fotky, vlastního 3D modelu nebo dřívějšího návrhu, vysoká od 50 cm do 3 metrů. Zvětšíme ji, rozřežeme na očíslované díly s kolíky a hned vidíte cenu.',
     'h1' => 'Velká socha z fotky nebo modelu, až 3 metry vysoká',
     'intro' => [

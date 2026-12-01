@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'Estatua gigante a partir de una foto o un modelo, hasta 3 metros (impresión 3D a medida)',
+    'title' => 'Estatua gigante de foto o modelo, hasta 3 m (impresión 3D)',
     'description' => 'Una figura a partir de una foto, de tu modelo 3D o de un diseño anterior, de 50 cm a 3 metros. La ampliamos, la cortamos en piezas numeradas con clavijas y ves el precio al instante.',
     'h1' => 'Estatua gigante a partir de una foto o un modelo, hasta 3 metros',
     'intro' => [

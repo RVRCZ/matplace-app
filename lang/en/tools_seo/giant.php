@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'Giant statue from a photo or a model, up to 3 metres (custom 3D printing)',
+    'title' => 'Giant statue from a photo or model, up to 3 m (3D print)',
     'description' => 'A figure from a photo, your own 3D model or an earlier design, from 50 cm to 3 metres tall. We enlarge it, cut it into numbered pieces with pins and show the price at once.',
     'h1' => 'Giant statue from a photo or a model, up to 3 metres tall',
     'intro' => [
