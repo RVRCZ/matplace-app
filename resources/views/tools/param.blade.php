@@ -76,6 +76,12 @@
         // the step "Decoration" comes right after what the product is made from
         $sections = array_merge(array_slice($sections, 0, $hasInput ? 1 : 0, true), ['decor' => __('param.decor.title')], array_slice($sections, $hasInput ? 1 : 0, null, true));
     }
+    // the charm follows the shared page pattern (docs/prompts/spolecny-vzor-peti-cest.md): shape, size, colours in view, the
+    // decoration, the material and the number of pieces in ONE folded "More settings" (closed; the steps still open it)
+    $foldMore = $kind === 'charm' && $decorated;
+    if ($foldMore) {
+        $sections = array_merge(array_diff_key($sections, ['decor' => 1]), ['decor' => $sections['decor']]);
+    }
     // steps only this tool has (ParametricGenerator::SECTIONS: id → the step it follows), and its own names for the common ones
     $extra = \App\Domain\Tools\ParametricGenerator::SECTIONS[$kind] ?? [];
     if ($extra) {
@@ -111,6 +117,12 @@
 @endphp
 
 @extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
+
+@if($kind === 'charm' && \App\Support\NextStep::direct($tool ?? $kind))
+    {{-- the main button: "Order for X" once a band prices the piece (param.ts), else "Go to printing" (the shared pattern's words) --}}
+    @section('go-label'){{ __('param.go.print') }}@endsection
+    @php $i18n += ['param.go.buy' => __('param.go.buy'), 'param.go.print' => __('param.go.print')]; @endphp
+@endif
 
 @push('head')
 <script>
@@ -379,14 +391,6 @@
         @include('tools._section', ['step' => $step])
     @endforeach
 
-    {{-- decorations: a text, a relief from a photo or a logo on the front or the back (resources/js/calc/decor.ts draws the panel) --}}
-    @if($decorated)
-    <x-tool-section id="decor" :title="$sections['decor']">
-        <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
-        <div id="decor-panel" class="space-y-3"></div>
-    </x-tool-section>
-    @endif
-
     {{-- 2 · sizes: the main ones with a slider (and a handle in the viewer), the rest under "more" --}}
     <x-tool-section id="size" :title="$sections['size']">
         @foreach($plainChoices as $key => $options)
@@ -563,6 +567,18 @@
         {{-- the slicer project straight from here: the design is saved and the printer picker opens --}}
         <button id="param-3mf" type="button" class="hidden">{{ __('param.download.project') }}</button>
     </x-tool-section>
-    {{-- 4 · the print, material and how many: the last step of every tool, drawn by tools/page.blade.php --}}
+    {{-- decorations: a text, a relief from a photo or a logo on the front or the back (resources/js/calc/decor.ts draws the panel) --}}
+    @if($foldMore)
+    <details id="tool-more" class="card mt-3 p-4 [&>summary]:cursor-pointer">
+        <summary class="text-base font-semibold text-ink">{{ __('param.more.title') }}</summary>
+        <div class="mt-3">
+    @endif
+    @if($decorated)
+    <x-tool-section id="decor" :title="$sections['decor']">
+        <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
+        <div id="decor-panel" class="space-y-3"></div>
+    </x-tool-section>
+    @endif
+    {{-- 4 · the print, material and how many: the last step of every tool, drawn by tools/page.blade.php (which also closes the fold of the charm) --}}
 </form>
 @endsection

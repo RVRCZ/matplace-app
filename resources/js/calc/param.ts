@@ -16,6 +16,8 @@ import { partLabel as sharedPartLabel } from './parts';
 import { bootDecor, DecorCfg, DecorFace, DecorPlaced } from './decor';
 
 interface Cfg {
+    /** price bands of the charm in the visitor's currency, per number of pieces (App\Domain\Farm\CharmPrice::forPage); absent = no price shown */
+    charmPrices?: { tolerance: number; bands: [number, string[]][] };
     kind: string; family: string | null; familyWhen?: { rule: string; family: string } | null; sample: string | null; preset: string | null; captioned: boolean; preview: string; create: string; home: string; locale: string; artworkUrl: string; files: string; from: string | null;
     decor: Omit<DecorCfg, 'library' | 'file'> | null;  // the tool takes decorations: the limits of the panel "Decoration"
     design: { url: string; tool: string } | null;      // the page has the field "describe what it should look like"
@@ -203,9 +205,22 @@ export function bootParam(stage: Stage): void {
         el.classList.toggle('hidden', !on); el.classList.toggle('grid', on);
     };
 
+    let saving = false;      // the design is being saved: the button says so, the price label stays out of it
+    // "Order for X" on the main button while a saved band prices the piece by its longest side (the same rule as the order:
+    // up to the band's limit plus the tolerance); over the last band, or without bands, the label stays "Go to printing"
+    const charmLabel = (qty: number): void => {
+        const bands = cfg.charmPrices;
+        if (!bands || !lastMeta || saving) return;
+        const size = Math.max(lastMeta.bbox.x, lastMeta.bbox.y, lastMeta.bbox.z);
+        const hit = bands.bands.find(([upTo]) => size <= upTo * (1 + bands.tolerance) + 1e-6);
+        const text = hit && qty <= hit[1].length ? t('param.go.buy', { price: hit[1][qty - 1] }) : t('param.go.print');
+        stage.go({ label: text });
+    };
+
     const renderPrice = (): void => {
         if (!lastMeta) return;
         const qty = Math.max(1, Math.min(1000, Number(($('param-qty') as HTMLInputElement).value) || 1));
+        charmLabel(qty);
         // a plain vase is priced the way it will be printed: one spiralled wall, no infill (the calculator gets the same hint)
         const vaseMode = cfg.kind === 'vase' && (params().purpose ?? 'vase') === 'vase';
         stage.price(cfg.config, { volume_mm3: lastMeta.volume_mm3, area_mm2: lastMeta.area_mm2 }, {
@@ -1537,11 +1552,12 @@ export function bootParam(stage: Stage): void {
     // the design is saved (our own geometry, free) and opens in the calculation; "download" opens the printer picker there
     const save = async (download: boolean): Promise<void> => {
         if (!valid) return;
+        saving = true;
         const label = stage.el('tool-go-label').textContent ?? '';
         stage.go({ disabled: true, ...(download ? {} : { label: t('param.creating') }) });
         try {
             const res = await fetch(cfg.create, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ kind: cfg.kind, params: params() }) });
-            if (!res.ok) { showError(await errorOf(res)); stage.go({ disabled: false, label }); return; }
+            if (!res.ok) { saving = false; showError(await errorOf(res)); stage.go({ disabled: false, label }); return; }
             const body = await res.json();
             // what the colours of the parts are travels on as a note: the farm and a printer read it with the order
             const rows = partRows();
@@ -1556,7 +1572,7 @@ export function bootParam(stage: Stage): void {
             // straight to the order where the page does that, else (and for a download) the calculator as before (Stage.leave)
             await stage.leave(`${cfg.home}?${q}`, label);
         } catch {
-            showError(t('param.failed')); stage.go({ disabled: false, label });
+            saving = false; showError(t('param.failed')); stage.go({ disabled: false, label });
         }
     };
     stage.go({ run: () => save(false), disabled: true });

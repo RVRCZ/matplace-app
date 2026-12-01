@@ -588,7 +588,7 @@ export class Stage {
         const mark = (id: string): void => links.forEach((l) => l.setAttribute('aria-current', l.dataset.nav === id ? 'true' : 'false'));
         mark(sections[0].dataset.section!);
         // a step switches its section inside the panel; the browser's own jump to the anchor (and the page) stays out of it
-        links.forEach((l) => l.addEventListener('click', (e) => { e.preventDefault(); const id = l.dataset.nav!; revealIfHidden(document.getElementById(`sec-${id}`), 'start'); mark(id); }));
+        links.forEach((l) => l.addEventListener('click', (e) => { e.preventDefault(); const id = l.dataset.nav!; document.getElementById(`sec-${id}`)?.closest('details')?.setAttribute('open', ''); revealIfHidden(document.getElementById(`sec-${id}`), 'start'); mark(id); }));
         const seen = new Map<string, number>();
         const io = new IntersectionObserver((entries) => {
             entries.forEach((e) => seen.set((e.target as HTMLElement).dataset.section!, e.isIntersecting ? e.intersectionRatio : 0));
@@ -603,6 +603,7 @@ export class Stage {
     reveal(sectionId: string, target: HTMLElement | null = null): void {
         const el = target ?? document.getElementById(`sec-${sectionId}`);
         if (!el) return;
+        el.closest('details')?.setAttribute('open', '');      // a section in the folded "More settings" opens it
         revealIfHidden(el);   // inside the panel on lg (it scrolls itself); only when it is not already in view
         el.animate([{ boxShadow: '0 0 0 3px rgb(201 71 20 / 0.55)' }, { boxShadow: '0 0 0 3px rgb(201 71 20 / 0)' }], { duration: 1200, easing: 'ease-out' });
     }

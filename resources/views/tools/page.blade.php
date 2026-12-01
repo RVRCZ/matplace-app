@@ -107,6 +107,7 @@
                     </div>
                 </x-tool-section>
             @endif
+            @if(! empty($foldMore))</div></details>@endif
         @endunless
     </div>
 
@@ -190,7 +191,7 @@
                      figure pages after a change that needs a new model, 15 Nov 2026); the phone has its copy in the bar below --}}
                 <button type="button" data-again class="btn-secondary w-full gap-1.5 sm:w-auto max-lg:hidden" hidden></button>
                 {{-- on a phone the way on is the bar fixed to the bottom (x-action-bar below), which mirrors this button; the button itself stays for lg --}}
-                <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">{{ \App\Support\NextStep::text('param.go', [], $tool) }}</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
+                <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
             </div>
             <p data-again-why class="w-full text-xs text-ink max-lg:hidden" hidden></p>
             <p class="w-full text-xs text-muted">@hasSection('price-note')@yield('price-note')@else{{ \App\Support\NextStep::text('param.go.hint', [], $tool) }}@endif</p>
