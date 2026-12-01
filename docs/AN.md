@@ -1867,6 +1867,10 @@ B nástroj → zakázka, C náhled motivem nahoru.
 
 ### 26.1 A: každá nová zakázka čeká na volby (`farm.slice_on_demand`)
 
+> **Od 1. 12. 2026 (§27):** s přepínačem `farm.quote_before_slice` (výchozí zapnuto) čekající zakázka tlačítko
+> „Spočítat cenu“ nemá: cenu ukazuje hned z odhadu, je závazná, platí se rovnou z voleb a řez proběhne až po zaplacení.
+> Co je popsané níž, platí dál s vypnutým `quote_before_slice`.
+
 - **Přepínač** `config/farm.php` `slice_on_demand` (env `FARM_SLICE_ON_DEMAND`, výchozí **zapnuto**). Zapnuto:
   `OrderService::create` založí každou zakázku tisku ve stavu `awaiting_choices` a `PrepareFarmOrder` nespustí.
   `big_model` si nechává svůj význam (odhad doby řezu, restart během řezu) a malému modelu se nenastavuje; událost
@@ -1987,3 +1991,117 @@ zakázky ukazuje dál polohu tisku.
 Žádná migrace. `npm run build`, `config:cache`. Přepínač je zapnutý, dokud `.env` neřekne `FARM_SLICE_ON_DEMAND=false`.
 Po nasazení: z podtácku na produkci projít nástroj → zakázka → „Spočítat cenu“ se skutečným slicerem; ve
 `/admin/stats/funnel` cesta `order` má nový popis třetího kroku.
+
+## 27. Cena před řezem, řez po zaplacení (větev `feature/preslice-quote`, 1. 12. 2026)
+
+Zadání `docs/prompts/cena-pred-rezem.md` (Roman 1. 12. 2026: „Nikdo nechce čekat… Jak na cenu skoro hned a po objednání
+dořezat a spustit?“, rozhodnuto „Sjednotit“, `docs/prompts/spolecny-vzor-peti-cest.md` §3). **Cena je známá hned
+a závazná, zákazník zaplatí, řez proběhne až po zaplacení a tisk se spustí sám.** Soubor z hlavní strany jde rovnou do
+zakázky.
+
+### 27.1 Odhad minut a gramů bez řezu (`App\Domain\Farm\PreSliceQuote`)
+
+Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
+
+- **Gramy** z `RoughEstimator::estimate` (objem a povrch souboru, kvalita, výplň podle pevnosti nebo pokročilého pole,
+  měřítko × jednotka). Skutečné / odhad: medián 1,01, p10–p90 0,86–1,23. Hustota druhu je farmy (`FarmMaterial::density`,
+  poměrem ke katalogu kalkulace). Podpěry `auto` přidají `support_factor` (1,12) poměrem `s` (níž).
+- **Minuty** z RoughEstimatoru jsou pro farmu moc nízké (medián 1,46×), proto vlastní vzorec nafitovaný na našich tiscích:
+  `minuty = exp(0,50 + 0,48·ln g + 0,15·ln h + 0,28·ln a + 0,27·s + rodina + kvalita)`; g = gramy jednoho kusu,
+  h = výška při tisku v mm (`check.dims.z`, před přípravou box souboru × měřítko), a = povrch jednoho kusu v cm²,
+  s = podpěry (vypnuté 0; `auto` rampa podílu převisů 5 % → 0, 30 % → 1 z poslední kalkulace souboru, bez údaje 0,5);
+  rodina podle prefixu `FarmPrinter::key` (kobra-x +0,09, core-one +0,16, kobra-3-max −0,10, jiné 0); kvalita fine +0,54,
+  standard +0,12, draft 0. Více kusů = × kusů (minuty i gramy).
+- **Koeficienty** jsou v `config/farm.php` `quote.minutes` (a `quote.overhang_share`, `quote.supports_unknown`), doladí se
+  bez kódu. Přesnost v korunách (zadání): polovina zakázek do ±10 Kč, devět z deseti mezi −66 a +35 Kč (medián 199 Kč).
+- Cena se skládá **stejnou funkcí** jako po řezu: `OrderService::quoteFor` = `priceFor` nad odhadem (na kopii zakázky, každá
+  barva svůj stroj a druh), takže pásma sošek (`StatuePrice`), slevové kódy, odměna designéra a doprava platí beze změny.
+  `applyQuote` odhad a cenu uloží na čekající zakázku (`est_minutes`, `est_grams`, `price` s `price['quote'] =
+  {minutes, grams, inputs}`), žádná migrace.
+
+### 27.2 Průběh zakázky
+
+1. **Stránka zakázky v `awaiting_choices` ukazuje cenu hned** (`OrderController::describe`: `quote: true`, `price`, `total`,
+   `minutes`, `grams`, `shipping`, `colors[].price` z odhadu, `colors[].sliced` všude true, `estimate` null i u velkého
+   modelu). Žádné „Spočítat cenu“, žádné rozpětí, žádná poznámka `#farm-await-note`; pod cenou „Cena je konečná. Po
+   zaplacení model připravíme k tisku a tisk se spustí sám.“ (`farm.order.price_final`), stav „Připraveno k objednání“,
+   podpěry „kde budou potřeba“. Text kroku: „Cena se mění hned podle vaší volby“ (`step_material_hint_quote`).
+2. **Změna volby** (kvalita, pevnost, podpěry, kusy, rozměr, jednotky, pokročilé, po dílech) pošle po 350 ms tentýž
+   `reslice` jako dřív; u ceněné zakázky server volby jen uloží a vrátí stav s novou cenou (`OrderService::reslice`,
+   `quoting`): nic neřeže, `slice_run` zůstává 0, nepočítá se do denního limitu, uzavřená farma nevadí. Mezitím je cena
+   zešedlá a platba počká (`farm.ts requote`, `payBlocker`); nová cena dostane prstenec. Barva cenu mění bez dotazu
+   (každá barva má svou cenu). `stalePrice`/„Přepočítat cenu“ zůstává jen pro zakázku, která už řez má.
+3. **Platba z `awaiting_choices`** (`OrderFlow::pay` i `payFromCard`, kredit i karta, účet i host): nejdřív odhad pro
+   stroj a druh vybrané cívky do `est_minutes`/`est_grams` (váha zásilky, „dost materiálu“), `expected_total` se
+   porovná s cenou z odhadu, uzavřená farma platbu odmítne (`closed`, nic se nedrží). Nový přechod
+   `awaiting_choices → paid`; po zaplacení zakázka **vždy** jde do `uploaded` (`stage` `slicing`, událost „sliced after
+   payment for …“) a spustí `PrepareFarmOrder` – stejná větev jako „reslice for …“. Mail obsluze „zaplaceno, řeže se pro
+   …“ (`paid_slicing`, `line_queue_slicing`). Stránka po zaplacení říká „Zaplaceno. Připravujeme tisk, obvykle to trvá
+   do minuty, pak se tisk spustí sám.“ (`farm.order.preparing_paid`).
+4. **Po řezu** (`PrepareFarmOrder::price`, větev `paid_at !== null`, `holdForPrice`): skutečná cena (`priceFor` nad
+   nařezanými čísly, stejné doručení a měna) se uloží do `price['sliced_total']` a `price['sliced_print_total']` a do
+   historie („sliced at X against Y paid“). **Cena zákazníka zůstává slíbená**, i když je skutečná nižší. Porovnává se
+   cena tisku před slevou (kód spotřebovaný touto platbou se nepočítá jako dražší řez).
+5. **Práh**: skutečná cena tisku vyšší než slíbená o víc než `farm.quote.hold_percent` (30 %, env
+   `FARM_QUOTE_HOLD_PERCENT`) **a zároveň** o víc než `farm.quote.hold_czk` (50 Kč, v eurech kurzem farmy, env
+   `FARM_QUOTE_HOLD_CZK`): zakázka zůstane `paid` s `price['hold'] = {sliced, quoted}` a čeká na obsluhu
+   (`FarmOrder::waitsForOperator` to zná do `approved_at`). Obsluze přijde mail „řez dražší než slíbená cena, čeká na
+   vaše rozhodnutí“ s větou „Cena po řezu X proti slíbené Y…“ (`paid_hold`, `line_queue_hold`; posílá se i s vypnutými
+   maily o platbách). Jinak rovnou `queued` jako dosud (`require_approval` a individuální doručení platí dál).
+6. **Jak obsluha schvaluje**: admin stránka zakázky má blok „Cena předem a po řezu“ (`#farm-quote-check`: zaplacená
+   cena tisku, cena po řezu, rozdíl v %) u každé zakázky ceněné předem; u zadržené je žlutý, s větou, co se děje, a
+   tlačítkem **Zrušit zakázku** (stav `cancelled`, peníze zpět, na kartu když přišly z karty) nad **Schválit k tisku**
+   (`approve` → `queued`, tiskne se za zaplacenou cenu).
+7. **Řez selže** (nečitelný model, nevejde se, Orca spadne): dnešní `fail()` → `failed` a zaplacená zakázka dostane
+   peníze zpět sama (`OrderFlow::onStopped` → `Wallet::giveBack`, z karty `CardRefunds`), obsluha nic nedělá. Stránka
+   k důvodu přidá „Model se nepodařilo připravit k tisku, peníze jsou zpět ve vašem kreditu“ / „…vracíme na vaši kartu“
+   (`quote_failed_credit`, `quote_failed_card`).
+8. **Přepínač** `farm.quote_before_slice` (env `FARM_QUOTE_BEFORE_SLICE`, výchozí zapnuto), platí jen se zapnutým
+   `slice_on_demand` (`OrderService::quoteBeforeSlice`, `quoting($order)`). Vypnuto = §26 beze změny (tlačítko
+   „Spočítat cenu“, platba až po řezu). Zakázky, které už řez mají (`sliced`), se chovají jako dosud.
+
+### 27.3 Soubor z hlavní strany rovnou do zakázky
+
+- Rozcestník (`IntakeService::describe`) posílá 3D soubor na kalkulaci s `&go=1`, když farma bere zakázky rovnou
+  (`NextStep::directFile`: farma nabízená návštěvníkovi, `slice_on_demand` zapnutý; jinak beze změny).
+- Kalkulace s `go=1` (`calculator.ts openFile(uuid, go)` → `orderNow`) počká na zpracování souboru („Převádím formát…“)
+  a pošle `farm.orders.store` (`file`, `from=home`), pak přejde na zakázku s cenou. Když zakázku založit nejde (zavřená
+  farma, limit hosta, nečitelný soubor, výpadek), zůstane kalkulace se souborem a důvod je u jejího tlačítka
+  (`#cta-farm-note`), jako u nástrojů. Bez tlačítka farmy na stránce (tržiště, farma nenabízená) kalkulace jako dosud.
+- `store` bere `from` `tool` i `home`; `order_created` má `kind: home`. Poznámka z rozcestníku jde do poznámky
+  zakázky jako dosud (`intakeNote`).
+
+### 27.4 Ověření
+
+- `PreSliceQuoteTest` (4 testy): vzorec proti ručně spočítaným hodnotám, koeficienty z konfigurace, rodina stroje
+  podle prefixu, odhad kostky 20 mm (3,5 g, 13 min; 3 kusy 10,5 g a 39 min; podpěry auto bez údaje; dvojnásobná velikost).
+- `FarmQuoteFlowTest` (10 testů, oba přepínače zapnuté): cena hned a žádný řez; změna voleb mění cenu bez řezu;
+  platba kreditem → `uploaded` + `PrepareFarmOrder`, po řezu `queued` se slíbenou cenou a `sliced_total`; host kartou
+  přes webhook → účet, `queued`; dražší řez nad prahem → `paid` + `hold` + mail, admin stránka s oběma cenami, schválení
+  → `queued`; nad 30 %, ale pod 50 Kč → jede dál; selhaný řez → `failed` a kredit celý zpět; soška drží pásmo (490 Kč
+  i po řezu); vypnutý přepínač → `not_ready`; zavřená farma → `closed`.
+- `HomeFileToOrderTest` (3 testy): `go=1` z rozcestníku, zakázka `from=home` s cenou a `kind: home`, bez přepínače nebo
+  bez farmy `go` není.
+- `FarmSliceOnDemandTest` zapíná jen `slice_on_demand` a `quote_before_slice` vypíná: ověřuje §26 s vypnutou cenou předem.
+- Související sady (72 souborů: Farm*, Intake*, Home*, Tool*, Statue*, Pet*, Affiliate*, ShippingCurrency, FigureTool a nové): **620 testů zelených**, 8 přeskočených jako na mainu; `PetFigurineTest` (11) prošel, jen pomalu (Python, přes 15 min při souběhu s jinou session). Celá sada naráz místně nedoběhla za 70 min (stála na pomalých testech s Pythonem), proto po souborech. `npm run build` (i jeho kontroly) a `pint --test` na změněných souborech čisté (`OrderService.php` má chybu pintu už na mainu, moje řádky ji nepřidávají).
+- Prohlížeč (bezhlavý Chrome, 390 a 1280 px, místní server nad kopií databáze, falešný slicer): zakázka ukazuje 140 Kč,
+  „Cena je konečná…“, žádné „Spočítat cenu“ ani lištu s ním, platba a lišta dole na stránce, bez vodorovného posuvu;
+  3 kusy → cena zešedne a za chvíli 350 Kč bez řezu.
+
+### 27.5 Co není ověřené a co rozhodne Roman
+
+- **Skutečný slicer a fronta**: místně falešný slicer a synchronní fronta. Na produkci řez po zaplacení běží přes
+  pracovníky; čas „do minuty“ je ze zadání (p50 12 s, p90 48 s), ne změřený tady. Platba skutečnou kartou neprošla.
+- **Přesnost vzorce** je z měření v zadání, tady jen ověřené, že počítá to, co má. Po nasazení stojí za to po týdnu
+  porovnat `price['sliced_print_total']` s `price['print_total']` u zaplacených zakázek (kolik jich farma prodělala
+  a kolik se zadrželo).
+- **Kusy na podložce** se před řezem neznají: stránka říká „3 ks na jedné podložce“ podle počtu kusů; kolik se vejde na
+  podložku, se ukáže až řezem (tisk po více podložkách je pak v ceně řezu, ne odhadu).
+- **Soubor z hlavní strany** v prohlížeči neprošel (skript kalkulace s `go=1` ověřený jen typově a sestavením); test
+  ověřuje odkaz s `go=1`, tlačítko farmy na stránce a zakázku `from=home`.
+- Otázky pro Romana jsou v hlášení session (práh 30 % a 50 Kč, levnější řez, uzavřená farma a platba předem).
+
+### 27.6 Nasazení
+
+Žádná migrace. `npm run build`, `config:cache`. Přepínač je zapnutý, dokud `.env` neřekne `FARM_QUOTE_BEFORE_SLICE=false`.
+Zakázky čekající na volby z doby před nasazením dostanou cenu při prvním otevření stránky (`describe` → `applyQuote`).
