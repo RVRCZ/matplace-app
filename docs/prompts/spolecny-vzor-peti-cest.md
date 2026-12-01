@@ -43,7 +43,7 @@ s fotkami, dlaždice, cena pod posuvníkem, jedno tlačítko do zakázky.
 |---|---|---|
 | Busta, mazlíček | hotovo | referenční; jen sladit název tlačítka na „Objednat za X Kč“, až bude cena všude |
 | Klíčenka / přívěsek (`/tools/charm`) | 45 (feature/keychain-merge) | vstup obrázek nebo věta; dlaždice tvar → očko → velikost; cena pásmem podle velikosti; rovnou do zakázky |
-| Náhradní díl (AI návrhář, OpenSCAD) | b8 (feature/ai-designer) | vstup až tři fotky s nápovědou + věta; AI si po první fotce řekne o 2–3 rozměry s předvyplněným odhadem; posuvníky rozměrů; cena hned (před řezem); rovnou do zakázky; když nezvládne, dvě cesty z §2 |
+| Náhradní díl (AI návrhář, OpenSCAD) | b8 (feature/ai-designer) | vstup až tři fotky s nápovědou + věta; AI si po první fotce řekne o 2–3 rozměry s předvyplněným odhadem; posuvníky rozměrů; cena hned (před řezem); rovnou do zakázky; když nezvládne, dvě cesty z §2. **Postaveno** (`/tools/part`, kolo 2), viz docs/AV.md §8 |
 | Soubor z Printables (hlavní strana, „Cena ze souboru“) | 5a (tato) | soubor jde rovnou do zakázky bez kalkulace; závazná cena před řezem; řez až po zaplacení (docs: paměť project_preslice_quote) |
 
 Sdílené kusy (blok ceny, tlačítko, lišta) teď každá session bere z busty tak, jak jsou; sjednocení do jednoho

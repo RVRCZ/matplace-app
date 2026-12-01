@@ -113,3 +113,64 @@ bez `import/include/use/surface`; stderr se ukládá zkrácený (≤ 4 kB) jen p
 3. Adresář `storage/app/scad` musí být zapisovatelný pro uživatele PHP/fronty; restart workeru fronty (nový job).
 4. V `/admin/intake/design` zaškrtnout „Parametrický AI návrhář (OpenSCAD) zapnutý“. Bez toho se nic nenabízí.
 5. Zkouška: napsat na úvodní straně „ozubené kolo, 50 mm, 30 zubů, díra 10“, stisknout „Navrhnout díl“, pohnout posuvníkem.
+
+
+## 8. Kolo 2: stránka nástroje `/tools/part`
+
+Zadání `docs/prompts/ai-navrhar-2.md`, rámec `docs/prompts/spolecny-vzor-peti-cest.md` (Roman, 1. 12. 2026: „Sjednotit“). Náhradní díl má
+vlastní stránku se stejným tvarem a ovládáním jako busta; kolo 1 (stránka návrhu v kalkulačce, `POST intake/{t}/param`) zůstává pro odkazy,
+které už existují.
+
+### Cesta
+1. **Okno v prohlížeči** (`_part_drop.blade.php`, styl a tlačítka okna busty): tři místa pro fotku s nápovědou „samotný díl“ · „kam patří“ ·
+   „vedle pravítka“ (každá nepovinná; telefon „Vyfotit“, počítač „Nahrát fotku“ + drop), věta „co to je a kam to patří“, souhlas
+   (`_consent_row`). Bez fotky i věty stojí pod tlačítkem šedě, co chybí (`part.block.*`).
+2. **Dotaz na rozměry** po první fotce nebo větě (jedno volání, debounce): `POST /api/part/ask` → `ScadDesigner::askDimensions` (`kind =
+   designer`, vlastní krátká výzva „You write no script here“) → `{ok, kind, note, questions: [{key, label, estimate, unit, min, max, step,
+   source}] ≤ 3}`. Odpověď se ověří (`validateAsk`: klíče, číslo, rozsah se rozšíří, aby držel odhad; co nejde pochopit, se zahodí) a uloží do
+   `intakes.answer.part_ask`. Nespadá do volných návrhů, drží ji `throttle:intake` (5 za hodinu na relaci a adresu, takže **jeden návrh = dvě
+   volání**). Model nedostupný = žádná políčka, návrh jde dál. `ok = false` = rovnou cesty z bodu 6.
+3. **Navrhnout díl**: `POST /api/part/design` → `IntakeDesign::startParam($intake, $answers, …, 'part')` → `GenerationService::fromIntakeScad`
+   s fotkami. Odpovědi jsou `{key: číslo}` (jen klíče, na které se ptalo) a jdou do `description.answers`; do výzvy jako `<answers>` se
+   řádkem `key = hodnota jednotka (štítek): potvrdil odhad / napsal vlastní číslo` (RenderScadDesign::dimensions podle `part_ask`).
+   Bez tokenu vznikne intake (`kind` text, `route` tool/part, po stisku `design`), takže počty a administrace vidí totéž co u rozcestníku.
+4. **Náhled a dlaždice**: `part.ts` (`bootPart`) – tečky loga, průběh, `?generation=<token>` v adrese; v panelu **Rozměry** (posuvník + číslo
+   na každý parametr, štítek zdroje, „Odvozené rozměry“, `POST /api/generate/{t}/params` z kola 1; překreslení nechá řádky být, ať se nezahodí
+   rozepsané číslo; tlačítko do zakázky je mezitím zamčené) a **Barva** (jedna, okno barev nástroje; `POST /api/part/{token}/color` ji zapíše
+   do `tool_params.part_colors.body`, zakázka pak otevře nejbližší cívku). Velikost se u dílu nenabízí. Vše ostatní je pod sbaleným
+   „Další nastavení“ (`page.blade.php` parametr `more`, materiál + počet kusů v `_print_fields.blade.php`). „Chcete něco změnit?“ slovy =
+   `generate.refine` z kola 1.
+5. **Cena hned**: rozpětí z odhadu v prohlížeči (`rough.ts`, ceníky farmy z `cfg.price`, rozpětí podle tvaru z `rangeFactors`, měna návštěvníka),
+   „od X do Y“; na telefonu ho zrcadlí lišta dole (`x-action-bar :price`). Tlačítko je tlačítko stránky (`Stage.go` + `Stage.leave`, rovnou
+   do zakázky, `NextStep::direct('part')`); jeho slovo je společné (`param.go.order`), „Objednat za X“ je připravené (`part.go.price`,
+   `goLabel(binding)`), až bude závazná cena před řezem (session 5a).
+6. **Když to stroj nezvládne** (model řekl `ok = false`, opravy vyčerpané, render selhal): věta v okně a dvě cesty – „Nahrát vlastní model“
+   (`route('home')#hero`) a „Dejte mi vědět e-mailem“ (`POST /api/part/later`, e-mail + souhlas → `IntakeRequest.status = later`).
+   Nikomu nejde e-mail, nikdo není slíben (testy hlídají i slova v textech); v administraci je řádek `Nechal e-mail: napíšeme, až to půjde`
+   ve streamu aktivity a stav „napíšeme, až to půjde“ v detailu intake.
+
+### Fotky
+- Moderace jako u busty (`VisionDescriber::moderate`, nová větev `part`: stroj, ruka nebo pravítko v záběru nejsou důvod k odmítnutí),
+  zamítnutá fotka = 422 `photo_rejected` s `view` (místo fotky), událost `photo_rejected` s kódem a `kind = part`; stránka označí místo.
+- Fotky jdou klientem zmenšené na 2 000 px (`shrinkPhoto`) a **jen jednou**: s dotazem; k návrhu se přidají jen ty, které se změnily.
+- Uložení: v adresáři intake `part_<místo>.jpg` (30 dní jako každá fotka intake, `matplace:prune`), `answer.part_photos`, `answer.photo = object`.
+  Návrh dostane **vlastní kopie** v `photos/parts/` (`image_path` + `views` generace, `description.photo_roles`, `delete_photo`), které
+  `RenderScadDesign` smaže po hotovém, zamítnutém i selhaném běhu (`forgetPhotos`). „Změna slovy“ pak vidí fotky z intake.
+- Návrháři se říká, co která fotka je (`ScadDesigner::ROLES`); pravítko je měřítko.
+
+### Rozcestník
+- `IntakeRouter::TOOLS['part']` + `IntakeRouter::tools()`, které `part` vrací jen když je návrhář zapnutý (jinak by rozcestník poslal
+  návštěvníka na stránku „nedostupné“). Systémová výzva: technický díl je `tool part`, `human` jen pro slova, která nepopisují věc.
+  Klíčová slova (bez klíče) posílají technický dotaz na `part`, dokud je návrhář zapnutý, jinak k člověku jako dřív.
+- `IntakeDesign::wanted` nikdy nezmění `part` s nízkou jistotou na volný tvar generátoru (rozměry by se ztratily).
+- `describe()` nabízí `start_param` (kolo 1) jen pro trasu `human`; tool `part` jde běžnou cestou nástroje (`?intake=` otevře stránku:
+  fotka rozcestníku do prvního místa, text do věty, token je token dotazu i návrhu – jeden záznam přání).
+- Vypnutý přepínač: stránka říká „dočasně nedostupný“, API vrací 503, `/tools` ho nevypisuje.
+
+### Co není ověřené
+- Skutečné odpovědi modelu na `askDimensions` (kvalita odhadů z fotek a pravítka, kolik otázek, jak často `ok = false`) a cena toho volání.
+- Posuvníky, okno s fotkami, tečky, lišta s cenou a „Vyfotit“ v prohlížeči a na telefonu: build (`tsc`, vite) projde, nikdo neklikal.
+- Cena před řezem (session 5a, `feature/preslice-quote`): dnes je to rozpětí z odhadu; až bude závazná cena v main, doplní se do `priced()`
+  a do `goLabel()` v `part.ts`.
+- Karta nástroje `public/img/tools/part-*` je zatím kopie karty „víčko“ (testy karet chtějí tři soubory); nová fotka přes `scripts/card_images.py`.
+- Celé jako dvě volání z jedné relace: `throttle:intake` pustí pět za hodinu, takže ve skutečnosti dva návrhy za hodinu.
