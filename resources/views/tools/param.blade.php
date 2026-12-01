@@ -94,6 +94,8 @@
         }
         $sections = $ordered;
     }
+    // the charm's steps in the nav are its tiles; the folded settings are no step
+    $navSections = $foldMore ? array_diff_key($sections, ['decor' => 1]) : $sections;
     $firsts = (array) (\App\Domain\Tools\ParametricGenerator::FIRST[$kind] ?? []);      // the choices the first step opens with
     // fields, flags and choices that belong to one choice only: the script hides them for the others
     $whenOf = fn (string $key) => isset($when[$key]) ? 'data-when="'.e($when[$key][0].'='.implode(',', $when[$key][1])).'"' : '';
@@ -339,9 +341,9 @@
             @endif
             <fieldset {!! $whenOf($key) !!}>
                 <legend class="lbl">{{ $tr('c', $key) }}</legend>
-                <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                <div @class(['mt-2', 'flex flex-wrap gap-1.5' => ! $foldMore, 'grid grid-cols-3 gap-1.5 sm:grid-cols-4' => $foldMore]) role="radiogroup">
                     @foreach($options as $i => $o)
-                        @include('tools._choice')
+                        @include('tools._choice', ['tile' => $foldMore])
                     @endforeach
                 </div>
                 @foreach($filledBy($key) as $field => $f)
@@ -421,7 +423,7 @@
                 @endforeach
             </div>
         </fieldset>
-        @if($family === 'shape' && array_intersect(['eyelet', 'hang'], $flags))
+        @if($family === 'shape' && ! $foldMore && array_intersect(['eyelet', 'hang'], $flags))
             {{-- the eyelet goes where it is dragged to in the preview; this puts it back on top --}}
             <div data-when="{{ in_array('hang', $flags, true) ? 'hang' : 'eyelet' }}=on">
                 @if(isset($choices['eye_at']))
@@ -579,10 +581,14 @@
     @if($foldMore)
     <details id="tool-more" class="card mt-3 p-4 [&>summary]:cursor-pointer">
         <summary class="text-base font-semibold text-ink">{{ __('param.more.title') }}</summary>
+        <div class="mt-3 space-y-4">
+            {{-- the picture's and the shape's fine settings, the eyelet's position (ParametricGenerator::CHARM_PLACE) --}}
+            @include('tools._placed', ['step' => 'more'])
+        </div>
         <div class="mt-3">
     @endif
     @if($decorated && $foldMore)
-    <x-tool-section id="decor" :title="$sections['decor']">
+    <x-tool-section id="decor" :title="$sections['decor']" :nav="false">
         <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
         <div id="decor-panel" class="space-y-3"></div>
     </x-tool-section>

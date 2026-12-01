@@ -57,8 +57,20 @@ final class ParametricGenerator
         'straw_d' => 'input',      // the straw is what the topper is for: its size right under the picture and the name, not among the sizes
     ]];
 
+    /**
+     * The charm's page is made of tiles (shape, eyelet, size, colours; the shared page pattern, docs/prompts/spolecny-vzor-peti-cest.md);
+     * every other field sits in the one folded "More settings" (step id `more`, drawn by tools/param.blade.php), the eyelet's ticks and
+     * choice in its own step. Overrides the family's places above for this tool alone.
+     */
+    public const CHARM_PLACE = [
+        'thickness' => 'more', 'frame' => 'more', 'eye_pos' => 'more', 'eye_hole' => 'more', 'eye_wall' => 'more',
+        'bg_strength' => 'more', 'smooth' => 'more', 'contrast' => 'more', 'brightness' => 'more', 'saturation' => 'more', 'remove_bg' => 'more',
+        'colors_n' => 'colors', 'relief' => 'more', 'flush' => 'more', 'rim' => 'more', 'bevel' => 'more', 'typeface' => 'more',
+        'eyelet' => 'more',
+    ];
+
     /** kind → a step of the tool page that only this tool has → the step it comes after (its name: param.<kind>.step.<id>) */
-    public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size']];
+    public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size'], 'charm' => ['eyelet' => 'input']];
 
     /** kind → the choice the first step opens with, before the picture (what is made of the picture) */
     public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration'];
@@ -430,7 +442,7 @@ final class ParametricGenerator
     /** the fields shown first; everything else sits under "more" */
     public const MAIN = [
         'name_cup' => ['width', 'height'], 'beads' => ['size', 'hole'], 'headband' => ['head', 'band', 'thickness', 'deco', 'spacing', 'tilt'],
-        'charm' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
+        'charm' => ['width'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
         'magnet' => ['width', 'thickness', 'frame', 'mag_d', 'mag_h'], 'coaster' => ['width', 'thickness', 'frame'], 'gingerbread' => ['width', 'thickness', 'eye_pos', 'eye_hole'], 'name_letter' => ['height', 'thickness'], 'cookie' => ['width', 'thickness', 'frame'], 'topper' => ['width', 'text_size', 'text_y', 'spike', 'spikes'], 'tray' => ['width', 'height', 'frame'], 'badge' => ['width', 'thickness', 'frame', 'mag_d'], 'medallion' => ['width', 'motif_size', 'depth', 'thickness', 'frame', 'links', 'ribbon_w'], 'photo_organizer' => ['width', 'height', 'cell', 'hole_d'], 'bag_charm' => ['width', 'thickness', 'bag_hole', 'bag_wall'], 'straw' => ['width', 'thickness', 'eye_pos'], 'opener' => ['width', 'thickness', 'eye_pos'],
         'organizer' => ['width', 'depth', 'height', 'rows', 'cols', 'radius'], 'box' => ['inner_w', 'inner_d', 'inner_h', 'radius'], 'phone_stand' => ['width', 'device', 'angle', 'back', 'depth', 'vent', 'thickness', 'radius', 'cutout_size', 'rib_pitch', 'band', 'across'],
         'cable_holder' => ['count', 'cable', 'depth'], 'modular' => ['inner_w', 'inner_d', 'height', 'cols', 'rows', 'radius'], 'vase' => ['height', 'top_d', 'bottom_d', 'waists', 'waist_at', 'ribs', 'flute', 'twist'], 'sign' => ['text_height', 'thickness', 'relief', 'radius', 'width'], 'logo' => ['width', 'thickness', 'base_h'], 'stamp' => ['width', 'relief'], 'qr' => ['size'], 'stencil' => ['width', 'margin'], 'papel' => ['width', 'height', 'base', 'relief', 'thickness'], 'notes' => ['width', 'pad', 'depth', 'thickness'], 'hair_tie' => ['width', 'post_h', 'post_d', 'thickness'], 'candle_stand' => ['width', 'jar_d', 'thickness'], 'insert' => ['depth', 'gap', 'margin'], 'compose' => ['thickness', 'step'], 'lightbox' => ['width', 'depth'], 'cutter' => ['width', 'height', 'wall', 'flange'], 'holder' => ['obj_w', 'obj_d', 'height', 'hook_h', 'bend', 'edge'], 'cap' => ['size_a', 'size_b', 'outer', 'height', 'pitch', 'mouth', 'edge'],

@@ -85,7 +85,7 @@
             {{-- the steps, as anchors: every section stays on the page, the one in view is marked --}}
             {{-- four steps do not fit 340 px in one row ("Materiál a počet kusů"): they wrap, nothing is cut off --}}
             <nav id="tool-nav" class="sticky top-0 z-10 -mx-1 flex lg:mt-3 flex-wrap gap-1 bg-page px-1 py-2" aria-label="{{ __('param.steps') }}">
-                @foreach($sections as $id => $label)
+                @foreach(($navSections ?? $sections) as $id => $label)
                     <a href="#sec-{{ $id }}" data-nav="{{ $id }}" class="tool-nav-item"><span class="tool-nav-no">{{ $loop->iteration }}</span>{{ $label }}</a>
                 @endforeach
             </nav>
@@ -93,7 +93,7 @@
             @yield('panel')
             @if($materials)
                 {{-- the material and how many: the calculator opens with them (Stage.material, Stage.quantity) --}}
-                <x-tool-section id="print" :title="$sections['print']" class="!mt-3">
+                <x-tool-section id="print" :title="$sections['print']" :nav="empty($foldMore)" class="!mt-3">
                     {{-- the material over the whole width of the panel: beside the number of pieces its name was cut off ("Běžný plast (PL") --}}
                     <div class="grid gap-3">
                         <label class="lbl">{{ __('calc.material') }}

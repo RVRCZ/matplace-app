@@ -1404,9 +1404,21 @@ export function bootParam(stage: Stage): void {
         shape = cfg.family === 'shape' || (!!cfg.familyWhen && cfg.familyWhen.family === 'shape' && holds(cfg.familyWhen.rule));
         if (shape !== wasShape && lastMeta) { lastMeta = null; lastRegions = null; }      // the notes of the other kind of model do not fit the new one: it is asked for again
         form.querySelectorAll<HTMLInputElement>('[data-req]').forEach((el) => { const rule = el.dataset.optionalWhen; el.required = !(rule && holds(rule)); });
+        // the charm's eyelet tiles: "no eyelet" is the tick `eyelet` off, shown as the third tile of the group of `eye_at`
+        const none = form.querySelector<HTMLInputElement>('[data-eye-none]');
+        const eyeFlag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
+        if (none && eyeFlag) {
+            if (!eyeFlag.checked) none.checked = true;
+            else if (none.checked) eyeAt('free');      // ticked by a stored design without `eye_at`: the old meaning of absent
+        }
         setHandles();
     };
     applyWhen();
+    form.querySelectorAll<HTMLInputElement>('[data-choice="eye_at"], [data-eye-none]').forEach((r) => r.addEventListener('change', () => {
+        const flag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
+        const want = !r.matches('[data-eye-none]');
+        if (flag && flag.checked !== want) { flag.checked = want; flag.dispatchEvent(new Event('input', { bubbles: true })); }
+    }));
     if (cfg.kind === 'qr') {
         // the kind of content says which field has to be filled; the address shows under its field as the code will carry it
         const need = (): void => {
