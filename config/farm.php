@@ -42,6 +42,11 @@ return [
         // a model whose share nobody measured counts half
         'overhang_share' => [0.05, 0.3],
         'supports_unknown' => 0.5,
+        // a model nobody could print on one plate is not priced before the slice (PreSliceQuote::printable): longest side in
+        // mm and volume in cm³ as it prints; over either the order waits for the slice as before the quote. Order 599
+        // (1 Dec 2026): a life-size statue cut into 42 pieces in one file, a mesh of 199 shells, 185 m³ by the volume, 38 tons
+        'max_mm' => 600,
+        'max_cm3' => 20000,
         // the slice after the payment costs more than promised by over this share AND over this many crowns: the paid
         // order waits for the operator (approve or cancel) instead of going to the queue
         'hold_percent' => (float) env('FARM_QUOTE_HOLD_PERCENT', 30),

@@ -4,6 +4,7 @@ namespace App\Domain\Farm;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Calculation\RoughEstimator;
+use App\Engines\DTO\Dimensions;
 use App\Models\Calculation;
 use App\Models\FarmMaterial;
 use App\Models\FarmOrder;
@@ -53,6 +54,19 @@ final class PreSliceQuote
             'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
                 'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code],
         ];
+    }
+
+    /**
+     * Whether a piece of this box and volume (mm and mm³ as it prints) could be printed on one plate at all: the longest
+     * side within config farm.quote.max_mm, the volume within max_cm3. Over either there is no price before the slice
+     * (OrderService::quoting, quoteForFile) and the order waits for the slice as before the quote: the estimate of such a
+     * file is nonsense and does not even fit the order's columns (order 599, 1 Dec 2026: a life-size statue cut into 42
+     * pieces in one file, a mesh of 199 shells whose volume came out as 185 m³, 38 tons of filament, the page failed).
+     */
+    public static function printable(?Dimensions $dims, float $volumeMm3): bool
+    {
+        return ($dims === null || $dims->max() <= (float) config('farm.quote.max_mm', 600))
+            && $volumeMm3 <= (float) config('farm.quote.max_cm3', 20000) * 1000;
     }
 
     /** Minutes of one piece: the fitted formula (config farm.quote.minutes). */

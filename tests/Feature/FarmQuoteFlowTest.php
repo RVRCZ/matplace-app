@@ -351,4 +351,32 @@ final class FarmQuoteFlowTest extends TestCase
         $this->assertEqualsWithDelta(1000 - $quoted, $this->balance(), 0.001, 'the price is held');
         Queue::assertPushed(PrepareFarmOrder::class, 1);
     }
+
+    /**
+     * A model nobody could print on one plate is not priced before the slice: the order waits for the slice as before the
+     * quote. Order 599 (1 Dec 2026): a life-size statue cut into 42 pieces in one file, a mesh of 199 shells whose volume
+     * came out as 185 m³; the estimate (38 tons) overflowed `est_grams` and the page failed on every load.
+     */
+    public function test_a_model_nobody_could_print_on_one_plate_waits_for_the_slice_as_before(): void
+    {
+        $order = $this->order();
+        $this->assertTrue(\App\Domain\Farm\OrderService::quoting($order));
+        $this->assertTrue($this->state($order)['quote']);
+
+        $order->modelFile->forceFill(['bbox' => ['x' => 6020.99, 'y' => 141807.58, 'z' => 5733.36], 'volume_mm3' => 185475272068.34])->save();
+        $order = $order->fresh();
+        $before = (float) $order->est_grams;   // the cube's estimate from the order's making
+        $this->assertFalse($order->quotable());
+        $this->assertFalse(\App\Domain\Farm\OrderService::quoting($order));
+        $state = $this->state($order);
+        $this->assertFalse($state['quote']);
+        $this->assertSame($before, (float) $order->fresh()->est_grams, 'the page wrote no estimate of the nonsense');
+        $this->assertLessThan(100, $before);
+        // the part's page keeps its range for such a file
+        $this->assertNull(app(\App\Domain\Farm\OrderService::class)->quoteForFile($order->modelFile, $this->user, null));
+
+        // merely big (a 500 mm piece, 12 litres) is still priced: the limits catch nonsense, not large prints
+        $order->modelFile->forceFill(['bbox' => ['x' => 500, 'y' => 300, 'z' => 300], 'volume_mm3' => 12_000_000])->save();
+        $this->assertTrue($order->fresh()->quotable());
+    }
 }

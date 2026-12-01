@@ -194,10 +194,13 @@ final class OrderService
         return self::sliceOnDemand() && (bool) config('farm.quote_before_slice', true);
     }
 
-    /** This order is priced from the estimate: a print waiting for the choices, not paid, the switch on. */
+    /**
+     * This order is priced from the estimate: a print waiting for the choices, not paid, the switch on, and a model that
+     * could be printed on one plate at all (FarmOrder::quotable; anything else waits for the slice as before the quote).
+     */
     public static function quoting(FarmOrder $order): bool
     {
-        return self::quoteBeforeSlice() && $order->awaitsChoices() && $order->paid_at === null && $order->kind === FarmOrder::KIND_PRINT;
+        return self::quoteBeforeSlice() && $order->awaitsChoices() && $order->paid_at === null && $order->kind === FarmOrder::KIND_PRINT && $order->quotable();
     }
 
     /**
@@ -238,6 +241,10 @@ final class OrderService
         if ($raw) {
             $guess = ModelValidator::guessUnit($raw, new Dimensions($largest->bed_x, $largest->bed_y, $largest->bed_z));
             $unit = $guess['confident'] ? $guess['unit'] : null;
+        }
+        // a model nobody could print on one plate gets no price before the slice: the page keeps its range
+        if (! PreSliceQuote::printable($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), (float) $file->volume_mm3 * (ModelValidator::UNITS[$unit] ?? 1.0) ** 3)) {
+            return null;
         }
         $quality = $this->knownQuality('standard');
         $fallback = $this->printers()->filter(fn (FarmPrinter $p) => $p->takesQuality($quality))->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();

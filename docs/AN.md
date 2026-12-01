@@ -2062,6 +2062,12 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
 8. **Přepínač** `farm.quote_before_slice` (env `FARM_QUOTE_BEFORE_SLICE`, výchozí zapnuto), platí jen se zapnutým
    `slice_on_demand` (`OrderService::quoteBeforeSlice`, `quoting($order)`). Vypnuto = §26 beze změny (tlačítko
    „Spočítat cenu“, platba až po řezu). Zakázky, které už řez mají (`sliced`), se chovají jako dosud.
+9. **Model, který by se nevešel na jednu podložku, cenu předem nedostane** (`FarmOrder::quotable`,
+   `PreSliceQuote::printable`): nejdelší strana nad `farm.quote.max_mm` (600 mm) nebo objem nad `farm.quote.max_cm3`
+   (20 000 cm³, obojí v rozměru, jak se tiskne) → `quoting` je false a zakázka čeká na řez jako před §27 (tlačítko
+   „Spočítat cenu“). Totéž `quoteForFile` (stránka dílu nechá rozpětí). Důvod: zakázka 599 (1. 12. 2026), socha v životní
+   velikosti rozřezaná na 42 dílů v jednom souboru, síť se 199 skořepinami a objemem 185 m³ → odhad 38 tun se nevešel do
+   sloupce `est_grams` a stránka zakázky padala při každém načtení.
 
 ### 27.3 Soubor z hlavní strany rovnou do zakázky
 

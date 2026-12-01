@@ -542,6 +542,23 @@ class FarmOrder extends Model
         return $this->status === self::STATUS_AWAITING_CHOICES;
     }
 
+    /**
+     * The model could be printed on one plate as far as its box and volume say, so a price before the slice means
+     * something (PreSliceQuote::printable); a file nobody could print that way waits for the slice as before the quote
+     * (docs/AN.md §27.2). An order without a file, or a file without measures, is left to the estimate.
+     */
+    public function quotable(): bool
+    {
+        $file = $this->modelFile;
+        if (! $file) {
+            return true;
+        }
+        $scale = (float) ($this->unit_scale ?: 1) * (float) ($this->scale ?: 1);
+        $dims = is_array($file->bbox) ? \App\Engines\DTO\Dimensions::fromArray($file->bbox)->scaled($scale) : null;
+
+        return \App\Domain\Farm\PreSliceQuote::printable($dims, (float) ($file->volume_mm3 ?? 0) * $scale ** 3);
+    }
+
     /** A slice is running right now for an unpaid big model: a change of the choices starts it over (OrderService::reslice). */
     public function sliceRestartable(): bool
     {
