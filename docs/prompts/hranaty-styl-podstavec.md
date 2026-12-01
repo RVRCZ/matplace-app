@@ -76,6 +76,16 @@ mají FakeAssistant a falešný generátor; skutečný Tripo/Meshy se nevolá).
    stavový řádek/rozměry to ukážou (bbox roste).
 4. Testy: po změně výšky se bbox.z modelu zvětší o rozdíl (±0,5 mm), plaque s dlouhým věnováním a malou výškou má menší písmo a text se
    vejde (bez přesahu čela – ověř z note nebo bboxu textu), `petState`/`state` vrací `pedestal_h` a auto hodnotu; stránky cs/en/es.
+5. **Stabilita půdorysu** (Roman u medvěda na zadních, 150 mm, plaketa jen pod tlapkami ~70 × 30 mm: „podstavec je moc malý, podle mě
+   přepadne“; dnes = otisk tlapek + 2,5 mm): spočítej **těžiště figury** (objemové, z uzavřené sítě: `mesh.center_mass`) a jeho průmět na
+   podložku; půdorys podstavce musí průmět těžiště pokrýt s rezervou **≥ 15 % výšky modelu (min. 12 mm) na každou stranu** a zároveň mít
+   **kratší stranu ≥ 35 % výšky modelu** (150 mm → ≥ 52 mm); u nakloněné figury (těžiště mimo otisk tlapek) podstavec protáhni tím směrem
+   (obdélník/ovál se posune/roztáhne k těžišti, ne jen symetricky). Platí pro **všechny** typy: oval/round/plaque mazlíčka i sokl/classic/
+   antique/round/square/column busty a postavy (socle/antique: šířka podle pravidla, proporce profilu zachovat). Výšku modelu nezvětšuj
+   (výška = figura). Do note `base_grown_for_stability: true/false` + výsledný půdorys; stránka u podstavce řekne „Podstavec je větší kvůli
+   stabilitě.“ (cs/en/es), když pravidlo půdorys zvětšilo. Testy: vzpřímená figura (válec 150 mm na malých tlapkách) dostane podstavec
+   ≥ 52 mm pokrývající těžiště; nakloněná (těžiště mimo otisk) podstavec protažený tím směrem; ležící pes (nízký, široký otisk) zůstane
+   s malým podstavcem jako dnes (`base_grown_for_stability` false). Vzorek medvěda (část C) už s tímto pravidlem.
 
 ## C. Vzorek pro Romana (zkušební tisk jen na jeho slovo)
 
