@@ -38,10 +38,13 @@
     if ($decorated) {
         $i18n += collect(['kind.text', 'kind.photo', 'kind.logo', 'empty', 'limit', 'remove', 'line', 'line.add', 'font', 'photo.choose', 'photo.change', 'photo.hint', 'logo.choose', 'logo.change',
             'face', 'face.front', 'face.back', 'mode', 'mode.raised', 'mode.engraved', 'mode.flush', 'frame', 'frame.circle', 'frame.rect', 'size', 'x', 'y', 'turn', 'depth', 'contrast', 'smooth', 'invert',
-            'color', 'color.same', 'color.clear', 'note.sunk', 'note.inlaid', 'note.turned', 'note.cap', 'note.flush',
+            'color', 'color.same', 'color.clear', 'note.sunk', 'note.inlaid', 'note.turned', 'note.cap', 'note.flush', 'note.back_only',
             // round 2: the background of a photo, the texts in the first step, the side on show and the drag in the preview
             'background.keep', 'background.working', 'background.failed', 'background.hint', 'color.relief', 'text.more', 'text.lead', 'empty.pictures', 'drag.hint', 'side', 'side.front', 'side.back', 'print.many', 'print.plate', 'print.swap'])->mapWithKeys(fn ($k) => ['decor.'.$k => __('param.decor.'.$k)])->all();
         $i18n['param.part.decor'] = __('param.part.decor');
+        if ($kind === 'charm') {
+            $i18n['decor.text.lead'] = __('param.decor.text.lead.charm');      // its front is the picture or the name
+        }
     }
     if ($kind === 'qr') {
         // the address the code will open as the form reads it, the password's show/hide button
@@ -64,7 +67,8 @@
     // a colour field starts at a colour, never at a spool: the built-in name of its first option as the colour it stands for
     $spool = fn (string $name) => $palette['named'][$name] ?? $name;
     $colorChoices = collect($choices)->filter(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k));
-    $plainChoices = collect($choices)->reject(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k));
+    // where the eyelet hangs (a charm's: on top, or by `eye_pos`) is the eyelet's own control under the sizes, not a choice of the first step
+    $plainChoices = collect($choices)->reject(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k) || $k === 'eye_at');
     $hasInput = $presets || $texts || $artwork || $plainChoices->isNotEmpty();
     $sections = array_filter([
         'input' => $hasInput ? __('toolpage.section.input') : null,
@@ -74,6 +78,12 @@
     if ($decorated) {
         // the step "Decoration" comes right after what the product is made from
         $sections = array_merge(array_slice($sections, 0, $hasInput ? 1 : 0, true), ['decor' => __('param.decor.title')], array_slice($sections, $hasInput ? 1 : 0, null, true));
+    }
+    // the charm follows the shared page pattern (docs/prompts/spolecny-vzor-peti-cest.md): shape, size, colours in view, the
+    // decoration, the material and the number of pieces in ONE folded "More settings" (closed; the steps still open it)
+    $foldMore = $kind === 'charm' && $decorated;
+    if ($foldMore) {
+        $sections = array_merge(array_diff_key($sections, ['decor' => 1]), ['decor' => $sections['decor']]);
     }
     // steps only this tool has (ParametricGenerator::SECTIONS: id → the step it follows), and its own names for the common ones
     $extra = \App\Domain\Tools\ParametricGenerator::SECTIONS[$kind] ?? [];
@@ -86,6 +96,10 @@
             }
         }
         $sections = $ordered;
+    }
+    // the charm's steps in the nav are its tiles; the folded settings are no step
+    if ($foldMore) {
+        $navSections = array_diff_key($sections, ['decor' => 1]);
     }
     $firsts = (array) (\App\Domain\Tools\ParametricGenerator::FIRST[$kind] ?? []);      // the choices the first step opens with
     // fields, flags and choices that belong to one choice only: the script hides them for the others
@@ -111,6 +125,17 @@
 
 @extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
 
+@if($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage())
+    {{-- with a band price the sentence under the button must be true for it: the price is the print's, shipping is added in the order
+         (param.ts shows the second one while a band prices the piece, the first one over the last band) --}}
+    @section('price-note')<span data-hint-plain>{{ \App\Support\NextStep::text('param.go.hint', [], $tool ?? $kind) }}</span><span data-hint-priced hidden>{{ __('param.go.hint.priced') }}</span>@endsection
+@endif
+@if($kind === 'charm' && \App\Support\NextStep::direct($tool ?? $kind))
+    {{-- the main button: "Order for X" once a band prices the piece (param.ts), else "Go to printing" (the shared pattern's words) --}}
+    @section('go-label'){{ __('param.go.print') }}@endsection
+    @php $i18n += ['param.go.buy' => __('param.go.buy'), 'param.go.print' => __('param.go.print')]; @endphp
+@endif
+
 @push('head')
 <script>
     window.MP_PARAM = {
@@ -127,6 +152,7 @@
         home: @json(route('home')),
         presets: {{ \Illuminate\Support\Js::from($presets) }},
         fills: {{ \Illuminate\Support\Js::from($fills) }},
+        @if($kind === 'charm' && ($charmPrices = app(\App\Domain\Farm\CharmPrice::class)->forPage()))charmPrices: {{ \Illuminate\Support\Js::from($charmPrices) }},@endif
         artworkUrl: @json(route('api.tools.artwork')),
         files: @json(url('/api/files')),
         from: @json(request('from')),
@@ -140,6 +166,14 @@
 @endpush
 
 @section('stage')
+@if($foldMore)
+    {{-- the machine refused the design (param.ts showError): said at once, with the way that costs nobody's time: our own model --}}
+    <div id="charm-refused" class="note-warn hidden text-sm" role="alert">
+        <p data-reason class="font-medium"></p>
+        <p>{{ __('param.charm.refused') }}</p>
+        <p class="mt-1"><a href="{{ route('home') }}" class="font-medium text-ink underline underline-offset-4">{{ __('param.charm.refused.upload') }}</a></p>
+    </div>
+@endif
     <div id="param-bom" class="card hidden p-4 text-sm"></div>
     <p class="text-xs text-muted">{{ \App\Support\NextStep::text($own('tip')) }}</p>
 @endsection
@@ -163,10 +197,11 @@
         @endforeach
         @if($presets)
             <fieldset>
-                <legend class="lbl">{{ __('param.presets') }}</legend>
+                <legend class="lbl">{{ \Illuminate\Support\Facades\Lang::has('param.presets.'.$kind) ? __('param.presets.'.$kind) : __('param.presets') }}</legend>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                     @foreach($presets as $key => $values)
-                        <button type="button" class="chip !py-1" data-preset="{{ $key }}">{{ __('param.preset.'.$key) }}</button>
+                        {{-- a tool may word its starts itself (the charm: "From a picture", "With a name"): param.preset.<tool>.<start> --}}
+                        <button type="button" class="chip !py-1" data-preset="{{ $key }}">{{ \Illuminate\Support\Facades\Lang::has('param.preset.'.$kind.'.'.$key) ? __('param.preset.'.$kind.'.'.$key) : __('param.preset.'.$key) }}</button>
                     @endforeach
                 </div>
             </fieldset>
@@ -199,6 +234,7 @@
                     @include('tools._num', ['key' => $key, 'f' => $f, 'label' => $label($key), 'unit' => $unit($key), 'when' => $whenOf($key)])
                 @endforeach
             </div>
+            @unless($foldMore)
             <details class="text-sm" id="shape-adjust">
                 <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('param.shape.adjust') }}</summary>
                 <div class="mt-3 grid gap-3">
@@ -208,8 +244,10 @@
                     @endforeach
                 </div>
             </details>
+            @endunless
         @endif
 
+        @php ob_start(); @endphp
         @if($texts || ($artwork && $family !== 'shape'))
             {{-- (the phone stand takes a picture only for a shape cut out of its rest or for the silhouette type) --}}
             <fieldset @if($kind === 'phone_stand') data-when="cutout=shape|style=silhouette" @endif>
@@ -254,6 +292,8 @@
                 @endif
             </fieldset>
         @endif
+        @php $textsHtml = ob_get_clean(); @endphp
+        @unless($foldMore){!! $textsHtml !!}@endunless
         @if($kind === 'qr')
             {{-- a tick of the input step after the fields it goes with (the hidden network; the picture tools draw theirs above) --}}
             @foreach($flagsAt('input') as $flag)
@@ -324,9 +364,9 @@
             @endif
             <fieldset {!! $whenOf($key) !!}>
                 <legend class="lbl">{{ $tr('c', $key) }}</legend>
-                <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                <div @class(['mt-2', 'flex flex-wrap gap-1.5' => ! $foldMore, 'grid grid-cols-3 gap-1.5' => $foldMore]) role="radiogroup">
                     @foreach($options as $i => $o)
-                        @include('tools._choice')
+                        @include('tools._choice', ['tile' => $foldMore])
                     @endforeach
                 </div>
                 @foreach($filledBy($key) as $field => $f)
@@ -334,6 +374,14 @@
                 @endforeach
             </fieldset>
         @endforeach
+        @if($foldMore)
+            {{-- the name lines, the second line and the symbols: with a picture they are an extra (closed), with "With a name" the line is
+                 there at once (param.ts opens it when the picture goes away) --}}
+            <details id="charm-name" class="text-sm">
+                <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('param.charm.name.add') }}</summary>
+                <div class="mt-3">{!! $textsHtml !!}</div>
+            </details>
+        @endif
         @if($design)
             {{-- the thing in the customer's own words: the designer sets the type and the sizes, the preview shows what came of it.
                  Hidden until the script is there: without it the page works as it always did. --}}
@@ -362,7 +410,7 @@
         @elseif(($composeAs ?? null) && (($quickForm ?? null) === true || \App\Domain\Tools\ToolVisibility::canOpen(auth()->user(), 'compose')))
             {{-- the form lays the thing out by itself; who wants more pieces or his own layout takes it to the composer --}}
             {{-- (the composer of this very address, or the composer's own page where that one is open to the visitor) --}}
-            <p class="hint !text-xs">{{ __('param.compose.more') }} <a href="{{ ($quickForm ?? null) === true ? url()->current() : route('tools.compose', ['preset' => $composeAs]) }}" class="font-semibold text-action-dark underline">{{ __('param.compose.open') }}</a></p>
+            <p class="hint !text-xs">{{ \Illuminate\Support\Facades\Lang::has('param.compose.more.'.$tool) ? __('param.compose.more.'.$tool) : __('param.compose.more') }} <a href="{{ ($quickForm ?? null) === true ? url()->current() : route('tools.compose', ['preset' => $composeAs]) }}" class="font-semibold text-action-dark underline">{{ \Illuminate\Support\Facades\Lang::has('param.compose.open.'.$tool) ? __('param.compose.open.'.$tool) : __('param.compose.open') }}</a></p>
         @endif
         @if($decorated)
             {{-- every other text of the product is written here too, under the tool's own name: one place for text
@@ -377,7 +425,7 @@
     @endforeach
 
     {{-- decorations: a text, a relief from a photo or a logo on the front or the back (resources/js/calc/decor.ts draws the panel) --}}
-    @if($decorated)
+    @if($decorated && ! $foldMore)
     <x-tool-section id="decor" :title="$sections['decor']">
         <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
         <div id="decor-panel" class="space-y-3"></div>
@@ -406,10 +454,22 @@
                 @endforeach
             </div>
         </fieldset>
-        @if($family === 'shape' && array_intersect(['eyelet', 'hang'], $flags))
+        @if($family === 'shape' && ! $foldMore && array_intersect(['eyelet', 'hang'], $flags))
             {{-- the eyelet goes where it is dragged to in the preview; this puts it back on top --}}
             <div data-when="{{ in_array('hang', $flags, true) ? 'hang' : 'eyelet' }}=on">
-                <button type="button" id="shape-eyelet-top" class="chip !py-1 text-sm">{{ __('param.shape.eyelet.top') }}</button>
+                @if(isset($choices['eye_at']))
+                    {{-- on top above the centre of mass, or where it was dragged to (the slider or the grip in the preview switch to the second) --}}
+                    <fieldset>
+                        <legend class="lbl">{{ $tr('c', 'eye_at') }}</legend>
+                        <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                            @foreach($choices['eye_at'] as $i => $o)
+                                @include('tools._choice', ['key' => 'eye_at'])
+                            @endforeach
+                        </div>
+                    </fieldset>
+                @else
+                    <button type="button" id="shape-eyelet-top" class="chip !py-1 text-sm">{{ __('param.shape.eyelet.top') }}</button>
+                @endif
                 <p class="hint mt-1 !text-xs">{{ __('param.shape.eyelet.drag') }}</p>
             </div>
         @endif
@@ -548,6 +608,22 @@
         {{-- the slicer project straight from here: the design is saved and the printer picker opens --}}
         <button id="param-3mf" type="button" class="hidden">{{ __('param.download.project') }}</button>
     </x-tool-section>
-    {{-- 4 · the print, material and how many: the last step of every tool, drawn by tools/page.blade.php --}}
+    {{-- decorations: a text, a relief from a photo or a logo on the front or the back (resources/js/calc/decor.ts draws the panel) --}}
+    @if($foldMore)
+    <details id="tool-more" class="card mt-3 p-4 [&>summary]:cursor-pointer">
+        <summary class="text-base font-semibold text-ink">{{ __('param.more.title') }}</summary>
+        <div class="mt-3 space-y-4">
+            {{-- the picture's and the shape's fine settings, the eyelet's position (ParametricGenerator::CHARM_PLACE) --}}
+            @include('tools._placed', ['step' => 'more'])
+        </div>
+        <div class="mt-3">
+    @endif
+    @if($decorated && $foldMore)
+    <x-tool-section id="decor" :title="$sections['decor']" :nav="false">
+        <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
+        <div id="decor-panel" class="space-y-3"></div>
+    </x-tool-section>
+    @endif
+    {{-- 4 · the print, material and how many: the last step of every tool, drawn by tools/page.blade.php (which also closes the fold of the charm) --}}
 </form>
 @endsection

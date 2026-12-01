@@ -219,7 +219,7 @@ class DecorRound2Test extends TestCase
     public function test_every_text_is_written_in_the_first_step_and_the_panel_keeps_the_pictures(): void
     {
         foreach (['', '/en', '/es'] as $prefix) {
-            foreach (['medallion', 'keychain', 'keychain?form=1', 'ornament', 'coaster'] as $tool) {
+            foreach (['medallion', 'charm', 'ornament', 'coaster'] as $tool) {
                 $html = $this->get($prefix.'/tools/'.$tool)->assertOk()->getContent();
                 // the place for the texts lies in the step "Input", before the step "Decoration"
                 $input = strpos($html, 'id="sec-input"');
@@ -233,13 +233,13 @@ class DecorRound2Test extends TestCase
                 }
             }
         }
-        $this->get('/tools/charm')->assertOk()->assertDontSee('id="decor-texts"', false);
+        $this->get('/tools/magnet')->assertOk()->assertDontSee('id="decor-texts"', false);
         // the script: one list, two places; a new photo loses its background, a stored record without the word keeps it
         $script = (string) file_get_contents(resource_path('js/calc/decor.ts'));
         $this->assertStringContainsString("if (opts.texts) { place(opts.texts, ['text']); place(host, ['photo', 'logo']); } else place(host, ['text', 'photo', 'logo']);", $script);
         $this->assertStringContainsString("background: raw.background === 'remove' || raw.background === 'keep' ? raw.background : stored ? 'keep' : 'remove'", $script);
         $page = (string) file_get_contents(resource_path('js/calc/param.ts'));
-        $this->assertStringContainsString("{ texts: document.getElementById('decor-texts'), onOpen: () => decorOpened() }", $page);
+        $this->assertStringContainsString("{ texts: document.getElementById('decor-texts'), onOpen: () => decorOpened(),", $page);
         $this->assertStringContainsString('(c, phase) => decor.drag(c, phase, face), (c) => decor.hold(c, face)', $page);
     }
 

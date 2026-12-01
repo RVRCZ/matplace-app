@@ -16,6 +16,8 @@ import { partLabel as sharedPartLabel } from './parts';
 import { bootDecor, DecorCfg, DecorFace, DecorPlaced } from './decor';
 
 interface Cfg {
+    /** price bands of the charm in the visitor's currency, per number of pieces (App\Domain\Farm\CharmPrice::forPage); absent = no price shown */
+    charmPrices?: { tolerance: number; bands: [number, string[]][] };
     kind: string; family: string | null; familyWhen?: { rule: string; family: string } | null; sample: string | null; preset: string | null; captioned: boolean; preview: string; create: string; home: string; locale: string; artworkUrl: string; files: string; from: string | null;
     decor: Omit<DecorCfg, 'library' | 'file'> | null;  // the tool takes decorations: the limits of the panel "Decoration"
     design: { url: string; tool: string } | null;      // the page has the field "describe what it should look like"
@@ -97,7 +99,9 @@ export function bootParam(stage: Stage): void {
     let reliefWanted = (stage.cfg.intake?.params as { decor?: unknown } | undefined)?.decor === 'photo' || new URLSearchParams(location.search).get('decor') === 'photo';
     // (the texts are listed in the first step, under the tool's own name: every text of the product in one place)
     const decor = decorHost && cfg.decor ? bootDecor(decorHost, { ...cfg.decor, library: stage.cfg.artwork.library, file: stage.cfg.artwork.file }, (k, r) => t(k, r), stage.nf, () => soon(60),
-        { texts: document.getElementById('decor-texts'), onOpen: () => decorOpened() }) : null;
+        { texts: document.getElementById('decor-texts'), onOpen: () => decorOpened(),
+            // a charm's front belongs to its picture or its name (a raised text would sink into the colours): decorations go on the back
+            faces: () => (cfg.kind === 'charm' && (artwork || ['line1', 'line2'].some((k) => (form.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.value ?? '').trim() !== ''))) ? ['back'] : ['front', 'back'] }) : null;
     let decorOpened: () => void = () => undefined;
     /** A new picture has new colours: what was said about the old ones (which filament, which order) no longer holds. */
     const forgetColours = (): void => {
@@ -158,7 +162,16 @@ export function bootParam(stage: Stage): void {
 
     const showError = (msg: string | null): void => {
         stage.error(msg);
-        stage.go({ disabled: !!msg });
+        // the charm says a refusal in ONE box: the engine's reason, then the two ways on; the red box stays for the other messages
+        const refused = document.getElementById('charm-refused');
+        const real = !!msg && msg !== t('param.text_required');
+        if (refused) {
+            refused.classList.toggle('hidden', !real);
+            const why = refused.querySelector('[data-reason]');
+            if (why) why.textContent = real ? (msg ?? '') : '';
+        }
+        if (refused && real) stage.error(null);
+        stage.go({ disabled: !!msg, ...(refused && real && cfg.i18n['param.go.print'] ? { label: t('param.go.print') } : {}) });
     };
 
     /** Facts the tool measured (outer and inner size, a cell, what it fits…): rows under the status line. */
@@ -201,9 +214,25 @@ export function bootParam(stage: Stage): void {
         el.classList.toggle('hidden', !on); el.classList.toggle('grid', on);
     };
 
+    let saving = false;      // the design is being saved: the button says so, the price label stays out of it
+    // "Order for X" on the main button while a saved band prices the piece by its longest side (the same rule as the order:
+    // up to the band's limit plus the tolerance); over the last band, or without bands, the label stays "Go to printing"
+    const charmLabel = (qty: number): void => {
+        const bands = cfg.charmPrices;
+        if (!bands || !lastMeta || saving) return;
+        const size = Math.max(lastMeta.bbox.x, lastMeta.bbox.y, lastMeta.bbox.z);
+        const hit = bands.bands.find(([upTo]) => size <= upTo * (1 + bands.tolerance) + 1e-6);
+        const text = hit && qty <= hit[1].length ? t('param.go.buy', { price: hit[1][qty - 1] }) : t('param.go.print');
+        stage.go({ label: text });
+        const priced = !!hit && qty <= hit[1].length;
+        document.querySelector<HTMLElement>('[data-hint-plain]')?.toggleAttribute('hidden', priced);
+        document.querySelector<HTMLElement>('[data-hint-priced]')?.toggleAttribute('hidden', !priced);
+    };
+
     const renderPrice = (): void => {
         if (!lastMeta) return;
         const qty = Math.max(1, Math.min(1000, Number(($('param-qty') as HTMLInputElement).value) || 1));
+        charmLabel(qty);
         // a plain vase is priced the way it will be printed: one spiralled wall, no infill (the calculator gets the same hint)
         const vaseMode = cfg.kind === 'vase' && (params().purpose ?? 'vase') === 'vase';
         stage.price(cfg.config, { volume_mm3: lastMeta.volume_mm3, area_mm2: lastMeta.area_mm2 }, {
@@ -557,7 +586,17 @@ export function bootParam(stage: Stage): void {
         });
     };
 
+    // the charm's name lines: closed with a picture, open at once without one (the start "With a name")
+    let nameHadPicture: boolean | null = null;
+    const syncName = (): void => {
+        const d = document.getElementById('charm-name') as HTMLDetailsElement | null;
+        if (!d || !!artwork === nameHadPicture) return;
+        nameHadPicture = !!artwork;
+        d.open = !artwork || [...d.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
+    };
+
     const refresh = async (): Promise<void> => {
+        syncName();
         if (asking) {
             const worded = [...form.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
             if (!artwork && !worded) { valid = false; stage.go({ disabled: true }); showAsk(); return; }
@@ -993,18 +1032,27 @@ export function bootParam(stage: Stage): void {
     };
 
     // ── the eyelet of a pendant: a grip on the outline, dragged in the viewer ──
+    /** The eyelet on top (`top`) or at `eye_pos` round the outline (`free`), where the tool has the choice (a charm). */
+    const eyeAt = (value: 'top' | 'free'): boolean => {
+        const radio = form.querySelector<HTMLInputElement>(`[data-choice="eye_at"][value="${value}"]`);
+        if (!radio) return false;
+        radio.checked = true;
+        return true;
+    };
     const placeEyelet = (): void => {
         const n = shapeNotes();
         // (on the back of the product the grip would lie mirrored: the eyelet is moved from the front)
         if (!shape || !n.eyelet || !n.outline || viewPart !== 'all' || drawing || viewer.isTurned()) { viewer.setMarker(null, null); return; }
         viewer.setMarker({ path: n.outline, z: n.eyelet.z, at: [n.eyelet.x, n.eyelet.y] }, (share, phase) => {
             const input = fieldOf('eye_pos'); if (!input) return;
+            eyeAt('free');       // dragged: it stays where it was put
             const value = String((Math.round(share * 200) / 2) % 100);
             if (input.value !== value) { input.value = value; syncRange(input); soon(phase === 'end' ? 0 : 150); } else if (phase === 'end') soon(0);
             return `${nf.format(Number(value))} %`;
         });
     };
     document.getElementById('shape-eyelet-top')?.addEventListener('click', () => {
+        if (eyeAt('top')) { applyWhen(); soon(0); return; }
         const input = fieldOf('eye_pos'); if (!input) return;
         input.value = '0'; syncRange(input); soon(0);
     });
@@ -1378,9 +1426,23 @@ export function bootParam(stage: Stage): void {
         shape = cfg.family === 'shape' || (!!cfg.familyWhen && cfg.familyWhen.family === 'shape' && holds(cfg.familyWhen.rule));
         if (shape !== wasShape && lastMeta) { lastMeta = null; lastRegions = null; }      // the notes of the other kind of model do not fit the new one: it is asked for again
         form.querySelectorAll<HTMLInputElement>('[data-req]').forEach((el) => { const rule = el.dataset.optionalWhen; el.required = !(rule && holds(rule)); });
+        // the charm's eyelet tiles: "no eyelet" is the tick `eyelet` off, shown as the third tile of the group of `eye_at`
+        const none = form.querySelector<HTMLInputElement>('[data-eye-none]');
+        const eyeFlag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
+        if (none && eyeFlag) {
+            if (!eyeFlag.checked) none.checked = true;
+            else if (none.checked) eyeAt('top');      // the eyelet ticked on again in the fold: back on top, the page's start (a stored design says its own)
+        }
         setHandles();
     };
     applyWhen();
+    // capture: the tick `eyelet` follows the tile before any other listener reads the form (else "none" would win over the tile just chosen)
+    form.addEventListener('input', (e) => {
+        const r = e.target as HTMLInputElement;
+        if (!r.matches?.('[data-choice="eye_at"], [data-eye-none]')) return;
+        const flag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
+        if (flag) flag.checked = !r.matches('[data-eye-none]');
+    }, true);
     if (cfg.kind === 'qr') {
         // the kind of content says which field has to be filled; the address shows under its field as the code will carry it
         const need = (): void => {
@@ -1413,6 +1475,7 @@ export function bootParam(stage: Stage): void {
     const fills = cfg.fills ?? {};
     form.addEventListener('input', (e) => {
         const el = e.target as HTMLInputElement;
+        if (el.dataset.param === 'eye_pos') eyeAt('free');      // the slider moved the eyelet: it is no longer the one on top
         if (el.dataset.choice && fills[el.dataset.choice]?.[el.value]) applyValues(fills[el.dataset.choice][el.value]);
         if (papel && el.dataset.choice === 'treatment') { papelTouched = true; papelMode(el.value); }
         if (cfg.kind === 'phone_stand' && el.dataset.choice === 'cutout') cutoutChosen = true;
@@ -1525,11 +1588,12 @@ export function bootParam(stage: Stage): void {
     // the design is saved (our own geometry, free) and opens in the calculation; "download" opens the printer picker there
     const save = async (download: boolean): Promise<void> => {
         if (!valid) return;
+        saving = true;
         const label = stage.el('tool-go-label').textContent ?? '';
         stage.go({ disabled: true, ...(download ? {} : { label: t('param.creating') }) });
         try {
             const res = await fetch(cfg.create, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ kind: cfg.kind, params: params() }) });
-            if (!res.ok) { showError(await errorOf(res)); stage.go({ disabled: false, label }); return; }
+            if (!res.ok) { saving = false; showError(await errorOf(res)); stage.go({ disabled: false, label }); return; }
             const body = await res.json();
             // what the colours of the parts are travels on as a note: the farm and a printer read it with the order
             const rows = partRows();
@@ -1544,7 +1608,7 @@ export function bootParam(stage: Stage): void {
             // straight to the order where the page does that, else (and for a download) the calculator as before (Stage.leave)
             await stage.leave(`${cfg.home}?${q}`, label);
         } catch {
-            showError(t('param.failed')); stage.go({ disabled: false, label });
+            saving = false; showError(t('param.failed')); stage.go({ disabled: false, label });
         }
     };
     stage.go({ run: () => save(false), disabled: true });
@@ -1572,7 +1636,7 @@ export function bootParam(stage: Stage): void {
     if (cfg.from && /^[0-9a-f-]{36}$/.test(cfg.from)) {
         fetch(`${cfg.files}/${cfg.from}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null))
-            .then((b) => { if (b?.file?.tool?.kind === cfg.kind) { motifChosen = true; applyValues(b.file.tool.params); } })      // a stored design keeps the mode it has
+            .then((b) => { if (b?.file?.tool?.kind === cfg.kind) { motifChosen = true; applyValues(b.file.tool.params); if (!('eye_at' in b.file.tool.params)) eyeAt('free'); } })      // a stored design keeps the mode it has
             .catch(() => undefined)
             .finally(() => { track(false); void refresh(); });
     } else {

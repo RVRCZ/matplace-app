@@ -81,7 +81,7 @@ class ImageUploadWindowTest extends TestCase
 
     public function test_the_window_is_configured_on_the_picture_tools_only(): void
     {
-        foreach (['charm', 'coaster', 'keychain', 'ornament', 'relief', 'filament-art', 'sign', 'medallion', 'cookie-cutter'] as $tool) {
+        foreach (['charm', 'coaster', 'ornament', 'relief', 'filament-art', 'sign', 'medallion', 'cookie-cutter'] as $tool) {
             $html = $this->get('/tools/'.$tool)->assertOk()->getContent();
             $this->assertStringContainsString('imgwin\u0022:{\u0022clean\u0022:false', $html, $tool);
         }

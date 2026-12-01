@@ -18,6 +18,7 @@ s fotkami, dlaždice, cena pod posuvníkem, jedno tlačítko do zakázky.
 4. **Cena hned** pod dlaždicemi a **jedno tlačítko „Objednat za X Kč“.** Cena se mění s velikostí a volbami bez
    přepočtu na stisk. Odkud se bere: busta a mazlíček pevná pásma (`StatuePrice`, `_statue_price.blade.php`);
    klíčenka pásma podle velikosti stejným mechanismem (nastavení v administraci farmy, jako `statue_prices`);
+   klíčenka: nastavení `charm_prices` (prázdné, dokud ho admin nevyplní; pak platí cena pásma, jinak vypočtená, docs/P.md §14b);
    náhradní díl a soubor závazná cena před řezem (staví session 5a, viz §3). Dokud cena před řezem není, ukazuje
    stránka dílu a souboru pásmo nebo rozpětí z odhadu, nikdy „cenu spočítáme po stisku“.
 5. **Telefon**: lišta dole s cenou a tlačítkem (vzor `#farm-price-bar` na stránce zakázky, docs/AO.md §5), náhled

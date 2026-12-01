@@ -107,12 +107,10 @@ class IntakeToolPreloadTest extends TestCase
         $this->assertMatchesRegularExpression('~<input id="param-artwork" data-intake-photo~', $cutter);
         $this->assertSame('cutter', $this->shared($cutter)['intake']['tool']);
 
-        // the key ring: its plain address is the composer (no picture field), the hand-over opens the quick form with one
-        $composer = (string) $this->get('/tools/keychain?intake='.$intake->token)->assertOk()->getContent();
-        $this->assertDoesNotMatchRegularExpression('~<input id="param-artwork" data-intake-photo~', $composer);
-        $quick = (string) $this->get('/tools/keychain?intake='.$intake->token.'&form=1')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('~<input id="param-artwork" data-intake-photo~', $quick);
-        $this->assertSame('keychain', $this->shared($quick)['intake']['tool']);
+        // the key ring is the charm tool: its old address goes there with what it carried, and the charm has the picture field
+        $this->get('/tools/keychain?intake='.$intake->token.'&form=1')->assertStatus(301)->assertRedirect(url('/tools/charm?preset=name&intake='.$intake->token));
+        $charm = (string) $this->get('/tools/charm?intake='.$intake->token)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('~<input id="param-artwork" data-intake-photo~', $charm);
 
         // a sign and standing letters take words: the photo stays home, the parameters go
         foreach (['/tools/sign', '/tools/text'] as $path) {

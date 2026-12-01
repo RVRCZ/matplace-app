@@ -634,16 +634,8 @@ class FarmCatalogController extends Controller
             'alert_email' => ['nullable', 'email'],   // the watch (docs/AU.md)
             'qualities' => ['required', 'json'],
             'strengths' => ['required', 'json'],
-            'statue_prices' => ['nullable', 'json', function ($attr, $value, $fail) {
-                $list = json_decode((string) $value, true);
-                $ok = is_array($list) && array_is_list($list);
-                foreach ($ok ? $list : [] as $pair) {
-                    $ok = $ok && is_array($pair) && array_is_list($pair) && count($pair) === 2 && is_numeric($pair[0]) && is_numeric($pair[1]) && $pair[0] > 0 && $pair[1] > 0;
-                }
-                if (! $ok) {
-                    $fail('Pevné ceny sošek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo [].');
-                }
-            }],
+            'statue_prices' => ['nullable', 'json', $this->pairsRule('Pevné ceny sošek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo [].')],
+            'charm_prices' => ['nullable', 'json', $this->pairsRule('Pásma klíčenek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo prázdné pole.', true)],
             // the home page's router (docs/AN.md §22): an empty date takes the Christmas line off the page
             'christmas_deadline' => ['nullable', 'date_format:Y-m-d'],
             'intake_reply_hours' => ['nullable', 'integer', 'min:1', 'max:168'],
@@ -673,6 +665,12 @@ class FarmCatalogController extends Controller
             $data['statue_prices'] = json_decode($data['statue_prices'], true);
         } else {
             unset($data['statue_prices']);
+        }
+        // the charm bands: an empty box = no bands (the computed price); a form without the box keeps them
+        if ($request->has('charm_prices')) {
+            $data['charm_prices'] = json_decode((string) ($data['charm_prices'] ?? '[]'), true) ?: [];
+        } else {
+            unset($data['charm_prices']);
         }
         $data['require_approval'] = $request->boolean('require_approval');
         $data['auto_reprint_start'] = $request->boolean('auto_reprint_start');
@@ -712,6 +710,24 @@ class FarmCatalogController extends Controller
         }
 
         return back()->with('status', __('farm.admin.saved'));
+    }
+
+    /** A list of [up to mm, price] pairs with positive numbers; `$emptyOk` also takes an empty box. */
+    private function pairsRule(string $message, bool $emptyOk = false): \Closure
+    {
+        return function ($attr, $value, $fail) use ($message, $emptyOk) {
+            if ($emptyOk && trim((string) $value) === '') {
+                return;
+            }
+            $list = json_decode((string) $value, true);
+            $ok = is_array($list) && array_is_list($list);
+            foreach ($ok ? $list : [] as $pair) {
+                $ok = $ok && is_array($pair) && array_is_list($pair) && count($pair) === 2 && is_numeric($pair[0]) && is_numeric($pair[1]) && $pair[0] > 0 && $pair[1] > 0;
+            }
+            if (! $ok) {
+                $fail($message);
+            }
+        };
     }
 
     // ── agents ───────────────────────────────────────────────────────────────

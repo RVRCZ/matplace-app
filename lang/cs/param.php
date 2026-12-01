@@ -14,8 +14,8 @@ return [
     ],
 
     // ── a picture or a name in the colours of filaments ─────────────────────────────────────────────────────────
-    'charm.lead' => 'Nahrajte obrázek, vyberte ho z knihovny, nebo napište jméno. Vznikne přívěsek v barvách našich filamentů s očkem, které si posunete, kam chcete.',
-    'charm.tip' => 'Tiskne se naplocho, lícem nahoru, bez podpěr. Barvy leží jedna na druhé, takže je zvládne i tiskárna s jednou tryskou: stačí vyměnit filament ve výškách, které projekt obsahuje.',
+    'charm.lead' => 'Nahrajte obrázek nebo vyberte z knihovny: klíčenka bude mít jeho tvar. Nebo napište jméno. Vznikne klíčenka v barvách našich filamentů s očkem nahoře, které můžete posunout kamkoli po obrysu. Na zadní stranu přidáte text, logo nebo reliéf z fotky.',
+    'charm.tip' => 'Tiskne se naplocho, lícem nahoru, bez podpěr. Barvy leží jedna na druhé, takže je zvládne i tiskárna s jednou tryskou: stačí vyměnit filament ve výškách, které projekt obsahuje. Kroužek na klíče není součástí výtisku.',
     'keychain.lead' => 'Poskládejte si klíčenku z vrstev: tvar, jméno a obrázek, každá vrstva svou barvou filamentu, nahoře očko na kroužek. Prvky posunete, zvětšíte a otočíte přímo v náhledu.',
     'keychain.lead_form' => 'Napište jméno, nebo nahrajte obrázek. Vznikne klíčenka ve dvou a více barvách našich filamentů s očkem na kroužek, které si posunete, kam chcete.',
     'keychain.tip' => 'Tiskne se naplocho, lícem nahoru, bez podpěr. Jméno na podkladu jsou dvě barvy nad sebou: stačí jedna výměna filamentu. Kroužek na klíče není součástí výtisku.',

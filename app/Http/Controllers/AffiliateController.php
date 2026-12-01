@@ -69,7 +69,7 @@ class AffiliateController extends Controller
                 'gross' => Money::czk($gross)->format(), 'net' => Money::czk($net)->format(), 'vat' => $this->numberText($vat),
                 'commission' => Money::czk(round($net * $percent / 100, 2))->format(), 'percent' => $this->numberText($percent),
             ],
-            'tools' => ['figure', 'pet', 'coaster', 'keychain', 'charm', 'map'],
+            'tools' => ['figure', 'pet', 'coaster', 'charm', 'map'],
             'partner' => $user ? Partner::where('user_id', $user->id)->first() : null,
             'suggested' => $user ? $this->suggestCode($user->name ?: Str::before((string) $user->email, '@')) : '',
             'termsVersion' => (string) $this->settings->get('affiliate_terms_version'),

@@ -12,6 +12,9 @@
             <input data-flag="{{ $key }}" type="checkbox" class="mt-0.5 h-5 w-5 accent-ink" @checked(in_array($key, $flagsOn, true))>
             <span><span class="font-medium">{{ $tr('flag', $key) }}</span><br><span class="text-muted" data-flag-hint="{{ $key }}">{{ $tr('flag', $key.'.hint') }}</span></span>
         </label>
+    @elseif($key === 'typeface' && isset($plainChoices[$key]) && count($plainChoices[$key]) > 4)
+        {{-- the faces drawn in themselves, the same picker as on every tool with many typefaces --}}
+        @include('tools._fonts', ['key' => $key, 'options' => $plainChoices[$key]])
     @elseif(isset($plainChoices[$key]))
         <fieldset {!! $whenOf($key) !!}>
             <legend class="lbl">{{ $tr('c', $key) }}</legend>

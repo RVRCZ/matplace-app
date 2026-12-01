@@ -87,7 +87,7 @@
             {{-- the steps, as anchors: every section stays on the page, the one in view is marked --}}
             {{-- four steps do not fit 340 px in one row ("Materiál a počet kusů"): they wrap, nothing is cut off --}}
             <nav id="tool-nav" class="sticky top-0 z-10 -mx-1 flex lg:mt-3 flex-wrap gap-1 bg-page px-1 py-2" aria-label="{{ __('param.steps') }}">
-                @foreach($sections as $id => $label)
+                @foreach(($navSections ?? $sections) as $id => $label)
                     <a href="#sec-{{ $id }}" data-nav="{{ $id }}" class="tool-nav-item"><span class="tool-nav-no">{{ $loop->iteration }}</span>{{ $label }}</a>
                 @endforeach
             </nav>
@@ -101,9 +101,10 @@
                         <div class="mt-3 space-y-4">@include('tools._print_fields')@yield('more')</div>
                     </details>
                 @else
-                    <x-tool-section id="print" :title="$sections['print']" class="!mt-3">@include('tools._print_fields')</x-tool-section>
+                    <x-tool-section id="print" :title="$sections['print']" :nav="empty($foldMore)" class="!mt-3">@include('tools._print_fields')</x-tool-section>
                 @endif
             @endif
+            @if(! empty($foldMore))</div></details>@endif
         @endunless
     </div>
 
@@ -187,7 +188,7 @@
                      figure pages after a change that needs a new model, 15 Nov 2026); the phone has its copy in the bar below --}}
                 <button type="button" data-again class="btn-secondary w-full gap-1.5 sm:w-auto max-lg:hidden" hidden></button>
                 {{-- on a phone the way on is the bar fixed to the bottom (x-action-bar below), which mirrors this button; the button itself stays for lg --}}
-                <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">{{ \App\Support\NextStep::text('param.go', [], $tool) }}</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
+                <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
             </div>
             <p data-again-why class="w-full text-xs text-ink max-lg:hidden" hidden></p>
             <p class="w-full text-xs text-muted">@hasSection('price-note')@yield('price-note')@else{{ \App\Support\NextStep::text('param.go.hint', [], $tool) }}@endif</p>

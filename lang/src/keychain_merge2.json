@@ -1,0 +1,5 @@
+{
+    "param.presets.bag_charm": ["Začít s", "Start with", "Empezar con"],
+    "param.preset.bag_charm.matplace": ["Z obrázku", "From a picture", "Desde una imagen"],
+    "param.preset.bag_charm.name": ["Se jménem", "With a name", "Con nombre"]
+}

@@ -137,10 +137,12 @@ class HomeCreateDirectTest extends TestCase
         $this->assertNotNull($intake['file']);
         $this->assertContains(__('router.got.photo_relief'), $intake['understood']);
 
-        // the key ring opens its quick form, the one with the fields the values belong to
-        FakeAssistant::$answers['intake'] = $this->answer('tool', 'keychain', 0.9, ['text' => 'Jana']);
+        // the key ring is the charm tool (1 Dec 2026): a name opens it as the plate with the name, no picture
+        FakeAssistant::$answers['intake'] = $this->answer('tool', 'charm', 0.9, ['text' => 'Jana']);
         $r = $this->send(['text' => 'Klíčenka se jménem Jana'])->assertCreated();
-        $this->assertSame(url('/tools/keychain').'?intake='.$r->json('token').'&form=1', $r->json('go'));
+        $this->assertSame(url('/tools/charm').'?intake='.$r->json('token'), $r->json('go'));
+        $intake = $this->shared((string) $this->get('/tools/charm?intake='.$r->json('token'))->assertOk()->getContent())['intake'];
+        $this->assertSame(['Jana', 'rect', ''], [$intake['values']['line1'] ?? null, $intake['values']['body'] ?? null, $intake['values']['artwork'] ?? null]);
     }
 
     public function test_a_shaky_tool_still_opens_and_says_so_while_the_free_design_is_off(): void

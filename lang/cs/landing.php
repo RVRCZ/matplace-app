@@ -370,22 +370,6 @@ return [
         ],
     ],
 
-    'keychain' => [
-        'order' => [
-            ['q' => 'Kolik stojí klíčenky u vás?', 'farm' => true, 'a' => 'Kost 70 mm se jménem ve dvou barvách: deset stejných stojí 100 Kč, tedy 10 Kč za kus (PLA, bez dopravy, kalkulace z 28. 10. 2026). Barvy vyberete při objednávce z cívek, které máme skladem.'],
-            ['q' => 'Jak udělat klíčenky s různými jmény pro tým?', 'a' => 'Návrh zůstává na stránce: přepíšete jméno, necháte tvar a obrázek a pokračujete do kalkulace pro každé jméno zvlášť; počet kusů jednoho jména zadáte v ní. Všechny klíčenky se tisknou vedle sebe na jedné podložce.'],
-            ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Klíčenka se tiskne 10 minut. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů (na výdejní místo :cz_point).'],
-            ['q' => 'Jak klíčenku tisknout doma ve více barvách?', 'a' => 'Naplocho, bez podpěr. Stažený projekt má výměnu filamentu ve výšce každé vrstvy; s jednou tryskou vyměníte cívku při pauze, tiskárna s AMS, MMU nebo ACE to udělá sama. STL je jedno těleso pro tisk jednou barvou.'],
-            ['q' => 'Hodí se jako firemní dárek s logem?', 'a' => 'Ano. Logo nahrajete jako SVG a zůstane z něj silueta v jedné barvě na tvaru v barvě firmy; vícebarevné logo zpracuje rychlý formulář. Deset klíčenek vyjde na 100 Kč, cenu větší série ukáže kalkulace.'],
-            ['q' => 'Potřebuji účet?', 'a' => 'Na návrh a stažení ne. Účet potřebujete, až když si klíčenky necháte vytisknout u nás; platí se z kreditu dobitého kartou.'],
-        ],
-        'who' => [
-            ['t' => 'Klíčenky pro tým nebo svatbu', 'text' => 'Jedno rozložení, různá jména, deset kusů za 100 Kč; na svatbu srdce se jmény a datem.'],
-            ['t' => 'Visačka na batoh a klíče', 'text' => 'Štítek 80 mm z PETG se jménem a telefonem ve dvou řádcích, očko 5 mm na karabinu.'],
-            ['t' => 'Dárek s logem', 'text' => 'Logo z SVG jako silueta na kruhu v barvě firmy, až čtyři barvy v jednom tisku.'],
-        ],
-    ],
-
     // dávka B (docs/AP.md §9): medaile, váza (krabička má bloky z AH.md §11)
     'medallion' => [
         'order' => [
@@ -636,11 +620,12 @@ return [
             ['q' => 'Jaký obrázek se hodí?', 'a' => 'Kresba, logo nebo fotka s jasným motivem na klidném pozadí; nástroj pozadí odstraní a přívěsek kopíruje obrys. Drobné výběžky pod 0,8 mm se zlomí, proto je nástroj slije nebo na ně upozorní; portrét z fotky dejte na kruh nebo obdélník.'],
             ['q' => 'Hodí se jako firemní dárek nebo na trh?', 'a' => 'Ano. Logo z SVG ve dvou barvách nebo jména zaměstnanců, 50 mm, 20 až 50 kusů; stejný návrh v kusech vyjde na kus levněji, různá jména jsou různé návrhy. Na trhy se hodí siluety z knihovny v různých barvách.'],
             ['q' => 'Potřebuji účet?', 'a' => 'Na návrh a stažení ne. Účet potřebujete, až když si přívěsky necháte vytisknout u nás; platí se z kreditu dobitého kartou.'],
+            ['q' => 'Jak udělat klíčenky s různými jmény pro tým?', 'a' => 'Návrh zůstává na stránce: přepíšete jméno, necháte tvar a obrázek a pokračujete do kalkulace pro každé jméno zvlášť; počet kusů jednoho jména zadáte v ní. Všechny klíčenky se tisknou vedle sebe na jedné podložce.'],
         ],
         'who' => [
             ['t' => 'Jmenovka na batoh do školky', 'text' => 'Jméno dítěte psacím písmem nebo oblíbené zvíře z knihovny, 50 mm, 3 mm, očko na karabinku.'],
             ['t' => 'Dárek s fotkou mazlíčka', 'text' => 'Silueta psa z fotky ve třech barvách, 45 mm, na klíče.'],
-            ['t' => 'Firemní přívěsky s logem', 'text' => 'Logo z SVG ve dvou barvách, 40 mm, 50 kusů stejného návrhu, kroužky zvlášť.'],
+            ['t' => 'Klíčenky pro tým nebo svatbu', 'text' => 'Jedno rozložení, různá jména, deset kusů za 100 Kč; na svatbu srdce se jmény a datem.'],
         ],
     ],
 ];

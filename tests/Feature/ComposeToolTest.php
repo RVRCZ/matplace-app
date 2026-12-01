@@ -171,8 +171,9 @@ class ComposeToolTest extends TestCase
 
     public function test_the_forms_of_its_products_show_the_way_to_the_composer(): void
     {
-        // topper, ornament and the big letter stay forms; each offers the same product as a composition
-        $pages = ['topper' => '/tools/cake-topper', 'nameplate' => '/tools/nameplate', 'keychain' => '/tools/keychain', 'ornament' => '/tools/ornament', 'name_letter' => '/tools/name-letter'];
+        // topper, ornament and the big letter stay forms; each offers the same product as a composition. The key ring is
+        // the charm tool since 1 Dec 2026 (its address goes there), so the charm shows the way with a wording of its own
+        $pages = ['topper' => '/tools/cake-topper', 'nameplate' => '/tools/nameplate', 'keychain' => '/tools/keychain', 'charm' => '/tools/charm', 'ornament' => '/tools/ornament', 'name_letter' => '/tools/name-letter'];
         $this->assertSame(array_keys($pages), array_keys(ParametricGenerator::COMPOSED));
         foreach ($pages as $tool => $page) {
             $preset = ParametricGenerator::COMPOSED[$tool];
@@ -180,15 +181,16 @@ class ComposeToolTest extends TestCase
             if (in_array($tool, ['nameplate', 'keychain'], true)) {
                 continue;
             }
-            $this->get($page)->assertOk()->assertSee('/tools/compose?preset='.$preset, false)->assertSee(__('param.compose.open'));
+            $open = $tool === 'charm' ? __('param.compose.open.charm') : __('param.compose.open');
+            $this->get($page)->assertOk()->assertSee('/tools/compose?preset='.$preset, false)->assertSee($open);
         }
         // a tool the composer has nothing for says nothing of it
         $this->get('/tools/magnet')->assertOk()->assertDontSee('/tools/compose?preset=', false);
     }
 
-    public function test_the_cards_of_the_nameplate_and_the_key_ring_open_the_composer(): void
+    public function test_the_card_of_the_nameplate_opens_the_composer_and_the_key_ring_address_goes_to_the_charm(): void
     {
-        foreach (['nameplate' => ['plate', 'sign'], 'keychain' => ['keyring', 'keychain']] as $tool => [$preset, $form]) {
+        foreach (['nameplate' => ['plate', 'sign']] as $tool => [$preset, $form]) {
             foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $locale => $prefix) {
                 app()->setLocale($locale);
                 $address = $prefix.'/tools/'.$tool;
@@ -208,6 +210,10 @@ class ComposeToolTest extends TestCase
             $this->assertSame('compose', config('tools.'.$tool.'.card.kind'));
             $this->assertSame($preset, config('tools.'.$tool.'.card.preset'));
         }
+        // the key ring: its address, and the quick form's, are the charm now (docs/P.md §14); the composer has the key ring as a start
+        $this->get('/tools/keychain')->assertStatus(301)->assertRedirect(url('/tools/charm?preset=name'));
+        $this->get('/tools/keychain?form=1')->assertStatus(301)->assertRedirect(url('/tools/charm?preset=name'));
+        $this->get('/tools/compose?preset=keyring')->assertOk()->assertSee('id="compose-layers"', false);
         // a key ring made with the form opens in the form again; one made in the composer goes to the composer's own address
         $old = $this->postJson('/api/tools/param', ['kind' => 'keychain', 'params' => ['line1' => 'Jana']])->assertCreated()->json('file.uuid');
         $this->assertStringContainsString('kind: "keychain"', $this->get('/tools/keychain?from='.$old)->assertOk()->getContent());

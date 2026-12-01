@@ -57,8 +57,20 @@ final class ParametricGenerator
         'straw_d' => 'input',      // the straw is what the topper is for: its size right under the picture and the name, not among the sizes
     ]];
 
+    /**
+     * The charm's page is made of tiles (shape, eyelet, size, colours; the shared page pattern, docs/prompts/spolecny-vzor-peti-cest.md);
+     * every other field sits in the one folded "More settings" (step id `more`, drawn by tools/param.blade.php), the eyelet's ticks and
+     * choice in its own step. Overrides the family's places above for this tool alone.
+     */
+    public const CHARM_PLACE = [
+        'thickness' => 'more', 'frame' => 'more', 'eye_pos' => 'more', 'eye_hole' => 'more', 'eye_wall' => 'more',
+        'bg_strength' => 'more', 'smooth' => 'more', 'contrast' => 'more', 'brightness' => 'more', 'saturation' => 'more', 'remove_bg' => 'more',
+        'colors_n' => 'colors', 'relief' => 'more', 'flush' => 'more', 'rim' => 'more', 'bevel' => 'more', 'typeface' => 'more',
+        'eyelet' => 'more',
+    ];
+
     /** kind → a step of the tool page that only this tool has → the step it comes after (its name: param.<kind>.step.<id>) */
-    public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size']];
+    public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size'], 'charm' => ['eyelet' => 'input']];
 
     /** kind → the choice the first step opens with, before the picture (what is made of the picture) */
     public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration'];
@@ -113,7 +125,7 @@ final class ParametricGenerator
     public const LAYER_SHAPES = ['rounded', 'rect', 'circle', 'heart', 'star', 'cloud', 'bone', 'hexagon', 'banner', 'arrow', 'house', 'car', 'cat', 'candy', 'flower', 'shield', 'tag', 'bubble', 'fish'];
 
     /** Tools whose product the composer can start from (tool of the catalogue → preset of `compose`): their pages show the way there. */
-    public const COMPOSED = ['topper' => 'topper', 'nameplate' => 'plate', 'keychain' => 'keyring', 'ornament' => 'bauble', 'name_letter' => 'initial'];
+    public const COMPOSED = ['topper' => 'topper', 'nameplate' => 'plate', 'keychain' => 'keyring', 'charm' => 'keyring', 'ornament' => 'bauble', 'name_letter' => 'initial'];
 
     /**
      * Decorations (docs/AR.md): a text, a relief from a photo or a logo laid on the front or the back of a product, the
@@ -121,7 +133,13 @@ final class ParametricGenerator
      * A decoration: kind, face, x and y (% of the face's width from its middle), size (% of that width), turn (°), mode,
      * depth (mm), color (a filament of its own, or none = the plate's), and what it shows (lines + typeface, or image).
      */
-    public const DECOR = ['medallion', 'keychain', 'ornament', 'coaster', 'compose'];
+    /**
+     * Generators whose page went into another tool (the key ring into the charm, 1 Dec 2026): no card, no list, no landing
+     * page of their own, kept for the designs made with them and for a re-order (`/tools/keychain?from=` opens them).
+     */
+    public const RETIRED = ['keychain'];
+
+    public const DECOR = ['medallion', 'keychain', 'ornament', 'coaster', 'compose', 'charm'];
 
     public const MAX_DECOR = 6;
 
@@ -339,7 +357,8 @@ final class ParametricGenerator
         // the head by its age (the circumference in cm), any other by its number; the decoration a part of its own pushed into a pocket, or one piece with the band
         'headband' => ['decoration' => ['horns', 'cat', 'bunny', 'antlers', 'crown', 'halo', 'unicorn', 'none'], 'head_size' => ['custom', 'child', 'kid', 'adult'], 'mount' => ['slot', 'fused']],
         'beads' => ['shape' => ['cube', 'ball', 'heart', 'star'], 'style' => ['raised', 'engraved'], 'typeface' => ['sans', 'serif', 'mono']],
-        'charm' => ['body' => ['image', 'circle', 'oval', 'rect', 'heart', 'hex', 'star'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
+        // `eye_at`: the eyelet on top above the plate's centre of mass (the page's start), or where `eye_pos` says; a design stored without it is `free` (clean())
+        'charm' => ['body' => ['image', 'circle', 'oval', 'rect', 'heart', 'hex', 'star'], 'typeface' => ['sans', 'serif', 'mono', 'script'], 'eye_at' => ['top', 'free']],
         'keychain' => ['body' => ['rect', 'image', 'circle'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         'earrings' => ['body' => ['image', 'circle'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         'ornament' => ['body' => ['image', 'circle', 'star'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
@@ -423,7 +442,7 @@ final class ParametricGenerator
     /** the fields shown first; everything else sits under "more" */
     public const MAIN = [
         'name_cup' => ['width', 'height'], 'beads' => ['size', 'hole'], 'headband' => ['head', 'band', 'thickness', 'deco', 'spacing', 'tilt'],
-        'charm' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
+        'charm' => ['width'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
         'magnet' => ['width', 'thickness', 'frame', 'mag_d', 'mag_h'], 'coaster' => ['width', 'thickness', 'frame'], 'gingerbread' => ['width', 'thickness', 'eye_pos', 'eye_hole'], 'name_letter' => ['height', 'thickness'], 'cookie' => ['width', 'thickness', 'frame'], 'topper' => ['width', 'text_size', 'text_y', 'spike', 'spikes'], 'tray' => ['width', 'height', 'frame'], 'badge' => ['width', 'thickness', 'frame', 'mag_d'], 'medallion' => ['width', 'motif_size', 'depth', 'thickness', 'frame', 'links', 'ribbon_w'], 'photo_organizer' => ['width', 'height', 'cell', 'hole_d'], 'bag_charm' => ['width', 'thickness', 'bag_hole', 'bag_wall'], 'straw' => ['width', 'thickness', 'eye_pos'], 'opener' => ['width', 'thickness', 'eye_pos'],
         'organizer' => ['width', 'depth', 'height', 'rows', 'cols', 'radius'], 'box' => ['inner_w', 'inner_d', 'inner_h', 'radius'], 'phone_stand' => ['width', 'device', 'angle', 'back', 'depth', 'vent', 'thickness', 'radius', 'cutout_size', 'rib_pitch', 'band', 'across'],
         'cable_holder' => ['count', 'cable', 'depth'], 'modular' => ['inner_w', 'inner_d', 'height', 'cols', 'rows', 'radius'], 'vase' => ['height', 'top_d', 'bottom_d', 'waists', 'waist_at', 'ribs', 'flute', 'twist'], 'sign' => ['text_height', 'thickness', 'relief', 'radius', 'width'], 'logo' => ['width', 'thickness', 'base_h'], 'stamp' => ['width', 'relief'], 'qr' => ['size'], 'stencil' => ['width', 'margin'], 'papel' => ['width', 'height', 'base', 'relief', 'thickness'], 'notes' => ['width', 'pad', 'depth', 'thickness'], 'hair_tie' => ['width', 'post_h', 'post_d', 'thickness'], 'candle_stand' => ['width', 'jar_d', 'thickness'], 'insert' => ['depth', 'gap', 'margin'], 'compose' => ['thickness', 'step'], 'lightbox' => ['width', 'depth'], 'cutter' => ['width', 'height', 'wall', 'flange'], 'holder' => ['obj_w', 'obj_d', 'height', 'hook_h', 'bend', 'edge'], 'cap' => ['size_a', 'size_b', 'outer', 'height', 'pitch', 'mouth', 'edge'],
@@ -482,7 +501,7 @@ final class ParametricGenerator
         'badge' => self::FLUSH_DOWN_WHEN + ['mag_d' => ['mount', ['glue']], 'mag_h' => ['mount', ['glue']]],
         // the step between colours means nothing in a floor ("none" is no value of the choice: the field never shows)
         'tray' => ['relief' => ['floor', ['none']], 'colors_n' => ['floor', ['engraved', 'colors']]] + self::SHAPE_WHEN,
-        'topper' => self::SHAPE_WHEN, 'gingerbread' => self::SHAPE_WHEN, 'charm' => self::FLUSH_DOWN_WHEN, 'keychain' => self::FLUSH_DOWN_WHEN, 'earrings' => self::FLUSH_DOWN_WHEN, 'ornament' => self::FLUSH_DOWN_WHEN, 'coaster' => self::FLUSH_DOWN_WHEN,
+        'topper' => self::SHAPE_WHEN, 'gingerbread' => self::SHAPE_WHEN, 'charm' => self::FLUSH_DOWN_WHEN + ['eye_at' => ['eyelet', ['on']]], 'keychain' => self::FLUSH_DOWN_WHEN, 'earrings' => self::FLUSH_DOWN_WHEN, 'ornament' => self::FLUSH_DOWN_WHEN, 'coaster' => self::FLUSH_DOWN_WHEN,
         'magnet' => self::FLUSH_DOWN_WHEN + ['disc' => ['mount', ['glue', 'press', 'through']], 'mag_d' => ['mount', ['glue', 'press', 'through']], 'mag_h' => ['mount', ['glue', 'press']], 'mag_gap' => ['mount', ['glue']]],
         'phone_stand' => ['width' => ['style', ['plate', 'wave', 'desk', 'wedge', 'wall', 'car', 'ribbed', 'flatpack', 'ribbon']], 'angle' => ['style', ['plate', 'wave', 'desk', 'wedge', 'ribbed', 'flatpack', 'ribbon', 'silhouette']],
             'back' => ['style', ['plate', 'wave', 'desk', 'ribbed', 'flatpack', 'ribbon', 'silhouette']], 'depth' => ['style', ['wedge']], 'vent' => ['style', ['car']],
@@ -578,11 +597,26 @@ final class ParametricGenerator
             'place3' => ['line1' => '3', 'typeface' => 'archivo', 'part_colors' => ['body' => ['name:marrakech', 'name:marrákeš', '40_PLA_Silk_medena_Silk_Copper', 'name:silk copper', 'orange'], 'color_1' => self::MEDAL_MOTIF]],
         ],
         // the charm opens with our own logo, as Roman set it up (31 Oct 2026): a grey plate following the picture. Its colours
-        // are the automatic ones of the picture. The eyelet: 42 % of this outline is where his 38 % lay on his traced PNG
+        // are the automatic ones of the picture. Since 1 Dec 2026 the eyelet sits on top above the centre of mass (`eye_at`),
+        // not at a share of the outline (it was 42 % of this one): the page that was the key ring is this tool now. The second
+        // start is a name on a plate, no picture (a key ring tag): `artwork` empty takes the logo away
         'charm' => [
             'matplace' => ['artwork' => 'lib:colour/matplace', 'line1' => '', 'line2' => '', 'body' => 'image', 'width' => 60, 'thickness' => 3, 'frame' => 1.7,
-                'eyelet' => true, 'eye_pos' => 42, 'eye_hole' => 4.5, 'remove_bg' => true, 'bg_strength' => 25, 'smooth' => 0.3, 'colors_n' => 4, 'relief' => 0.8,
+                'eyelet' => true, 'eye_at' => 'top', 'eye_hole' => 4.5, 'remove_bg' => true, 'bg_strength' => 25, 'smooth' => 0.3, 'colors_n' => 4, 'relief' => 0.8,
                 'bevel' => false, 'flush' => false, 'rim' => false, 'part_colors' => ['body' => ['12_PLA+_sedy', 'name:šedá', 'grey']]],
+            'name' => ['artwork' => '', 'line1' => 'Jana', 'line2' => '', 'body' => 'rect', 'typeface' => 'sans', 'width' => 60, 'thickness' => 3, 'frame' => 1.2,
+                'eyelet' => true, 'eye_at' => 'top', 'eye_hole' => 5, 'remove_bg' => false, 'colors_n' => 4, 'relief' => 0.6,
+                'bevel' => false, 'flush' => false, 'rim' => false, 'part_colors' => ['body' => ['name:modrá', 'blue'], 'color_1' => self::STRAW_LETTERS]],
+        ],
+        // the bag charm opens like the charm: our own logo in its shape and colours (1 Dec 2026, Roman), 55 mm so that no line of the
+        // logo is thinner than the printer draws; the second start is a name on a plate. The pin is the tool's own (`bag_hole`)
+        'bag_charm' => [
+            'matplace' => ['artwork' => 'lib:colour/matplace', 'line1' => '', 'line2' => '', 'body' => 'image', 'width' => 55, 'thickness' => 5, 'frame' => 1.5,
+                'remove_bg' => true, 'bg_strength' => 25, 'smooth' => 0.3, 'colors_n' => 4, 'relief' => 0.8, 'bevel' => false, 'flush' => false, 'rim' => false,
+                'bag_hole' => 12, 'bag_wall' => 4, 'part_colors' => ['body' => ['12_PLA+_sedy', 'name:šedá', 'grey']]],
+            'name' => ['artwork' => '', 'line1' => 'Ema', 'line2' => '', 'body' => 'rect', 'typeface' => 'sans', 'width' => 55, 'thickness' => 5, 'frame' => 1.5,
+                'remove_bg' => false, 'bevel' => false, 'flush' => false, 'rim' => false, 'bag_hole' => 12, 'bag_wall' => 4,
+                'part_colors' => ['body' => ['name:modrá', 'blue'], 'color_1' => self::STRAW_LETTERS]],
         ],
         // the coaster opens as a finished thing (Roman, 29 Oct 2026): a golfer flush in a beige disc with a black rim,
         // grooves below, printed face down. A visitor sees a product first and changes what they want; the other
@@ -953,6 +987,9 @@ final class ParametricGenerator
                 continue;
             }
             $out[$key] = in_array($p[$key] ?? null, $options, true) ? $p[$key] : $options[0];
+            if ($key === 'eye_at' && ! in_array($p['eye_at'] ?? null, $options, true)) {
+                $out[$key] = 'free';       // a design made before the eyelet could sit on top hangs where it was put: the same bytes as ever
+            }
             // a standard picked by name (an M10 thread) brings its own numbers, whatever the form sent
             foreach (self::FILLS[$kind][$key][$out[$key]] ?? [] as $field => $value) {
                 $out[$field] = $value;
@@ -1000,10 +1037,14 @@ final class ParametricGenerator
         if (in_array($kind, self::DECOR, true)) {
             $decor = self::cleanDecor((array) ($p['decor'] ?? []));
             if ($decor) {
+                if ($kind === 'charm' && (! empty($out['artwork']) || trim(($out['line1'] ?? '').($out['line2'] ?? '')) !== '')) {
+                    // the front of a charm is its picture or its name: a raised text would sink into the colours, so decorations go on the back
+                    $decor = array_map(fn ($d) => array_replace($d, ['face' => 'back']), $decor);
+                }
                 $out['decor'] = $decor;
                 if (isset(self::FAMILY[$kind]) && ($out['body'] ?? '') === 'image' && empty($out['artwork']) && trim(($out['line1'] ?? '').($out['line2'] ?? '')) === '') {
                     // only decorations, no name and no picture to follow: the plate takes the tool's first plain shape
-                    $out['body'] = array_values(array_diff(self::CHOICES[$kind]['body'], ['image']))[0] ?? $out['body'];
+                    $out['body'] = $kind === 'charm' ? 'rect' : (array_values(array_diff(self::CHOICES[$kind]['body'], ['image']))[0] ?? $out['body']);
                 }
                 if ($kind === 'medallion' && ! array_key_exists('motif', $p) && empty($out['artwork']) && trim(($out['line1'] ?? '').($out['line2'] ?? '')) === '') {
                     // a medal with no number and no motif of its own, only decorations, and nothing said about the

@@ -95,7 +95,7 @@ class PageOptimizationTest extends TestCase
         $this->assertSame([], $long, 'tool titles over 60 characters or missing');
 
         // the pages: a short title keeps the brand, a long one keeps its own words
-        foreach (['/tools/keychain', '/en/tools/keychain', '/es/tools/keychain', '/tools/figure', '/3d-tisk-praha', '/gifts', '/tools', '/blog', '/materials', '/business'] as $path) {
+        foreach (['/tools/earrings', '/en/tools/earrings', '/es/tools/earrings', '/tools/figure', '/3d-tisk-praha', '/gifts', '/tools', '/blog', '/materials', '/business'] as $path) {
             if ($path === '/blog') {
                 Post::create(['slug' => 'neco', 'title' => ['cs' => 'Něco'], 'body' => ['cs' => 'Text.'], 'format' => 'markdown', 'published_at' => now()->subDay()]);
             }
@@ -104,21 +104,21 @@ class PageOptimizationTest extends TestCase
             $this->assertGreaterThanOrEqual(25, mb_strlen($title), "{$path}: {$title}");
         }
         $this->assertStringEndsWith(PageTitle::BRAND, $this->pageHead('/materials')['title']);
-        $this->assertStringEndsNotWith(PageTitle::BRAND, $this->pageHead('/tools/keychain')['title']);
-        $this->assertSame(ToolSeo::texts('keychain', 'cs')['title'], $this->pageHead('/tools/keychain')['title']);
+        $this->assertStringEndsNotWith(PageTitle::BRAND, $this->pageHead('/tools/earrings')['title']);
+        $this->assertSame(ToolSeo::texts('earrings', 'cs')['title'], $this->pageHead('/tools/earrings')['title']);
     }
 
     public function test_a_page_says_where_it_stands_as_a_line_and_as_structured_data(): void
     {
         // a tool: under the list of the tools; its own line above the heading names both
-        $page = $this->pageHead('/tools/keychain');
-        $this->assertSame([[1, 'matplace', url('/')], [2, __('tools.title', [], 'cs'), url('/tools')], [3, __('tools.keychain.title', [], 'cs'), url('/tools/keychain')]], $this->crumbs($page['ld']));
+        $page = $this->pageHead('/tools/earrings');
+        $this->assertSame([[1, 'matplace', url('/')], [2, __('tools.title', [], 'cs'), url('/tools')], [3, __('tools.earrings.title', [], 'cs'), url('/tools/earrings')]], $this->crumbs($page['ld']));
         $this->assertStringContainsString('id="tool-name"', $page['html']);
 
         // in the language of the page
-        $en = $this->crumbs($this->pageHead('/en/tools/keychain')['ld']);
+        $en = $this->crumbs($this->pageHead('/en/tools/earrings')['ld']);
         $this->assertSame([2, 'Tools', url('/en/tools')], $en[1]);
-        $this->assertSame(url('/en/tools/keychain'), $en[2][2]);
+        $this->assertSame(url('/en/tools/earrings'), $en[2][2]);
 
         // the gift page is a tool page too; the home page is the top and has no trail
         $this->assertSame(url('/gifts'), $this->crumbs($this->pageHead('/gifts')['ld'])[2][2]);
@@ -215,7 +215,7 @@ class PageOptimizationTest extends TestCase
         $html = $this->pageHead('/blog/klicenka-a-privesek-z-obrazku')['html'];
         $tools = substr($html, (int) strpos($html, 'id="article-tools"'), 4000);
         $this->assertStringContainsString(e(__('site.blog.tools_title', [], 'cs')), $tools);
-        foreach (['/tools/keychain', '/tools/charm', '/tools/earrings'] as $path) {
+        foreach (['/tools/charm', '/tools/earrings'] as $path) {
             $this->assertStringContainsString('href="'.url($path).'"', $tools, $path);
         }
         // a tool that is switched off is not offered there
@@ -223,19 +223,19 @@ class PageOptimizationTest extends TestCase
         ToolVisibility::forget();
         $html = $this->pageHead('/blog/klicenka-a-privesek-z-obrazku')['html'];
         $this->assertStringNotContainsString('href="'.url('/tools/charm').'"', $html);
-        $this->assertStringContainsString('href="'.url('/tools/keychain').'"', $html);
+        $this->assertStringContainsString('href="'.url('/tools/earrings').'"', $html);
     }
 
     public function test_an_article_does_not_link_to_a_tool_that_is_switched_off(): void
     {
         $html = '<p>Zkuste <a href="/tools/phone-stand">Stojánek na telefon</a>, <a href="https://matplace.com/en/tools/phone-stand?x=1#top" class="x">the <em>stand</em></a>'
-            .' nebo <a href="/tools/keychain">klíčenku</a> a <a href="/tools/neexistuje">něco</a>, <a href="https://example.com/tools/phone-stand">jinde</a>.</p>';
+            .' nebo <a href="/tools/earrings">náušnice</a> a <a href="/tools/neexistuje">něco</a>, <a href="https://example.com/tools/phone-stand">jinde</a>.</p>';
         $this->assertSame($html, BlogLinks::live($html), 'every tool on offer keeps its link');
 
         DB::table('tool_flags')->insert(['tool' => 'phone_stand', 'public' => false, 'created_at' => now(), 'updated_at' => now()]);
         ToolVisibility::forget();
         $this->assertSame(
-            '<p>Zkuste Stojánek na telefon, the <em>stand</em> nebo <a href="/tools/keychain">klíčenku</a> a <a href="/tools/neexistuje">něco</a>, <a href="https://example.com/tools/phone-stand">jinde</a>.</p>',
+            '<p>Zkuste Stojánek na telefon, the <em>stand</em> nebo <a href="/tools/earrings">náušnice</a> a <a href="/tools/neexistuje">něco</a>, <a href="https://example.com/tools/phone-stand">jinde</a>.</p>',
             BlogLinks::live($html),
         );
 
@@ -271,7 +271,7 @@ class PageOptimizationTest extends TestCase
         $this->assertSame($url, collect($page['ld'])->firstWhere('@type', 'Article')['image']);
 
         // our own cards for link previews are 1200 × 630 and say so
-        $this->assertStringContainsString('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">', $this->pageHead('/tools/keychain')['html']);
+        $this->assertStringContainsString('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">', $this->pageHead('/tools/earrings')['html']);
         $this->assertStringContainsString('<meta property="og:image:width" content="1200">', $page['html']);
     }
 
@@ -283,7 +283,7 @@ class PageOptimizationTest extends TestCase
         }
         $html = $this->pageHead('/about')['html'];
         $footer = substr($html, (int) strpos($html, 'id="footer-make"'), 5000);
-        foreach (['/tools/figure', '/tools/pet-figurine', '/tools/ornament', '/tools/gingerbread', '/tools/medallion', '/tools/keychain', '/tools/charm', '/tools/organizer', '/gifts', '/tools', '/3d-tisk-praha', '/business'] as $path) {
+        foreach (['/tools/figure', '/tools/pet-figurine', '/tools/ornament', '/tools/gingerbread', '/tools/medallion', '/tools/charm', '/tools/organizer', '/gifts', '/tools', '/3d-tisk-praha', '/business'] as $path) {
             $this->assertStringContainsString('href="'.url($path).'"', $footer, $path);
         }
         // the list of the tools ends with the ways to a finished print

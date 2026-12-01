@@ -134,7 +134,8 @@ class CharmShapesTest extends TestCase
         // as his screenshot of 1 Nov 2026 (61.9 x 34.4 x 5.4 mm less the 2 mm the eyelet was sunk by), scaled by the
         // default width 55 -> 60 mm of 21 Nov 2026; three colours of the picture on a grey plate, the eyelet right of the e
         $m = $this->meta($preset);
-        $this->assertEqualsWithDelta(64.82, $m['bbox']['x'], 0.1);
+        // (the eyelet hangs on top above the centre of mass since 1 Dec 2026, so it no longer widens the plate: 59.9 mm, not 64.8)
+        $this->assertEqualsWithDelta(59.9, $m['bbox']['x'], 0.1);
         $this->assertEqualsWithDelta(37.5, $m['bbox']['y'], 0.2);
         $this->assertEqualsWithDelta(5.4, $m['bbox']['z'], 0.01);
         $this->assertSame([], array_values((array) ($m['notes']['warnings'] ?? [])));
@@ -143,8 +144,9 @@ class CharmShapesTest extends TestCase
         $this->assertEqualsWithDelta(0.464, $m['notes']['colors'][1]['share'], 0.01);
         $this->assertEqualsWithDelta(0.025, $m['notes']['colors'][2]['share'], 0.01);
         $this->assertSame('grey', $m['notes']['body_color']['code']);
-        $this->assertGreaterThan($m['bbox']['x'] * 0.9, $m['notes']['eyelet']['x']);
-        $this->assertLessThan($m['bbox']['y'] * 0.6, $m['notes']['eyelet']['y']);
+        // the eyelet hangs on top above the centre of mass (1 Dec 2026): in the middle third of the width, above the middle
+        $this->assertEqualsWithDelta($m['bbox']['x'] * 0.45, $m['notes']['eyelet']['x'], $m['bbox']['x'] * 0.1);
+        $this->assertGreaterThan($m['bbox']['y'] * 0.4, $m['notes']['eyelet']['y']);
         // and it goes to print: whatever the seams of its colours leave, the farm ends up with one closed body
         $farm = $this->farm($preset);
         $this->assertTrue($farm['watertight']);

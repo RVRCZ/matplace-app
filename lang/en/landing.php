@@ -369,22 +369,6 @@ return [
         ],
     ],
 
-    'keychain' => [
-        'order' => [
-            ['q' => 'How much do keychains cost from you?', 'farm' => true, 'a' => 'A 70 mm bone with a name in two colours: ten of the same cost 100 CZK, that is 10 CZK each (PLA, without delivery, calculation of 28 October 2026). You pick the colours at the order from the spools we have in stock.'],
-            ['q' => 'How do I make keychains with different names for a team?', 'a' => 'The design stays on the page: rewrite the name, keep the shape and the picture and continue to the calculation for each name separately; the number of pieces of one name you enter there. All the keychains print side by side on one plate.'],
-            ['q' => 'How long do printing and delivery take?', 'farm' => true, 'a' => 'A keychain prints in 10 minutes. We dispatch on the day the print ends, on working days, and Packeta usually delivers within 1 to 2 working days in the Czech Republic (to a pickup point :cz_point).'],
-            ['q' => 'How do I print the keychain at home in several colours?', 'a' => 'Flat, without supports. The downloaded project carries a filament change at the height of every layer; with one nozzle you swap the spool at the pause, a printer with AMS, MMU or ACE does it by itself. The STL is one body for a single-colour print.'],
-            ['q' => 'Does it work as a company gift with a logo?', 'a' => 'Yes. Upload the logo as an SVG and a one-colour silhouette of it remains on a shape in the company colour; a multi-colour logo is handled by the quick form. Ten keychains come to 100 CZK, the calculation shows the price of a bigger batch.'],
-            ['q' => 'Do I need an account?', 'a' => 'Not for the design or the download. You need one only when you have the keychains printed by us; that is paid from credit topped up by card.'],
-        ],
-        'who' => [
-            ['t' => 'Keychains for a team or a wedding', 'text' => 'One layout, different names, ten pieces for 100 CZK; for a wedding a heart with the names and the date.'],
-            ['t' => 'A tag for a backpack and keys', 'text' => 'An 80 mm tag of PETG with the name and a phone number in two lines, a 5 mm eyelet for a carabiner.'],
-            ['t' => 'A gift with a logo', 'text' => 'A logo from an SVG as a silhouette on a circle in the company colour, up to four colours in one print.'],
-        ],
-    ],
-
     // batch B (docs/AP.md §9): medal, vase (the box has its blocks from AH.md §11)
     'medallion' => [
         'order' => [
@@ -635,11 +619,12 @@ return [
             ['q' => 'Which picture suits it?', 'a' => 'A drawing, a logo or a photo with a clear motif on a calm background; the tool removes the background and the charm follows the outline. Thin spikes under 0.8 mm would break, so the tool merges them or warns; put a portrait from a photo on a circle or a rectangle.'],
             ['q' => 'Does it suit a company gift or a market stall?', 'a' => 'Yes. A logo from an SVG in two colours or the names of the staff, 50 mm, 20 to 50 pieces; the same design in pieces comes cheaper per piece, different names are different designs. For markets, library silhouettes in various colours work well.'],
             ['q' => 'Do I need an account?', 'a' => 'Not for the design or the download. You need one only when you have the charms printed by us; that is paid from credit topped up by card.'],
+            ['q' => 'How do I make keychains with different names for a team?', 'a' => 'The design stays on the page: rewrite the name, keep the shape and the picture and continue to the calculation for each name separately; the number of pieces of one name you enter there. All the keychains print side by side on one plate.'],
         ],
         'who' => [
             ['t' => 'A name tag for a nursery backpack', 'text' => 'The child’s name in a script or a favourite animal from the library, 50 mm, 3 mm, an eyelet for a carabiner.'],
             ['t' => 'A gift with a pet’s photo', 'text' => 'The silhouette of a dog from a photo in three colours, 45 mm, for keys.'],
-            ['t' => 'Company charms with a logo', 'text' => 'A logo from an SVG in two colours, 40 mm, 50 pieces of the same design, rings bought separately.'],
+            ['t' => 'Keychains for a team or a wedding', 'text' => 'One layout, different names, ten pieces for 100 CZK; for a wedding a heart with the names and the date.'],
         ],
     ],
 ];

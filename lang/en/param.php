@@ -14,8 +14,8 @@ return [
     ],
 
     // ── a picture or a name in the colours of filaments ─────────────────────────────────────────────────────────
-    'charm.lead' => 'Upload a picture, pick one from the library, or type a name. You get a charm in the colours of our filaments, with an eyelet you can move wherever you like.',
-    'charm.tip' => 'It prints flat, face up, without supports. The colours lie one on another, so a printer with a single nozzle can print it too: just swap the filament at the heights the project contains.',
+    'charm.lead' => 'Upload a picture or pick one from the library: the keychain takes its shape. Or type a name. You get a keychain in the colours of our filaments with the eyelet on top, which you can move anywhere along the outline. On the back you add a text, a logo or a relief from a photo.',
+    'charm.tip' => 'It prints flat, face up, without supports. The colours lie one on another, so a printer with a single nozzle can print it too: just swap the filament at the heights the project contains. The key ring is not part of the print.',
     'keychain.lead' => 'Put your key ring together from layers: a shape, a name and a picture, each layer in its own filament colour, an eyelet for the ring on top. Move, resize and turn the pieces right in the preview.',
     'keychain.lead_form' => 'Type a name or upload a picture. You get a keychain in two or more colours of our filaments, with an eyelet for the ring that you can move wherever you like.',
     'keychain.tip' => 'It prints flat, face up, without supports. A name on a base is two colours, one on the other: one filament change is enough. The key ring is not part of the print.',

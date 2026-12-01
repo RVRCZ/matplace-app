@@ -49,7 +49,7 @@ Odesíláme v den, kdy tisk skončí, v pracovní dny; co se dotiskne o víkendu
 
 ## Pro firmy v Praze
 
-Firmy u nás objednávají stejně jako jednotlivci: cenu vidí dřív, než cokoli zaplatí, pro víc kusů ji kalkulace přepočítá a odkaz na kalkulaci se dá poslat ke schválení. Modely s logem připravíte z SVG v nástroji Logo, jmenovky pro tým v nástroji Cedulka, dárky pro zákazníky třeba jako [medaili](/tools/medallion) nebo [klíčenku](/tools/keychain).
+Firmy u nás objednávají stejně jako jednotlivci: cenu vidí dřív, než cokoli zaplatí, pro víc kusů ji kalkulace přepočítá a odkaz na kalkulaci se dá poslat ke schválení. Modely s logem připravíte z SVG v nástroji Logo, jmenovky pro tým v nástroji Cedulka, dárky pro zákazníky třeba jako [medaili](/tools/medallion) nebo [klíčenku](/tools/charm).
 
 ## Co dál
 

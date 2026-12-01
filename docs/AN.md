@@ -2106,6 +2106,11 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
   farma platbu bere (řez hned, tisk čeká na otevření), věta „N ks na jedné podložce“ před řezem zůstává, po týdnu
   provozu porovnat `sliced_print_total` se slíbenou a doladit `farm.quote.minutes` (~8. 12. 2026).
 
+- **Pásma klíčenky** (`CharmPrice`, `charm_prices`, docs/P.md §14b) jdou touž cestou: `quoteFor` i `quoting` volají `priceFor`,
+  takže pásmo je i závazná cena před řezem (pásmo × kusy; velikost z krabice souboru v zvolené velikosti, po řezu z naměřeného
+  kusu). Platí stejná při platbě i po řezu (`sliced_print_total` je pásmo), bez pásma nebo nad posledním pásmem je cena přesně
+  ta, kterou dá odhad (testy `CharmPriceTest`, dva případy s `quote_before_slice`).
+
 ### 27.6 Nasazení
 
 Žádná migrace. `npm run build`, `config:cache`. Přepínač je zapnutý, dokud `.env` neřekne `FARM_QUOTE_BEFORE_SLICE=false`.

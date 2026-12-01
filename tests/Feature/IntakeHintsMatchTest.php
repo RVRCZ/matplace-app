@@ -322,8 +322,8 @@ class IntakeHintsMatchTest extends TestCase
         $this->assertSame($hex('white', 'black'), $colors('sign', 'Cedulka se jménem Novákovi, bílá s černým písmem'), 'the plate, the letters');
         $this->assertSame($hex('white', 'gold'), $colors('sign', 'Jmenovka se jménem Anna, bílá se zlatým písmem'), 'gold is no built-in name: it used to break the preview');
         $this->assertSame($hex('pink'), $colors('text', 'Stojící nápis MAMINKA, růžový'));
-        $this->assertSame($hex('blue', 'white'), $colors('keychain', 'Klíčenka se jménem Jana, modrá s bílým písmem'));
-        $this->assertSame($hex('black', 'silver'), $colors('keychain', 'A keychain saying Best Father, black with silver lettering'));
+        $this->assertSame($hex('blue', 'white'), $colors('charm', 'Klíčenka se jménem Jana, modrá s bílým písmem'));
+        $this->assertSame($hex('black', 'silver'), $colors('charm', 'A keychain saying Best Father, black with silver lettering'));
         $this->assertSame($hex('red', 'white'), $colors('charm', 'Přívěsek ve tvaru srdce se jmény Anna a Petr, červený'), 'one colour: the letters read on it');
         $this->assertSame($hex('black', 'white'), $colors('coaster', 'Podtácek se jménem Karel, černý'));
         $this->assertSame($hex('black', 'black'), $colors('charm', 'Přívěsek netopýr, černý'), 'a silhouette in one colour is the whole thing');

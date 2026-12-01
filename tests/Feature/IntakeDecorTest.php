@@ -47,8 +47,11 @@ class IntakeDecorTest extends TestCase
         $tools = IntakeRouter::TOOLS;
         $this->assertSame('a place (1st, 2nd, 3rd), a number, a motif or a short text; or a photo (a face, a pet, a house) that becomes a relief on the front, with a name or a year on the back', $tools['medallion']['takes']);
         $this->assertStringEndsWith(', or with a relief of a photo on its front', $tools['medallion']['makes']);
-        $this->assertSame('a name or a short text, a logo or a small picture, or a photo that becomes a small relief', $tools['keychain']['takes']);
-        $this->assertStringEndsWith('; a logo and a text side by side, a text engraved on the back', $tools['keychain']['makes']);
+        // the key ring is the charm tool: one entry takes a picture or a name, and a text, a logo or a relief on the back
+        $this->assertArrayNotHasKey('keychain', $tools);
+        $this->assertStringContainsString('a photo, or a name / short text', $tools['charm']['takes']);
+        $this->assertStringContainsString('a text, a logo or a relief of a photo can go on its back', $tools['charm']['makes']);
+        $this->assertStringContainsString('any keychain', $tools['charm']['when']);
         $this->assertStringEndsWith('; or a photo that becomes a relief sunk into the coaster, with a text', $tools['coaster']['takes']);
         $this->assertSame([
             'takes' => 'a photo (a face, a pet), a drawing, a logo, or a name with a year',
@@ -56,7 +59,7 @@ class IntakeDecorTest extends TestCase
             'when' => 'a Christmas ornament, a bauble, a gift tag for the tree', 'size' => [40, 150], 'colors' => 4,
         ], $tools['ornament']);
         $this->assertStringEndsWith('a relief on a medal, a key ring, an ornament or a coaster is that tool with params.decor = "photo"', $tools['relief']['when']);
-        $this->assertSame(['medallion', 'keychain', 'ornament', 'coaster'], IntakeRouter::DECORATED);
+        $this->assertSame(['medallion', 'charm', 'ornament', 'coaster'], IntakeRouter::DECORATED);
         // every tool of the catalogue is a tool of the site with a public name in three languages
         foreach (array_keys($tools) as $key) {
             $this->assertNotNull(config('tools.'.$key), $key);
@@ -73,7 +76,7 @@ class IntakeDecorTest extends TestCase
         }
         $this->assertSame(80, IntakeRouter::guess('Ozdoba na stromek se jménem Ema, 8 cm', false)['params']['size_mm']);
         $this->assertSame(150, IntakeRouter::params(['size_mm' => 400], 'ornament')['size_mm'], 'the size stays inside the tool\'s range');
-        foreach (['Přívěsek na klíče s logem klubu' => 'charm', 'Kresba mé dcery jako přívěsek' => 'charm', 'Klíčenka se jménem Jana.' => 'keychain', 'Sada podtácků s fotkou' => 'coaster'] as $text => $tool) {
+        foreach (['Přívěsek na klíče s logem klubu' => 'charm', 'Kresba mé dcery jako přívěsek' => 'charm', 'Klíčenka se jménem Jana.' => 'charm', 'A keychain with our logo' => 'charm', 'Un llavero con el nombre Lucía' => 'charm', 'Sada podtácků s fotkou' => 'coaster'] as $text => $tool) {
             $this->assertSame($tool, IntakeRouter::guess($text, false)['tool_key'], $text);
         }
         $keys = array_keys((new \ReflectionClassConstant(IntakeRouter::class, 'WORDS'))->getValue());
@@ -101,7 +104,7 @@ class IntakeDecorTest extends TestCase
             $this->assertArrayNotHasKey('decor', IntakeRouter::decide($this->answer($tool, ['decor' => 'logo']), true, 'cs')['params'], "$tool: an unknown value");
             $this->assertArrayNotHasKey('decor', IntakeRouter::decide($this->answer($tool, ['decor' => null]), true, 'cs')['params'], "$tool: null");
         }
-        foreach (['charm', 'figure', 'topper', 'relief', 'sign'] as $tool) {
+        foreach (['figure', 'topper', 'relief', 'sign'] as $tool) {
             $this->assertArrayNotHasKey('decor', IntakeRouter::decide($this->answer($tool, ['decor' => 'photo']), true, 'cs')['params'], $tool);
         }
         $d = IntakeRouter::decide($this->answer('medallion', ['decor' => 'photo', 'text' => 'Jana 2026', 'size_mm' => 60]), true, 'cs');
@@ -145,7 +148,7 @@ class IntakeDecorTest extends TestCase
         $intake = Intake::create(['token' => $token, 'kind' => 'photo', 'photo_path' => 'intake/'.$token.'/original.jpg', 'photo_model_path' => 'intake/'.$token.'/model.jpg',
             'text' => 'Chci medaili s reliéfem z fotky', 'locale' => 'cs', 'route' => 'tool', 'tool_key' => 'medallion',
             'params' => $d['params'], 'confidence' => 0.9, 'summary' => $d['summary'], 'status' => 'new']);
-        foreach (['medallion' => '/tools/medallion', 'ornament' => '/tools/ornament', 'coaster' => '/tools/coaster', 'keychain' => '/tools/keychain?form=1'] as $tool => $path) {
+        foreach (['medallion' => '/tools/medallion', 'ornament' => '/tools/ornament', 'coaster' => '/tools/coaster', 'charm' => '/tools/charm'] as $tool => $path) {
             $intake->update(['tool_key' => $tool]);
             $html = (string) $this->get($path.(str_contains($path, '?') ? '&' : '?').'intake='.$token)->assertOk()->assertSee('id="decor-panel"', false)->getContent();
             $this->assertMatchesRegularExpression('~<input id="param-artwork" data-intake-photo~', $html, "$tool: the field the photo lands in");

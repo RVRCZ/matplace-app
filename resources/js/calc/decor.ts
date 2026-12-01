@@ -61,6 +61,8 @@ export interface DecorOptions {
     texts?: HTMLElement | null;
     /** The open decoration changed (another one, none, or its side): the preview shows that side and frames it. */
     onOpen?: () => void;
+    /** The faces a decoration may lie on right now (a charm with a picture or a name has it on the front: the back only). Default both. */
+    faces?: () => ('front' | 'back')[];
 }
 
 type Words = (key: string, replace?: Record<string, string | number>) => string;
@@ -94,6 +96,8 @@ export function cornersOff(view: NonNullable<DecorPlaced['view']>, face: DecorFa
 
 export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.NumberFormat, changed: () => void, opts: DecorOptions = {}): DecorPanel {
     const items: DecorItem[] = [];
+    const allowed = (): ('front' | 'back')[] => { const f = opts.faces?.(); return f && f.length ? f : ['front', 'back']; };
+    const faceOf = (d: DecorItem): 'front' | 'back' => (allowed().includes(d.face) ? d.face : allowed()[0]);
     let open = -1;
     let said: DecorPlaced[] = []; let turned = false;
     let from: { x: number; y: number; size: number; turn: number; off: number; last: DecorChange } | null = null;     // the open decoration as a drag found it
@@ -112,7 +116,7 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
     const openCard = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-decor-open]');
 
     const fresh = (kind: DecorKind): DecorItem => ({
-        kind, face: 'front', x: 0, y: 0, size: kind === 'photo' ? 70 : cfg.fields.size[2], turn: 0, mode: 'raised', depth: cfg.depth[kind][2], color: null,
+        kind, face: allowed()[0], x: 0, y: 0, size: kind === 'photo' ? 70 : cfg.fields.size[2], turn: 0, mode: 'raised', depth: cfg.depth[kind][2], color: null,
         lines: [''], typeface: 'archivo', image: '', image_name: '', invert: false, frame: 'circle', contrast: cfg.fields.contrast[2], smooth: cfg.fields.smooth[2],
         background: 'remove',       // a new photo loses its background; a stored one keeps what it was stored with (from())
     });
@@ -262,7 +266,9 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
                 else note(t(d.background === 'remove' ? 'decor.background.hint' : 'decor.photo.hint'));
             }
         }
-        box.appendChild(choice(d, 'face', ['front', 'back'], () => { head(i); opened(); changed(); }));
+        d.face = faceOf(d);
+        box.appendChild(choice(d, 'face', allowed(), () => { head(i); opened(); changed(); }));
+        if (allowed().length === 1) note(t('decor.note.back_only'));
         box.appendChild(choice(d, 'mode', d.kind === 'photo' ? ['raised', 'engraved'] : ['raised', 'engraved', 'flush'], () => { render(); changed(); }));
         if (was && was.on_bed && was.mode !== d.mode) note(t(was.mode === 'flush' ? 'decor.note.inlaid' : 'decor.note.sunk'));
         if (d.kind === 'photo' && turned && d.face === 'front') note(t('decor.note.turned'));
@@ -308,6 +314,7 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
     /** The row of a decoration: what it is, where it is; a click opens it, the cross removes it. */
     const head = (i: number): void => { const el = document.querySelector<HTMLElement>(`[data-decor-title="${i}"]`); if (el) el.textContent = summary(items[i]); };
     const render = (): void => {
+        items.forEach((d) => { d.face = faceOf(d); });
         places.forEach(({ kinds, list, adders, state }) => {
             const texts = kinds.length === 1 && kinds[0] === 'text';
             adders.replaceChildren();
@@ -343,7 +350,7 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
 
     return {
         read: () => items.map((d) => ({
-            kind: d.kind, face: d.face, x: d.x, y: d.y, size: d.size, turn: d.turn, mode: d.mode, depth: d.depth, color: d.color,
+            kind: d.kind, face: faceOf(d), x: d.x, y: d.y, size: d.size, turn: d.turn, mode: d.mode, depth: d.depth, color: d.color,
             ...(d.kind === 'text' ? { lines: d.lines.map((l) => l.trim()).filter(Boolean), typeface: d.typeface } : { image: d.image || null, image_name: d.image_name, invert: d.invert }),
             ...(d.kind === 'photo' ? { frame: d.frame, contrast: d.contrast, smooth: d.smooth, background: d.background } : {}),
         })),
@@ -360,13 +367,13 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
             items.push(d); open = items.length - 1; render(); opened();
         },
         placed: (now, turnedUp) => {
-            const before = JSON.stringify([said, turned]);
+            const before = JSON.stringify([said, turned, allowed()]);
             const waited = items.some((d) => d.waiting);
             said = now ?? []; turned = turnedUp;
             // (the answer that says what became of the background ends the wait; an older preview on its way does not)
             items.forEach((d, i) => { if (d.waiting && placedOf(i)?.cutout !== undefined) d.waiting = false; });
             // the notes under an open decoration follow what the engine made of it; a field being typed in keeps its focus
-            if ((waited || before !== JSON.stringify([said, turned])) && !inLists(document.activeElement)) render();
+            if ((waited || before !== JSON.stringify([said, turned, allowed()])) && !inLists(document.activeElement)) render();
         },
         settle: () => {
             if (!items.some((d) => d.waiting)) return;

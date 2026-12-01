@@ -84,7 +84,7 @@ class ToolPageTest extends TestCase
         // all 15 generators are on it, in every language
         foreach (array_keys(ParametricGenerator::FIELDS) as $kind) {
             // a generator kept out of the catalogue until its print was tried has a page (HeldShapesTest), but no card
-            if (config('tools.'.$kind.'.available') === false) {
+            if (config('tools.'.$kind.'.available') === false || in_array($kind, ParametricGenerator::RETIRED, true)) {
                 continue;
             }
             $this->assertTrue($tools->has($kind), $kind);
@@ -129,6 +129,15 @@ class ToolPageTest extends TestCase
             $this->assertSame(1, substr_count($html, 'id="param-qty"'), $key);
             preg_match_all('/data-nav="([a-z]+)" class="tool-nav-item"><span class="tool-nav-no">\d+<\/span>([^<]*)</', $html, $steps);
             preg_match_all('/data-section="([a-z]+)"/', $html, $sections);
+            if ($key === 'charm') {
+                // the charm's steps are its tiles; material and pieces sit in the one folded "More settings" (CharmPriceTest)
+                $this->assertSame(['input', 'eyelet', 'size', 'colors'], $steps[1], $key);
+                $this->assertStringContainsString('id="sec-print"', $html);
+                $this->assertGreaterThan(strpos($html, 'id="tool-more"'), strpos($html, 'id="sec-print"'), $key);
+                $seen++;
+
+                continue;
+            }
             $this->assertSame('print', end($steps[1]), $key);
             $this->assertSame('Materiál a počet kusů', trim((string) end($steps[2])), $key);
             $this->assertSame('print', end($sections[1]), $key);
@@ -398,6 +407,9 @@ class ToolPageTest extends TestCase
         $admin = User::factory()->create();
         $admin->setRole(User::ROLE_ADMIN, true);
         foreach (ParametricGenerator::ARTWORK as $kind) {
+            if (in_array($kind, ParametricGenerator::RETIRED, true)) {
+                continue;                                   // its page is the charm's now (the old editor opens with ?from= only)
+            }
             // a generator kept out of the catalogue has a page for an admin only (ToolVisibility)
             if (! ToolVisibility::isPublic($kind)) {
                 $this->actingAs($admin);

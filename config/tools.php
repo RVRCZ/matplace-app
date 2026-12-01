@@ -242,21 +242,9 @@ return [
     ]]],
     'charm' => ['route' => 'tools.charm', 'intent' => 'create', 'categories' => ['images', 'names'], 'available' => true, 'article' => 'klicenka-a-privesek-z-obrazku', 'seo' => ['examples' => [
         ['params' => ['artwork' => 'lib:colour/happy-ghost', 'width' => 45]],
-        ['params' => ['artwork' => 'lib:colour/smiling-star', 'width' => 50, 'eye_pos' => 0]],
-        ['params' => ['line1' => 'Ela', 'typeface' => 'script', 'width' => 60]],
+        ['params' => ['artwork' => 'lib:colour/smiling-star', 'width' => 50, 'eye_at' => 'top']],
+        ['preset' => 'name', 'params' => ['line1' => 'Ela', 'typeface' => 'script', 'width' => 60]],
     ]]],
-    // the card opens the composer of layers with a key ring in it; the quick form (a name, or a picture in several colours)
-    // stays under ?form=1 and for the designs made with it
-    'keychain' => ['route' => 'tools.keychain', 'intent' => 'create', 'categories' => ['names', 'images'], 'available' => true, 'article' => 'klicenka-a-privesek-z-obrazku',
-        'card' => ['kind' => 'compose', 'preset' => 'keyring'],
-        'seo' => ['kind' => 'compose', 'examples' => [
-            ['preset' => 'keyring'],
-            ['preset' => 'tag'],
-            ['preset' => 'keyring', 'params' => ['layers' => [
-                ['kind' => 'shape', 'shape' => 'circle', 'x' => 0, 'y' => 0, 'w' => 45, 'code' => 'black'],
-                ['kind' => 'art', 'art' => 'lib:animals/paw', 'x' => 0, 'y' => 0, 'w' => 26, 'code' => 'yellow'],
-            ]]],
-        ]]],
     'earrings' => ['route' => 'tools.earrings', 'intent' => 'create', 'categories' => ['images', 'names'], 'available' => true, 'seo' => ['examples' => [
         ['params' => ['artwork' => 'lib:colour/red-heart', 'width' => 28]],
         ['params' => ['artwork' => 'lib:colour/happy-ghost', 'width' => 32, 'mirror' => true]],
