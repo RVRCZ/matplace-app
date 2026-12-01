@@ -44,7 +44,7 @@ final class Wallet
     public function hold(FarmOrder $order): CreditTransaction
     {
         if ($order->user_id === null) {
-            throw new InsufficientCredit(0.0, (float) $order->price_total, (string) $order->currency);
+            throw new InsufficientCredit(0.0, $order->dueNow(), (string) $order->currency);
         }
 
         return DB::transaction(function () use ($order) {
@@ -52,7 +52,7 @@ final class Wallet
             if ($this->openHold($order) !== null) {
                 throw new \LogicException('Order already holds credit.');
             }
-            $price = new Money((float) $order->price_total, (string) $order->currency);
+            $price = new Money($order->dueNow(), (string) $order->currency);       // a giant statue's deposit, else the whole price
             // an account nothing has moved on yet has nothing to pay with, in whatever currency the order is
             $balance = $user->currency ? $this->balance($user) : new Money(0, $price->currency);
             if (! $balance->covers($price)) {
@@ -62,6 +62,32 @@ final class Wallet
             return CreditTransaction::create([
                 'user_id' => $user->id, 'type' => CreditTransaction::TYPE_HOLD, 'amount' => -$price->amount,
                 'currency' => $price->currency, 'farm_order_id' => $order->id,
+            ]);
+        });
+    }
+
+    /**
+     * The rest of a giant statue's price (the deposit is held already): a second hold line with the note `rest`, so one capture covers both
+     * and giveBack returns both. Once: a rest is paid once.
+     *
+     * @throws InsufficientCredit
+     */
+    public function holdRest(FarmOrder $order, float $amount): CreditTransaction
+    {
+        return DB::transaction(function () use ($order, $amount) {
+            $user = User::whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            if (CreditTransaction::where('farm_order_id', $order->id)->where('type', CreditTransaction::TYPE_HOLD)->where('note', 'rest')->exists()) {
+                throw new \LogicException('The rest of this order is held already.');
+            }
+            $price = new Money($amount, (string) $order->currency);
+            $balance = $user->currency ? $this->balance($user) : new Money(0, $price->currency);
+            if (! $balance->covers($price)) {
+                throw new InsufficientCredit($balance->amount, $price->amount, $price->currency);
+            }
+
+            return CreditTransaction::create([
+                'user_id' => $user->id, 'type' => CreditTransaction::TYPE_HOLD, 'amount' => -$price->amount,
+                'currency' => $price->currency, 'farm_order_id' => $order->id, 'note' => 'rest',
             ]);
         });
     }

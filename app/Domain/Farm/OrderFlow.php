@@ -270,6 +270,10 @@ final class OrderFlow
         if (! empty($context['result'])) {
             return (string) $context['result'];   // the gateway said it twice
         }
+        // the rest of a giant statue (docs/AW.md): no choices to pay with, only the credit that has arrived to hold
+        if (! empty($context['rest'])) {
+            return $this->payRestFromCard($payment);
+        }
         try {
             if ($order->status !== FarmOrder::STATUS_SLICED && ! OrderService::quoting($order)) {
                 throw new FarmRefusal('not_ready');
@@ -291,6 +295,52 @@ final class OrderFlow
         } catch (InsufficientCredit $e) {
             $result = 'credit';   // less arrived than the order costs now (another currency, a bigger price): the credit waits
             Log::warning('Card payment arrived but does not cover the order', ['payment' => $payment->id, 'order' => $order->id, 'missing' => $e->missing()]);
+        }
+        $payment->update(['context' => array_merge($context, ['result' => $result])]);
+
+        return $result;
+    }
+
+    /**
+     * The rest of a giant statue's price, after its deposit (docs/AW.md §E.4): held from credit (a second hold, so one capture covers
+     * both and a cancellation gives both back), and written into the price (`giant.deposit.rest_paid_at`). The page asks for it with
+     * the amount it showed; a different one is refused.
+     *
+     * @throws FarmRefusal|InsufficientCredit
+     */
+    public function payRest(FarmOrder $order, ?float $expected = null): FarmOrder
+    {
+        $rest = $order->restDue();
+        if (! $order->isGiant() || $order->paid_at === null || $rest <= 0 || in_array($order->status, [FarmOrder::STATUS_CANCELLED, FarmOrder::STATUS_FAILED], true)) {
+            throw new FarmRefusal('not_ready');
+        }
+        if ($expected !== null && abs($expected - $rest) > 0.009) {
+            throw new FarmRefusal('price_changed', ['total' => Money::of($rest, (string) $order->currency)->format()]);
+        }
+        DB::transaction(function () use ($order, $rest) {
+            $this->wallet->holdRest($order, $rest);
+            $price = (array) $order->price;
+            $price['giant']['deposit']['rest_paid_at'] = now()->toIso8601String();
+            $order->forceFill(['price' => $price])->save();
+            $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'user', 'actor_id' => $order->user_id, 'note' => 'rest paid: '.$rest.' '.$order->currency]);
+        });
+
+        return $order->refresh();
+    }
+
+    /** The card paid what the credit lacked for the rest of a giant statue: the rest is held from it. Returns "paid" or the reason it did not happen. */
+    private function payRestFromCard(Payment $payment): string
+    {
+        $context = (array) $payment->context;
+        try {
+            $this->payRest($payment->order, null);
+            $result = 'paid';
+        } catch (FarmRefusal $e) {
+            $result = $e->reason;
+            Log::warning('Card payment of a rest arrived but it could not be paid', ['payment' => $payment->id, 'order' => $payment->farm_order_id, 'reason' => $result]);
+        } catch (InsufficientCredit $e) {
+            $result = 'credit';
+            Log::warning('Card payment of a rest does not cover it', ['payment' => $payment->id, 'order' => $payment->farm_order_id, 'missing' => $e->missing()]);
         }
         $payment->update(['context' => array_merge($context, ['result' => $result])]);
 

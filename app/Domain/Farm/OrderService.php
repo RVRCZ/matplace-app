@@ -5,7 +5,9 @@ namespace App\Domain\Farm;
 use App\Domain\Affiliate\Affiliates;
 use App\Domain\Affiliate\Coupons;
 use App\Domain\Files\PaintedColors;
+use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ArtGenerator;
+use App\Domain\Tools\GiantStatue;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
 use App\Engines\DTO\Dimensions;
@@ -56,6 +58,11 @@ final class OrderService
     public function create(?User $user, ModelFile $file, string $quality = 'standard', string $strength = 'standard', ?string $unit = null, int $copies = 1, float $scale = 1.0, ?int $colorId = null, string $supports = 'auto', ?int $secondColorId = null, ?DesignerModel $card = null, ?CatalogModel $inspiration = null, ?array $changeColorIds = null, ?array $partColorIds = null, ?string $materialCode = null, ?Calculation $calculation = null, ?AnonymousSession $session = null, array $carry = [], bool $sliceNow = false, ?FarmOrder $replace = null): FarmOrder
     {
         $scale = max(0.25, min((float) config('pricing.max_scale', 4), $scale));
+        // a giant statue (the file of the cut of /tools/giant) is one statue: no copies, no resizing, the pieces are its parts
+        $giant = GiantStatue::isGiantFile($file);
+        if ($giant && ($copies > 1 || abs($scale - 1.0) > 0.0001)) {
+            throw new FarmRefusal('giant_one');
+        }
         if (! FarmGate::open($user)) {
             throw new FarmRefusal('closed');   // an admin orders on a closed farm; a customer waits
         }
@@ -86,11 +93,12 @@ final class OrderService
         }
         // numbers that cannot be millimetres (0.12 = metres, 1.5 = inches): start from the likely unit, the customer can change it
         $raw = is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null;
-        if ($unit === null && $raw) {
+        if ($unit === null && $raw && ! $giant) {
             $guess = ModelValidator::guessUnit($raw, new Dimensions($largest->bed_x, $largest->bed_y, $largest->bed_z));
             $unit = $guess['confident'] ? $guess['unit'] : null;
         }
-        $dims = $raw?->scaled((ModelValidator::UNITS[$unit] ?? 1.0) * $scale);
+        // what a machine has to take: the whole model, or its largest piece for a giant statue (the file lays all of them out)
+        $dims = $giant ? ($file->largestPartDims() ?? $raw) : $raw?->scaled((ModelValidator::UNITS[$unit] ?? 1.0) * $scale);
         $quality = $this->knownQuality($quality);
         // the model may fit no plate at all: start on the biggest machine that takes this quality and let the check say so
         $fallback = $this->printers()->filter(fn (FarmPrinter $p) => $p->takesQuality($quality))->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();
@@ -116,7 +124,8 @@ final class OrderService
         $picked = $chosen ? $this->spoolsForChanges($chosen['slot'], $file->colorChanges((ModelValidator::UNITS[$unit] ?? 1.0) * $scale), $changeColorIds ?? ($secondColorId ? [$secondColorId] : [])) : [];
         $second = $picked && $picked[0]['slot_id'] !== $chosen['slot']->id ? FarmPrinterSlot::with('color')->find($picked[0]['slot_id']) : null;
         // the parts of the design printed separately, each from its own spool: one plate per part, laid out when it is prepared
-        $partPlates = $partColorIds !== null ? $this->spoolsForParts($chosen['slot'] ?? null, self::designParts($file), $partColorIds) : [];
+        $partPlates = $giant ? $this->giantPlates($file, $chosen['slot'] ?? null, $printer, $material, $quality)
+            : ($partColorIds !== null ? $this->spoolsForParts($chosen['slot'] ?? null, self::designParts($file), $partColorIds) : []);
         // a big model is not sliced before the customer has chosen: the order waits for the button on its page
         $big = BigModel::judge($file, $calculation, max(1, min(PlateLayout::MAX_COPIES, $copies)));
         // … and with the switch on no order is: the slice starts on the customer's word (the button of the order page)
@@ -136,7 +145,8 @@ final class OrderService
             'quality' => $this->knownQuality($quality),
             'strength' => $this->knownStrength($strength),
             'supports' => $supports === 'off' ? 'off' : 'auto',
-            'copies' => max(1, min(PlateLayout::MAX_COPIES, $copies)),
+            'copies' => $giant ? 1 : max(1, min(PlateLayout::MAX_COPIES, $copies)),
+            'plates' => $partPlates ? count($partPlates) : 1,
             'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0,
             'scale' => round($scale, 3),
             'farm_material_id' => $material->id,
@@ -146,6 +156,7 @@ final class OrderService
             'second_slot_id' => $second?->id,
             'second_color_id' => $second?->color->id,
             'color_changes' => $partPlates ? null : ($picked ?: null),
+            'giant' => $giant,
             'by_parts' => $partPlates !== [],
             'part_plates' => $partPlates ?: null,
             // the account's currency, or the one this customer sees prices in until the first payment fixes it
@@ -166,7 +177,7 @@ final class OrderService
                         : ($wait ? 'the slice waits for the word of the customer' : null))]);
         }));
         // a bust or a pet from a photo: the front photo is kept with the order for its videos (SourcePhotos)
-        app(\App\Domain\Generation\SourcePhotos::class)->keep($order, $file);
+        app(SourcePhotos::class)->keep($order, $file);
         // the partner whose link brought the customer (docs/AT.md); never lets an order down
         Affiliates::safely(fn () => app(Affiliates::class)->attributeNew($order), 'attribution');
         // after the commit: a worker that picks the job up before the row is there would find no order and give up
@@ -236,14 +247,16 @@ final class OrderService
         if (! $largest) {
             return null;
         }
-        $raw = is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null;
+        $giant = GiantStatue::isGiantFile($file);
+        $raw = $giant ? ($file->largestPartDims() ?? (is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null)) : (is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null);
         $unit = null;
-        if ($raw) {
+        if ($raw && ! $giant) {
             $guess = ModelValidator::guessUnit($raw, new Dimensions($largest->bed_x, $largest->bed_y, $largest->bed_z));
             $unit = $guess['confident'] ? $guess['unit'] : null;
         }
-        // a model nobody could print on one plate gets no price before the slice: the page keeps its range
-        if (! PreSliceQuote::printable($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), (float) $file->volume_mm3 * (ModelValidator::UNITS[$unit] ?? 1.0) ** 3)) {
+        // a model nobody could print on one plate gets no price before the slice: the page keeps its range (the pieces of a
+        // giant statue are printed one by one: the cut is what makes it printable)
+        if (! $giant && ! PreSliceQuote::printable($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), (float) $file->volume_mm3 * (ModelValidator::UNITS[$unit] ?? 1.0) ** 3)) {
             return null;
         }
         $quality = $this->knownQuality('standard');
@@ -255,7 +268,7 @@ final class OrderService
         }
         $order = (new FarmOrder)->forceFill([
             'user_id' => $user?->id, 'anonymous_session_id' => $user ? null : $session?->id, 'model_file_id' => $file->id,
-            'status' => FarmOrder::STATUS_AWAITING_CHOICES, 'kind' => FarmOrder::KIND_PRINT,
+            'status' => FarmOrder::STATUS_AWAITING_CHOICES, 'kind' => FarmOrder::KIND_PRINT, 'giant' => $giant,
             'quality' => $quality, 'strength' => $this->knownStrength('standard'), 'supports' => 'auto',
             'copies' => max(1, min(PlateLayout::MAX_COPIES, $copies)), 'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0, 'scale' => 1.0,
             'farm_material_id' => $material->id, 'farm_printer_id' => $printer->id, 'delivery' => Shipping::PICKUP, 'currency' => Money::CZK,
@@ -266,7 +279,7 @@ final class OrderService
         $price = $this->quoteFor($order, $printer, Shipping::PICKUP, $material, null, Money::CZK);
 
         return ['total' => (float) $price['total'], 'currency' => Money::CZK, 'minutes' => (int) $price['quote']['minutes'], 'grams' => (float) $price['quote']['grams'],
-            'material' => (string) $material->code, 'printer' => (string) $printer->key];
+            'material' => (string) $material->code, 'printer' => (string) $printer->key] + ($giant ? ['giant' => $price['giant'] ?? null, 'parts' => $price['quote']['inputs']['parts'] ?? []] : []);
     }
 
     /**
@@ -279,6 +292,11 @@ final class OrderService
     {
         $quote = $this->quotes->estimate($order, $printer, $material);
         $order->forceFill(['est_minutes' => $quote['minutes'], 'est_grams' => $quote['grams']]);
+        if ($order->isGiant() && $order->part_plates) {
+            // the pieces carry their own minutes and grams: the price follows their sums (priceFor), whatever machine and kind
+            $rows = collect((array) ($quote['inputs']['parts'] ?? []))->keyBy('part');
+            $order->forceFill(['part_plates' => array_map(fn ($plate) => isset($rows[$plate['part'] ?? '']) ? array_merge($plate, array_intersect_key($rows[$plate['part']], array_flip(['minutes', 'grams', 'dims']))) : $plate, (array) $order->part_plates)]);
+        }
 
         return $quote;
     }
@@ -958,7 +976,8 @@ final class OrderService
      */
     public function availableSlots(FarmOrder $order): Collection
     {
-        $dims = is_array($order->check['dims'] ?? null) ? Dimensions::fromArray($order->check['dims']) : null;
+        // a giant statue: the largest piece decides what a machine takes
+        $dims = $order->isGiant() ? $order->modelFile?->largestPartDims() : (is_array($order->check['dims'] ?? null) ? Dimensions::fromArray($order->check['dims']) : null);
         // not prepared yet (a big model waiting for the choices): the file's own box in the chosen unit and size
         $dims ??= is_array($order->modelFile?->bbox) ? Dimensions::fromArray($order->modelFile->bbox)->scaled((float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1)) : null;
         if (! $dims) {
@@ -974,7 +993,8 @@ final class OrderService
             // any machine of the farm the model goes on and that takes this quality: a colour on another machine means
             // slicing again for it at payment
             ->filter(fn (FarmPrinterSlot $s) => $s->printer->isOnline() && $s->printer->fits($dims) && $s->printer->takesQuality((string) $order->quality) && $s->availableGrams() >= self::MIN_SPOOL_G && $s->mayOffer())
-            ->map(fn (FarmPrinterSlot $s) => ['slot' => $s, 'color' => $s->color, 'printer' => $s->printer, 'enough' => $s->availableGrams() >= $need])
+            // a giant statue: the material is bought for it when the operator approves, not taken from the spool
+            ->map(fn (FarmPrinterSlot $s) => ['slot' => $s, 'color' => $s->color, 'printer' => $s->printer, 'enough' => $order->isGiant() || $s->availableGrams() >= $need])
             ->values();
     }
 
@@ -994,10 +1014,20 @@ final class OrderService
         $currency = strtoupper((string) ($currency ?: $order->currency ?: Money::CZK));
         $country = Shipping::isLocal($delivery) ? 'CZ' : strtoupper((string) ($country ?: ($order->shipping_address['country'] ?? 'CZ')));
 
-        $price = $this->prices->price((int) $order->est_minutes, (float) $order->est_grams, [
+        // a giant statue: the sums of its pieces (the farm side writes the sliced minutes and grams of every piece back into
+        // part_plates), the packing in the fixed fee; est_* where the pieces say nothing
+        $minutes = (int) $order->est_minutes;
+        $grams = (float) $order->est_grams;
+        $packing = 0.0;
+        if ($order->isGiant()) {
+            $minutes = (int) array_sum(array_column($order->partPlates(), 'minutes')) ?: $minutes;
+            $grams = (float) array_sum(array_column($order->partPlates(), 'grams')) ?: $grams;
+            $packing = GiantPacking::price($grams);
+        }
+        $price = $this->prices->price($minutes, $grams, [
             'hourly_rate' => $printer->hourly_rate ?? (float) $this->settings->get('hourly_rate'),
             'price_per_gram' => (float) $material->price_per_gram,
-            'fixed_fee' => (float) $this->settings->get('fixed_fee'),
+            'fixed_fee' => (float) $this->settings->get('fixed_fee') + $packing,
             'min_price' => (float) $this->settings->get('min_price'),
             'vat_percent' => $this->shipping->vatPercent($country),
             'rounding' => (float) $this->settings->get('rounding'),
@@ -1012,9 +1042,112 @@ final class OrderService
         // so the page, the quote, the stored price, the credit held and the card's amount are all this number (docs/AT.md §3)
         $breakdown = $this->coupons->applyToPrice($order, self::inCurrency($price, $currency, (float) $parcel?->amount), (float) $price['print_total']);
 
-        return $breakdown + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
+        $giantBlock = $order->isGiant() ? ['giant' => $this->giantBlock($order, $breakdown, $minutes, $grams)] : [];
+
+        return $breakdown + $giantBlock + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
             // a plate of several filaments: how often the machine changes the spool (the purge is in the grams already; the time in the minutes)
             'changes' => (int) ($order->slice_result['changes'] ?? 0)];
+    }
+
+    /**
+     * The `giant` block of a price (docs/AW.md §A): the height, the parts, the grams and minutes the price is made of, the days
+     * of printing, the boxes, whether it goes as a parcel, and the deposit: {share, amount, rest, rest_paid_at} when the price
+     * reaches `giant_deposit_from` (CZK), null below it or with the setting at 0. A deposit already paid keeps its date.
+     *
+     * @param  array<string,mixed>  $breakdown  the price in the order's currency
+     * @return array<string,mixed>
+     */
+    private function giantBlock(FarmOrder $order, array $breakdown, int $minutes, float $grams): array
+    {
+        $from = (float) $this->settings->get('giant_deposit_from');
+        $share = (float) config('farm.giant.deposit_share', 0.6);
+        $czk = (float) ($breakdown['czk']['print_total'] ?? $breakdown['print_total']);
+        $total = (float) $breakdown['total'];
+        $deposit = null;
+        if ($from > 0 && $czk >= $from && $share > 0 && $share < 1) {
+            $amount = min($total, (float) ceil($total * $share - 1e-9));
+            $deposit = ['share' => $share, 'amount' => $amount, 'rest' => round($total - $amount, 2), 'rest_paid_at' => $order->price['giant']['deposit']['rest_paid_at'] ?? null];
+        }
+
+        $parts = count($order->partPlates()) ?: ($order->modelFile ? count(ModelEditor::partsOf($order->modelFile)) : 0);
+        $machines = $this->giantMachines($order->modelFile?->largestPartDims(), $order->farm_color_id ? (int) $order->farm_color_id : null, $order->material?->code);
+
+        return [
+            'height_cm' => $order->modelFile?->tool_params['height_cm'] ?? null,
+            'parts' => $parts,
+            'grams' => round($grams, 1), 'minutes' => $minutes, 'machines' => $machines, 'days' => GiantStatue::days($minutes, $parts, $machines),
+            'boxes' => GiantPacking::boxes($grams), 'parcel' => GiantPacking::parcelAllowed($grams), 'deposit' => $deposit,
+        ];
+    }
+
+    /**
+     * How many machines print a giant statue's pieces side by side: the enabled printers of the farm that take the largest piece and hold a
+     * spool of the colour (before a colour is chosen: of the material kind, any colour), capped by `farm.giant.max_printers` when above 0 and by
+     * `farm.giant.days_machines` (a ceiling only). At least 1.
+     */
+    public function giantMachines(?Dimensions $largest, ?int $colorId = null, ?string $materialCode = null): int
+    {
+        $n = $this->printers()
+            ->filter(fn (FarmPrinter $p) => $largest === null || $p->fits($largest))
+            ->filter(fn (FarmPrinter $p) => $p->slots()->fed()->where('enabled', true)->whereHas('color', function ($c) use ($colorId, $materialCode) {
+                $c->where('enabled', true);
+                if ($colorId) {
+                    $c->where('id', $colorId);
+                } elseif ($materialCode) {
+                    $c->whereHas('material', fn ($m) => $m->where('code', $materialCode));
+                }
+            })->exists())
+            ->count();
+        foreach ([(int) config('farm.giant.max_printers', 0), (int) config('farm.giant.days_machines', 0)] as $cap) {
+            if ($cap > 0) {
+                $n = min($n, $cap);
+            }
+        }
+
+        return max(1, $n);
+    }
+
+    /**
+     * The plates of a giant statue: one per piece of the file (the pieces, the pins, the keys), each with the spool of the
+     * chosen colour (all in one colour; none yet when no colour is chosen) and the cut's numbers: n, layer, the estimate of
+     * its minutes and grams on this machine and kind, its box as it lies on the plate (docs/AW.md §A).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function giantPlates(ModelFile $file, ?FarmPrinterSlot $main, ?FarmPrinter $printer, ?FarmMaterial $material, string $quality): array
+    {
+        if (! $printer || ! $material) {
+            return [];
+        }
+        $map = collect((array) ($file->tool_params['report']['map'] ?? []))->keyBy('part');
+        $out = [];
+        foreach ($this->quotes->partRows($file, $printer, $material, $quality) as $row) {
+            $at = $map[$row['part']] ?? null;
+            $out[] = ['part' => $row['part'], 'slot_id' => $main?->id, 'color_id' => $main?->farm_color_id, 'copies' => 1,
+                'n' => $at ? (int) $at['n'] : null, 'layer' => $at ? (int) ($at['layer'] ?? ($at['cell'][2] ?? 0)) : null,
+                'minutes' => $row['minutes'], 'grams' => $row['grams'], 'dims' => $row['dims']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The price of an estimate that belongs to no saved order: minutes and grams on a machine and kind, run through priceFor on an
+     * order that is never stored, so the page's range and the order's price are one function (docs/AW.md §D.4).
+     *
+     * @return array<string,mixed>
+     */
+    public function priceOfEstimate(int $minutes, float $grams, FarmPrinter $printer, FarmMaterial $material, bool $giant = false, ?string $currency = null): array
+    {
+        $order = (new FarmOrder)->forceFill(['est_minutes' => $minutes, 'est_grams' => $grams, 'copies' => 1, 'quality' => 'standard', 'giant' => $giant,
+            'delivery' => Shipping::PICKUP, 'currency' => $currency ?: Money::CZK, 'kind' => FarmOrder::KIND_PRINT]);
+        if ($giant) {
+            $order->forceFill(['part_plates' => [['part' => 'estimate', 'minutes' => $minutes, 'grams' => $grams]], 'by_parts' => true]);
+        }
+        $order->setRelation('material', $material);
+        $order->setRelation('printer', $printer);
+
+        return $this->priceFor($order, $printer, Shipping::PICKUP, $material, null, $currency ?: Money::CZK);
     }
 
     /**
@@ -1026,7 +1159,7 @@ final class OrderService
      */
     private function withStatuePrice(FarmOrder $order, array $price): array
     {
-        $statue = $this->statues->forOrder($order);
+        $statue = $order->isGiant() ? null : $this->statues->forOrder($order);
         if (! $statue || (float) $statue['total'] <= (float) $price['print_total']) {
             return $price;
         }

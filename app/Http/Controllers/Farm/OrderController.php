@@ -867,6 +867,65 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * The rest of a giant statue's price (docs/AW.md §E.4): from credit, or with `card` through the gateway when the credit lacks it (the payment
+     * carries `rest` and OrderFlow::payFromCard pays the rest from it). The page sends the amount it showed.
+     */
+    public function rest(Request $request, FarmOrder $order, OrderFlow $flow, PaymentGateway $gateway): JsonResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->isGiant() && $order->user_id !== null, 404);
+        $data = $request->validate(['expected' => ['nullable', 'numeric'], 'card' => ['nullable', 'boolean']]);
+        Track::event('checkout_started', $order->modelFile, ['order' => $order->id, 'kind' => 'rest']);
+        try {
+            $flow->payRest($order, isset($data['expected']) ? (float) $data['expected'] : null);
+        } catch (InsufficientCredit $e) {
+            if (! $request->boolean('card')) {
+                return response()->json(['error' => 'credit', 'message' => __('farm.refuse.credit', ['missing' => $e->missingMoney()->format()]), 'missing' => $e->missing(), 'topup_url' => route('account.credit', ['need' => $e->missing(), 'back' => $order->token])], 402);
+            }
+            $amount = max((float) ceil($e->missing()), self::minCharge($e->currency));
+            $payment = Payment::create([
+                'user_id' => $order->user_id, 'farm_order_id' => $order->id, 'gateway' => $gateway->name(), 'purpose' => Payment::PURPOSE_ORDER,
+                'amount' => $amount, 'currency' => $e->currency, 'status' => Payment::STATUS_PENDING,
+                'context' => ['rest' => true, 'ip' => $request->ip(), 'locale' => app()->getLocale()],
+            ]);
+            try {
+                $url = $gateway->checkoutUrl($payment->load('user'), route('farm.orders.show', ['order' => $order, 'paid' => $payment->id]), route('farm.orders.show', $order));
+            } catch (\Throwable $ex) {
+                Log::error('Rest checkout failed', ['payment' => $payment->id, 'error' => $ex->getMessage()]);
+                $payment->update(['status' => Payment::STATUS_FAILED]);
+
+                return response()->json(['error' => 'gateway', 'message' => __('farm.credit.gateway_down')], 503);
+            }
+
+            return response()->json(['checkout_url' => $url, 'amount' => $amount, 'currency' => $e->currency]);
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()] + $e->data, 422);
+        }
+
+        return response()->json($this->describe($order->refresh(), $request));
+    }
+
+    /**
+     * What the order page says of a giant statue's money and approval (docs/AW.md §E): `deposit` {share, amount, rest, rest_paid_at}
+     * (null for everything else and below the deposit line) and `giant_quote` {parts, grams, days, approval, parcel}. The progress of
+     * the pieces is the farm side's (`giant`).
+     *
+     * @return array<string, mixed>
+     */
+    private function giantState(FarmOrder $order): array
+    {
+        if (! $order->isGiant()) {
+            return ['deposit' => null, 'giant_quote' => null];
+        }
+        $g = (array) ($order->price['giant'] ?? []);
+
+        return [
+            'deposit' => is_array($g['deposit'] ?? null) ? $g['deposit'] : null,
+            'giant_quote' => ['parts' => (int) ($g['parts'] ?? $order->plates), 'grams' => (float) ($g['grams'] ?? $order->est_grams), 'days' => (int) ($g['days'] ?? 0), 'approval' => true, 'parcel' => (bool) ($g['parcel'] ?? false)],
+        ];
+    }
+
     /** @return array<string, list<string>> */
     private static function payRules(): array
     {
@@ -1353,6 +1412,7 @@ class OrderController extends Controller
             'price' => $order->price,
             'total' => $order->price_total,
             'currency' => $currency,
+            ...$this->giantState($order),
             // the discount code field of the page (null while the codes are switched off: the page has no field at all)
             'promo' => $this->promoState($order),
             // what delivery is on offer and for how much, while it can still be chosen

@@ -125,7 +125,8 @@ return [
         'deposit_from_czk' => 15000,   // the default of the setting giant_deposit_from
         'deposit_share' => 0.6,        // the deposit's share of the price (Roman, 1 Dec 2026)
         'fill_factor' => 1.0,          // grams of a part = its volume × density × this (the slicer's walls and infill, tuned on real prints)
-        'days_machines' => 10,         // the machines the days of printing are spread over (docs/AW.md: days = ceil(minutes / 60 / 20 h / this))
+        'g_per_hour' => 40,            // the throughput floor of a part: minutes >= grams / this × 60. A PLACEHOLDER until the first real statue print measures it
+        'days_machines' => 10,         // a CEILING of the machines the days are spread over (the real number is counted from the farm, docs/AW.md)
         'max_printers' => 0,           // read by the farm side: 0 = every machine may take a piece
     ],
 
