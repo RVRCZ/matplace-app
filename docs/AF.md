@@ -165,3 +165,13 @@ Snímky: `docs/img/web-round2/before/` (produkce před změnou), `docs/img/web-r
   není, jejich limity a hlášky jsem neměnil.
 - `param.blade.php`: tip pod kartou akce („Kratší odkaz znamená větší pole…“) zůstává i na telefonu, je až pod
   tlačítky, první obrazovku nezabírá.
+
+## 10. Hranatý styl a výška podstavce (busta a postava)
+
+Details in docs/X.md §9. For the bust and the whole figure: the page has a step "Styl" (smooth, the default, or faceted; the field `style`
+is stored only when it is `lowpoly`) with the slider "Hrubost" (`faces`); the figure is collapsed to about that many triangles
+**after** the chest cut (so the cut stays flat) and **before** `source.stl` is written; a bust that is cut again from `source_full.stl`
+is collapsed again with the stored goal. The base and the name are smooth, the print is gold/black/gold (`auto_palette_lowpoly`), no texture is
+asked of the generator, and the coloured GLB and the colouring link are not offered. Limits: one body, volume within 3 %, else smooth with
+`lowpoly_error`. The slider "Výška podstavce" works for every base but `cut` (`pedestal_h`); the height of the model is the figure's and the base is
+added. Note keys: `lowpoly_faces`, `pedestal_h_mm`, `pedestal_auto_mm`, `base_grown_for_stability`, `footprint_mm`.
