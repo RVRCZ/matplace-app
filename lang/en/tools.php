@@ -237,6 +237,7 @@ return [
         'phone_stand' => 'phone stand mobile holder tablet car wall',
         'holder' => 'holder hook clip remote headphones broom bottle wall spare part broken hook',
         'cap' => 'cap lid plug cover thread pet bottle pipe profile m10 spare part cover knob broken',
+        'part' => 'part spare part gear bracket spacer adapter cap dimensions from photo ai design broken',
         'cable_holder' => 'cable holder cables charger desk tidy',
         'vase' => 'vase flower pot planter saucer spiral flowers',
         'figure' => 'bust figure photo portrait statue 3d model from photo gift from a photo for a colleague birthday',

@@ -90,6 +90,9 @@ return [
         ['params' => ['profile' => 'neck', 'style' => 'ribs', 'flute_shape' => 'round', 'waists' => 2, 'height' => 200, 'top_d' => 70, 'bottom_d' => 64, 'ribs' => 14, 'flute' => 14]],
     ]]],
     'figure' => ['route' => 'tools.figure', 'intent' => 'create', 'categories' => ['images', 'names'], 'available' => true, 'article' => 'jak-vznika-busta-z-fotky', 'seo' => ['examples' => []]],
+    // the AI designer of technical parts (docs/AV.md, round 2): photos and a sentence, an OpenSCAD script, sliders for every dimension. The model
+    // makes it, so it has no examples of its own; its page says it is unavailable while the owner's switch is off
+    'part' => ['route' => 'tools.part', 'intent' => 'create', 'categories' => ['parts'], 'available' => true, 'seo' => ['examples' => []]],
     // session D (docs/X.md): a pet figurine from a photo, on top of the figure tool. A generator makes it, so it has no
     // examples of its own (as the figure has none)
     'pet' => ['route' => 'tools.pet', 'intent' => 'create', 'categories' => ['images', 'names'], 'available' => true, 'article' => 'figurka-z-fotky-busta-a-mazlicek', 'seo' => ['examples' => []]],

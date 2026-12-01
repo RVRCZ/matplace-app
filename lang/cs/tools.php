@@ -237,6 +237,7 @@ return [
         'phone_stand' => 'stojánek telefon mobil držák tablet auto zeď',
         'holder' => 'držák háček klip ovladač sluchátka koště láhev na zeď náhradní díl rozbitý háček',
         'cap' => 'víčko zátka krytka závit pet láhev trubka profil m10 náhradní díl krytka knoflík rozbitý',
+        'part' => 'díl náhradní díl ozubené kolo konzole držák distanční kroužek redukce adaptér rozměry z fotky ai návrh rozbitý',
         'cable_holder' => 'držák kabelů kabely nabíječka stůl pořádek',
         'vase' => 'váza květináč obal podmiska spirála květiny',
         'figure' => 'busta figurka fotka portrét soška 3d model z fotky socha dárek z fotky pro kolegu k narozeninám',

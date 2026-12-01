@@ -24,7 +24,9 @@
     $bed = config('pricing.bed_mm');
     // the last step of every tool is the same: the material and how many pieces (the tool names only its own steps)
     $materials = $config['materials'] ?? [];
-    $sections = ($sections ?? []) + ($materials ? ['print' => \App\Support\NextStep::text('param.step.inquiry')] : []);
+    // `more`: a tool whose page keeps the last step folded under "More settings" (the part, docs/AV.md round 2) has no numbered step for it
+    $folded = ! empty($more);
+    $sections = ($sections ?? []) + ($materials && ! $folded ? ['print' => \App\Support\NextStep::text('param.step.inquiry')] : []);
     $shared = [
         'tool' => $tool, 'module' => $module, 'locale' => app()->getLocale(), 'next' => $next,
         'home' => route('home'), 'files' => url('/api/files'), 'tools' => route('tools'),
@@ -93,19 +95,14 @@
             @yield('panel')
             @if($materials)
                 {{-- the material and how many: the calculator opens with them (Stage.material, Stage.quantity) --}}
-                <x-tool-section id="print" :title="$sections['print']" class="!mt-3">
-                    {{-- the material over the whole width of the panel: beside the number of pieces its name was cut off ("Běžný plast (PL") --}}
-                    <div class="grid gap-3">
-                        <label class="lbl">{{ __('calc.material') }}
-                            <select id="param-material" class="field">
-                                @foreach($materials as $m)<option value="{{ $m['code'] }}" @selected($m['code'] === ($config['default_material'] ?? null))>{{ $m['label'] }} ({{ $m['code'] }})</option>@endforeach
-                            </select>
-                        </label>
-                        <label class="lbl">{{ __('calc.quantity') }}
-                            <input id="param-qty" type="number" inputmode="numeric" min="1" max="1000" value="1" class="field block !w-24">
-                        </label>
-                    </div>
-                </x-tool-section>
+                {{-- a tool that keeps it folded (`more`) puts it under "More settings", with what the tool says there (@section('more')) --}}
+                @if($folded)
+                    <details id="sec-print" class="card mt-3 p-4"><summary class="cursor-pointer text-base font-semibold text-ink">{{ __('toolpage.more') }}</summary>
+                        <div class="mt-3 space-y-4">@include('tools._print_fields')@yield('more')</div>
+                    </details>
+                @else
+                    <x-tool-section id="print" :title="$sections['print']" class="!mt-3">@include('tools._print_fields')</x-tool-section>
+                @endif
             @endif
         @endunless
     </div>
@@ -212,6 +209,7 @@
 {{-- a phone: the way on in a bar fixed to the bottom, the status of the model as its second line (components/action-bar, docs/AN.md §18) --}}
 {{-- one button only, over the whole width: after a change of the design it is that change (ToolPage.secondary); no line of
      the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}
-<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />
+{{-- a tool that names a price (the part's range from the estimate, `barPrice` = the id of the element it stands in) shows it in the bar over the button --}}
+@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" class="lg:hidden" />@else<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />@endif
 @include('partials.exit_survey', ['page' => $tool])
 @endsection

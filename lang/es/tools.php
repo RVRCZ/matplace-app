@@ -237,6 +237,7 @@ return [
         'phone_stand' => 'soporte teléfono móvil tablet coche pared',
         'holder' => 'soporte gancho clip mando auriculares escoba botella pared pieza de repuesto gancho roto',
         'cap' => 'tapa tapón cubierta rosca botella pet tubo perfil m10 pieza de repuesto cubierta botón roto',
+        'part' => 'pieza repuesto engranaje soporte espaciador adaptador tapa medidas desde foto diseño ia roto',
         'cable_holder' => 'sujetacables cables cargador escritorio orden',
         'vase' => 'jarrón maceta macetero plato espiral flores',
         'figure' => 'busto figura foto retrato estatua modelo 3d desde foto regalo de una foto para un colega cumpleaños',

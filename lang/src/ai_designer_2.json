@@ -1,0 +1,287 @@
+{
+    "tools.part.title": [
+        "Náhradní díl na míru",
+        "Spare part made to measure",
+        "Pieza de repuesto a medida"
+    ],
+    "tools.part.hint": [
+        "Fotka dílu a věta, co to je. Navrhneme ho s přesnými rozměry, každý rozměr si doladíte posuvníkem.",
+        "A photo of the part and a sentence about what it is. We design it with exact dimensions, and you tune each one with a slider.",
+        "Una foto de la pieza y una frase sobre qué es. La diseñamos con medidas exactas y ajustas cada una con un deslizador."
+    ],
+    "tools.part.action": [
+        "Navrhnout díl",
+        "Design the part",
+        "Diseñar la pieza"
+    ],
+    "toolpage.more": [
+        "Další nastavení",
+        "More settings",
+        "Más ajustes"
+    ],
+    "part.lead": [
+        "Nahrajte až tři fotky dílu a napište, co to je a kam patří. Zeptáme se jen na pár rozměrů, ostatní odhadneme z fotek. Model dostanete s posuvníkem pro každý rozměr.",
+        "Upload up to three photos of the part and write what it is and where it goes. We ask only for a few dimensions and estimate the rest from the photos. You get the model with a slider for every dimension.",
+        "Sube hasta tres fotos de la pieza y escribe qué es y dónde va. Solo preguntamos por unas pocas medidas y el resto lo estimamos a partir de las fotos. Recibes el modelo con un deslizador para cada medida."
+    ],
+    "part.unavailable": [
+        "Návrhář dílů je teď dočasně nedostupný. Zkuste to prosím později, nebo nahrajte vlastní model na hlavní straně.",
+        "The part designer is temporarily unavailable. Please try again later, or upload your own model on the home page.",
+        "El diseñador de piezas no está disponible por ahora. Inténtalo más tarde o sube tu propio modelo en la página principal."
+    ],
+    "part.need_input": [
+        "Přidejte fotku dílu, nebo napište, co to je.",
+        "Add a photo of the part, or write what it is.",
+        "Añade una foto de la pieza o escribe qué es."
+    ],
+    "part.rejected": [
+        "Tuhle fotku nemůžeme použít. Vyberte jinou, ať je na ní vidět jen díl nebo místo, kam patří.",
+        "We cannot use this photo. Pick another one that shows only the part or the place it belongs to.",
+        "No podemos usar esta foto. Elige otra en la que se vea solo la pieza o el lugar al que pertenece."
+    ],
+    "part.section.dims": [
+        "Rozměry",
+        "Dimensions",
+        "Medidas"
+    ],
+    "part.section.color": [
+        "Barva",
+        "Colour",
+        "Color"
+    ],
+    "part.drop.title": [
+        "Fotky dílu",
+        "Photos of the part",
+        "Fotos de la pieza"
+    ],
+    "part.drop.hint": [
+        "Stačí jedna, další jsou nepovinné a odhad rozměrů zpřesní.",
+        "One is enough, the others are optional and make the dimensions more exact.",
+        "Con una basta; las otras son opcionales y afinan las medidas."
+    ],
+    "part.slot.part": [
+        "Samotný díl",
+        "The part itself",
+        "La pieza sola"
+    ],
+    "part.slot.part.hint": [
+        "celý díl zblízka, na světlém podkladu",
+        "the whole part close up, on a light background",
+        "la pieza entera de cerca, sobre fondo claro"
+    ],
+    "part.slot.place": [
+        "Kam patří",
+        "Where it belongs",
+        "Dónde va"
+    ],
+    "part.slot.place.hint": [
+        "díl na svém místě, nebo protikus",
+        "the part in its place, or its counterpart",
+        "la pieza en su sitio, o su contrapieza"
+    ],
+    "part.slot.ruler": [
+        "Vedle pravítka",
+        "Next to a ruler",
+        "Junto a una regla"
+    ],
+    "part.slot.ruler.hint": [
+        "díl s pravítkem nebo metrem, ať je znát měřítko",
+        "the part with a ruler or a tape measure, to show the scale",
+        "la pieza con una regla o un metro para ver la escala"
+    ],
+    "part.slot.remove": [
+        "Odebrat fotku",
+        "Remove the photo",
+        "Quitar la foto"
+    ],
+    "part.text.label": [
+        "Co to je a kam to patří",
+        "What it is and where it goes",
+        "Qué es y dónde va"
+    ],
+    "part.text.optional": [
+        "(nepovinné)",
+        "(optional)",
+        "(opcional)"
+    ],
+    "part.text.ph": [
+        "např. ozubené kolo do vrtačky Bosch, 30 zubů, vnější průměr asi 50 mm",
+        "e.g. a gear for a Bosch drill, 30 teeth, outer diameter about 50 mm",
+        "p. ej. un engranaje para un taladro Bosch, 30 dientes, diámetro exterior de unos 50 mm"
+    ],
+    "part.consent": [
+        "Fotky jsou moje nebo je smím použít a souhlasím, že je zpracujeme k návrhu dílu. Po návrhu je ze serveru mažeme.",
+        "The photos are mine or I may use them, and I agree that we process them to design the part. We delete them from the server after the design.",
+        "Las fotos son mías o puedo usarlas, y acepto que las procesemos para diseñar la pieza. Las borramos del servidor tras el diseño."
+    ],
+    "part.limits": [
+        "Zdarma navrhnete :n dílů bez účtu, s účtem víc.",
+        "You can design :n parts for free without an account, more with one.",
+        "Puedes diseñar :n piezas gratis sin cuenta, más con una cuenta."
+    ],
+    "part.create": [
+        "Navrhnout díl",
+        "Design the part",
+        "Diseñar la pieza"
+    ],
+    "part.creating": [
+        "Navrhuji díl…",
+        "Designing the part…",
+        "Diseñando la pieza…"
+    ],
+    "part.block.input": [
+        "Chybí fotka dílu nebo věta, co to je.",
+        "A photo of the part or a sentence about what it is is missing.",
+        "Falta una foto de la pieza o una frase sobre qué es."
+    ],
+    "part.block.consent": [
+        "Chybí souhlas s fotkou.",
+        "The consent for the photo is missing.",
+        "Falta el consentimiento para la foto."
+    ],
+    "part.block.asking": [
+        "Zjišťuji, na co se zeptat…",
+        "Finding out what to ask…",
+        "Averiguando qué preguntar…"
+    ],
+    "part.ask.title": [
+        "Potvrďte rozměry",
+        "Confirm the dimensions",
+        "Confirma las medidas"
+    ],
+    "part.ask.hint": [
+        "Odhad máme z fotek a popisu. Když znáte přesnou hodnotu, přepište ho.",
+        "The estimate comes from the photos and the description. Overwrite it when you know the exact value.",
+        "La estimación sale de las fotos y la descripción. Sobrescríbela si conoces el valor exacto."
+    ],
+    "part.generating": [
+        "Navrhuji díl, trvá to chvíli.",
+        "Designing the part, it takes a moment.",
+        "Diseñando la pieza, tarda un momento."
+    ],
+    "part.done": [
+        "Hotovo. Rozměry můžete upravit v panelu.",
+        "Done. You can adjust the dimensions in the panel.",
+        "Listo. Puedes ajustar las medidas en el panel."
+    ],
+    "part.failed": [
+        "Tenhle díl se nám navrhnout nepodařilo.",
+        "We could not design this part.",
+        "No hemos podido diseñar esta pieza."
+    ],
+    "part.fail.lead": [
+        "Můžete nahrát vlastní model, nebo nám nechat e-mail a napíšeme vám, až to půjde.",
+        "You can upload your own model, or leave an e-mail and we will write to you when it can be done.",
+        "Puedes subir tu propio modelo o dejarnos un correo y te escribiremos cuando se pueda."
+    ],
+    "part.fail.upload": [
+        "Nahrát vlastní model",
+        "Upload your own model",
+        "Subir tu propio modelo"
+    ],
+    "part.fail.later": [
+        "Dejte mi vědět e-mailem",
+        "Let me know by e-mail",
+        "Avísame por correo"
+    ],
+    "part.later.email": [
+        "Váš e-mail",
+        "Your e-mail",
+        "Tu correo"
+    ],
+    "part.later.consent": [
+        "Souhlasím, že mi na tento e-mail napíšete, až se to podaří. Nic jiného vám nepošleme.",
+        "I agree that you write to this e-mail when it works. We send nothing else.",
+        "Acepto que me escribáis a este correo cuando se consiga. No enviaremos nada más."
+    ],
+    "part.later.send": [
+        "Odeslat",
+        "Send",
+        "Enviar"
+    ],
+    "part.later.sent": [
+        "Díky, máme to. Až to půjde, napíšeme.",
+        "Thanks, we have it. We will write when it can be done.",
+        "Gracias, lo tenemos. Escribiremos cuando se pueda."
+    ],
+    "part.later.failed": [
+        "E-mail se nepodařilo uložit. Zkontrolujte adresu a souhlas a zkuste to znovu.",
+        "We could not save the e-mail. Check the address and the consent and try again.",
+        "No pudimos guardar el correo. Revisa la dirección y el consentimiento e inténtalo de nuevo."
+    ],
+    "part.dims.empty": [
+        "Rozměry se ukážou, až bude díl navržený.",
+        "The dimensions show up once the part is designed.",
+        "Las medidas aparecen cuando la pieza esté diseñada."
+    ],
+    "part.color.pick": [
+        "Vybrat barvu dílu",
+        "Pick the colour of the part",
+        "Elegir el color de la pieza"
+    ],
+    "part.color.hint": [
+        "Jedna barva. Při objednávce se nabídne nejbližší cívka, kterou máme.",
+        "One colour. The order offers the nearest spool we have.",
+        "Un solo color. El pedido ofrecerá la bobina más cercana que tenemos."
+    ],
+    "part.refine.title": [
+        "Chcete něco změnit?",
+        "Want to change something?",
+        "¿Quieres cambiar algo?"
+    ],
+    "part.refine.ph": [
+        "např. přidej druhou díru, nebo ať je stěna silnější",
+        "e.g. add a second hole, or make the wall thicker",
+        "p. ej. añade un segundo agujero o haz la pared más gruesa"
+    ],
+    "part.refine.send": [
+        "Změnit slovy",
+        "Change it in words",
+        "Cambiar con palabras"
+    ],
+    "part.refine.working": [
+        "Upravuji díl…",
+        "Changing the part…",
+        "Modificando la pieza…"
+    ],
+    "part.price.label": [
+        "Cena tisku u nás",
+        "Print price with us",
+        "Precio de impresión con nosotros"
+    ],
+    "part.price.range": [
+        "od :from do :to",
+        "from :from to :to",
+        "de :from a :to"
+    ],
+    "part.price.note": [
+        "Odhad podle objemu dílu, materiálu a počtu kusů. Přesnou cenu ukáže další stránka dřív, než cokoli zaplatíte.",
+        "An estimate from the volume of the part, the material and the number of pieces. The next page shows the exact price before you pay anything.",
+        "Una estimación según el volumen de la pieza, el material y las unidades. La página siguiente muestra el precio exacto antes de que pagues nada."
+    ],
+    "part.go.price": [
+        "Objednat za :price",
+        "Order for :price",
+        "Pedir por :price"
+    ],
+    "part.more.note": [
+        "Kvalitu, pevnost a podpěry vyberete na další stránce, kde je vidět přesná cena.",
+        "You pick the quality, the strength and the supports on the next page, where the exact price is shown.",
+        "La calidad, la resistencia y los soportes se eligen en la página siguiente, donde se ve el precio exacto."
+    ],
+    "part.restored": [
+        "Načítám váš díl…",
+        "Loading your part…",
+        "Cargando tu pieza…"
+    ],
+    "part.gone": [
+        "Tenhle návrh už neexistuje. Navrhněte díl znovu.",
+        "This design no longer exists. Design the part again.",
+        "Este diseño ya no existe. Diseña la pieza de nuevo."
+    ],
+    "part.fits": [
+        "Rozměry jsou odhad. Ty, na kterých stojí pasování, před objednáním změřte posuvným měřítkem.",
+        "The dimensions are estimates. Measure the ones the fit depends on with calipers before you order.",
+        "Las medidas son estimaciones. Mide con calibre las que determinan el ajuste antes de pedir."
+    ]
+}
