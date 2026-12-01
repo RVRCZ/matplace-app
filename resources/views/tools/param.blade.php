@@ -128,6 +128,7 @@
         home: @json(route('home')),
         presets: {{ \Illuminate\Support\Js::from($presets) }},
         fills: {{ \Illuminate\Support\Js::from($fills) }},
+        @if($kind === 'charm' && ($charmPrices = app(\App\Domain\Farm\CharmPrice::class)->forPage()))charmPrices: {{ \Illuminate\Support\Js::from($charmPrices) }},@endif
         artworkUrl: @json(route('api.tools.artwork')),
         files: @json(url('/api/files')),
         from: @json(request('from')),

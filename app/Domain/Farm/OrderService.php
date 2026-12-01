@@ -5,6 +5,7 @@ namespace App\Domain\Farm;
 use App\Domain\Affiliate\Affiliates;
 use App\Domain\Affiliate\Coupons;
 use App\Domain\Files\PaintedColors;
+use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
@@ -34,7 +35,7 @@ use Illuminate\Support\Str;
 /** Everything the customer can do with a farm order before it is paid: create, change presets, see colours and price. */
 final class OrderService
 {
-    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues) {}
+    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues, private readonly CharmPrice $charms) {}
 
     /**
      * Nothing is sliced before the customer asks for the price (`farm.slice_on_demand`, docs/AN.md §26): the order is
@@ -166,7 +167,7 @@ final class OrderService
                         : ($wait ? 'the slice waits for the word of the customer' : null))]);
         }));
         // a bust or a pet from a photo: the front photo is kept with the order for its videos (SourcePhotos)
-        app(\App\Domain\Generation\SourcePhotos::class)->keep($order, $file);
+        app(SourcePhotos::class)->keep($order, $file);
         // the partner whose link brought the customer (docs/AT.md); never lets an order down
         Affiliates::safely(fn () => app(Affiliates::class)->attributeNew($order), 'attribution');
         // after the commit: a worker that picks the job up before the row is there would find no order and give up
@@ -877,7 +878,7 @@ final class OrderService
             'weight_factor' => $printer->weight_factor,
             'currency' => Money::CZK,
         ]);
-        $price = $this->withRoyalty($order, $this->withStatuePrice($order, $price));
+        $price = $this->withRoyalty($order, $this->withCharmPrice($order, $this->withStatuePrice($order, $price)));
         $parcel = $this->shipping->price($delivery, $country, $this->shipping->parcelGrams($order), $currency);
 
         // THE one place a price is made: a usable discount code takes its share off the print price here (App\Domain\Affiliate\Coupons),
@@ -909,6 +910,31 @@ final class OrderService
             'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
             'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
             'total' => round($total + (float) $price['shipping'], 2), 'statue' => $statue,
+        ] + $price;
+    }
+
+    /**
+     * A key ring / charm from a picture with a price band saved (CharmPrice) costs exactly that band's price, whether it is more or
+     * less than the computed one: the page showed it. No band saved, no charm, or a piece over the last band: the computed price,
+     * untouched. The lines stay consistent as for a statue, and the result carries the same `statue` key (the share of a partly
+     * printed order, OrderFlow::shareOfPrice, reads it).
+     *
+     * @param  array<string,mixed>  $price  computed in crowns
+     * @return array<string,mixed>
+     */
+    private function withCharmPrice(FarmOrder $order, array $price): array
+    {
+        $charm = $this->charms->forOrder($order);
+        if (! $charm) {
+            return $price;
+        }
+        $total = (float) $charm['total'];
+        $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
+
+        return [
+            'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
+            'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
+            'total' => round($total + (float) $price['shipping'], 2), 'statue' => $charm,
         ] + $price;
     }
 

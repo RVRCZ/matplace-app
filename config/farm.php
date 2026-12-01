@@ -111,6 +111,10 @@ return [
         // pairs [up to mm of the largest dimension, CZK with VAT per piece]; above the last tier the computed price applies but
         // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč).
         'statue_prices' => [[80, 490], [120, 690], [160, 990], [210, 1490]],
+        // key rings / charms from a picture (/tools/charm): price bands by the longest side, the same pairs as above (CharmPrice).
+        // Ships EMPTY on purpose: with no band the page shows no price and the order is priced by the computed price, as before.
+        // A band price is charged as set (the page shows it); a piece over the last band keeps the computed price.
+        'charm_prices' => [],
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.
         // The parcel prices are the table `shipping` below.
