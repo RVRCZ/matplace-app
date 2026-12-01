@@ -346,7 +346,7 @@ class GenerationController extends Controller
             'echoes' => array_values((array) ($d['echoes'] ?? [])),
             'values' => (object) ($d['values'] ?? []),
             'summary' => ScadDesigner::pick((array) ($d['summary'] ?? []), $locale),
-            'notes' => $d['notes'] ? ScadDesigner::pick((array) $d['notes'], $locale) : null,
+            'notes' => ! empty($d['notes']) ? ScadDesigner::pick((array) $d['notes'], $locale) : null,
             'source_url' => ! empty($d['script']) ? route('api.generate.source', $g->token) : null,
         ];
     }

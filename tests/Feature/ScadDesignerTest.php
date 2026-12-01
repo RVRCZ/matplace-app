@@ -270,6 +270,22 @@ class ScadDesignerTest extends TestCase
         $this->postJson(route('api.generate.params', $other->token), ['values' => ['w' => 40]])->assertNotFound();
     }
 
+    /**
+     * The page asks for the design while it is still being drawn: the description holds no notes (nor params) yet. The answer
+     * is the empty design, not an error (prod, 1 Dec 2026: "Undefined array key notes" on every poll, the page said the part
+     * failed although the render finished).
+     */
+    public function test_a_design_still_being_drawn_answers_without_notes(): void
+    {
+        FakeAssistant::$answers['designer'] = $this->designerAnswer();
+        $this->press($this->wish())->assertOk();
+        $gen = GenerationRequest::where('type', 'scad')->firstOrFail();
+        $gen->forceFill(['description' => array_diff_key((array) $gen->description, ['notes' => 1, 'params' => 1, 'echoes' => 1, 'summary' => 1])])->save();
+
+        $this->getJson(route('api.generate.show', $gen->token))->assertOk()
+            ->assertJsonPath('generation.design.notes', null)->assertJsonPath('generation.design.params', []);
+    }
+
     public function test_the_page_gets_the_parameters_and_the_source_can_be_downloaded(): void
     {
         FakeAssistant::$answers['designer'] = $this->designerAnswer();
