@@ -97,7 +97,9 @@ export function bootParam(stage: Stage): void {
     let reliefWanted = (stage.cfg.intake?.params as { decor?: unknown } | undefined)?.decor === 'photo' || new URLSearchParams(location.search).get('decor') === 'photo';
     // (the texts are listed in the first step, under the tool's own name: every text of the product in one place)
     const decor = decorHost && cfg.decor ? bootDecor(decorHost, { ...cfg.decor, library: stage.cfg.artwork.library, file: stage.cfg.artwork.file }, (k, r) => t(k, r), stage.nf, () => soon(60),
-        { texts: document.getElementById('decor-texts'), onOpen: () => decorOpened() }) : null;
+        { texts: document.getElementById('decor-texts'), onOpen: () => decorOpened(),
+            // a charm's front belongs to its picture or its name (a raised text would sink into the colours): decorations go on the back
+            faces: () => (cfg.kind === 'charm' && (artwork || ['line1', 'line2'].some((k) => (form.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.value ?? '').trim() !== ''))) ? ['back'] : ['front', 'back'] }) : null;
     let decorOpened: () => void = () => undefined;
     /** A new picture has new colours: what was said about the old ones (which filament, which order) no longer holds. */
     const forgetColours = (): void => {
@@ -993,18 +995,27 @@ export function bootParam(stage: Stage): void {
     };
 
     // ── the eyelet of a pendant: a grip on the outline, dragged in the viewer ──
+    /** The eyelet on top (`top`) or at `eye_pos` round the outline (`free`), where the tool has the choice (a charm). */
+    const eyeAt = (value: 'top' | 'free'): boolean => {
+        const radio = form.querySelector<HTMLInputElement>(`[data-choice="eye_at"][value="${value}"]`);
+        if (!radio) return false;
+        radio.checked = true;
+        return true;
+    };
     const placeEyelet = (): void => {
         const n = shapeNotes();
         // (on the back of the product the grip would lie mirrored: the eyelet is moved from the front)
         if (!shape || !n.eyelet || !n.outline || viewPart !== 'all' || drawing || viewer.isTurned()) { viewer.setMarker(null, null); return; }
         viewer.setMarker({ path: n.outline, z: n.eyelet.z, at: [n.eyelet.x, n.eyelet.y] }, (share, phase) => {
             const input = fieldOf('eye_pos'); if (!input) return;
+            eyeAt('free');       // dragged: it stays where it was put
             const value = String((Math.round(share * 200) / 2) % 100);
             if (input.value !== value) { input.value = value; syncRange(input); soon(phase === 'end' ? 0 : 150); } else if (phase === 'end') soon(0);
             return `${nf.format(Number(value))} %`;
         });
     };
     document.getElementById('shape-eyelet-top')?.addEventListener('click', () => {
+        if (eyeAt('top')) { applyWhen(); soon(0); return; }
         const input = fieldOf('eye_pos'); if (!input) return;
         input.value = '0'; syncRange(input); soon(0);
     });
@@ -1413,6 +1424,7 @@ export function bootParam(stage: Stage): void {
     const fills = cfg.fills ?? {};
     form.addEventListener('input', (e) => {
         const el = e.target as HTMLInputElement;
+        if (el.dataset.param === 'eye_pos') eyeAt('free');      // the slider moved the eyelet: it is no longer the one on top
         if (el.dataset.choice && fills[el.dataset.choice]?.[el.value]) applyValues(fills[el.dataset.choice][el.value]);
         if (papel && el.dataset.choice === 'treatment') { papelTouched = true; papelMode(el.value); }
         if (cfg.kind === 'phone_stand' && el.dataset.choice === 'cutout') cutoutChosen = true;
@@ -1572,7 +1584,7 @@ export function bootParam(stage: Stage): void {
     if (cfg.from && /^[0-9a-f-]{36}$/.test(cfg.from)) {
         fetch(`${cfg.files}/${cfg.from}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null))
-            .then((b) => { if (b?.file?.tool?.kind === cfg.kind) { motifChosen = true; applyValues(b.file.tool.params); } })      // a stored design keeps the mode it has
+            .then((b) => { if (b?.file?.tool?.kind === cfg.kind) { motifChosen = true; applyValues(b.file.tool.params); if (!('eye_at' in b.file.tool.params)) eyeAt('free'); } })      // a stored design keeps the mode it has
             .catch(() => undefined)
             .finally(() => { track(false); void refresh(); });
     } else {

@@ -111,7 +111,7 @@ class SalesPathWebTest extends TestCase
         foreach (['repair', 'check', 'calc', 'box'] as $key) {
             $this->assertContains($key, $tools('spare'));
         }
-        foreach (['qr', 'logo', 'badge', 'keychain'] as $key) {
+        foreach (['qr', 'logo', 'badge', 'charm'] as $key) {
             $this->assertContains($key, $tools('business'));
         }
         $this->assertContains('organizer', $tools('home'));

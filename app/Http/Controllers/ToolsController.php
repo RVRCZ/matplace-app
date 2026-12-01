@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\GenerationController;
 use App\Models\ModelFile;
 use App\Support\ToolSeo;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /** "Tools" menu: everything that does not belong on the one main screen. */
@@ -72,6 +73,22 @@ class ToolsController extends Controller
             'quickForm' => $form === '' ? null : $quick,       // null: the address has no quick form; true: this is it; false: this is the composer
             'config' => ConfigController::payload($materials, $converters, true),
         ]);
+    }
+
+    /**
+     * The key ring page became the charm tool (1 Dec 2026, "Klíčenka nebo přívěsek z obrázku"): a visit goes there with the
+     * name start. A design made with the old page (`?from=` names one whose origin is `keychain` or `compose`) still opens in
+     * the editor it was made in, unchanged: the quick form for a `keychain` design, the composer for a `compose` one.
+     */
+    public function keychain(Request $request, ParametricGenerator $tools, MaterialCatalog $materials, ConverterChain $converters): View|RedirectResponse
+    {
+        $from = $request->query('from');
+        if (is_string($from) && preg_match('/^[0-9a-f-]{36}$/', $from) && in_array(ModelFile::where('uuid', $from)->value('origin_ref'), ['keychain', 'compose'], true)) {
+            return $this->param($request, (string) $request->route('kind'), $tools, $materials, $converters);
+        }
+
+        // what was typed into the address (a name, an intake) goes along; the old page's own switches do not
+        return redirect()->route('tools.charm', ['preset' => 'name'] + $request->except(['form', 'from', 'preset']), 301);
     }
 
     public function spare(MaterialCatalog $materials): View

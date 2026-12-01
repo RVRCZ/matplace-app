@@ -21,9 +21,9 @@ use App\Support\Locales;
  */
 final class IntakePrefill
 {
-    /** The tools of the router that live on the parametric page → the generator's kind (the key ring opens its quick form). */
+    /** The tools of the router that live on the parametric page → the generator's kind (the key ring is the charm tool since 1 Dec 2026). */
     public const KIND = [
-        'charm' => 'charm', 'ornament' => 'ornament', 'keychain' => 'keychain', 'medallion' => 'medallion', 'topper' => 'topper', 'coaster' => 'coaster',
+        'charm' => 'charm', 'ornament' => 'ornament', 'medallion' => 'medallion', 'topper' => 'topper', 'coaster' => 'coaster',
         'earrings' => 'earrings', 'papel' => 'papel', 'sign' => 'sign', 'text' => 'sign', 'cutter' => 'cutter', 'headband' => 'headband', 'beads' => 'beads',
     ];
 
@@ -32,13 +32,13 @@ final class IntakePrefill
 
     /** The choice that holds the outline of a tool, and what a shape named in words is called there. */
     private const SHAPE_CHOICE = [
-        'charm' => 'body', 'keychain' => 'body', 'earrings' => 'body', 'ornament' => 'body', 'coaster' => 'body', 'medallion' => 'body', 'topper' => 'template', 'sign' => 'shape', 'beads' => 'shape',
+        'charm' => 'body', 'earrings' => 'body', 'ornament' => 'body', 'coaster' => 'body', 'medallion' => 'body', 'topper' => 'template', 'sign' => 'shape', 'beads' => 'shape',
     ];
 
     private const SHAPE_ALIASES = ['hex' => ['hex', 'hexagon'], 'rect' => ['rect', 'rounded'], 'square' => ['square', 'rect'], 'circle' => ['circle', 'ball'], 'oval' => ['oval', 'circle']];
 
     /** Tools that make a thing of a picture: without one (and without words to stand in for it) the page asks for it. */
-    public const PICTURE_TOOLS = ['charm', 'earrings', 'cutter', 'coaster', 'ornament', 'keychain', 'medallion'];
+    public const PICTURE_TOOLS = ['charm', 'earrings', 'cutter', 'coaster', 'ornament', 'medallion'];
 
     /** Tools that are nothing without the visitor's photo. */
     public const PHOTO_TOOLS = ['figure', 'pet', 'relief', 'filament_art', 'papel'];
@@ -475,9 +475,12 @@ final class IntakePrefill
             } elseif ($written && $tool !== 'medallion') {
                 $out['artwork'] = '';
                 $out['_plain'] = true;
-                // a name alone on an ornament is a disc with the name on it, not loose letters
+                // a name alone on an ornament is a disc with the name on it, not loose letters; on a charm (the key ring) a plate
                 if ($tool === 'ornament' && ! isset($out['body'])) {
                     $out['body'] = 'circle';
+                }
+                if ($tool === 'charm' && ! isset($out['body']) && in_array('rect', $choices['body'] ?? [], true)) {
+                    $out['body'] = 'rect';
                 }
             } elseif (! $written && $tool !== 'medallion' && ($params['decor'] ?? null) !== 'photo') {
                 $out['artwork'] = '';

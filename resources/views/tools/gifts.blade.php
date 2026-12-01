@@ -9,7 +9,7 @@
         'birthday' => ['name', 'door', 'keyring', 'nametag'],
     ];
     // gifts that have a tool of their own: a picture or a name in the colours of filaments (the ones that are in the catalogue)
-    $more = array_values(array_filter(['gingerbread', 'name_letter', 'topper', 'keychain', 'ornament', 'charm', 'earrings', 'magnet', 'coaster', 'cookie', 'tray', 'name_cup', 'beads', 'badge', 'bag_charm', 'medallion', 'photo_organizer', 'notes', 'hair_tie', 'candle_stand', 'nameplate', 'text'], fn ($key) => \App\Domain\Tools\ToolVisibility::isPublic($key)));
+    $more = array_values(array_filter(['gingerbread', 'name_letter', 'topper', 'ornament', 'charm', 'earrings', 'magnet', 'coaster', 'cookie', 'tray', 'name_cup', 'beads', 'badge', 'bag_charm', 'medallion', 'photo_organizer', 'notes', 'hair_tie', 'candle_stand', 'nameplate', 'text'], fn ($key) => \App\Domain\Tools\ToolVisibility::isPublic($key)));
     // the occasions open the sign tool: with that tool switched off they would be links to nowhere
     $sign = \App\Domain\Tools\ToolVisibility::isPublic('sign');
 @endphp

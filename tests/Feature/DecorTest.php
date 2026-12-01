@@ -107,7 +107,7 @@ class DecorTest extends TestCase
         $this->assertSame($clean, ParametricGenerator::cleanDecor($clean));
         $this->assertCount(ParametricGenerator::MAX_DECOR, ParametricGenerator::cleanDecor(array_fill(0, 9, ['kind' => 'text', 'lines' => ['a']])));
         // kinds that take no decorations do not carry the list
-        $this->assertArrayNotHasKey('decor', ParametricGenerator::clean('charm', ['decor' => [$this->text()]]));
+        $this->assertArrayNotHasKey('decor', ParametricGenerator::clean('magnet', ['decor' => [$this->text()]]));
         $this->assertArrayHasKey('decor', ParametricGenerator::clean('coaster', ['decor' => [$this->text()]]));
     }
 
@@ -325,15 +325,17 @@ class DecorTest extends TestCase
     public function test_the_four_tools_show_the_same_panel(): void
     {
         foreach (['cs' => ['', 'Zdobení'], 'en' => ['/en', 'Decoration'], 'es' => ['/es', 'Decoración']] as [$prefix, $title]) {
-            foreach (['medallion', 'keychain', 'ornament', 'coaster'] as $tool) {
+            foreach (['medallion', 'charm', 'ornament', 'coaster'] as $tool) {
                 $page = $this->get($prefix.'/tools/'.$tool)->assertOk();
                 $page->assertSee('id="decor-panel"', false)->assertSee('id="sec-decor"', false)->assertSee($title);
                 $this->assertStringNotContainsString('param.decor.', $page->getContent(), $tool);
             }
         }
-        // the quick form of the key ring too; tools outside the four keep their pages
-        $this->get('/tools/keychain?form=1')->assertOk()->assertSee('id="decor-panel"', false);
-        foreach (['charm', 'nameplate', 'magnet', 'compose'] as $tool) {
+        // the key ring is the charm now (its address goes there); a design made with its quick form still opens in it, with the panel
+        $this->get('/tools/keychain?form=1')->assertStatus(301);
+        $old = $this->postJson('/api/tools/param', ['kind' => 'keychain', 'params' => ['line1' => 'Jana']])->assertCreated()->json('file.uuid');
+        $this->get('/tools/keychain?from='.$old)->assertOk()->assertSee('id="decor-panel"', false);
+        foreach (['nameplate', 'magnet', 'compose'] as $tool) {
             $this->get('/tools/'.$tool)->assertOk()->assertDontSee('id="decor-panel"', false);
         }
     }

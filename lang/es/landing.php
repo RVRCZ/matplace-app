@@ -369,22 +369,6 @@ return [
         ],
     ],
 
-    'keychain' => [
-        'order' => [
-            ['q' => '¿Cuánto cuestan los llaveros con ustedes?', 'farm' => true, 'a' => 'Un hueso de 70 mm con nombre en dos colores: diez iguales cuestan 100 CZK, es decir, 10 CZK cada uno (PLA, sin envío, cálculo del 28 de octubre de 2026). Los colores se eligen al hacer el pedido entre las bobinas que tenemos en stock.'],
-            ['q' => '¿Cómo hago llaveros con distintos nombres para un equipo?', 'a' => 'El diseño se queda en la página: cambie el nombre, mantenga la forma y la imagen y continúe al cálculo con cada nombre por separado; el número de unidades de un nombre lo indica ahí. Todos los llaveros se imprimen juntos en una misma cama.'],
-            ['q' => '¿Cuánto tardan la impresión y el envío?', 'farm' => true, 'a' => 'Un llavero se imprime en 10 minutos. Enviamos el mismo día en que termina la impresión, en días laborables, y Packeta suele entregar en 1 a 2 días laborables en Chequia (a un punto de recogida :cz_point).'],
-            ['q' => '¿Cómo imprimo el llavero en casa en varios colores?', 'a' => 'En plano, sin soportes. El proyecto descargado lleva un cambio de filamento a la altura de cada capa; con una boquilla cambia la bobina en la pausa, y una impresora con AMS, MMU o ACE lo hace sola. El STL es un solo cuerpo para imprimir en un color.'],
-            ['q' => '¿Sirve como regalo de empresa con logotipo?', 'a' => 'Sí. Suba el logotipo como SVG y queda una silueta de un color sobre una forma en el color de la empresa; un logotipo de varios colores lo procesa el formulario rápido. Diez llaveros salen por 100 CZK; el cálculo muestra el precio de una serie mayor.'],
-            ['q' => '¿Necesito una cuenta?', 'a' => 'Para el diseño y la descarga, no. Solo la necesita cuando nos encarga los llaveros impresos; se paga con crédito recargado con tarjeta.'],
-        ],
-        'who' => [
-            ['t' => 'Llaveros para un equipo o una boda', 'text' => 'Una composición, distintos nombres, diez unidades por 100 CZK; para una boda, un corazón con los nombres y la fecha.'],
-            ['t' => 'Etiqueta para mochila y llaves', 'text' => 'Una etiqueta de 80 mm en PETG con el nombre y el teléfono en dos líneas, argolla de 5 mm para un mosquetón.'],
-            ['t' => 'Un regalo con logotipo', 'text' => 'Un logotipo de un SVG como silueta sobre un círculo en el color de la empresa, hasta cuatro colores en una impresión.'],
-        ],
-    ],
-
     // lote B (docs/AP.md §9): medalla, jarrón (la caja tiene sus bloques de AH.md §11)
     'medallion' => [
         'order' => [
@@ -635,11 +619,12 @@ return [
             ['q' => '¿Qué imagen va bien?', 'a' => 'Un dibujo, un logotipo o una foto con un motivo claro sobre un fondo tranquilo; la herramienta quita el fondo y el colgante sigue el contorno. Las puntas finas por debajo de 0,8 mm se romperían, así que la herramienta las funde o avisa; un retrato de una foto, póngalo en un círculo o un rectángulo.'],
             ['q' => '¿Sirve como regalo de empresa o para un mercadillo?', 'a' => 'Sí. Un logotipo de un SVG en dos colores o los nombres del personal, 50 mm, de 20 a 50 unidades; el mismo diseño en varias unidades sale más barato por pieza, nombres distintos son diseños distintos. Para mercadillos funcionan las siluetas de la biblioteca en varios colores.'],
             ['q' => '¿Necesito una cuenta?', 'a' => 'Para el diseño y la descarga, no. Solo la necesita cuando nos encarga los colgantes impresos; se paga con crédito recargado con tarjeta.'],
+            ['q' => '¿Cómo hago llaveros con distintos nombres para un equipo?', 'a' => 'El diseño se queda en la página: cambie el nombre, mantenga la forma y la imagen y continúe al cálculo con cada nombre por separado; el número de unidades de un nombre lo indica ahí. Todos los llaveros se imprimen juntos en una misma cama.'],
         ],
         'who' => [
             ['t' => 'Una etiqueta para la mochila de la guardería', 'text' => 'El nombre del niño en caligráfica o su animal favorito de la biblioteca, 50 mm, 3 mm, ojal para un mosquetón.'],
             ['t' => 'Un regalo con la foto de la mascota', 'text' => 'La silueta de un perro a partir de una foto en tres colores, 45 mm, para las llaves.'],
-            ['t' => 'Colgantes de empresa con logotipo', 'text' => 'Un logotipo de un SVG en dos colores, 40 mm, 50 unidades del mismo diseño, anillas aparte.'],
+            ['t' => 'Llaveros para un equipo o una boda', 'text' => 'Una composición, distintos nombres, diez unidades por 100 CZK; para una boda, un corazón con los nombres y la fecha.'],
         ],
     ],
 ];

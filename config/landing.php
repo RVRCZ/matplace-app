@@ -12,7 +12,7 @@ return [
         'calc' => ['related' => ['repair', 'check', 'box', 'organizer'], 'blog' => ['kolik-stoji-3d-tisk-na-zakazku-v-roce-2026', 'jak-pripravit-stl-soubor-pro-3d-tisk', 'pla-vs-petg-vs-asa-jaky-material-vybrat']],
         'figure' => ['related' => ['pet', 'relief', 'gifts'], 'blog' => ['jak-vznika-busta-z-fotky', 'figurka-z-fotky-busta-a-mazlicek']],
         'pet' => ['related' => ['figure', 'relief', 'gifts'], 'blog' => ['figurka-z-fotky-busta-a-mazlicek', 'jak-vznika-busta-z-fotky']],
-        'qr' => ['related' => ['sign', 'nameplate', 'keychain'], 'blog' => ['qr-cedulka-a-wifi-stojanek', 'kolik-stoji-3d-tisk-na-zakazku-v-roce-2026']],
+        'qr' => ['related' => ['sign', 'nameplate', 'charm'], 'blog' => ['qr-cedulka-a-wifi-stojanek', 'kolik-stoji-3d-tisk-na-zakazku-v-roce-2026']],
         'organizer' => ['related' => ['modular', 'box', 'tray'], 'blog' => ['pla-vs-petg-vs-asa-jaky-material-vybrat']],
         'box' => ['related' => ['organizer', 'modular', 'cable_holder'], 'blog' => ['pla-vs-petg-vs-asa-jaky-material-vybrat']],
         // the search entry pages of session N1 (docs/AP.md §1): file tools first
@@ -28,15 +28,14 @@ return [
         'gingerbread' => ['related' => ['ornament', 'nameplate', 'cutter'], 'blog' => ['vanocni-ozdoby-se-jmenem-z-3d-tiskarny', 'vanocni-ozdoba-z-obrazku', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
         'ornament' => ['related' => ['gingerbread', 'nameplate', 'charm'], 'blog' => ['vanocni-ozdoba-z-obrazku', 'vanocni-ozdoby-se-jmenem-z-3d-tiskarny', 'klicenka-a-privesek-z-obrazku']],
         'cutter' => ['related' => ['stamp', 'gingerbread', 'cookie'], 'blog' => ['vykrajovatko-na-cukrovi-podle-vlastniho-tvaru', 'jmenovky-na-darky-a-vykrajovatka-vanocni-dilna', 'vanocni-ozdoba-z-obrazku']],
-        'nameplate' => ['related' => ['sign', 'keychain', 'gingerbread'], 'blog' => ['jmenovky-na-darky-a-vykrajovatka-vanocni-dilna', 'cedulka-jmenovka-a-klicenka-se-jmenem', 'klicenka-a-privesek-z-obrazku']],
+        'nameplate' => ['related' => ['sign', 'charm', 'gingerbread'], 'blog' => ['jmenovky-na-darky-a-vykrajovatka-vanocni-dilna', 'cedulka-jmenovka-a-klicenka-se-jmenem', 'klicenka-a-privesek-z-obrazku']],
         'topper' => ['related' => ['name_letter', 'nameplate', 'cutter'], 'blog' => ['jmenovky-na-darky-a-vykrajovatka-vanocni-dilna', 'cedulka-jmenovka-a-klicenka-se-jmenem', 'vykrajovatko-na-cukrovi-podle-vlastniho-tvaru']],
         'name_letter' => ['related' => ['nameplate', 'topper', 'text'], 'blog' => ['vanocni-ozdoby-se-jmenem-z-3d-tiskarny', 'cedulka-jmenovka-a-klicenka-se-jmenem', 'vanocni-ozdoba-z-obrazku']],
         // the next 10 tools, batch A (docs/AP.md §9)
         'phone_stand' => ['related' => ['holder', 'cable_holder', 'box'], 'blog' => ['stojanek-na-telefon-na-miru', 'cena-3d-tisku-z-modelu']],
-        'sign' => ['related' => ['nameplate', 'keychain', 'name_letter'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem', 'jmenovky-na-darky-a-vykrajovatka-vanocni-dilna']],
-        'keychain' => ['related' => ['charm', 'sign', 'nameplate'], 'blog' => ['klicenka-a-privesek-z-obrazku', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
+        'sign' => ['related' => ['nameplate', 'charm', 'name_letter'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem', 'jmenovky-na-darky-a-vykrajovatka-vanocni-dilna']],
         // batch B (docs/AP.md §9); the box keeps its entry above
-        'medallion' => ['related' => ['badge', 'sign', 'keychain'], 'blog' => ['co-lide-tisknou-nejcasteji-cisla-z-farmy', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
+        'medallion' => ['related' => ['badge', 'sign', 'charm'], 'blog' => ['co-lide-tisknou-nejcasteji-cisla-z-farmy', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
         'vase' => ['related' => ['holder', 'organizer', 'hollow'], 'blog' => ['vaza-a-obal-na-kvetinac-na-miru', 'pla-vs-petg-vs-asa-jaky-material-vybrat']],
         // batch C (docs/AP.md §9)
         'logo' => ['related' => ['svg_to_stl', 'lightbox', 'stamp'], 'blog' => ['svg-do-stl-logo-a-kresba-jako-3d-model', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
@@ -50,12 +49,12 @@ return [
         // batch E (gifts)
         'cap' => ['related' => ['box', 'holder', 'cable_holder'], 'blog' => ['krabicka-na-miru', 'pla-vs-petg-vs-asa-jaky-material-vybrat']],
         'coaster' => ['related' => ['magnet', 'nameplate', 'ornament'], 'blog' => ['vanocni-ozdoba-z-obrazku', 'vanocni-darky-z-3d-tisku-do-24-12-terminy']],
-        'magnet' => ['related' => ['coaster', 'keychain', 'ornament'], 'blog' => ['vanocni-ozdoba-z-obrazku', 'klicenka-a-privesek-z-obrazku']],
-        'earrings' => ['related' => ['keychain', 'medallion', 'nameplate'], 'blog' => ['klicenka-a-privesek-z-obrazku', 'vanocni-darky-z-3d-tisku-do-24-12-terminy']],
+        'magnet' => ['related' => ['coaster', 'charm', 'ornament'], 'blog' => ['vanocni-ozdoba-z-obrazku', 'klicenka-a-privesek-z-obrazku']],
+        'earrings' => ['related' => ['charm', 'medallion', 'nameplate'], 'blog' => ['klicenka-a-privesek-z-obrazku', 'vanocni-darky-z-3d-tisku-do-24-12-terminy']],
         // batch F
         'puzzle' => ['related' => ['relief', 'coaster', 'logo'], 'blog' => ['litofanie-z-fotky', 'rozdeleni-a-vyduteni-3d-modelu']],
         'cable_holder' => ['related' => ['holder', 'phone_stand', 'box'], 'blog' => ['drzak-na-zed-na-miru', 'stojanek-na-telefon-na-miru']],
-        'charm' => ['related' => ['keychain', 'earrings', 'magnet'], 'blog' => ['klicenka-a-privesek-z-obrazku', 'vanocni-ozdoba-z-obrazku']],
+        'charm' => ['related' => ['sign', 'nameplate', 'earrings'], 'blog' => ['klicenka-a-privesek-z-obrazku', 'cedulka-jmenovka-a-klicenka-se-jmenem', 'vanocni-ozdoba-z-obrazku']],
     ],
 
     /*
@@ -64,7 +63,7 @@ return [
      * Same shape as `pages`, without texts in lang/<locale>/landing.php.
      */
     'next' => [
-        'gifts' => ['related' => ['sign', 'keychain', 'ornament', 'figure'], 'blog' => ['vanocni-darky-z-3d-tisku-do-24-12-terminy', 'vanocni-ozdoby-se-jmenem-z-3d-tiskarny', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
+        'gifts' => ['related' => ['sign', 'charm', 'ornament', 'figure'], 'blog' => ['vanocni-darky-z-3d-tisku-do-24-12-terminy', 'vanocni-ozdoby-se-jmenem-z-3d-tiskarny', 'cedulka-jmenovka-a-klicenka-se-jmenem']],
         'mold' => ['related' => ['hollow', 'split', 'repair'], 'blog' => ['rozdeleni-a-vyduteni-3d-modelu', 'jak-pripravit-stl-soubor-pro-3d-tisk']],
         'papel' => ['related' => ['filament_art', 'stencil', 'relief'], 'blog' => ['litofanie-z-fotky', 'vanocni-ozdoba-z-obrazku']],
         'notes' => ['related' => ['photo_organizer', 'name_cup', 'hair_tie'], 'blog' => ['organizer-do-supliku-na-miru']],
@@ -72,13 +71,13 @@ return [
         'candle_stand' => ['related' => ['notes', 'hair_tie', 'lightbox'], 'blog' => ['vanocni-ozdoba-z-obrazku']],
         'stencil' => ['related' => ['stamp', 'svg_to_stl', 'papel'], 'blog' => ['svg-do-stl-logo-a-kresba-jako-3d-model']],
         'cookie' => ['related' => ['cutter', 'gingerbread', 'magnet'], 'blog' => ['vykrajovatko-na-cukrovi-podle-vlastniho-tvaru']],
-        'beads' => ['related' => ['keychain', 'name_letter', 'charm'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem']],
+        'beads' => ['related' => ['sign', 'name_letter', 'charm'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem']],
         'tray' => ['related' => ['photo_organizer', 'coaster', 'organizer'], 'blog' => ['organizer-do-supliku-na-miru']],
         'name_cup' => ['related' => ['photo_organizer', 'name_letter', 'text'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem']],
-        'badge' => ['related' => ['bag_charm', 'charm', 'keychain'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
+        'badge' => ['related' => ['bag_charm', 'charm', 'sign'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
         'photo_organizer' => ['related' => ['tray', 'name_cup', 'organizer'], 'blog' => ['organizer-do-supliku-na-miru']],
-        'bag_charm' => ['related' => ['charm', 'badge', 'keychain'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
-        'compose' => ['related' => ['keychain', 'nameplate', 'topper'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem', 'klicenka-a-privesek-z-obrazku']],
+        'bag_charm' => ['related' => ['charm', 'badge', 'sign'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
+        'compose' => ['related' => ['charm', 'nameplate', 'topper'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem', 'klicenka-a-privesek-z-obrazku']],
         'life_size' => ['related' => ['split', 'hollow', 'wearable'], 'blog' => ['rozdeleni-a-vyduteni-3d-modelu']],
         'holder_model' => ['related' => ['holder', 'soap_model', 'cable_holder'], 'blog' => ['drzak-na-zed-na-miru']],
         'potion' => ['related' => ['hollow', 'holder_model', 'flexi_cut'], 'blog' => ['rozdeleni-a-vyduteni-3d-modelu']],

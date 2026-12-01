@@ -12,5 +12,5 @@ return [
     'photo' => ['inputs' => ['photo', 'picture', 'text_or_picture']],
     'home' => ['cats' => ['home']],
     'spare' => ['cats' => ['parts'], 'tools' => ['repair', 'check', 'calc', 'spare']],
-    'business' => ['tools' => ['qr', 'logo', 'badge', 'sign', 'nameplate', 'stencil', 'stamp', 'coaster', 'keychain', 'lightbox', 'text']],
+    'business' => ['tools' => ['qr', 'logo', 'badge', 'sign', 'nameplate', 'stencil', 'stamp', 'coaster', 'charm', 'lightbox', 'text']],
 ];

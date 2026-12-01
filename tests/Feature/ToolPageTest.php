@@ -84,7 +84,7 @@ class ToolPageTest extends TestCase
         // all 15 generators are on it, in every language
         foreach (array_keys(ParametricGenerator::FIELDS) as $kind) {
             // a generator kept out of the catalogue until its print was tried has a page (HeldShapesTest), but no card
-            if (config('tools.'.$kind.'.available') === false) {
+            if (config('tools.'.$kind.'.available') === false || in_array($kind, ParametricGenerator::RETIRED, true)) {
                 continue;
             }
             $this->assertTrue($tools->has($kind), $kind);
@@ -398,6 +398,9 @@ class ToolPageTest extends TestCase
         $admin = User::factory()->create();
         $admin->setRole(User::ROLE_ADMIN, true);
         foreach (ParametricGenerator::ARTWORK as $kind) {
+            if (in_array($kind, ParametricGenerator::RETIRED, true)) {
+                continue;                                   // its page is the charm's now (the old editor opens with ?from= only)
+            }
             // a generator kept out of the catalogue has a page for an admin only (ToolVisibility)
             if (! ToolVisibility::isPublic($kind)) {
                 $this->actingAs($admin);

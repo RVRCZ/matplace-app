@@ -14,8 +14,8 @@ return [
     ],
 
     // ── a picture or a name in the colours of filaments ─────────────────────────────────────────────────────────
-    'charm.lead' => 'Suba una imagen, elíjala de la biblioteca o escriba un nombre. Obtendrá un colgante en los colores de nuestros filamentos, con un ojal que puede mover adonde quiera.',
-    'charm.tip' => 'Se imprime en plano, con la cara hacia arriba y sin soportes. Los colores van uno sobre otro, así que también lo imprime una impresora de una sola boquilla: basta cambiar el filamento a las alturas que incluye el proyecto.',
+    'charm.lead' => 'Suba una imagen o elíjala de la biblioteca: el llavero tendrá su forma. O escriba un nombre. Obtendrá un llavero en los colores de nuestros filamentos con el ojal arriba, que puede mover a cualquier punto del contorno. En la cara trasera añade un texto, un logo o un relieve de una foto.',
+    'charm.tip' => 'Se imprime en plano, con la cara hacia arriba y sin soportes. Los colores van uno sobre otro, así que también lo imprime una impresora de una sola boquilla: basta cambiar el filamento a las alturas que incluye el proyecto. La anilla no se incluye en la pieza.',
     'keychain.lead' => 'Componga su llavero con capas: una forma, un nombre y una imagen, cada capa con su color de filamento, y arriba el ojal para la anilla. Mueva, amplíe y gire los elementos en la vista previa.',
     'keychain.lead_form' => 'Escriba un nombre o suba una imagen. Obtendrá un llavero en dos o más colores de nuestros filamentos, con un ojal para la anilla que puede mover adonde quiera.',
     'keychain.tip' => 'Se imprime en plano, con la cara hacia arriba y sin soportes. Un nombre sobre una base son dos colores, uno encima del otro: basta un cambio de filamento. La anilla no se incluye en la pieza.',

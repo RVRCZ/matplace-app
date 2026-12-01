@@ -3194,5 +3194,17 @@
     "farm.admin.individual_todo": "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print.",
     "figure.generating.button": "Generating…",
     "farm.order.sign_in_register": "Sign in or register",
-    "farm.order.signin_needed": "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order."
+    "farm.order.signin_needed": "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order.",
+    "param.presets.charm": "Start with",
+    "param.preset.charm.matplace": "From a picture",
+    "param.preset.charm.name": "With a name",
+    "param.c.shape.eye_at": "Eyelet",
+    "param.o.shape.top": "On top",
+    "param.o.shape.free": "Elsewhere on the outline",
+    "param.compose.more.charm": "Want more texts and pictures, or a key ring put together from layers?",
+    "param.compose.open.charm": "Build it from layers",
+    "param.decor.note.back_only": "The front is the picture or the name, so the decoration lies on the back.",
+    "param.presets.bag_charm": "Start with",
+    "param.preset.bag_charm.matplace": "From a picture",
+    "param.preset.bag_charm.name": "With a name"
 }

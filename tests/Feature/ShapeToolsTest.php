@@ -76,6 +76,9 @@ class ShapeToolsTest extends TestCase
     public function test_pages_render_in_three_languages_with_their_texts(): void
     {
         foreach (self::KINDS as $kind) {
+            if (in_array($kind, ParametricGenerator::RETIRED, true)) {
+                continue;                                   // the key ring is the charm tool now (KeychainMergeTest)
+            }
             foreach (['cs', 'en', 'es'] as $lang) {
                 app()->setLocale($lang);
                 // the key ring's address opens the composer of layers now; its form of this family stays under ?form=1
@@ -101,6 +104,9 @@ class ShapeToolsTest extends TestCase
             app()->setLocale($lang);
             $page = $this->get($path)->assertOk()->assertSee(__('tools.gifts.more'));
             foreach (self::KINDS as $kind) {
+                if (in_array($kind, ParametricGenerator::RETIRED, true)) {
+                    continue;
+                }
                 $page->assertSee(ToolSeo::url($kind, $lang), false)->assertSee(__('tools.'.$kind.'.title'))->assertSee('img/tools/'.$kind.'-800', false);
             }
         }

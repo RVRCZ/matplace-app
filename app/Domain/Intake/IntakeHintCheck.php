@@ -125,7 +125,7 @@ final class IntakeHintCheck
                 $lost[] = 'text:'.$said['text'];
             }
         }
-        if (isset($said['number']) && $parametric && ! in_array($tool, ['headband', 'sign', 'text', 'beads', 'cutter', 'charm', 'keychain', 'coaster', 'ornament', 'earrings', 'papel'], true)) {
+        if (isset($said['number']) && $parametric && ! in_array($tool, ['headband', 'sign', 'text', 'beads', 'cutter', 'charm', 'coaster', 'ornament', 'earrings', 'papel'], true)) {
             if (! in_array((string) $said['number'], array_map('strval', $lines), true) && ! isset($values['preset'])) {
                 $lost[] = 'number:'.$said['number'];
             }

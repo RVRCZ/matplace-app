@@ -1,0 +1,11 @@
+{
+    "param.presets.charm": ["Začít s", "Start with", "Empezar con"],
+    "param.preset.charm.matplace": ["Z obrázku", "From a picture", "Desde una imagen"],
+    "param.preset.charm.name": ["Se jménem", "With a name", "Con nombre"],
+    "param.c.shape.eye_at": ["Očko", "Eyelet", "Ojal"],
+    "param.o.shape.top": ["Nahoře", "On top", "Arriba"],
+    "param.o.shape.free": ["Jinde na obrysu", "Elsewhere on the outline", "En otro punto del contorno"],
+    "param.compose.more.charm": ["Chcete víc textů a obrázků, nebo klíčenku složenou z vrstev?", "Want more texts and pictures, or a key ring put together from layers?", "¿Quiere más textos e imágenes, o un llavero compuesto por capas?"],
+    "param.compose.open.charm": ["Poskládat z vrstev", "Build it from layers", "Componerlo con capas"],
+    "param.decor.note.back_only": ["Přední strana je obrázek nebo jméno, zdobení proto leží na zadní.", "The front is the picture or the name, so the decoration lies on the back.", "La cara delantera es la imagen o el nombre, así que la decoración va detrás."]
+}

@@ -1415,3 +1415,43 @@ katalog; předání na stránku nástroje.
    `halloween.4`) se tam samy neobjeví, dokud je správce nepřepíše nebo nevrátí výchozí.
 Druhé kolo (13. 11. 2026, `feature/dilna-zdobeni-2`): pozadí fotky pryč, pohled s otočením a tažení zdobení v náhledu,
 texty v kroku Vstup, reliéf ve vlastní barvě, oprava 3MF farmy pro díly nad podložkou a kopie. `docs/AR.md` §12.
+
+## 14. Klíčenka a přívěsek jsou jeden nástroj, očko nahoře (1. 12. 2026, `feature/keychain-merge`)
+
+Zadání Romana: „klíčenka z obrázku ve tvaru obrázku je dobrá, tu bych nechal jako výchozí, očko ale umístit nahoru,
+sluč je; ozdoba na tašku by si taky zasloužila z obrázku jako výchozí.“
+
+- **Jedna stránka `/tools/charm`**, česky „Klíčenka nebo přívěsek z obrázku“. Otevře se jako dosud (tvar obrázku, logo
+  Matplace, předvolba `matplace`, v nabídce „Z obrázku“). Druhý začátek je předvolba `name` („Se jménem“): obdélníková
+  destička se jménem Jana, bez obrázku, očko nahoře. Odkaz „Poskládat z vrstev“ vede do skladby s klíčenkou
+  (`COMPOSED['charm'] = 'keyring'`, texty `param.compose.more.charm` a `param.compose.open.charm`).
+- **`/tools/keychain`** (i `/en`, `/es`) dělá 301 na `/tools/charm?preset=name` (co bylo v adrese, jde s sebou, `form` a `from`
+  ne). Výjimka: `?from=<uuid>` návrhu s `origin_ref` `keychain` nebo `compose` otevře starý editor beze změny (rychlý formulář,
+  resp. skladbu) – `ToolsController::keychain`. Generátor `keychain` zůstává (`ParametricGenerator::RETIRED`): staré návrhy,
+  opakované objednávky, testy. Z katalogu zmizel: `config/tools.php`, `config/landing.php`, `lang/*/tools_seo/keychain.php`,
+  výběr na dárky, odkazy v patičce, seznam partnerů, sezónní příklady na úvodní straně (`charm`), hledací slova (přešla
+  k `charm`), `tool_intents`. Obsah SEO se sloučil do `tools_seo/charm` (otázka „Čím se liší od klíčenky?“ je pryč, FAQ má
+  nejvýš šest otázek, title do 60 a description do 155 znaků) a do `landing.charm`.
+- **Očko nahoře** (`eye_at`, volba `top` | `free`, jen u `charm`). `top` je nejvyšší bod vnějšího obrysu nad těžištěm plochy
+  (x těžiště, díry se odečítají; kde je tam mezera – prohlubeň srdce, mezera mezi písmeny – vezme se nejbližší svislice
+  s materiálem), očko je zapuštěné do desky jako dosud (`EYE_SUNK`), otvor celý použitelný. `shape_kinds._top_above_centre`.
+  **Návrh bez `eye_at` je `free`**: `clean()` doplní `free`, takže starý návrh se postaví bajt od bajtu stejně (test
+  `KeychainMergeTest`). Stránka se otevírá s `top`; tažení úchytu v náhledu i posuvník `eye_pos` přepnou na `free`
+  s tažnou hodnotou, volba „Nahoře“ vrátí očko nahoru; návrh uložený bez klíče se znovu otevře jako `free`. Poznámky
+  `eyelet` a `outline` v odpovědi jsou stejné jako dřív, úchyt sedí na očku. Z předvolby `matplace` zmizelo `eye_pos: 42`.
+  Ornament, náušnice, medaile ani ostatní nic nezměnily (nemají volbu, výchozí zůstal).
+- **Zdobení u přívěsku** (`ParametricGenerator::DECOR`, `shape_kinds.DECORATED`): text, reliéf z fotky a logo, přední i zadní
+  plocha, stejný panel jako u medaile a podtácku. Přední strana patří obrázku nebo jménu (vystouplý text by v barvách
+  obrázku zapadl), proto má přívěsek s obrázkem nebo jménem zdobení **jen vzadu**: stránka nabízí jen zadní stranu
+  (`DecorOptions.faces`, poznámka `decor.note.back_only`) a `clean()` přední stranu přesune na zadní. Holá destička bez
+  obrázku a jména (jen zdobení) bere obě strany a je z obdélníku.
+- **Ozdoba na tašku** (`/tools/bag-charm`) se otevírá s obrázkem: předvolba `matplace` (logo, tvar obrázku, barvy, šířka 55 mm,
+  aby žádná čára loga nebyla pod hranicí tisku; při 45 mm se objevilo `thin_lines`) a `name` („Se jménem“). Čep zůstává.
+- **Domovský rozcestník:** jedno místo místo dvou. Slova „klíčenka“, „keychain“, „llavero“ patří do regulárního výrazu
+  `charm`; věta „Klíčenka se jménem Petr“ otevře přívěsek s `line1`, `body = rect` a bez obrázku (`IntakePrefill`), „klíčenka
+  z loga“ přívěsek s obrázkem. `IntakeRouter::DECORATED` má `charm` místo `keychain`.
+- Texty: `lang/src/keychain_merge.json`, `lang/src/keychain_merge2.json`, `lang/*/tools.php`, `param.php`, `tools_seo/charm.php`,
+  `landing.php`. Blog `klicenka-a-privesek-z-obrazku` přepsaný na jeden nástroj.
+- Neověřeno: obrázky karet a příkladů (`public/img/tools/charm-*`) se nepřegenerovaly; stránka v prohlížeči se
+  zkoušela z vykreslených stránek, ne z běžícího serveru.
+

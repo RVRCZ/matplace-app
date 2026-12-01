@@ -56,7 +56,7 @@ const VARIANTS = [
     V('lightbox', '/tools/illuminated-sign'), V('beads', '/tools/letter-beads'), V('name_cup', '/tools/name-organizer'),
     V('ornament', '/tools/ornament'), V('gingerbread', '/tools/gingerbread'), V('cookie', '/tools/cookie'), V('topper', '/tools/cake-topper'),
     V('tray', '/tools/shape-tray'), V('name_letter', '/tools/name-letter'), V('charm', '/tools/charm'),
-    V('keychain', '/tools/keychain'), V('keychain-form', '/tools/keychain?form=1'), V('earrings', '/tools/earrings'), V('magnet', '/tools/magnet'),
+    V('charm-name', '/tools/charm?preset=name'), V('earrings', '/tools/earrings'), V('magnet', '/tools/magnet'),
     V('badge', '/tools/badge-reel'), V('medallion', '/tools/medallion'), V('photo_organizer', '/tools/photo-organizer'), V('bag_charm', '/tools/bag-charm'),
     V('compose', '/tools/compose'), V('coaster', '/tools/coaster'), V('filament_art', '/tools/filament-art', [], { wait: 7000 }),
     V('filament_art-stack', '/tools/filament-art', [choice('mode', 'stack')], { wait: 7000 }),

@@ -392,7 +392,7 @@ class SeoCleanupTest extends TestCase
             $html = (string) $this->get($path)->assertOk()->getContent();
             $footer = substr($html, (int) strpos($html, 'id="footer-make"'), 4000);
             $this->assertNotSame('', $footer, $path);
-            foreach (['tools', 'tools.gifts', 'tools.figure', 'tools.pet', 'tools.charm', 'tools.medallion', 'tools.keychain', 'tools.organizer', 'pages.praha', 'tools.business'] as $route) {
+            foreach (['tools', 'tools.gifts', 'tools.figure', 'tools.pet', 'tools.charm', 'tools.medallion', 'tools.ornament', 'tools.organizer', 'pages.praha', 'tools.business'] as $route) {
                 $this->assertStringContainsString('href="'.route($route).'"', $footer, "{$path} → {$route}");
             }
             $this->assertSame(1, substr_count($html, 'id="footer-make"'));

@@ -62,11 +62,12 @@ CLIP_ARM = 12.0              # how far the plate may reach out to the clip: long
 CLIP_ALONG = 15.0            # along the straw: the same clip, as long whatever the name, in the middle of its side
 OVAL = 0.7                  # an oval's height to its width: a fixed proportion, the name or picture is sized to it
 FLUSH_DOWN = ("charm", "keychain", "earrings", "ornament", "magnet", "coaster", "badge", "bag_charm")     # flat plates whose flush colours print face down (ParametricGenerator::FLUSH_DOWN)
+EYE_AT = ("top", "free")    # where the eyelet goes: on top above the plate's centre of mass, or `eye_pos` round the outline (absent = free, as every design made before)
 EYE_SUNK = 1.0              # how far the hole of an eyelet reaches into the plate: its whole wall lies inside the outline
 POCKET_CLOSE = 0.1          # slits in the pocket of a face-down picture narrower than twice this are not left standing
 INLAY = 0.6                 # how deep inlaid colours go: three layers, nothing of the plate shows through
 GAP = 6.0                   # between the two earrings on the bed
-DECORATED = ("medallion", "keychain", "ornament", "coaster")     # products whose faces take decorations (decor.py, ParametricGenerator::DECOR)
+DECORATED = ("medallion", "keychain", "ornament", "coaster", "charm")     # products whose faces take decorations (decor.py, ParametricGenerator::DECOR)
 PLAIN_RECT = 0.45           # a bare rectangular plate (no name, no picture, only decorations): its height to its width
 
 
@@ -495,6 +496,37 @@ def _tongue(M, px, py, nx, ny, t):
     return _placed(M, (root_slab + tip_slab).hull(), px, py, nx, ny, (-1.0, 14.0, -6.5, 6.5))
 
 
+def _top_above_centre(M, body2d):
+    """
+    Where an eyelet hangs the piece straight: the highest point of the plate on the vertical through its centre of mass
+    (the centroid of its area, holes counted out). A plate with a gap right there (the cleft of a heart is a dip, the
+    space between two letters nothing) takes the nearest vertical that holds material. Returns (x, y of the outline).
+    """
+    import numpy as np
+    C = M.CrossSection
+    area, mx = 0.0, 0.0
+    for poly in body2d.to_polygons():
+        pts = np.asarray(poly, dtype=np.float64)
+        if len(pts) < 3:
+            continue
+        nxt = np.roll(pts, -1, axis=0)
+        cross = pts[:, 0] * nxt[:, 1] - nxt[:, 0] * pts[:, 1]
+        a = 0.5 * float(cross.sum())              # signed: a hole turns the other way and counts out
+        area += a
+        mx += float(((pts[:, 0] + nxt[:, 0]) * cross).sum()) / 6.0
+    x0, y0, x1, y1 = body2d.bounds()
+    cx = mx / area if abs(area) > 1e-9 else (x0 + x1) / 2
+    for k in range(0, 400):
+        for sign in ((1,) if k == 0 else (1, -1)):
+            x = cx + sign * k * 0.25
+            if x < x0 or x > x1:
+                continue
+            strip = body2d ^ C.square([0.3, y1 - y0 + 2]).translate([x - 0.15, y0 - 1])
+            if not strip.is_empty() and strip.area() > 0.05:
+                return x, strip.bounds()[3]
+    return (x0 + x1) / 2, y1
+
+
 def build(M, Invalid, p, product):
     C, J = M.CrossSection, M.JoinType.Round
     n = lambda key, d: _num(Invalid, p, key, d)       # noqa: E731
@@ -702,6 +734,9 @@ def build(M, Invalid, p, product):
     ring_out = None
     medal2d = body2d                                         # the medal without its eyelet: its rim follows this
     face2d = body2d                                          # the face decorations are measured on: the plate without its eyelet
+    eye_at = p.get("eye_at", "free")
+    if eye_at not in EYE_AT:
+        raise Invalid("bad_choice", "eye_at")
     if eyelet:
         hole_d, wall = n("eye_hole", 3), n("eye_wall", 2)
         travel = S.dense(S.outer_ring(body2d))
@@ -712,6 +747,9 @@ def build(M, Invalid, p, product):
             bx0, by0, bx1, by1 = body2d.bounds()
             mid = (bx0 + bx1) / 2
             px, py, nx, ny = mid, (body2d ^ C.square([0.4, by1 - by0 + 2]).translate([mid - 0.2, by0 - 1])).bounds()[3], 0.0, 1.0
+        elif eye_at == "top" and not cookie:
+            # on top, straight above the plate's centre of mass: the piece hangs level whatever the picture's outline is
+            (px, py), (nx, ny) = _top_above_centre(M, body2d), (0.0, 1.0)
         else:
             px, py, nx, ny = S.along(travel, n("eye_pos", 0) / 100.0)
         # sunk into the plate, so the ring is held along its width and not by half its wall (Roman, 1 Nov 2026). A medal keeps

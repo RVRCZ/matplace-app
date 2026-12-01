@@ -3194,5 +3194,17 @@
     "farm.admin.individual_todo": "Doručení se domlouvá individuálně. Ozvěte se zákazníkovi (tel. :phone, e-mail :email), domluvte odběr nebo dodání a potom tisk spusťte.",
     "figure.generating.button": "Generuji…",
     "farm.order.sign_in_register": "Přihlásit se nebo zaregistrovat",
-    "farm.order.signin_needed": "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce."
+    "farm.order.signin_needed": "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce.",
+    "param.presets.charm": "Začít s",
+    "param.preset.charm.matplace": "Z obrázku",
+    "param.preset.charm.name": "Se jménem",
+    "param.c.shape.eye_at": "Očko",
+    "param.o.shape.top": "Nahoře",
+    "param.o.shape.free": "Jinde na obrysu",
+    "param.compose.more.charm": "Chcete víc textů a obrázků, nebo klíčenku složenou z vrstev?",
+    "param.compose.open.charm": "Poskládat z vrstev",
+    "param.decor.note.back_only": "Přední strana je obrázek nebo jméno, zdobení proto leží na zadní.",
+    "param.presets.bag_charm": "Začít s",
+    "param.preset.bag_charm.matplace": "Z obrázku",
+    "param.preset.bag_charm.name": "Se jménem"
 }

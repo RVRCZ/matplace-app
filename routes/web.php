@@ -196,13 +196,14 @@ $pages = function () {
     Route::get('/tools/cookie-cutter', [ToolsController::class, 'param'])->defaults('kind', 'cutter')->name('tools.cutter');
     // a picture or a name in the colours of filaments: one builder, every product its own page
     Route::get('/tools/charm', [ToolsController::class, 'param'])->defaults('kind', 'charm')->defaults('preset', 'matplace')->name('tools.charm');
-    Route::get('/tools/keychain', [ToolsController::class, 'param'])->defaults('kind', 'compose')->defaults('as', 'keychain')->defaults('preset', 'keyring')->defaults('form', 'keychain')->name('tools.keychain');
+    // the key ring is the charm tool since 1 Dec 2026 (301 to it); a design made with it opens in its old editor (ToolsController::keychain)
+    Route::get('/tools/keychain', [ToolsController::class, 'keychain'])->defaults('kind', 'compose')->defaults('as', 'keychain')->defaults('preset', 'keyring')->defaults('form', 'keychain')->name('tools.keychain');
     Route::get('/tools/earrings', [ToolsController::class, 'param'])->defaults('kind', 'earrings')->name('tools.earrings');
     Route::get('/tools/ornament', [ToolsController::class, 'param'])->defaults('kind', 'ornament')->name('tools.ornament');
     Route::get('/tools/magnet', [ToolsController::class, 'param'])->defaults('kind', 'magnet')->name('tools.magnet');
     Route::get('/tools/badge-reel', [ToolsController::class, 'param'])->defaults('kind', 'badge')->name('tools.badge');
     Route::get('/tools/medallion', [ToolsController::class, 'param'])->defaults('kind', 'medallion')->defaults('preset', 'place1')->name('tools.medallion');
-    Route::get('/tools/bag-charm', [ToolsController::class, 'param'])->defaults('kind', 'bag_charm')->name('tools.bag_charm');
+    Route::get('/tools/bag-charm', [ToolsController::class, 'param'])->defaults('kind', 'bag_charm')->defaults('preset', 'matplace')->name('tools.bag_charm');
     Route::get('/tools/straw-topper', [ToolsController::class, 'param'])->defaults('kind', 'straw')->defaults('preset', 'ela')->name('tools.straw');
     Route::get('/tools/can-opener', [ToolsController::class, 'param'])->defaults('kind', 'opener')->name('tools.opener');
     Route::get('/tools/photo-organizer', [ToolsController::class, 'param'])->defaults('kind', 'photo_organizer')->name('tools.photo_organizer');

@@ -1,29 +1,32 @@
 ---
 title: "Klíčenka a přívěsek z obrázku nebo jména: barevné, z 3D tiskárny"
-excerpt: Klíčenka poskládaná z tvaru, jména a obrázku, nebo přívěsek, který kopíruje obrys vašeho obrázku. Až čtyři barvy v jednom tisku, očko kamkoli po obrysu. Který nástroj zvolit, jak velký otvor na kroužek a kolik stojí tisk.
+excerpt: Klíčenka nebo přívěsek, který kopíruje obrys vašeho obrázku, nebo destička se jménem. Až čtyři barvy v jednom tisku, očko nahoře nebo kamkoli po obrysu. Jak velký otvor na kroužek a kolik stojí tisk.
 seo_title: "Klíčenka a přívěsek z obrázku nebo jména z 3D tiskárny"
-seo_description: "Klíčenka z tvaru, jména a obrázku, nebo přívěsek podle obrysu obrázku, až čtyři barvy v jednom tisku. Který nástroj zvolit a kolik stojí tisk."
+seo_description: "Klíčenka nebo přívěsek podle obrysu obrázku, nebo destička se jménem, až čtyři barvy v jednom tisku. Jak velký otvor na kroužek a kolik stojí tisk."
 cover:
 published_at: 2026-10-18 22:00:00
-updated_at: 2026-10-18 22:00:00
+updated_at: 2026-12-01 12:00:00
 ---
-Klíčenka se jménem psa, přívěsek na batoh ve tvaru oblíbené postavičky nebo jmenovka na dárek. Na matplace.com jsou na to dva nástroje, které se liší tím, odkud začínáte.
+Klíčenka se jménem psa, přívěsek na batoh ve tvaru oblíbené postavičky nebo jmenovka na dárek. Na matplace.com je na to jeden nástroj, [Klíčenka nebo přívěsek z obrázku](/tools/charm), který má dva začátky podle toho, odkud vycházíte.
 
 <!-- foto: několik barevných klíčenek a přívěsků na kroužku -->
 
-## Který nástroj zvolit
+## Z obrázku, nebo se jménem
 
-| | [Klíčenka se jménem nebo obrázkem](/tools/keychain) | [Přívěsek z obrázku nebo jména](/tools/charm) |
+| | Z obrázku | Se jménem |
 |---|---|---|
-| Začínáte | tvarem (kost, srdce, kruh, štítek…) | obrázkem nebo jménem |
-| Skládání | vrstvy posouváte, zvětšujete a otáčíte v náhledu | obrázek se převede na barvy sám |
-| Tvar | podle zvoleného podkladu | kopíruje obrys obrázku, nebo kruh či obdélník |
-| Velikost | podle podkladu | šířka 20 až 120 mm |
-| Očko | nahoře, otvor 2 až 8 mm | kamkoli po obrysu, otvor 2 až 6 mm |
+| Začínáte | obrázkem, logem nebo fotkou | jménem nebo krátkým textem |
+| Tvar | kopíruje obrys obrázku, nebo kruh či obdélník | destička: obdélník, kruh, srdce, ovál, hvězda |
+| Velikost | šířka 20 až 120 mm | šířka 20 až 120 mm |
+| Očko | nahoře, otvor 2 až 6 mm; posunete ho kamkoli po obrysu | nahoře, otvor 2 až 6 mm; posunete ho kamkoli po obrysu |
 
-**Klíčenka** se hodí, když chcete jméno na kosti, srdci nebo štítku a k němu siluetu z knihovny, třeba tlapku. Každá vrstva má svou barvu.
+**Z obrázku** nahrajete PNG, JPG, WebP nebo SVG, pozadí zmizí samo a obrázek se převede na 1 až 8 barev filamentů, které máme na farmě skladem. Stránka se otevře s logem Matplace, aby bylo hned vidět, co z toho vznikne.
 
-**Přívěsek** se hodí, když máte obrázek: nahrajete PNG, JPG, WebP nebo SVG, pozadí zmizí samo a obrázek se převede na 1 až 8 barev filamentů, které máme na farmě skladem.
+**Se jménem** napíšete jméno jedním ze třiceti písem a vznikne destička s jménem ve dvou barvách. Na zadní stranu přidáte text, třeba telefon, logo nebo reliéf z fotky.
+
+Očko je výchozí nahoře nad těžištěm, aby klíčenka visela rovně. Chytíte ho v náhledu a přetáhnete, nebo ho tlačítkem „Nahoře“ vrátíte zpátky.
+
+Chcete víc textů a obrázků na jedné klíčence, nebo vlastní rozložení? [Poskládejte ji z vrstev](/tools/compose?preset=keyring): tvar, jméno a silueta, každá vrstva svou barvou.
 
 <!-- foto: kost se jménem Rex a přívěsek ve tvaru ducha -->
 
@@ -56,6 +59,6 @@ Jednoduchou klíčenku jen s textem, bez obrázku, navrhnete i v nástroji [Cedu
 
 ## Co dál
 
-- [Klíčenka se jménem nebo obrázkem](/tools/keychain): tvar, jméno a silueta ve vrstvách, až čtyři barvy.
-- [Přívěsek z obrázku nebo jména](/tools/charm): nahrajte obrázek a přívěsek kopíruje jeho obrys.
+- [Klíčenka nebo přívěsek z obrázku](/tools/charm): nahrajte obrázek a klíčenka kopíruje jeho obrys, nebo napište jméno.
+- [Skladba z vrstev](/tools/compose?preset=keyring): tvar, jméno a silueta ve vrstvách, až čtyři barvy.
 - [Vánoční ozdoba z obrázku](/blog/vanocni-ozdoba-z-obrazku): stejný princip barev, s očkem na stužku.

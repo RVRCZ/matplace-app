@@ -38,7 +38,7 @@
     if ($decorated) {
         $i18n += collect(['kind.text', 'kind.photo', 'kind.logo', 'empty', 'limit', 'remove', 'line', 'line.add', 'font', 'photo.choose', 'photo.change', 'photo.hint', 'logo.choose', 'logo.change',
             'face', 'face.front', 'face.back', 'mode', 'mode.raised', 'mode.engraved', 'mode.flush', 'frame', 'frame.circle', 'frame.rect', 'size', 'x', 'y', 'turn', 'depth', 'contrast', 'smooth', 'invert',
-            'color', 'color.same', 'color.clear', 'note.sunk', 'note.inlaid', 'note.turned', 'note.cap', 'note.flush',
+            'color', 'color.same', 'color.clear', 'note.sunk', 'note.inlaid', 'note.turned', 'note.cap', 'note.flush', 'note.back_only',
             // round 2: the background of a photo, the texts in the first step, the side on show and the drag in the preview
             'background.keep', 'background.working', 'background.failed', 'background.hint', 'color.relief', 'text.more', 'text.lead', 'empty.pictures', 'drag.hint', 'side', 'side.front', 'side.back', 'print.many', 'print.plate', 'print.swap'])->mapWithKeys(fn ($k) => ['decor.'.$k => __('param.decor.'.$k)])->all();
         $i18n['param.part.decor'] = __('param.part.decor');
@@ -64,7 +64,8 @@
     // a colour field starts at a colour, never at a spool: the built-in name of its first option as the colour it stands for
     $spool = fn (string $name) => $palette['named'][$name] ?? $name;
     $colorChoices = collect($choices)->filter(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k));
-    $plainChoices = collect($choices)->reject(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k));
+    // where the eyelet hangs (a charm's: on top, or by `eye_pos`) is the eyelet's own control under the sizes, not a choice of the first step
+    $plainChoices = collect($choices)->reject(fn ($o, $k) => \App\Domain\Tools\ParametricGenerator::isColor($k) || $k === 'eye_at');
     $hasInput = $presets || $texts || $artwork || $plainChoices->isNotEmpty();
     $sections = array_filter([
         'input' => $hasInput ? __('toolpage.section.input') : null,
@@ -163,10 +164,11 @@
         @endforeach
         @if($presets)
             <fieldset>
-                <legend class="lbl">{{ __('param.presets') }}</legend>
+                <legend class="lbl">{{ \Illuminate\Support\Facades\Lang::has('param.presets.'.$kind) ? __('param.presets.'.$kind) : __('param.presets') }}</legend>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                     @foreach($presets as $key => $values)
-                        <button type="button" class="chip !py-1" data-preset="{{ $key }}">{{ __('param.preset.'.$key) }}</button>
+                        {{-- a tool may word its starts itself (the charm: "From a picture", "With a name"): param.preset.<tool>.<start> --}}
+                        <button type="button" class="chip !py-1" data-preset="{{ $key }}">{{ \Illuminate\Support\Facades\Lang::has('param.preset.'.$kind.'.'.$key) ? __('param.preset.'.$kind.'.'.$key) : __('param.preset.'.$key) }}</button>
                     @endforeach
                 </div>
             </fieldset>
@@ -362,7 +364,7 @@
         @elseif(($composeAs ?? null) && (($quickForm ?? null) === true || \App\Domain\Tools\ToolVisibility::canOpen(auth()->user(), 'compose')))
             {{-- the form lays the thing out by itself; who wants more pieces or his own layout takes it to the composer --}}
             {{-- (the composer of this very address, or the composer's own page where that one is open to the visitor) --}}
-            <p class="hint !text-xs">{{ __('param.compose.more') }} <a href="{{ ($quickForm ?? null) === true ? url()->current() : route('tools.compose', ['preset' => $composeAs]) }}" class="font-semibold text-action-dark underline">{{ __('param.compose.open') }}</a></p>
+            <p class="hint !text-xs">{{ \Illuminate\Support\Facades\Lang::has('param.compose.more.'.$tool) ? __('param.compose.more.'.$tool) : __('param.compose.more') }} <a href="{{ ($quickForm ?? null) === true ? url()->current() : route('tools.compose', ['preset' => $composeAs]) }}" class="font-semibold text-action-dark underline">{{ \Illuminate\Support\Facades\Lang::has('param.compose.open.'.$tool) ? __('param.compose.open.'.$tool) : __('param.compose.open') }}</a></p>
         @endif
         @if($decorated)
             {{-- every other text of the product is written here too, under the tool's own name: one place for text
@@ -409,7 +411,19 @@
         @if($family === 'shape' && array_intersect(['eyelet', 'hang'], $flags))
             {{-- the eyelet goes where it is dragged to in the preview; this puts it back on top --}}
             <div data-when="{{ in_array('hang', $flags, true) ? 'hang' : 'eyelet' }}=on">
-                <button type="button" id="shape-eyelet-top" class="chip !py-1 text-sm">{{ __('param.shape.eyelet.top') }}</button>
+                @if(isset($choices['eye_at']))
+                    {{-- on top above the centre of mass, or where it was dragged to (the slider or the grip in the preview switch to the second) --}}
+                    <fieldset>
+                        <legend class="lbl">{{ $tr('c', 'eye_at') }}</legend>
+                        <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                            @foreach($choices['eye_at'] as $i => $o)
+                                @include('tools._choice', ['key' => 'eye_at'])
+                            @endforeach
+                        </div>
+                    </fieldset>
+                @else
+                    <button type="button" id="shape-eyelet-top" class="chip !py-1 text-sm">{{ __('param.shape.eyelet.top') }}</button>
+                @endif
                 <p class="hint mt-1 !text-xs">{{ __('param.shape.eyelet.drag') }}</p>
             </div>
         @endif

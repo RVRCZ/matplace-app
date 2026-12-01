@@ -318,7 +318,7 @@ class IntakeTest extends TestCase
         foreach (IntakeRouter::TOOLS as $key => $tool) {
             $this->assertStringContainsString("\n$key | ".__('tools.'.$key.'.title', [], 'cs').' / '.__('tools.'.$key.'.title', [], 'en').' / '.__('tools.'.$key.'.title', [], 'es').' | '.$tool['takes'].' | '.$tool['makes'].' | '.$tool['when'].' | ', $call['user'], $key);
         }
-        foreach (['filament_art', 'papel', 'sign', 'text', 'cutter', 'keychain', 'coaster', 'earrings', 'charm'] as $key) {
+        foreach (['filament_art', 'papel', 'sign', 'text', 'cutter', 'coaster', 'earrings', 'charm'] as $key) {
             $this->assertArrayHasKey($key, IntakeRouter::TOOLS, 'the tools for a picture of round 2');
         }
         $this->assertStringContainsString('a picture is never a person\'s job', $call['system']);
@@ -330,11 +330,12 @@ class IntakeTest extends TestCase
         $this->assertSame(['type' => 'string'], IntakeRouter::schema()['properties']['reason']);
         $this->assertSame(0.45, IntakeRouter::MIN_CONFIDENCE);
 
-        // the key ring opens its quick form, the one with a picture field
-        FakeAssistant::$answers['intake'] = $this->toolAnswer('keychain', 0.9, ['text' => 'Jana', 'kind' => null]);
+        // the key ring is the charm tool (1 Dec 2026): a wish for one opens the charm, no form of its own to ask for
+        $this->assertArrayNotHasKey('keychain', IntakeRouter::TOOLS);
+        FakeAssistant::$answers['intake'] = $this->toolAnswer('charm', 0.9, ['text' => 'Jana', 'kind' => null]);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $r = $this->send(['text' => 'Klíčenka Jana'])->assertCreated()->assertJsonPath('tool_key', 'keychain')->assertJsonPath('params.text', 'Jana');
-        $this->assertSame(url('/tools/keychain').'?intake='.$r->json('token').'&form=1', $r->json('actions.tool'));
+        $r = $this->send(['text' => 'Klíčenka Jana'])->assertCreated()->assertJsonPath('tool_key', 'charm')->assertJsonPath('params.text', 'Jana');
+        $this->assertSame(url('/tools/charm').'?intake='.$r->json('token'), $r->json('actions.tool'));
     }
 
     public function test_the_sanitizer_turns_keys_into_names_and_leaves_plain_words_alone(): void

@@ -3194,5 +3194,17 @@
     "farm.admin.individual_todo": "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión.",
     "figure.generating.button": "Generando…",
     "farm.order.sign_in_register": "Iniciar sesión o registrarse",
-    "farm.order.signin_needed": "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido."
+    "farm.order.signin_needed": "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido.",
+    "param.presets.charm": "Empezar con",
+    "param.preset.charm.matplace": "Desde una imagen",
+    "param.preset.charm.name": "Con nombre",
+    "param.c.shape.eye_at": "Ojal",
+    "param.o.shape.top": "Arriba",
+    "param.o.shape.free": "En otro punto del contorno",
+    "param.compose.more.charm": "¿Quiere más textos e imágenes, o un llavero compuesto por capas?",
+    "param.compose.open.charm": "Componerlo con capas",
+    "param.decor.note.back_only": "La cara delantera es la imagen o el nombre, así que la decoración va detrás.",
+    "param.presets.bag_charm": "Empezar con",
+    "param.preset.bag_charm.matplace": "Desde una imagen",
+    "param.preset.bag_charm.name": "Con nombre"
 }
