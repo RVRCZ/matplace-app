@@ -94,9 +94,8 @@ final class OrderFlow
         if (! in_array($delivery, $this->shipping->modes(), true)) {
             throw new FarmRefusal('delivery');
         }
-        if ($quoted && ! FarmGate::open($order->user)) {
-            throw new FarmRefusal('closed');   // the slice after the payment would wait for the farm; nothing is taken
-        }
+        // a closed farm still takes the payment of a price shown before the slice (Roman, 1 Dec 2026): the slice runs as
+        // for any paid order and the print waits in the queue until the farm opens, as a sliced order paid meanwhile does
         // the estimate's grams before anything reads them: the parcel's weight, enough filament on the spool
         if ($quoted && $slot->printer && $slot->color?->material) {
             $this->orders->estimateInto($order, $slot->printer, $slot->color->material);

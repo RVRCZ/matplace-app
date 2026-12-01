@@ -335,16 +335,20 @@ final class FarmQuoteFlowTest extends TestCase
         $this->assertEqualsWithDelta(1000, $this->balance(), 0.001);
     }
 
-    public function test_a_closed_farm_takes_no_payment_before_the_slice(): void
+    public function test_a_closed_farm_still_takes_the_payment_before_the_slice(): void
     {
+        // Roman, 1 Dec 2026: a price shown before the slice is payable on a closed farm too; the slice runs and the
+        // print waits in the queue until the farm opens
         $this->credit(1000);
         $order = $this->order();
-        $state = $this->state($order);
+        $quoted = (float) $order->refresh()->price_total;
         config(['farm.open' => false]);
-        $color = $state['colors'][0];
-        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/pay", ['slot' => $color['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $color['total']])
-            ->assertStatus(422)->assertJsonPath('error', 'closed');
-        $this->assertEqualsWithDelta(1000, $this->balance(), 0.001);
-        $this->assertSame(FarmOrder::STATUS_AWAITING_CHOICES, $order->refresh()->status);
+        Queue::fake();
+        $this->pay($order)->assertOk()->assertJsonPath('status', 'uploaded');
+        $order->refresh();
+        $this->assertSame(FarmOrder::STATUS_UPLOADED, $order->status);
+        $this->assertNotNull($order->paid_at);
+        $this->assertEqualsWithDelta(1000 - $quoted, $this->balance(), 0.001, 'the price is held');
+        Queue::assertPushed(PrepareFarmOrder::class, 1);
     }
 }

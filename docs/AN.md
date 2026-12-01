@@ -2033,7 +2033,8 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
    (každá barva má svou cenu). `stalePrice`/„Přepočítat cenu“ zůstává jen pro zakázku, která už řez má.
 3. **Platba z `awaiting_choices`** (`OrderFlow::pay` i `payFromCard`, kredit i karta, účet i host): nejdřív odhad pro
    stroj a druh vybrané cívky do `est_minutes`/`est_grams` (váha zásilky, „dost materiálu“), `expected_total` se
-   porovná s cenou z odhadu, uzavřená farma platbu odmítne (`closed`, nic se nedrží). Nový přechod
+   porovná s cenou z odhadu; uzavřená farma platbu **bere** (Roman 1. 12.: řez proběhne, tisk počká ve frontě na
+   otevření, jako u nařezané zakázky zaplacené v zavřeno). Nový přechod
    `awaiting_choices → paid`; po zaplacení zakázka **vždy** jde do `uploaded` (`stage` `slicing`, událost „sliced after
    payment for …“) a spustí `PrepareFarmOrder` – stejná větev jako „reslice for …“. Mail obsluze „zaplaceno, řeže se pro
    …“ (`paid_slicing`, `line_queue_slicing`). Stránka po zaplacení říká „Zaplaceno. Připravujeme tisk, obvykle to trvá
@@ -2079,7 +2080,7 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
   platba kreditem → `uploaded` + `PrepareFarmOrder`, po řezu `queued` se slíbenou cenou a `sliced_total`; host kartou
   přes webhook → účet, `queued`; dražší řez nad prahem → `paid` + `hold` + mail, admin stránka s oběma cenami, schválení
   → `queued`; nad 30 %, ale pod 50 Kč → jede dál; selhaný řez → `failed` a kredit celý zpět; soška drží pásmo (490 Kč
-  i po řezu); vypnutý přepínač → `not_ready`; zavřená farma → `closed`.
+  i po řezu); vypnutý přepínač → `not_ready`; zavřená farma platbu bere (`uploaded`, kredit držen).
 - `HomeFileToOrderTest` (3 testy): `go=1` z rozcestníku, zakázka `from=home` s cenou a `kind: home`, bez přepínače nebo
   bez farmy `go` není.
 - `FarmSliceOnDemandTest` zapíná jen `slice_on_demand` a `quote_before_slice` vypíná: ověřuje §26 s vypnutou cenou předem.
@@ -2099,7 +2100,9 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
   podložku, se ukáže až řezem (tisk po více podložkách je pak v ceně řezu, ne odhadu).
 - **Soubor z hlavní strany** v prohlížeči neprošel (skript kalkulace s `go=1` ověřený jen typově a sestavením); test
   ověřuje odkaz s `go=1`, tlačítko farmy na stránce a zakázku `from=home`.
-- Otázky pro Romana jsou v hlášení session (práh 30 % a 50 Kč, levnější řez, uzavřená farma a platba předem).
+- Roman 1. 12. 2026 odpověděl na všechno ano: práh 30 % a 50 Kč platí, levnější řez nechává slíbenou cenu, zavřená
+  farma platbu bere (řez hned, tisk čeká na otevření), věta „N ks na jedné podložce“ před řezem zůstává, po týdnu
+  provozu porovnat `sliced_print_total` se slíbenou a doladit `farm.quote.minutes` (~8. 12. 2026).
 
 ### 27.6 Nasazení
 
