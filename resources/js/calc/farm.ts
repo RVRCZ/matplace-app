@@ -1444,7 +1444,9 @@ export function bootFarmOrder(): void {
             // a painted model: ticked = in its painted colours on one plate, unticked = all one colour (the "parts" are its colours)
             $('farm-by-parts-title')!.textContent = tr(s.painted_auto ? 'farm.order.by_parts_auto' : s.painted_file ? 'farm.order.by_parts_painted' : 'farm.order.by_parts', { n: s.part_count ?? 0 });
             const hint = $('farm-by-parts-hint');
-            if (hint) hint.textContent = s.painted_auto ? tr('farm.order.by_parts_auto_hint') : s.painted_file ? tr('farm.order.by_parts_painted_hint') : (hint.dataset.plain ?? '');
+            // priced before the slice (docs/AN.md §27): the price follows a change by itself, nothing to recalculate
+            const q = s.quote ? '_quote' : '';
+            if (hint) hint.textContent = s.painted_auto ? tr('farm.order.by_parts_auto_hint' + q) : s.painted_file ? tr('farm.order.by_parts_painted_hint' + q) : (hint.dataset.plain ?? '');
         }
         const changed = choicesChanged();
         const reslice = $<HTMLButtonElement>('farm-reslice');
