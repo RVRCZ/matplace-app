@@ -595,6 +595,11 @@ class FarmOrder extends Model
      */
     public function quotable(): bool
     {
+        // a giant statue's file is every piece of the cut laid out in a row (metres long, a volume of nonsense): its estimate
+        // is made piece by piece (PreSliceQuote, docs/AW.md), so the file's own box says nothing (order 613, 1 Dec 2026)
+        if ($this->isGiant()) {
+            return true;
+        }
         $file = $this->modelFile;
         if (! $file) {
             return true;

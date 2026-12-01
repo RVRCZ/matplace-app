@@ -459,4 +459,23 @@ final class GiantStatueTest extends TestCase
             }
         }
     }
+
+    /**
+     * The file of a cut is every piece laid out in a row: metres long, a volume of nonsense. The order is still priced before the
+     * slice, piece by piece (prod order 613, 1 Dec 2026: the page fell back to the rough range, 44 million crowns and 437 894 hours).
+     */
+    public function test_a_giant_order_is_quoted_although_its_file_is_metres_long(): void
+    {
+        $f = $this->giantFile();
+        $f->forceFill(['bbox' => ['x' => 8466.84, 'y' => 70739.29, 'z' => 5860.8], 'volume_mm3' => 92573903801.591])->save();
+        $order = $this->order($f);
+
+        $this->assertTrue($order->isGiant());
+        $this->assertTrue($order->quotable());
+        $this->assertTrue(OrderService::quoting($order));
+        $state = $this->actingAs($this->user)->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertTrue($state['quote']);
+        $this->assertNotNull($order->fresh()->price['giant'] ?? null, 'the price of the statue is on the order');
+        $this->assertLessThan(1_000_000, (float) $state['total'], 'a price of a statue, not of the row of pieces');
+    }
 }
