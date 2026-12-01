@@ -30,6 +30,7 @@ use App\Models\FarmPrinter;
 use App\Models\FarmPrintJob;
 use App\Models\PaymentRefund;
 use App\Support\Money;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -465,6 +466,40 @@ class FarmOrderController extends Controller
         }
 
         return back()->with('status', __('farm.admin.reshipped', ['barcode' => $order->packeta_barcode]));
+    }
+
+    /** "Sent": the finished print was posted as an ordinary letter (no carrier, no number); the customer is told. */
+    public function shipLetter(Request $request, FarmOrder $order): RedirectResponse
+    {
+        try {
+            $this->flow->shipLetter($order, $request->user()->id);
+        } catch (\DomainException) {
+            return back()->with('error', __('farm.admin.bad_transition'));
+        }
+
+        return back()->with('status', __('farm.admin.letter.done'));
+    }
+
+    /** The print does not go into a letter: it leaves as a parcel to the same address, for what the customer paid. */
+    public function letterToParcel(Request $request, FarmOrder $order): RedirectResponse
+    {
+        try {
+            $this->flow->letterToParcel($order, $request->user()->id);
+        } catch (\DomainException) {
+            return back()->with('error', __('farm.admin.bad_transition'));
+        }
+
+        return back()->with('status', __('farm.admin.letter.now_parcel'));
+    }
+
+    /** The label of a letter (105 × 74 mm, an A7 on its side): who it goes to, small who sends it and the order's number. */
+    public function letterLabel(FarmOrder $order): Response
+    {
+        abort_unless($order->isLetter() && $order->paid_at, 404);
+        $pdf = Pdf::loadView('admin.farm.letter_label', ['order' => $order, 'to' => (array) $order->shipping_address,
+            'from' => (string) app(FarmSettings::class)->get('letter_return')])->setPaper([0, 0, 105 / 25.4 * 72, 74 / 25.4 * 72]);
+
+        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="matplace-'.$order->number.'-letter.pdf"', 'Cache-Control' => 'private, no-store']);
     }
 
     /** The label to stick on the box; ?pos=1–4 lays it into that quarter of an A4 sheet of peel-off labels. */

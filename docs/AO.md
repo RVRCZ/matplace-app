@@ -388,3 +388,6 @@ stránka neřekla nic. Navíc se po každé odpovědi volal `render()`, který �
 - Odmítnutí serveru (`refused` ve `farm.ts`) zůstává pod tlačítkem do dalšího stisku nebo úpravy formuláře. Odpověď 401
   (vypršelé přihlášení) už nikdy nekončí potichu: věta `farm.order.signin_needed` a tentýž odkaz.
 - Texty: `lang/src/guest_free_order.json` (2 klíče cs/en/es). Test: `AffiliateCouponsTest` (text odmítnutí, host na `pay` dostane 401).
+
+- **Doručení na stránce zakázky** (1. 12. 2026): k výdejnímu místu a doručení domů přibyl dopis do schránky pro ploché lehké
+  zakázky do Česka, i pro hosta (docs/AN.md §28).

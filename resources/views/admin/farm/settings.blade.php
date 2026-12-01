@@ -130,10 +130,19 @@
             <label class="flex items-center gap-2"><input type="checkbox" name="require_approval" value="1" @checked($settings['require_approval']) class="h-4 w-4 accent-action"> Každou zaplacenou zakázku před tiskem ručně schválit</label>
             {{-- docs/AL.md §25: a print that ends unfinished waits for the operator; this one case may go back to the queue on its own --}}
             <label class="flex items-center gap-2" id="farm-auto-reprint"><input type="checkbox" name="auto_reprint_start" value="1" @checked($settings['auto_reprint_start']) class="h-4 w-4 accent-action"> Selhání tiskárny před první vrstvou (do 1 %): zařadit zakázku jednou znovu do fronty bez pokynu</label>
-            @foreach(['packeta_point', 'packeta_home', 'pickup', 'individual'] as $mode)
+            @foreach(['packeta_point', 'packeta_home', 'letter', 'pickup', 'individual'] as $mode)
                 <label class="flex items-center gap-2" id="farm-delivery-{{ $mode }}"><input type="checkbox" name="delivery_modes[]" value="{{ $mode }}" @checked(in_array($mode, $settings['delivery_modes'])) class="h-4 w-4 accent-action"> {{ __('farm.delivery.'.$mode) }}</label>
             @endforeach
             <span class="text-xs text-slate-500">Osobní odběr zapněte, až bude kde výtisky vydávat. „Domluvit individuálně“: zákazník nechá telefon a e-mail, obsluze přijde e-mail a zaplacená zakázka čeká, až ji po domluvě spustíte (Schválit k tisku). Ceny zásilek podle zemí jsou v config/farm.php (shipping).</span>
+        </div>
+        {{-- the letter (Shipping::LETTER): its price and what still fits one; it is switched on by its box above --}}
+        @php($letter = array_merge((array) config('farm.settings.letter'), (array) $settings['letter']))
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" id="farm-letter">
+            @foreach(['CZK' => 'Dopis: cena (Kč)', 'EUR' => 'Dopis: cena (€)', 'max_g' => 'Dopis: nejvýš gramů s obálkou', 'packaging_g' => 'Obálka (g)', 'thickness_mm' => 'Tloušťka kusu nejvýš (mm)', 'mid_mm' => 'Kratší strana nejvýš (mm)', 'long_mm' => 'Delší strana nejvýš (mm)', 'max_copies' => 'Kusů nejvýš'] as $key => $label)
+                <label class="{{ $lb }}">{{ $label }}<input type="number" step="{{ $key === 'EUR' ? '0.01' : '1' }}" min="0" name="letter[{{ $key }}]" required value="{{ old('letter.'.$key, $letter[$key] + 0) }}" class="{{ $in }}"></label>
+            @endforeach
+            <label class="{{ $lb }} col-span-2 sm:col-span-4">Dopis: zpáteční adresa na štítku (jeden řádek textu)<input name="letter_return" maxlength="200" value="{{ old('letter_return', $settings['letter_return']) }}" class="{{ $in }}"></label>
+            <span class="col-span-2 text-xs text-slate-500 sm:col-span-4">Dopis se nabídne jen do Česka a jen zakázce, která se do něj vejde váhou i rozměry. Česká pošta bere obyčejné psaní do 50 g; rezerva je na odhad váhy.</span>
         </div>
         <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <label class="{{ $lb }}">Předvolby kvality (JSON: klíč → layer_mm; klíč = procesní profil tiskárny)<textarea name="qualities" rows="6" required class="{{ $in }} font-mono text-xs">{{ old('qualities', $json($settings['qualities'])) }}</textarea></label>

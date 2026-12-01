@@ -572,6 +572,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/ship', [$orders, 'ship'])->name('orders.ship');
     Route::post('/orders/{order}/reship', [$orders, 'reship'])->name('orders.reship');
     Route::get('/orders/{order}/label.pdf', [$orders, 'label'])->name('orders.label');
+    Route::post('/orders/{order}/ship-letter', [$orders, 'shipLetter'])->name('orders.ship_letter');
+    Route::post('/orders/{order}/letter-parcel', [$orders, 'letterToParcel'])->name('orders.letter_parcel');
+    Route::get('/orders/{order}/letter.pdf', [$orders, 'letterLabel'])->name('orders.letter_label');
     Route::post('/printers/{printer}/bed', [$orders, 'bed'])->name('printers.bed');
     Route::post('/printers/{printer}/command', [$orders, 'command'])->name('printers.command');
     Route::get('/printers/{printer}/snapshot', [$orders, 'printerSnapshot'])->name('printers.snapshot');

@@ -491,6 +491,16 @@ class GiantFarmTest extends TestCase
         $this->assertNotContains(Shipping::INDIVIDUAL, app(Shipping::class)->modes());
     }
 
+    public function test_a_statue_never_goes_as_a_letter(): void
+    {
+        app(FarmSettings::class)->set('delivery_modes', [Shipping::POINT, Shipping::LETTER]);
+        $order = $this->statue(gramsEach: 1);                  // light and small enough for an envelope
+        $shipping = app(Shipping::class);
+        $this->assertContains(Shipping::LETTER, $shipping->modes());
+        $this->assertNotContains(Shipping::LETTER, $shipping->modes($order));
+        $this->assertFalse($shipping->letterFits($order));
+    }
+
     public function test_the_boxes_keep_the_weight(): void
     {
         config(['farm.giant.box_kg' => 10]);

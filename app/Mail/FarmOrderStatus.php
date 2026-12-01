@@ -31,6 +31,10 @@ class FarmOrderStatus extends Mailable implements ShouldQueue
         if ($this->status === FarmOrder::STATUS_DONE && $this->order->isParcel()) {
             return 'done_parcel';
         }
+        // an ordinary letter: posted without a number, so the mail promises no link to follow it
+        if ($this->order->isLetter() && in_array($this->status, [FarmOrder::STATUS_DONE, FarmOrder::STATUS_HANDED_OVER], true)) {
+            return $this->status === FarmOrder::STATUS_DONE ? 'done_letter' : 'letter_sent';
+        }
         // a delivery agreed with the operator: nobody comes to a counter, we hand it over as agreed
         if ($this->status === FarmOrder::STATUS_DONE && $this->order->isIndividual()) {
             return 'done_individual';

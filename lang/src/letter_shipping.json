@@ -1,0 +1,132 @@
+{
+    "farm.delivery.letter": [
+        "Dopisem do schránky",
+        "By letter",
+        "Por carta"
+    ],
+    "farm.delivery.letter_hint": [
+        "Obyčejný dopis bez sledování, obvykle do pěti pracovních dnů. Vhodné pro ploché lehké věci. Telefon vyplňovat nemusíte.",
+        "An ordinary letter without tracking, usually within five working days. Good for flat light things. You need not fill in the phone.",
+        "Una carta ordinaria sin seguimiento, normalmente en cinco días laborables. Adecuada para cosas planas y ligeras. No hace falta indicar el teléfono."
+    ],
+    "farm.delivery.fill_letter": [
+        "Doplňte jméno a celou adresu.",
+        "Fill in the name and the whole address.",
+        "Indique el nombre y la dirección completa."
+    ],
+    "farm.delivery.letter_to": [
+        "dopisem do schránky: :where",
+        "by letter: :where",
+        "por carta: :where"
+    ],
+    "farm.delivery.letter_sent": [
+        "odesláno dopisem dne :date, bez sledovacího čísla (:where)",
+        "sent by letter on :date, without a tracking number (:where)",
+        "enviado por carta el :date, sin número de seguimiento (:where)"
+    ],
+    "farm.refuse.delivery_letter": [
+        "Tahle zakázka se do dopisu nevejde. Vyberte prosím jiné doručení.",
+        "This order does not fit a letter. Please choose another delivery.",
+        "Este pedido no cabe en una carta. Elija por favor otra entrega."
+    ],
+    "farm.order.ship.letter": [
+        "Doprava dopisem: :amount",
+        "Delivery by letter: :amount",
+        "Envío por carta: :amount"
+    ],
+    "farm.order.tl.letter": [
+        "dopisem do schránky, obvykle do pěti pracovních dnů po odeslání, bez sledování",
+        "by letter, usually within five working days after posting, without tracking",
+        "por carta, normalmente en cinco días laborables tras el envío, sin seguimiento"
+    ],
+    "farm.mail.done_letter.subject": [
+        "Zakázka :number je vytištěná",
+        "Order :number is printed",
+        "El pedido :number está impreso"
+    ],
+    "farm.mail.done_letter.body": [
+        "Tisk „:name“ je hotový. Zabalíme ho a pošleme obyčejným dopisem; dáme vám vědět, až bude odeslaný.",
+        "The print “:name” is finished. We pack it and post it as an ordinary letter; we will let you know when it is sent.",
+        "La impresión «:name» está terminada. La empaquetamos y la enviamos por carta ordinaria; le avisaremos cuando salga."
+    ],
+    "farm.mail.letter_sent.subject": [
+        "Zakázka :number je odeslaná dopisem",
+        "Order :number was sent by letter",
+        "El pedido :number se ha enviado por carta"
+    ],
+    "farm.mail.letter_sent.body": [
+        "Tisk „:name“ jsme odeslali obyčejným dopisem do vaší schránky. Dopis nemá sledovací číslo a obvykle dorazí do pěti pracovních dnů. Kdyby do deseti pracovních dnů nepřišel, napište nám na info@matplace.com.",
+        "We sent the print “:name” to your letter box as an ordinary letter. It has no tracking number and usually arrives within five working days. If it has not come within ten working days, write to us at info@matplace.com.",
+        "Hemos enviado la impresión «:name» a su buzón por carta ordinaria. No lleva número de seguimiento y suele llegar en cinco días laborables. Si no ha llegado en diez días laborables, escríbanos a info@matplace.com."
+    ],
+    "farm.admin.mail.paid_letter": [
+        "Zakázka :number: do dopisu se nevejde, čeká na vaše rozhodnutí",
+        "Order :number: does not fit a letter, waits for your decision",
+        "Pedido :number: no cabe en una carta, espera su decisión"
+    ],
+    "farm.admin.mail.line_queue_letter": [
+        "Po řezu se zakázka do dopisu nevejde (:grams g s obálkou, nejvýš :max g; nebo rozměry). V adminu ji změňte na balík a schvalte, nebo ji zrušte (peníze se vrátí).",
+        "After the slice the order does not fit a letter (:grams g with the envelope, at most :max g; or its size). Change it to a parcel in the admin and approve it, or cancel it (the money goes back).",
+        "Tras el laminado el pedido no cabe en una carta (:grams g con el sobre, máximo :max g; o su tamaño). Cámbielo a paquete en la administración y apruébelo, o cancélelo (se devuelve el dinero)."
+    ],
+    "farm.admin.mail.line_next_letter": [
+        "Další krok: dát do obálky, v adminu vytisknout adresu a po odeslání klepnout na „Odesláno dopisem“ (:where)",
+        "Next step: put it into an envelope, print the address in the admin and press “Sent by letter” once posted (:where)",
+        "Siguiente paso: meterlo en un sobre, imprimir la dirección en la administración y pulsar «Enviado por carta» (:where)"
+    ],
+    "farm.admin.letter.title": [
+        "Dopis do schránky",
+        "Letter",
+        "Carta"
+    ],
+    "farm.admin.letter.weight": [
+        "Odhad dopisu s obálkou: :grams g",
+        "Estimated letter with the envelope: :grams g",
+        "Carta estimada con el sobre: :grams g"
+    ],
+    "farm.admin.letter.hold": [
+        "Po řezu se zakázka do dopisu nevejde (:grams g s obálkou, nejvýš :max g; nebo rozměry). Změňte ji na balík a schvalte k tisku, nebo ji zrušte.",
+        "After the slice the order does not fit a letter (:grams g with the envelope, at most :max g; or its size). Change it to a parcel and approve it, or cancel it.",
+        "Tras el laminado el pedido no cabe en una carta (:grams g con el sobre, máximo :max g; o su tamaño). Cámbielo a paquete y apruébelo, o cancélelo."
+    ],
+    "farm.admin.letter.label": [
+        "Vytisknout adresu",
+        "Print the address",
+        "Imprimir la dirección"
+    ],
+    "farm.admin.letter.sent": [
+        "Odesláno dopisem",
+        "Sent by letter",
+        "Enviado por carta"
+    ],
+    "farm.admin.letter.sent_hint": [
+        "Klepněte, až je dopis ve schránce nebo na poště. Zákazníkovi přijde e-mail, že je odeslaný bez sledovacího čísla.",
+        "Press it once the letter is posted. The customer gets an e-mail that it was sent without a tracking number.",
+        "Púlselo cuando la carta esté enviada. El cliente recibe un e-mail de que salió sin número de seguimiento."
+    ],
+    "farm.admin.letter.parcel": [
+        "Poslat radši jako balík domů",
+        "Send it as a parcel instead",
+        "Enviarlo como paquete"
+    ],
+    "farm.admin.letter.parcel_confirm": [
+        "Změnit doručení na balík na stejnou adresu? Zákazník neplatí nic navíc, rozdíl v dopravě je na vás.",
+        "Change the delivery to a parcel to the same address? The customer pays nothing more, the difference is yours.",
+        "¿Cambiar la entrega a un paquete a la misma dirección? El cliente no paga más, la diferencia es suya."
+    ],
+    "farm.admin.letter.was_sent": [
+        "Odesláno dopisem :date, bez sledovacího čísla.",
+        "Sent by letter :date, without a tracking number.",
+        "Enviado por carta :date, sin número de seguimiento."
+    ],
+    "farm.admin.letter.done": [
+        "Dopis je označený jako odeslaný a zákazník dostal e-mail.",
+        "The letter is marked as sent and the customer got an e-mail.",
+        "La carta está marcada como enviada y el cliente ha recibido un e-mail."
+    ],
+    "farm.admin.letter.now_parcel": [
+        "Zakázka teď půjde jako balík na stejnou adresu.",
+        "The order now leaves as a parcel to the same address.",
+        "El pedido saldrá como paquete a la misma dirección."
+    ]
+}

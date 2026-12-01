@@ -90,8 +90,8 @@ interface FarmState {
     short_url?: string | null;
     can_cancel: boolean; final: boolean;
 }
-/** What delivery is on offer: per country the price of a parcel to a pickup point and to the door (null = not offered there). */
-interface Shipping { weight_g: number; too_big: boolean; modes: string[]; countries: Record<string, { name: string; point: number | null; home: number | null; vendors: Record<string, string>[] }> }
+/** What delivery is on offer: per country the price of a parcel to a pickup point and to the door, and of a letter for a print that fits one (null = not offered there). */
+interface Shipping { weight_g: number; too_big: boolean; modes: string[]; countries: Record<string, { name: string; point: number | null; home: number | null; letter?: number | null; vendors: Record<string, string>[] }> }
 interface Prefill { name: string; phone: string; street: string; city: string; zip: string; country: string; point: { id: string; name: string; carrier_id: string; country: string } | null; email?: string | null }
 /** `guest`: an order without an account (docs/AO.md): no credit on the page, the card payment carries the e-mail typed in #farm-email */
 interface FarmCfg { state: FarmState; prefill?: Prefill; routes: Record<string, string>; csrf: string; guest?: boolean; paid?: number; i18n: Record<string, string> }
@@ -355,7 +355,10 @@ export function bootFarmOrder(): void {
     const money = (n: number): string => moneyText(n, state.currency);
     // where a parcel would go: the country of the profile when we send there, else the first one on offer
     let country = cfg.prefill?.country ?? 'CZ';
-    const kind = (): 'point' | 'home' | null => (delivery === 'packeta_point' ? 'point' : delivery === 'packeta_home' ? 'home' : null);
+    const deliveryKind = (mode: string): 'point' | 'home' | 'letter' | null => (mode === 'packeta_point' ? 'point' : mode === 'packeta_home' ? 'home' : mode === 'letter' ? 'letter' : null);
+    const kind = (): 'point' | 'home' | 'letter' | null => deliveryKind(delivery);
+    // what the address needs: a courier calls before coming, nobody calls about a letter (Shipping::LETTER)
+    const addressFields = (): string[] => (kind() === 'letter' ? ['name', 'street', 'city', 'zip'] : ['name', 'phone', 'street', 'city', 'zip']);
     // no parcel: picked up in person, or "Domluvit individuálně" – a phone and an e-mail, the operator gets in touch (Shipping::INDIVIDUAL)
     const LOCAL = ['pickup', 'individual'];
     const contactVal = (f: string): string => (document.querySelector<HTMLInputElement>(`#farm-individual [name="contact[${f}]"]`)?.value ?? '').trim();
@@ -542,14 +545,13 @@ export function bootFarmOrder(): void {
         if (select) select.value = country;
         const pickup = (ship?.modes ?? []).includes('pickup');
         const local = (mode: string): boolean => LOCAL.includes(mode) && (ship?.modes ?? []).includes(mode);
-        const kindOf = (mode: string): 'point' | 'home' | null => (mode === 'packeta_point' ? 'point' : mode === 'packeta_home' ? 'home' : null);
-        const offered = (mode: string): boolean => { const k = kindOf(mode); return k === null ? local(mode) : (here?.[k] ?? null) !== null; };
+        const offered = (mode: string): boolean => { const k = deliveryKind(mode); return k === null ? local(mode) : (here?.[k] ?? null) !== null; };
         // a kind that is not offered in the chosen country (or at all) cannot stay chosen: the next one on offer takes its place
-        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'pickup', 'individual'].find(offered) ?? '';
+        if (ship && !offered(delivery)) delivery = ['packeta_point', 'packeta_home', 'letter', 'pickup', 'individual'].find(offered) ?? '';
         document.querySelectorAll<HTMLButtonElement>('#farm-delivery .seg').forEach((b) => {
             const mode = b.dataset.value!;
-            const k = kindOf(mode);
-            const anywhere = k === null ? local(mode) : codes.some((c) => countries[c][k] !== null);
+            const k = deliveryKind(mode);
+            const anywhere = k === null ? local(mode) : codes.some((c) => (countries[c][k] ?? null) !== null);
             const amount = k === null ? 0 : here?.[k] ?? null;
             b.classList.toggle('hidden', !anywhere);
             b.classList.toggle('seg-on', mode === delivery);
@@ -562,7 +564,10 @@ export function bootFarmOrder(): void {
         if (note) { note.textContent = ship?.too_big ? tr(pickup ? 'farm.delivery.too_big_pickup' : 'farm.delivery.too_big') : ''; show(note, !!ship?.too_big); }
         show($('farm-parcel'), kind() !== null);
         show(pointBox, kind() === 'point');
-        document.querySelectorAll<HTMLElement>('#farm-address [data-home]').forEach((el) => show(el, kind() === 'home'));
+        document.querySelectorAll<HTMLElement>('#farm-address [data-home]').forEach((el) => show(el, kind() === 'home' || kind() === 'letter'));
+        // a letter: what it is (no tracking) instead of the carrier's line about the phone
+        show($('farm-letter-hint'), kind() === 'letter');
+        show($('farm-phone-hint'), kind() !== 'letter');
         if (pointBox && ship) {
             pointBox.dataset.vendors = JSON.stringify(Object.fromEntries(codes.map((c) => [c, countries[c].vendors])));
             pointBox.dataset.weight = String(ship.weight_g / 1000);
@@ -581,7 +586,7 @@ export function bootFarmOrder(): void {
         if (!kind()) return tr(state.shipping?.too_big ? 'farm.delivery.too_big' : 'farm.delivery.none');
         const val = (f: string) => (document.querySelector<HTMLInputElement>(`#farm-address [name="address[${f}]"]`)?.value ?? '').trim();
         if (kind() === 'point') return pointOf().id && val('name') ? null : tr('farm.delivery.pick_point');
-        return ['name', 'phone', 'street', 'city', 'zip'].every((f) => val(f) !== '') ? null : tr('farm.delivery.fill_address');
+        return addressFields().every((f) => val(f) !== '') ? null : tr(kind() === 'letter' ? 'farm.delivery.fill_letter' : 'farm.delivery.fill_address');
     };
     // the field the delivery still needs: the way, the pickup point, or the first empty line of the address
     const deliveryField = (): HTMLElement | null => {
@@ -591,7 +596,7 @@ export function bootFarmOrder(): void {
         // a field not on the page (no picker without the carrier's key): the choice of the way above it instead
         const onPage = (el: HTMLElement | null | undefined) => (el && el.offsetParent !== null ? el : $('farm-delivery'));
         if (kind() === 'point') return onPage(pointOf().id ? empty('name') : pointBox);
-        return onPage(['name', 'phone', 'street', 'city', 'zip'].map(empty).find((i) => i !== null));
+        return onPage(addressFields().map(empty).find((i) => i !== null));
     };
     // why the order cannot be paid yet, and where on the page that is fixed; null = ready
     const payBlocker = (): { el: HTMLElement | null; text: string } | null => {
@@ -1432,7 +1437,7 @@ export function bootFarmOrder(): void {
             if (tlDispatch) tlDispatch.textContent = timelineDispatch(s, tr) ?? tlDispatch.dataset.rule ?? '';
             const tlDelivery = $('farm-tl-delivery');
             const chosen = priced() ? delivery : s.delivery;
-            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen === 'individual' ? 'farm.order.tl.individual' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
+            if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen === 'individual' ? 'farm.order.tl.individual' : chosen === 'letter' ? 'farm.order.tl.letter' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
             show($('farm-tl-dispatch'), !LOCAL.includes(chosen ?? ''));
             $('farm-grams')!.textContent = `${s.grams} g${s.meters ? ` · ${s.meters} m` : ''}`;
             // before the slice nobody knows yet whether the slicer props the model: "where needed", not "none needed"
@@ -1485,7 +1490,9 @@ export function bootFarmOrder(): void {
             // a painted model: ticked = in its painted colours on one plate, unticked = all one colour (the "parts" are its colours)
             $('farm-by-parts-title')!.textContent = tr(s.painted_auto ? 'farm.order.by_parts_auto' : s.painted_file ? 'farm.order.by_parts_painted' : 'farm.order.by_parts', { n: s.part_count ?? 0 });
             const hint = $('farm-by-parts-hint');
-            if (hint) hint.textContent = s.painted_auto ? tr('farm.order.by_parts_auto_hint') : s.painted_file ? tr('farm.order.by_parts_painted_hint') : (hint.dataset.plain ?? '');
+            // priced before the slice (docs/AN.md §27): the price follows a change by itself, nothing to recalculate
+            const q = s.quote ? '_quote' : '';
+            if (hint) hint.textContent = s.painted_auto ? tr('farm.order.by_parts_auto_hint' + q) : s.painted_file ? tr('farm.order.by_parts_painted_hint' + q) : (hint.dataset.plain ?? '');
         }
         const changed = choicesChanged();
         const reslice = $<HTMLButtonElement>('farm-reslice');
