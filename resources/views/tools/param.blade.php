@@ -42,6 +42,9 @@
             // round 2: the background of a photo, the texts in the first step, the side on show and the drag in the preview
             'background.keep', 'background.working', 'background.failed', 'background.hint', 'color.relief', 'text.more', 'text.lead', 'empty.pictures', 'drag.hint', 'side', 'side.front', 'side.back', 'print.many', 'print.plate', 'print.swap'])->mapWithKeys(fn ($k) => ['decor.'.$k => __('param.decor.'.$k)])->all();
         $i18n['param.part.decor'] = __('param.part.decor');
+        if ($kind === 'charm') {
+            $i18n['decor.text.lead'] = __('param.decor.text.lead.charm');      // its front is the picture or the name
+        }
     }
     if ($kind === 'qr') {
         // the address the code will open as the form reads it, the password's show/hide button

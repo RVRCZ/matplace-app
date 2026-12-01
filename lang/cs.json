@@ -2784,6 +2784,7 @@
     "param.decor.lead2": "Reliéf z fotky nebo logo na přední či zadní stranu. Můžete jich přidat víc. Texty se píší v kroku Vstup.",
     "param.decor.empty.pictures": "Zatím bez fotky a loga.",
     "param.decor.text.more": "Přidat další text",
+    "param.decor.text.lead.charm": "Další text může být na zadní straně, vystouplý, zapuštěný nebo ve vlastní barvě.",
     "param.decor.text.lead": "Další text může být na přední i zadní straně, vystouplý, zapuštěný nebo ve vlastní barvě.",
     "param.decor.background.keep": "Ponechat pozadí fotky",
     "param.decor.background.hint": "Pozadí fotky odstraníme, vystoupí jen hlavní motiv. Světlá místa jsou výš, tmavá níž.",

@@ -2784,6 +2784,7 @@
     "param.decor.lead2": "A relief from a photo or a logo on the front or the back. You can add several. Texts are written in the step Input.",
     "param.decor.empty.pictures": "No photo or logo yet.",
     "param.decor.text.more": "Add another text",
+    "param.decor.text.lead.charm": "Another text can be on the back, raised, engraved or in a colour of its own.",
     "param.decor.text.lead": "Another text can be on the front or the back, raised, engraved or in a colour of its own.",
     "param.decor.background.keep": "Keep the photo's background",
     "param.decor.background.hint": "We remove the photo's background, only the subject stands out. Light parts are higher, dark ones lower.",

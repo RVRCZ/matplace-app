@@ -2784,6 +2784,7 @@
     "param.decor.lead2": "Un relieve de una foto o un logo en el frente o en el dorso. Puede añadir varios. Los textos se escriben en el paso Entrada.",
     "param.decor.empty.pictures": "Aún sin foto ni logo.",
     "param.decor.text.more": "Añadir otro texto",
+    "param.decor.text.lead.charm": "Otro texto puede ir en el dorso, en relieve, grabado o en un color propio.",
     "param.decor.text.lead": "Otro texto puede ir en el frente o en el dorso, en relieve, grabado o en un color propio.",
     "param.decor.background.keep": "Conservar el fondo de la foto",
     "param.decor.background.hint": "Quitamos el fondo de la foto, solo sobresale el motivo. Las partes claras quedan más altas, las oscuras más bajas.",
