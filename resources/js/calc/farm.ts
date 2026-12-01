@@ -49,6 +49,9 @@ interface Change { z: number; hex: string; code: string | null; slot_id: number 
 /** One part of a design printed by parts: its plate, the colour the design names for it, and the spool chosen so far. */
 interface Part { part: string; plate: number; label: string; hex: string | null; slot_id: number | null; color_id?: number | null; name?: string | null; copies: number; minutes?: number | null; grams?: number | null; spool_hex?: string | null; model_url?: string | null }
 interface FarmState {
+    /** a giant statue (docs/AW.md): the deposit {share, amount, rest, rest_paid_at} and what the page says of the approval */
+    deposit?: { share: number; amount: number; rest: number; rest_paid_at?: string | null } | null;
+    giant_quote?: { parts: number; grams: number; days: number; approval: boolean; parcel: boolean } | null;
     token: string; number: string | null; status: string; status_text: string; stage: string | null; stage_step: number | null; stage_total: number; error: string | null; error_text: string | null; big_model?: string | null;
     /** the admin's view: the spools' places ride with the colours (docs/AL.md §20); `material_kind` = the kind the order was made with, the kind a tile of several opens on */
     admin?: boolean; material_kind?: string | null;
@@ -1294,6 +1297,45 @@ export function bootFarmOrder(): void {
     // server knew it), the delivery and the payment come under the model
     let pressed = false;
     let wasWorking: boolean | null = null;
+    /**
+     * The money of a giant statue under the price (docs/AW.md §E.4), outside the block of the progress: before the payment "you pay a deposit of X,
+     * the rest before shipping" and the approval sentence; after it "deposit paid, the rest Y" with a button that pays it (from credit, else by card);
+     * then "the rest is paid". Nothing for any other order.
+     */
+    const renderGiantMoney = (s: FarmState): void => {
+        let box = document.getElementById('farm-giant-money');
+        if (!s.giant_quote) { box?.remove(); return; }
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'farm-giant-money';
+            box.className = 'mt-2 space-y-1 text-sm text-ink';
+            document.getElementById('farm-total-line')?.after(box);
+        }
+        const d = s.deposit ?? null;
+        const paid = !(s.status === 'awaiting_choices' || s.status === 'sliced');
+        const lines: string[] = [];
+        if (d && !paid) lines.push(tr('farm.giant.deposit', { amount: money(d.amount), rest: money(d.rest) }));
+        if (d && paid) lines.push(d.rest_paid_at ? tr('farm.giant.rest_paid') : tr('farm.giant.deposit_paid', { rest: money(d.rest) }));
+        if (s.giant_quote.days) lines.push(tr('farm.giant.days', { n: s.giant_quote.days }));
+        lines.push(tr('farm.giant.approval'));
+        box.innerHTML = lines.map((l) => `<p>${l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))}</p>`).join('');
+        if (d && paid && !d.rest_paid_at) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'btn-primary mt-1 text-sm'; b.textContent = tr('farm.giant.pay_rest');
+            b.addEventListener('click', async () => {
+                b.disabled = true;
+                const url = `/farm/orders/${s.token}/rest`;
+                let r = await post(url, { expected: d.rest });
+                if (r.status === 402) r = await post(url, { expected: d.rest, card: 1 });      // the credit does not cover it: the card pays
+                const next = r.json as { checkout_url?: string; message?: string };
+                if (next.checkout_url) { location.href = next.checkout_url; return; }
+                if (r.ok) { state = r.json as unknown as FarmState; render(); return; }
+                b.disabled = false; box!.insertAdjacentHTML('beforeend', `<p class="text-xs text-danger"></p>`); box!.lastElementChild!.textContent = String(next.message ?? '');
+            });
+            box.appendChild(b);
+        }
+    };
+
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
@@ -1495,7 +1537,10 @@ export function bootFarmOrder(): void {
                 show(totalLine, totalLine.textContent !== '');
             }
             const payBtn = $('farm-pay-btn') as HTMLButtonElement;
-            const short = total() !== null ? Math.max(0, total()! - s.balance) : 0;
+            // a giant statue is paid by its deposit first (state.deposit): that is what the credit has to cover now
+            const dueNow = (): number | null => (total() !== null && s.deposit && !s.deposit.rest_paid_at && (s.status === 'awaiting_choices' || s.status === 'sliced') ? Math.min(s.deposit.amount, total()!) : total());
+            const short = dueNow() !== null ? Math.max(0, dueNow()! - s.balance) : 0;
+            renderGiantMoney(s);
             // what the card takes: the shortfall rounded up to whole crowns or euros, never under the gateway's smallest charge
             const need = short > 0.005 ? Math.max(Math.ceil(short), s.min_charge ?? 0) : 0;
             payBtn.dataset.need = need > 0 ? String(need) : '';

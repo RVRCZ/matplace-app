@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Generation\GenerationService;
+use App\Domain\Intake\IntakeDesign;
 use App\Domain\Tools\ModelRepair;
 use App\Domain\Tools\MoldGenerator;
 use App\Domain\Tools\ParametricGenerator;
@@ -150,8 +151,20 @@ class ToolsController extends Controller
     {
         return view('tools.part', [
             'config' => ConfigController::payload($materials, $converters),
-            'available' => \App\Domain\Intake\IntakeDesign::paramEnabled(),
-            'freeGuest' => \App\Domain\Intake\IntakeDesign::settings()['free_guest'],
+            'available' => IntakeDesign::paramEnabled(),
+            'freeGuest' => IntakeDesign::settings()['free_guest'],
+        ]);
+    }
+
+    /**
+     * The giant statue (docs/AW.md): a figure from a photo, a model file or an earlier design, up to three metres, cut into numbered pieces.
+     * The photo way needs the generator; the file and the earlier designs do not.
+     */
+    public function giant(GenerationService $generation, MaterialCatalog $materials, ConverterChain $converters): View
+    {
+        return view('tools.giant', [
+            'config' => ConfigController::payload($materials, $converters),
+            'generator' => $generation->enabled(),
         ]);
     }
 
