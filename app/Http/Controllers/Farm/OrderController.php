@@ -29,6 +29,7 @@ use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
+use App\Engines\Mesh\PreviewMesh;
 use App\Http\Controllers\Api\UploadController;
 use App\Http\Controllers\Controller;
 use App\Models\AnonymousSession;
@@ -45,6 +46,7 @@ use App\Models\User;
 use App\Support\Bots;
 use App\Support\Countries;
 use App\Support\Currency;
+use App\Support\MeshResponse;
 use App\Support\Money;
 use App\Support\Track;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -135,7 +137,7 @@ class OrderController extends Controller
             'calc' => $calc,
             'carry' => $carry,
             // no 3D preview of a designer's file that is not offered for download
-            'previewUrl' => $file && (! $card || $card->download_allowed || $request->user()?->isAdmin() || ($request->user() && $request->user()->id === $card->profile->user_id)) ? route('api.files.stl', $file) : null,
+            'previewUrl' => $file && (! $card || $card->download_allowed || $request->user()?->isAdmin() || ($request->user() && $request->user()->id === $card->profile->user_id)) ? route('api.files.view', $file) : null,
             'bed' => $this->orders->largestBed(),
             'settings' => $this->settings->all(),
             // a guest has no credit (null: the page offers the login instead)
@@ -1012,18 +1014,18 @@ class OrderController extends Controller
     }
 
     /** The model as it will be printed (repaired, scaled, turned): what the viewer shows. */
-    public function model(Request $request, FarmOrder $order): BinaryFileResponse
+    public function model(Request $request, FarmOrder $order, PreviewMesh $previews): BinaryFileResponse
     {
         $this->authorizeOrder($request, $order);
         abort_if($order->hidesModelFrom($request->user()), 403);
         $path = $order->absolutePrintStlPath() ?: $order->modelFile?->absoluteStlPath();
         abort_unless($path && is_file($path), 404);
 
-        return response()->file($path, ['Content-Type' => 'model/stl', 'Cache-Control' => 'private, max-age=60']);
+        return MeshResponse::make($request, $previews->of($path)['path'] ?? $path, maxAge: 60);
     }
 
     /** One part of an order printed by parts, as its own plate will print it (prepared: repaired, scaled, turned). */
-    public function partModel(Request $request, FarmOrder $order, string $part): BinaryFileResponse
+    public function partModel(Request $request, FarmOrder $order, string $part, PreviewMesh $previews): BinaryFileResponse
     {
         $this->authorizeOrder($request, $order);
         abort_if($order->hidesModelFrom($request->user()), 403);
@@ -1031,7 +1033,8 @@ class OrderController extends Controller
         $path = $plate ? $order->absolutePartStlPath($plate) : null;
         abort_unless($path, 404);
 
-        return response()->file($path, ['Content-Type' => 'model/stl', 'Cache-Control' => 'private, max-age=60']);
+        // all the parts together are about one light copy
+        return MeshResponse::make($request, $previews->of($path, [], intdiv((int) config('engines.mesh.preview_target'), max(1, count($order->partPlates()))))['path'] ?? $path, maxAge: 60);
     }
 
     /** Support structures of the slice, as line segments for the 3D preview. */
@@ -1354,7 +1357,7 @@ class OrderController extends Controller
             'copies' => (int) ($p['copies'] ?? $order->copies), 'minutes' => $p['minutes'] ?? null, 'grams' => $p['grams'] ?? null,
             // the part's own plate for the preview, in the colour of its spool (the design's colour until one is chosen)
             'spool_hex' => $partSpools->get($p['slot_id'] ?? 0)?->color?->hex,
-            'model_url' => $order->absolutePartStlPath($p) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.part_model', [$order, $p['part']]).'?v='.($order->updated_at?->timestamp ?? 0) : null,
+            'model_url' => $order->absolutePartStlPath($p) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.part_model', [$order, $p['part']]).'?v='.MeshResponse::version($order->absolutePartStlPath($p)) : null,
         ], $partPlates, array_keys($partPlates));
 
         return [
@@ -1489,7 +1492,7 @@ class OrderController extends Controller
             // a guest's order, or a guest looking at it: no credit (the card pays all of it)
             'balance' => $order->user && $request->user() ? $this->wallet->balance($request->user()->id === $order->user_id ? $request->user() : $order->user)->amount : 0.0,
             'guest' => $request->user() === null || $order->isGuest(),
-            'model_url' => ($order->absolutePrintStlPath() || $order->modelFile?->stl_path) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.model', $order).'?v='.($order->updated_at?->timestamp ?? 0) : null,
+            'model_url' => ($order->absolutePrintStlPath() || $order->modelFile?->stl_path) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.model', $order).'?v='.MeshResponse::version($order->absolutePrintStlPath() ?: $order->modelFile?->absoluteStlPath()) : null,
             'supports_url' => $order->absoluteSupportsPath() ? route('farm.orders.supports', $order).'?v='.($order->updated_at?->timestamp ?? 0) : null,
             'queue' => app(Dispatcher::class)->estimate($order, $this->settings),
             // the farm is paused and this order waits for its end (FarmState): the sentence the page says instead of start times

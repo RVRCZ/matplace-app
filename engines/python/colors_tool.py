@@ -254,16 +254,19 @@ def repaint(src, dst, p):
             if low.endswith(".model"):
                 text = data.decode("utf-8", "replace")
 
+                painted = {}   # one string sits on thousands of triangles (the flexi horse: 677 strings on a million)
+
                 def paint(m):
-                    t = _paint_tree(m.group(2))
                     changed[1] += 1
-                    if t is None:
-                        return ""
-                    new = _remap_tree(t, f)
-                    if new[0] == "leaf" and new[1] == 0:
+                    new = painted.get(m.group(2))
+                    if new is None:
+                        t = _paint_tree(m.group(2))
+                        t = None if t is None else _remap_tree(t, f)
+                        new = painted[m.group(2)] = "" if t is None or (t[0] == "leaf" and t[1] == 0) else _paint_string(t)
+                    if new == "":
                         return ""
                     changed[0] += 1
-                    return m.group(1) + '="' + _paint_string(new) + '"'
+                    return m.group(1) + '="' + new + '"'
 
                 text = re.sub(r'(paint_color|slic3rpe:mmu_segmentation)="([^"]*)"', paint, text)
                 if low == "3d/3dmodel.model":
@@ -321,6 +324,8 @@ class Model:
         self.volumes = {}       # object id -> [(first, last, extruder)]
         self.filaments = []     # hex per extruder (1-based)
         self.split = 0          # painted triangles the slicer subdivided
+        self.verts = None       # the build's corners in world space and the triangles between them (gather)
+        self.faces = None
         self.build = []         # (file, object id, transform)
 
 
@@ -380,6 +385,211 @@ def _settings(z, names, model):
             pass
 
 
+# A mesh the way the slicers write it: <vertex x y z/> and <triangle v1 v2 v3/> with a paint string or a material. Such text
+# is read with numpy alone (1.4 M triangles: about 2 s instead of 12 s of an XML tree, docs/AL.md §14.10); anything written
+# otherwise (an attribute unknown here, prefixes, comments) goes through the XML parser as before.
+_SPACE = b" \t\r\n"
+_VERTEX = ("x", "y", "z")
+_NO_COLOUR = ("p2", "p3", "paint_supports", "paint_seam", "paint_fuzzy_skin", "face_property", "slic3rpe:custom_supports", "slic3rpe:custom_seam", "slic3rpe:fuzzy_skin")
+_TRIANGLE = ("v1", "v2", "v3", "pid", "p1", "p2", "p3", "paint_color", "slic3rpe:mmu_segmentation") + _NO_COLOUR[2:]
+
+
+class Paint:
+    """What colours every triangle of a mesh: an index per triangle (`codes`) into its distinct (pid, p1, paint string)."""
+
+    def __init__(self, codes, kinds):
+        self.codes = codes
+        self.kinds = kinds
+
+    @staticmethod
+    def of(listed):
+        import numpy as np
+        index = {}
+        codes = np.fromiter((index.setdefault(k, len(index)) for k in listed), dtype=np.int64, count=len(listed))
+        return Paint(codes, list(index))
+
+
+def _attributes(body, tag, names):
+    """
+    The attributes of a block that holds nothing but <tag …/> elements: (elements, {name: (owner, start, length)}) with
+    the element every one belongs to and where its value lies. None when the block holds anything else.
+    """
+    import numpy as np
+    raw = np.frombuffer(body, dtype=np.uint8)
+    opens = np.flatnonzero(raw == ord("<"))
+    n = len(opens)
+    if n == 0 or body.count(b"<" + tag + b" ") != n or body.count(b"/>") != n or body.count(b">") != n:
+        return None
+    quotes = np.flatnonzero(raw == ord('"'))
+    start, end = quotes[::2] + 1, quotes[1::2]
+    if len(start) != len(end) or len(start) == 0 or start[0] < 4 or (raw[start - 2] != ord("=")).any():
+        return None
+    # a name is known by its last two letters; that they really are that name's says the count of the whole name
+    code = raw[start - 4].astype(np.uint16) * 256 + raw[start - 3]
+    seen = np.bincount(code, minlength=65536)
+    found, known, letters = {}, 0, n * (len(tag) + 3)
+    for name in names:
+        pair = (" " + name)[-2:]
+        pair = ord(pair[0]) * 256 + ord(pair[1])
+        whole = body.count(b" " + name.encode() + b'="') if seen[pair] else 0
+        if not whole:
+            continue
+        known += whole
+        letters += whole * (len(name) + 3)
+        if name in _NO_COLOUR:
+            continue
+        at = np.flatnonzero(code == pair)
+        if len(at) != whole:
+            return None
+        owner = np.arange(n) if whole == n else np.searchsorted(opens, start[at]) - 1
+        if whole == n and not ((start[at] > opens).all() and (start[at][:-1] < opens[1:]).all()):
+            return None
+        if owner[0] < 0 or (whole != n and (np.diff(owner) == 0).any()):
+            return None
+        found[name] = (owner, start[at], end[at] - start[at])
+    # nothing else in the block: every attribute is a known one and every other character is accounted for
+    if known != len(start) or len(body.translate(None, _SPACE)) - int((end - start).sum()) != letters:
+        return None
+    return n, found
+
+
+def _parse(body, start, length, whole):
+    """
+    The numbers at `start` (`length` characters each) as float64, or int64 when `whole`; exactly what float() and int() make
+    of them: up to 15 digits and no exponent are an integer divided by a power of ten (both exact), the rest goes one by one
+    through float(). None for an integer that is not plain digits.
+    """
+    import numpy as np
+    if len(length) and (int(length.min()) < 1 or int(length.max()) > 40):
+        return None
+    raw = np.frombuffer(body + b" " * 48, dtype=np.uint8)
+    result = np.empty(len(start), dtype=np.int64 if whole else np.float64)
+    for at in range(0, len(start), 200_000):
+        st, ln = start[at:at + 200_000], length[at:at + 200_000]
+        m = np.zeros(len(st), dtype=np.int64)
+        if whole:
+            if int(ln.max()) > 15:
+                return None
+            for k in range(int(ln.max())):
+                live = k < ln
+                d = raw[st + k] - ord("0")         # uint8: anything below "0" wraps far above 9
+                if (live & (d > 9)).any():
+                    return None
+                m = np.where(live, m * 10 + d, m)
+            result[at:at + len(st)] = m
+            continue
+        digits = np.zeros(len(st), dtype=np.int64)
+        frac = np.zeros(len(st), dtype=np.int64)
+        dot = np.zeros(len(st), dtype=bool)
+        odd = np.zeros(len(st), dtype=bool)
+        neg = raw[st] == ord("-")
+        for k in range(int(ln.max())):
+            live = k < ln
+            c = raw[st + k]
+            d = c - ord("0")
+            is_d = live & (d < 10) & (digits < 16)
+            m = np.where(is_d, m * 10 + d, m)
+            digits += is_d
+            frac += is_d & dot
+            is_dot = live & (c == ord("."))
+            odd |= (is_dot & dot) | (live & ~is_d & ~is_dot & ~((k == 0) & neg))
+            dot |= is_dot
+        odd |= (digits > 15) | (digits == 0)
+        v = m / np.power(10.0, frac)
+        v = np.where(neg, -v, v)
+        try:
+            for i in np.flatnonzero(odd):
+                v[i] = float(body[int(st[i]):int(st[i] + ln[i])])
+        except ValueError:
+            return None
+        result[at:at + len(st)] = v
+    return result
+
+
+def _strings(body, start, length):
+    """The distinct strings among those at `start` and which one each is."""
+    import numpy as np
+    raw = np.frombuffer(body + b" " * 8, dtype=np.uint8)
+    short = length <= 8
+    key = np.zeros(len(start), dtype=np.uint64)
+    for k in range(8):
+        key |= np.where(k < length, raw[start + k], 0).astype(np.uint64) << np.uint64(8 * k)
+    kinds, codes = [], np.zeros(len(start), dtype=np.int64)
+    if short.any():
+        values, inv = np.unique(key[short], return_inverse=True)
+        codes[short] = inv.reshape(-1)
+        kinds = [int(v).to_bytes(8, "little").rstrip(b"\0") for v in values]
+    index = {}
+    for i in np.flatnonzero(~short):
+        codes[i] = len(kinds) + index.setdefault(body[int(start[i]):int(start[i] + length[i])], len(index))
+    return kinds + list(index), codes
+
+
+def _plain_mesh(vb, tb):
+    """Vertices, triangles and paint of one mesh from the text of its two blocks; None when it is not in the plain form."""
+    import numpy as np
+    vs, ts = _attributes(vb, b"vertex", _VERTEX), _attributes(tb, b"triangle", _TRIANGLE)
+    if vs is None or ts is None:
+        return None
+    columns = []
+    for (n, found), body, names, whole in ((vs, vb, _VERTEX, False), (ts, tb, _TRIANGLE[:3], True)):
+        if any(x not in found or len(found[x][0]) != n for x in names):
+            return None
+        cols = [_parse(body, found[x][1], found[x][2], whole) for x in names]
+        if any(c is None for c in cols):
+            return None
+        columns.append(np.stack(cols, axis=1))
+    n, found = ts
+    codes, kinds = np.zeros(n, dtype=np.int64), [(None, None, None)]
+    if "paint_color" in found and "slic3rpe:mmu_segmentation" in found:
+        return None
+    for slot, name in ((0, "pid"), (1, "p1"), (2, "paint_color"), (2, "slic3rpe:mmu_segmentation")):
+        if name not in found:
+            continue
+        owner, start, length = found[name]
+        values, which = _strings(tb, start, length)
+        mine = np.zeros(n, dtype=np.int64)
+        mine[owner] = which + 1
+        both, inv = np.unique(codes * (len(values) + 1) + mine, return_inverse=True)
+        merged = []
+        for b in both:
+            old, v = divmod(int(b), len(values) + 1)
+            kind = list(kinds[old])
+            if v:
+                kind[slot] = values[v - 1].decode("utf-8", "replace")
+            merged.append(tuple(kind))
+        kinds, codes = merged, inv.reshape(-1)
+    return columns[0], columns[1], Paint(codes, kinds)
+
+
+def _take_meshes(raw):
+    """
+    The plain meshes of a model file's text, and the text without them: each is replaced by <vertices mp-fast="its
+    number"/> for the XML parser. A mesh that is not plain stays in the text.
+    """
+    if any(x in raw for x in (b"<!--", b"<![CDATA[", b"<!DOCTYPE", b"<!ENTITY")):
+        return raw, []
+    meshes, parts, at = [], [], 0
+    while True:
+        a = raw.find(b"<vertices>", at)
+        b = raw.find(b"</vertices>", a) if a >= 0 else -1
+        c = raw.find(b"<triangles>", b) if b >= 0 else -1
+        d = raw.find(b"</triangles>", c) if c >= 0 else -1
+        if d < 0:
+            break
+        mesh = _plain_mesh(raw[a + 10:b], raw[c + 11:d]) if not raw[b + 11:c].strip(_SPACE) else None
+        if mesh is None:
+            parts.append(raw[at:b + 11])
+            at = b + 11
+            continue
+        parts.append(raw[at:a])
+        parts.append(b'<vertices mp-fast="%d"/>' % len(meshes))
+        meshes.append(mesh)
+        at = d + 12
+    parts.append(raw[at:])
+    return b"".join(parts), meshes
+
+
 def _load_file(z, names, file, model, loaded):
     key = file.lstrip("/").lower()
     if key in loaded:
@@ -388,7 +598,9 @@ def _load_file(z, names, file, model, loaded):
     real = names.get(key)
     if not real:
         return
-    root = ET.fromstring(z.read(real))
+    text, plain = _take_meshes(z.read(real))
+    root = ET.fromstring(text)
+    del text
     res = root.find(CORE + "resources")
     if res is not None:
         for bm in res.findall(CORE + "basematerials"):
@@ -401,12 +613,15 @@ def _load_file(z, names, file, model, loaded):
             if mesh is not None:
                 vs = mesh.find(CORE + "vertices")
                 ts = mesh.find(CORE + "triangles")
-                V = [(float(v.get("x")), float(v.get("y")), float(v.get("z"))) for v in vs] if vs is not None else []
-                T, P = [], []
-                for t in (ts if ts is not None else []):
-                    T.append((int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))))
-                    P.append((t.get("pid"), t.get("p1"), t.get("paint_color") or t.get(SLIC3R + "mmu_segmentation")))
-                entry["mesh"] = (V, T, P)
+                if vs is not None and vs.get("mp-fast") is not None:
+                    entry["mesh"] = plain[int(vs.get("mp-fast"))]
+                else:
+                    V = [(float(v.get("x")), float(v.get("y")), float(v.get("z"))) for v in vs] if vs is not None else []
+                    T, P = [], []
+                    for t in (ts if ts is not None else []):
+                        T.append((int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))))
+                        P.append((t.get("pid"), t.get("p1"), t.get("paint_color") or t.get(SLIC3R + "mmu_segmentation")))
+                    entry["mesh"] = (V, T, Paint.of(P))
             comps = o.find(CORE + "components")
             if comps is not None:
                 entry["components"] = [((c.get(PROD + "path") or key).lstrip("/").lower(), c.get("objectid"), _transform(c.get("transform"))) for c in comps.findall(CORE + "component")]
@@ -442,6 +657,7 @@ def gather(model):
     """Every triangle of the build in world space with the index of its colour; the colours as (name, hex, extruder, sources)."""
     import numpy as np
     tris, keys = [], []
+    verts, faces, base_at = [], [], 0
     colors, index, sources = [], {}, []
 
     def key_id(k, name, hexv, extruder, source):
@@ -479,34 +695,45 @@ def gather(model):
         if "mesh" not in o:
             return
         V, T, P = o["mesh"]
-        if not T or not V:
+        if not len(T) or not len(V):
             return
         Va = _apply(tf, np.asarray(V, dtype=np.float64))
         F = np.asarray(T, dtype=np.int64)
         ok = (F >= 0).all(axis=1) & (F < len(Va)).all(axis=1)
         obj_key = filament(e, "objects") if e > 0 else (material(file, o["pid"], o.get("pindex") or 0, "materials") if o.get("pid") is not None else None)
         vols = model.volumes.get(oid, [])
-        ks = np.full(len(F), -1, dtype=np.int64)
-        for i, (pid, p1, paint) in enumerate(P):
+        # a triangle's colour depends on its (pid, p1, paint) and on the volume it lies in: one answer for each pair that
+        # occurs, in the order they first occur (the colours are numbered in that order)
+        vol = np.zeros(len(F), dtype=np.int64)
+        for i in range(len(vols), 0, -1):          # the first volume that holds a triangle wins
+            vol[max(0, vols[i - 1][0]):max(0, vols[i - 1][1] + 1)] = i
+        pair = P.codes * (len(vols) + 1) + vol
+        present, first, inv, count = np.unique(pair, return_index=True, return_inverse=True, return_counts=True)
+        answer = np.zeros(len(present), dtype=np.int64)
+        for j in np.argsort(first):
+            kind, v = divmod(int(present[j]), len(vols) + 1)
+            pid, p1, paint = P.kinds[kind]
             k = None
             if paint:
                 st, was_split = _paint_state(paint)
                 if was_split:
-                    model.split += 1
+                    model.split += int(count[j])
                 if st > 0:
                     k = filament(st, "paint")
             if k is None and p1 is not None:
                 k = material(file, pid if pid is not None else o.get("pid"), p1, "materials")
-            if k is None:
-                for a, b, ve in vols:
-                    if a <= i <= b:
-                        k = filament(ve, "objects")
-                        break
+            if k is None and v > 0:
+                k = filament(vols[v - 1][2], "objects")
             if k is None:
                 k = obj_key if obj_key is not None else key_id(("base",), "", BASE_HEX, None, "none")
-            ks[i] = k
+            answer[j] = k
+        ks = answer[inv.reshape(-1)]
         tris.append(Va[F[ok]])
         keys.append(ks[ok])
+        nonlocal base_at
+        verts.append(Va)
+        faces.append(F[ok] + base_at)
+        base_at += len(Va)
 
     for file, oid, tf in model.build:
         walk(file, oid, tf, 0)
@@ -515,6 +742,7 @@ def gather(model):
     tri = np.concatenate(tris)
     if len(tri) > MAX_TRIANGLES:
         raise Invalid("too_heavy", str(len(tri)))
+    model.verts, model.faces = np.concatenate(verts), np.concatenate(faces)   # the same triangles by the file's own corners
     return tri, np.concatenate(keys), colors, [sorted(s) for s in sources]
 
 
@@ -526,47 +754,80 @@ def as_mesh(tri):
     return m
 
 
-def describe(m, keys, colors, sources):
+def body_labels(V, F):
+    """
+    Which body every triangle belongs to: triangles that share an edge of exactly two, the corners joined by place (as
+    trimesh's merge_vertices and face_adjacency do it on all the corners of all the triangles, several times slower).
+    """
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    place = np.round(V * 1e8).astype(np.int64)
+    order = np.lexsort((place[:, 2], place[:, 1], place[:, 0]))
+    sorted_ = place[order]
+    fresh = np.ones(len(order), dtype=bool)
+    fresh[1:] = (sorted_[1:] != sorted_[:-1]).any(axis=1)
+    corner = np.empty(len(order), dtype=np.int64)
+    corner[order] = np.cumsum(fresh) - 1
+    F = corner[F]
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    key = e.min(axis=1) * (int(corner.max()) + 1) + e.max(axis=1)
+    by = np.argsort(key, kind="stable")
+    key = key[by]
+    starts = np.flatnonzero(np.concatenate(([True], key[1:] != key[:-1])))
+    two = starts[np.diff(np.append(starts, len(key))) == 2]
+    a, b = by[two] % len(F), by[two + 1] % len(F)
+    return connected_components(coo_matrix((np.ones(len(a), dtype=np.int8), (a, b)), shape=(len(F), len(F))), directed=False)[1].astype(np.int64)
+
+
+def face_areas(tri):
+    import numpy as np
+    return 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+
+
+def describe(face_area, keys, colors, sources):
     """The colours by area: name, hex, extruder, where they came from, triangles and share in per cent."""
     import numpy as np
-    areas = np.bincount(keys, weights=m.area_faces, minlength=len(colors))
+    areas = np.bincount(keys, weights=face_area, minlength=len(colors))
     counts = np.bincount(keys, minlength=len(colors))
     total = float(areas.sum()) or 1.0
     return [{"key": int(k), "name": colors[k][0], "hex": colors[k][1], "extruder": colors[k][2], "sources": sources[k], "triangles": int(counts[k]), "share": round(100.0 * float(areas[k]) / total, 1)}
             for k in np.argsort(-areas) if counts[k] > 0]
 
 
-def plan_merge(m, keys, found, merge_below=0.0, max_colors=MAX_COLORS):
+def plan_merge(labels, face_area, keys, found, merge_below=0.0, max_colors=MAX_COLORS):
     """
     Which colours print and which join the body they sit on: a colour under `merge_below` per cent of the area, and
     beyond the `max_colors` largest, takes the colour of its body (the largest kept colour on that body, else the largest
     kept colour of all). Returns the printed colour key of every face, the kept colours (largest first) and, per merged
-    colour, the kept colour most of its area went into.
+    colour, the kept colour most of its area went into. `labels()` tells the body of every face, asked only when needed.
     """
     import numpy as np
-    import trimesh
     kept = [c for c in found if c["share"] >= merge_below][:max_colors] or found[:1]
     keep = {c["key"] for c in kept}
     pk = keys.copy()
     into = {}
     if len(keep) == len(found):
         return pk, kept, into
-    labels = trimesh.graph.connected_component_labels(m.face_adjacency, node_count=len(m.faces))
-    areas = m.area_faces
+    labels = labels()
+    # the area of every colour on every body, then per body the largest kept one (the first of equals)
+    width = int(keys.max()) + 1
+    pairs, inv = np.unique(np.asarray(labels, dtype=np.int64) * width + keys, return_inverse=True)
+    inv = inv.reshape(-1)
+    area = np.bincount(inv, weights=face_area, minlength=len(pairs))
+    body, colour = pairs // width, pairs % width
+    is_kept = np.isin(colour, sorted(keep))
+    own = np.full(int(body.max()) + 1, kept[0]["key"], dtype=np.int64)
+    best = np.flatnonzero(is_kept)
+    best = best[np.lexsort((colour[best], -area[best], body[best]))]
+    lead, at = np.unique(body[best], return_index=True)
+    own[lead] = colour[best[at]]
+    to = np.where(is_kept, colour, own[body])
+    pk = to[inv]
     gone_area = {}
-    for body in np.unique(labels):
-        fi = np.flatnonzero(labels == body)
-        bk = keys[fi]
-        present = [int(k) for k in np.unique(bk) if int(k) in keep]
-        own = max(present, key=lambda k: areas[fi[bk == k]].sum()) if present else kept[0]["key"]
-        for k in np.unique(bk):
-            k = int(k)
-            if k in keep:
-                continue
-            sel = fi[bk == k]
-            pk[sel] = own
-            gone_area.setdefault(k, {}).setdefault(own, 0.0)
-            gone_area[k][own] += float(areas[sel].sum())
+    for i in np.flatnonzero(~is_kept):
+        by = gone_area.setdefault(int(colour[i]), {})
+        by[int(to[i])] = by.get(int(to[i]), 0.0) + float(area[i])
     for k, by in gone_area.items():
         into[k] = max(by.items(), key=lambda kv: kv[1])[0]
     return pk, kept, into
@@ -596,19 +857,24 @@ def upload(src, stl, p):
     printed colours or more, the converted STL `stl` is written again with the same triangles ordered by printed colour,
     so the viewer paints the ranges in `groups` (when the converter's STL is not the same mesh - another unit, another
     count - it is left as it is and `groups` is null). `layers` says in how many 0.2 mm layers 2, 3, 4 colours meet: the
-    calculator's estimate of the colour changes.
+    calculator's estimate of the colour changes. With `stl` the file `stl` is written here first (the 3MF is then read
+    once, not by the PHP converter and again here).
     """
     import numpy as np
     merge_below = float(p.get("merge_below", 1.0))
     max_colors = int(p.get("max_colors", 4))
+    from art_tool import write_stl
     model = read_3mf(src)
     tri, keys, names, sources = gather(model)
-    m = as_mesh(tri)
-    found = describe(m, keys, names, sources)
-    base = {"ok": True, "triangles": int(len(tri)), "split_triangles": int(model.split), "found": len(found)}
+    if p.get("stl"):
+        # the converter's work, done here from the same reading of the file: every triangle of the build as it stands in it
+        write_stl(stl, np.asarray(tri, dtype=np.float32))
+    area = face_areas(tri)
+    found = describe(area, keys, names, sources)
+    base = {"ok": True, "triangles": int(len(tri)), "split_triangles": int(model.split), "found": len(found), "stl": bool(p.get("stl"))}
     if len(found) < 2:
         out(dict(base, has_colors=False, colors=[{"hex": c["hex"], "share": round(c["share"] / 100.0, 4), "merged": False} for c in found], groups=None, count=len(found)))
-    pk, kept, into = plan_merge(m, keys, found, merge_below, max_colors)
+    pk, kept, into = plan_merge(lambda: body_labels(model.verts, model.faces), area, keys, found, merge_below, max_colors)
     kept_keys = {c["key"] for c in kept}
     hexes = {c["key"]: c["hex"] for c in found}
     colors_ = []
@@ -640,9 +906,7 @@ def upload(src, stl, p):
         sel = r == i
         if not sel.any():
             continue
-        diff = np.zeros(nl + 1, dtype=np.int64)
-        np.add.at(diff, zmin[sel], 1)
-        np.add.at(diff, zmax[sel] + 1, -1)
+        diff = np.bincount(zmin[sel], minlength=nl + 1) - np.bincount(zmax[sel] + 1, minlength=nl + 1)
         present[i] = np.cumsum(diff)[:nl] > 0
     per_layer = present.sum(axis=0)
     layers = {str(k): int((per_layer == k).sum()) for k in range(2, len(kept) + 1)}
@@ -652,7 +916,6 @@ def upload(src, stl, p):
         n, lo, hi = head
         tlo, thi = tri.reshape(-1, 3).min(axis=0), tri.reshape(-1, 3).max(axis=0)
         if n == len(tri) and float(np.abs(lo - tlo).max()) < 0.05 and float(np.abs(hi - thi).max()) < 0.05:
-            from art_tool import write_stl
             tmp = stl + ".colors.tmp"
             write_stl(tmp, np.asarray(tri[order], dtype=np.float32))
             os.replace(tmp, stl)
@@ -669,7 +932,7 @@ def analyse(src, p):
     model = read_3mf(src)
     tri, keys, colors, sources = gather(model)
     m = as_mesh(tri)
-    found = describe(m, keys, colors, sources)
+    found = describe(m.area_faces, keys, colors, sources)
     lo, hi = tri.reshape(-1, 3).min(axis=0), tri.reshape(-1, 3).max(axis=0)
     out({"ok": True, "bbox": {"x": round(float(hi[0] - lo[0]), 2), "y": round(float(hi[1] - lo[1]), 2), "z": round(float(hi[2] - lo[2]), 2)}, "triangles": int(len(tri)),
          "colors": found, "has_colors": len(found) > 1, "not_3mf": False, "split_triangles": int(model.split), "fits": True, "planes": None, "pieces": len(found), "too_many": False, "repaired": False})
@@ -798,13 +1061,13 @@ def colors(src, dst, p, parts_dir, stage=lambda d, n: None):
     model = read_3mf(src)
     tri, keys, names, sources = gather(model)
     m = as_mesh(tri)
-    found = describe(m, keys, names, sources)
+    found = describe(m.area_faces, keys, names, sources)
     if len(found) < 2:
         raise Invalid("no_colors")
     notes = {"depth": depth, "split_triangles": int(model.split), "warnings": [], "shells": 0, "inlays": 0, "bases": 0, "triangles_in": int(len(tri))}
     if p.get("merge_below") is not None or p.get("max_colors") is not None:
         # an uploaded 3MF printed by the farm (docs/AL.md §14): the small colours join their body, as the upload's analysis said
-        keys, found, into = plan_merge(m, keys, found, float(p.get("merge_below") or 0.0), int(p.get("max_colors") or MAX_COLORS))
+        keys, found, into = plan_merge(lambda: trimesh.graph.connected_component_labels(m.face_adjacency, node_count=len(m.faces)), m.area_faces, keys, found, float(p.get("merge_below") or 0.0), int(p.get("max_colors") or MAX_COLORS))
         notes["merged"] = len(into)
         if len(found) < 2:
             raise Invalid("no_colors")

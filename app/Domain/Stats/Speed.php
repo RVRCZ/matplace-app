@@ -17,7 +17,7 @@ final class Speed
 {
     /** The steps worth a row, in the order the work goes through them; the rest of the keys are notes. */
     public const PHASES = [
-        'files' => ['queue', 'convert', 'analyse'],
+        'files' => ['queue', 'colors', 'convert', 'analyse'],
         'calculations' => ['wait', 'queue', 'mesh', 'slice1', 'slice2', 'parse', 'price', 'total'],
         'farm' => ['wait', 'queue', 'prepare', 'layout', 'mesh', 'slice1', 'slice2', 'parse', 'rest_slice', 'post', 'price', 'total', 'to_sliced'],
     ];

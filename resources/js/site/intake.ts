@@ -115,7 +115,8 @@ export function bootIntake(): void {
     const busy = (on: boolean): void => {
         submit.disabled = on;
         submit.setAttribute('aria-busy', on ? 'true' : 'false');
-        hint.textContent = on ? t('router.sending') : t('router.submit.hint');
+        // a model is only sent (and may be tens of MB); a photo and words are also looked at
+        hint.textContent = !on ? t('router.submit.hint') : picked?.kind === 'model' ? t('router.sending_file', { name: picked.file.name }) : t('router.sending');
     };
     /** The design opens by itself: the tool with the wish filled in, the free design, the calculator with the file. The button stays busy until the page goes. */
     let leaving = false;
@@ -130,6 +131,23 @@ export function bootIntake(): void {
     };
     // back from the page that opened (the browser's own Back keeps this page as it was): the form works again
     window.addEventListener('pageshow', (e) => { if (e.persisted && leaving) { leaving = false; hint.classList.remove('font-semibold', 'text-ink'); busy(false); } });
+
+    /** A POST that says how much of it is already sent (fetch cannot). Rejects without a connection, like fetch. */
+    const send = (url: string, body: FormData, on: (share: number) => void): Promise<{ status: number; ok: boolean; json: unknown }> => new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-CSRF-TOKEN', csrf());
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) on(e.loaded / e.total); };
+        xhr.onload = () => {
+            let json: unknown = {};
+            try { json = JSON.parse(xhr.responseText) ?? {}; } catch { json = {}; }
+            resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json });
+        };
+        xhr.onerror = () => reject(new Error('network'));
+        xhr.onabort = () => reject(new Error('network'));
+        xhr.send(body);
+    });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -161,8 +179,12 @@ export function bootIntake(): void {
             } else if (picked?.kind === 'model') {
                 body.append('model', picked.file, picked.file.name);
             }
-            const res = await fetch(form.dataset.url ?? '/intake', { method: 'POST', credentials: 'same-origin', body, headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf() } });
-            const answer = await res.json().catch(() => ({})) as Partial<Decision> & { message?: string; errors?: Record<string, string[]> };
+            const name = picked?.kind === 'model' ? picked.file.name : null;
+            const res = await send(form.dataset.url ?? '/intake', body, (share) => {
+                // all of it sent: the server is storing it and answering
+                if (name) hint.textContent = share < 1 ? t('router.sending_pct', { name, n: Math.floor(share * 100) }) : t('router.sending_file', { name });
+            });
+            const answer = res.json as Partial<Decision> & { message?: string; errors?: Record<string, string[]> };
             if (res.status === 429) { say(t('router.too_many')); return; }
             if (res.status === 422) { say(Object.values(answer.errors ?? {})[0]?.[0] ?? answer.message ?? t('router.error')); return; }
             if (!res.ok || !answer.token) { say(t('router.error')); return; }

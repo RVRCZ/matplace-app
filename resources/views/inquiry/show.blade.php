@@ -20,7 +20,7 @@
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 @if($inquiry->kind === 'spare_part')@include('inquiry.spare_details')@endif
                 @if($inquiry->modelFile && $inquiry->modelFile->isReady())
-                    <canvas class="mini-viewer block h-64 w-full touch-none" data-stl="{{ route('api.files.stl', $inquiry->modelFile->uuid) }}"></canvas>
+                    <canvas class="mini-viewer block h-64 w-full touch-none" data-stl="{{ route('api.files.view', $inquiry->modelFile->uuid) }}"></canvas>
                 @endif
                 <div class="p-4 text-sm">
                     @if($inquiry->summary)

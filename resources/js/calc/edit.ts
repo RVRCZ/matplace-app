@@ -198,7 +198,7 @@ export function bootEdit(stage: Stage): void {
         stage.status({ bbox: info.bbox });
         if (info.stl_url) {
             try {
-                modelGeom = await loadGeometryFromUrl(info.stl_url);
+                modelGeom = await loadGeometryFromUrl(info.view_url ?? info.stl_url);
                 stage.show(modelGeom.clone(), { kind: null });
             } catch { modelGeom = null; }
         }

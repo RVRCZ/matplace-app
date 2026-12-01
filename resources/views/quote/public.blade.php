@@ -10,7 +10,7 @@
     <div class="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
         <div class="card overflow-hidden">
             @if($quote->modelFile && $quote->modelFile->isReady())
-                <canvas id="quote-viewer" data-stl="{{ route('api.files.stl', $quote->modelFile->uuid) }}" class="block h-[40vh] w-full touch-none lg:h-[60vh]" role="img" aria-label="{{ __('param.viewer') }}"></canvas>
+                <canvas id="quote-viewer" data-stl="{{ route('api.files.view', $quote->modelFile->uuid) }}" class="block h-[40vh] w-full touch-none lg:h-[60vh]" role="img" aria-label="{{ __('param.viewer') }}"></canvas>
             @else
                 <div class="flex h-64 items-center justify-center text-muted">{{ $quote->title ?? '—' }}</div>
             @endif

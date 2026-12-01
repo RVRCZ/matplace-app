@@ -2210,6 +2210,54 @@ Testy: `ThreeMfColorsTest` (4 kusy = 2 × 4 položky projektu v mřížce 2 × 2
 zbytkem, ruční stroj → `painted_one_plate` s důvodem, nabídka a přepnutí na jednobarevně, kalkulace výměny na
 podložku), Orca přejímka volitelně (`ORCA_LOCAL`, `TURTLE_3MF`).
 
+### 14.10 Rychlé čtení malovaného 3MF (1. 12. 2026, feature/upload-speed)
+
+Roman 1. 12.: `flexihorse_keychain_multicolor.3mf` z hlavní strany čekal 44 s, než se otevřela zakázka (soubory 1705/1706:
+1 422 344 trojúhelníků, z toho 1 001 937 malovaných, jen 677 různých zápisů barvy; převod 9,1 s, barvy 28 s, rozbor 3,8 s).
+
+- **3MF se čte jednou.** Dřív ho četl PHP převod a pak znovu `colors_tool.py`. Teď `colors_tool.py upload` s `stl: true`
+  zapíše i STL (`PaintedColors::read(…, convert: true)`, `timings.convert = "colors"`, bez `convert_s`). Co nástroj nepřečte
+  (vadné XML, přes 2 mil. trojúhelníků, pád), jde přes `ThreeMfConverter` jako dosud, jednobarevně.
+- **Síť v běžném zápisu čte numpy** (`_take_meshes`, `_plain_mesh`): hodnoty atributů najde podle uvozovek, čísla složí
+  vektorově (do 15 číslic bez exponentu přesně jako `float()`, zbytek přes `float()`), na pořadí atributů nezáleží. Blok, kde
+  je cokoli navíc (neznámý atribut, komentář, prefix, text), zůstane v XML a čte ho `ElementTree` jako dosud.
+- **Barva se počítá po různých zápisech**, ne po trojúhelnících (`Paint`: index do různých `(pid, p1, paint)`), stejně
+  `repaint` pro Orcu. Tělesa se při slučování barev hledají nad rohy souboru (`body_labels`), slučování bez smyčky přes tělesa;
+  `trimesh` se při nahrání už nenačítá.
+- **Čísla (PC Romana, stejný soubor):** krok barev 18,1–22,9 s → **4,6–6,0 s včetně zápisu STL** (podle vytížení PC), se
+  slučováním barev 19,0–25,4 → 5,9 s. Server je pomalejší (28 s tam, kde PC 18–23 s); čas na serveru ukáže až nasazení
+  (`timings.colors_s`, /admin/stats/speed má nový řádek „čtení 3MF a jeho barev“).
+- **Stejný výsledek:** `painted-golden.json` = odpovědi nástroje před změnou (4d7d9ee4) na třech souborech a třech nastaveních;
+  `painted-forms.3mf` má všechny způsoby zápisu (dělené trojúhelníky, materiály, Prusa segmentace s volumes, exponenty, chybějící
+  roh, komentář). Jediný rozdíl proti dřívějšku: těleso, jehož vrcholy mají jiné pořadí atributů než x, y, z, PHP převod
+  ztrácel; teď v STL je.
+- **Testy:** `ThreeMfColorsTest` (+3), `HomeFileToOrderTest` (stránka čekání).
+
+### 14.11 Odlehčený náhled velkého modelu (1. 12. 2026, feature/upload-speed)
+
+Po otevření zakázky stahoval prohlížeč `pieces.stl` koně (71 MB, po síti 31 MB) a parsoval 1,42 mil. trojúhelníků: druhé
+dlouhé čekání.
+
+- **Co to je.** Nad `engines.mesh.preview_above` (300 000, env `MESH_PREVIEW_ABOVE`, 0 = vypnuto) vidí stránky kopii o zhruba
+  `preview_target` (150 000) trojúhelnících: `App\Engines\Mesh\PreviewMesh` + `engines/python/preview_tool.py`. Řez, cena,
+  tisk, stažení a `groups` souboru dál berou originál. `MeshDecimator` na to nejde: hlídá tisknutelnost (minuta) a nepamatuje
+  si, která barva patří kterému trojúhelníku.
+- **Jak.** Slučování hran (`fast_simplification`, na serveru 0.2.0), sled sloučení převedený na trojúhelníky: zbylé jsou ve
+  stejném pořadí, takže rozsahy barev se jen přepočtou. Bez knihovny (místní PC) mřížka; ta je na okrajích barev hrubší.
+  Kraj modelu zůstává na jeho obálce. Kůň: 4,2 s, 7,2 MB, zabalené 3,4 MB; kachna 1,9 mil.: 6,1 s.
+- **Kde.** `api.files.view` (`view_url` v popisu souboru, rozsahy v `X-Groups`), `pieces.stl` (`X-Pieces`), model a díly zakázky.
+  Používá je stránka zakázky, kalkulace, řezací nástroje (náhled nahraného modelu), poptávky, nabídka, miniatury účtu.
+  **Ne** návrhy našich nástrojů (`origin` tool: barvy a plošky podle čísel trojúhelníků), vybarvování a forma.
+- **Kdy.** Hned po zpracování souboru (`ProcessModelFile`, až po „ready“, nikdo na ni nečeká), u starších souborů a podložek
+  zakázek při prvním pohledu (zámek, druhý požadavek počká). Složka `storage/app/preview-cache`, klíč cesta + velikost + čas,
+  po 14 dnech bez pohledu se smaže. Když nejde vyrobit, ukáže se originál a znovu se to nezkouší.
+- **Mezipaměť prohlížeče** (`App\Support\MeshResponse`): ETag (304 bez dat i po zabalení nginxem), `private` (dosud šlo
+  ven `public`, i když kód psal `private`: `BinaryFileResponse` je veřejná sama od sebe), adresa s `?v=` platí týden. `?v=` modelu
+  zakázky je podle souboru, ne podle času zakázky, takže každá změna zakázky už model nestahuje znovu.
+- **Průběh:** `X-Mesh-Bytes` (délka zabalené odpovědi není známá) → na plátně stránky zakázky „Připravuji náhled modelu…“ a
+  „Načítám model: 2,1 z 7,2 MB“ (`farm.ts meshNote`, až po půl vteřině).
+- **Testy:** `PreviewMeshTest` (6), s knihovnou i bez ní.
+
 ### 14.9 Texty stránky u více kusů, nabídka cívek, náhled (29. 10. 2026, fix/painted-copies-texts)
 
 Na produkci prošlo 12 i 13 želv (zakázky CrchUrse…, tGJpKmB4…; Orca 2.4 na serveru vzala 12 instancí, 4 × 3, 570 min,

@@ -47,6 +47,22 @@
         @include('calculator.home')
     @endif
 
+    {{-- a 3D file from the home page on its way straight to the order (`go=1`, docs/AN.md §27.3, calculator.ts GoPanel): what is
+         being done, so nobody leaves; the calculator itself shows only when the order cannot be made or the visitor asks for it --}}
+    <section id="go-panel" class="mx-auto mt-4 hidden max-w-xl scroll-mt-24 rounded-2xl border border-line bg-white p-5 sm:p-6" data-read="{{ __('go.step.read') }}" data-read-painted="{{ __('go.step.read_3mf') }}" data-eta="{{ __('go.eta') }}" data-soon="{{ __('go.soon') }}">
+        <h2 class="text-xl font-extrabold leading-tight text-ink">{{ __('go.title') }}</h2>
+        <p class="mt-1 truncate text-sm text-muted" data-go-name></p>
+        <div class="mt-4 h-2 overflow-hidden rounded-full bg-studio" aria-hidden="true"><div data-go-bar class="h-full rounded-full bg-action transition-[width] duration-700 ease-out" style="width:8%"></div></div>
+        <ol class="mt-4 grid gap-2 text-sm text-slate-500" aria-live="polite">
+            @foreach(['sent', 'read', 'analyse', 'order'] as $step)
+                <li data-go-step="{{ $step }}" class="flex items-center gap-2"><span data-go-mark class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-line"></span><span data-go-text>{{ __('go.step.'.$step) }}</span></li>
+            @endforeach
+        </ol>
+        <p class="mt-4 min-h-5 text-sm font-semibold text-ink" data-go-eta></p>
+        <p class="mt-1 text-sm text-muted">{{ __('go.note') }}</p>
+        <p class="mt-2"><button type="button" id="go-stay" class="text-sm font-semibold text-action-dark underline underline-offset-2">{{ __('go.stay') }}</button></p>
+    </section>
+
     {{-- ── Result: viewer + controls + price ─────────────────────────── --}}
     <section id="result" class="hidden">
         {{-- from lg the grid fills the window under the header (stick-fit, --fit-top from calculator.ts showResult): the viewer
