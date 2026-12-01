@@ -552,7 +552,7 @@ class HomeCreateDirectTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin)->get('/admin/intake/design')->assertOk()->assertSee('Volný návrh z úvodní strany')->assertSee('name="free_guest"', false)->assertSee('name="price"', false);
         $this->actingAs($admin)->post('/admin/intake/design', ['enabled' => '0', 'free_guest' => 7, 'free_user' => 3, 'price' => '', 'per_day' => 40, 'direct_confidence' => 0.7])->assertRedirect('/admin/intake/design');
-        $this->assertSame(['enabled' => false, 'free_guest' => 7, 'free_user' => 3, 'price' => null, 'per_day' => 40, 'direct_confidence' => 0.7], array_diff_key(IntakeDesign::settings(), ['target_mm' => 1]));
+        $this->assertSame(['enabled' => false, 'param_enabled' => false, 'free_guest' => 7, 'free_user' => 3, 'price' => null, 'per_day' => 40, 'direct_confidence' => 0.7], array_diff_key(IntakeDesign::settings(), ['target_mm' => 1]));
         $this->actingAs($admin)->post('/admin/intake/design', ['enabled' => '1', 'free_guest' => 10, 'free_user' => 10, 'price' => '19.5', 'per_day' => 100, 'direct_confidence' => 0.6])->assertRedirect();
         $this->assertSame(19.5, IntakeDesign::settings()['price']);
         $this->assertTrue(IntakeDesign::settings()['enabled']);
