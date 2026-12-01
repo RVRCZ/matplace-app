@@ -146,7 +146,8 @@ final class OrderService
             'strength' => $this->knownStrength($strength),
             'supports' => $supports === 'off' ? 'off' : 'auto',
             'copies' => $giant ? 1 : max(1, min(PlateLayout::MAX_COPIES, $copies)),
-            'plates' => $partPlates ? count($partPlates) : 1,
+            // a giant statue knows its plates from the start (one per piece); every other order gets them from the slice, as before
+            'plates' => $giant ? max(1, count($partPlates)) : ($replace?->plates ?? 1),
             'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0,
             'scale' => round($scale, 3),
             'farm_material_id' => $material->id,
@@ -330,6 +331,14 @@ final class OrderService
         $restart = $order->sliceRestartable();
         if ((! in_array($order->status, [FarmOrder::STATUS_SLICED, FarmOrder::STATUS_FAILED], true) && ! $first && ! $restart) || $order->paid_at !== null) {
             throw new FarmRefusal('locked');
+        }
+        // a giant statue is one statue, cut for its size and printed by its pieces (docs/AW.md): its parts, copies, size and unit
+        // are no choices of the order page – more copies or another size are refused, the parts stay as the cut made them
+        if ($order->isGiant()) {
+            if (($copies !== null && $copies > 1) || ($scale !== null && abs($scale - 1.0) > 0.0001) || ($unit !== null && $unit !== 'mm')) {
+                throw new FarmRefusal('giant_one');
+            }
+            $byParts = null;
         }
         // priced before the slice (docs/AN.md §27): the choices are only kept and priced again, nothing is sliced, so
         // neither the closed farm nor the daily limit has a say here (the payment asks the farm)

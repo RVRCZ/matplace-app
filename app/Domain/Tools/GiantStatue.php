@@ -28,10 +28,10 @@ final class GiantStatue
     /** The tool's own key: the cut file is a life_size file marked `giant` in tool_params. */
     public const ORIGIN_REF = 'life_size';
 
-    /** Cuts a visitor may start in a day: a guest, an account. */
-    public const CUTS_GUEST = 3;
+    /** Cuts a visitor may start in a day (the first cut runs on the first model, every move of the slider is another): a guest, an account; config farm.giant.cuts_* overrides. */
+    public const CUTS_GUEST = 5;
 
-    public const CUTS_USER = 10;
+    public const CUTS_USER = 15;
 
     public function __construct(private readonly OrderService $orders, private readonly FarmSettings $settings, private readonly PreSliceQuote $quotes) {}
 
@@ -161,7 +161,9 @@ final class GiantStatue
         $parts = max(1, min((int) $plan['parts_max'], (int) round($plan['parts_max'] * min(1.0, 0.25 + 2 * $fill))));
         $cell = [$box[0] / $plan['cells'][0], $box[1] / $plan['cells'][1], $box[2] / $plan['cells'][2]];
         $each = $grams / $parts;
-        $minutes = PreSliceQuote::minutes($each, min($cell), $area / $parts / 100, 0.5, PreSliceQuote::family($printer), 'standard') * $parts;
+        // the same floor by the nozzle's throughput as the fixed price of a piece has (PreSliceQuote::partRows): the range must not promise less than the cut
+        $floor = $each / max(1.0, (float) config('farm.giant.g_per_hour', 40)) * 60;
+        $minutes = max(PreSliceQuote::minutes($each, min($cell), $area / $parts / 100, 0.5, PreSliceQuote::family($printer), 'standard'), $floor) * $parts;
         $machines = $this->orders->giantMachines(null, null, (string) $material->code);
         $low = $this->orders->priceOfEstimate((int) round($minutes * 0.85), $grams * 0.85, $printer, $material, true);
         $high = $this->orders->priceOfEstimate((int) round($minutes * 1.3), $grams * 1.3, $printer, $material, true);
@@ -208,7 +210,7 @@ final class GiantStatue
     {
         $who = $user ? 'u'.$user->id : 's'.($session?->id ?? 'x');
         $key = 'giant:cuts:'.$who.':'.now()->format('Ymd');
-        $limit = $user ? self::CUTS_USER : self::CUTS_GUEST;
+        $limit = $user ? (int) config('farm.giant.cuts_user', self::CUTS_USER) : (int) config('farm.giant.cuts_guest', self::CUTS_GUEST);
         $n = (int) Cache::get($key, 0);
         if ($n >= $limit) {
             return false;

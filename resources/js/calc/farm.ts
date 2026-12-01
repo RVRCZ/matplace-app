@@ -1449,6 +1449,8 @@ export function bootFarmOrder(): void {
         document.querySelectorAll<HTMLElement>('#farm-presets [data-group]').forEach((g) => g.querySelectorAll<HTMLElement>('.seg').forEach((b) => b.classList.toggle('seg-on', b.dataset.value === String(wanted[g.dataset.group as 'quality' | 'strength' | 'supports']))));
         ($('farm-unit') as HTMLSelectElement).value = wanted.unit;
         renderSizeInputs();
+        // a giant statue (docs/AW.md) is one statue cut for its size: its unit, size and number of copies are not choices here (the server refuses them too)
+        ['farm-unit', 'farm-size-x', 'farm-size-y', 'farm-size-z', 'farm-copies'].forEach((id) => { const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null; if (el) el.disabled = !!s.giant_quote; });
         const copiesInput = $<HTMLInputElement>('farm-copies');
         if (copiesInput && document.activeElement !== copiesInput) copiesInput.value = String(wanted.copies);
         const copiesNote = $('farm-copies-note');
@@ -1469,7 +1471,8 @@ export function bootFarmOrder(): void {
         if (adv && Object.keys(wanted.settings).length && !adv.open) adv.open = true;
         const partsBox = $('farm-by-parts-box');
         if (partsBox) {
-            const many = !!s.choosing && (s.part_count ?? 0) >= 2;
+            // a giant statue's pieces are its nature, not a choice: no "by parts" box for it (docs/AW.md)
+            const many = !!s.choosing && (s.part_count ?? 0) >= 2 && !s.giant_quote;
             partsBox.classList.toggle('hidden', !many); partsBox.classList.toggle('flex', many);
             ($('farm-by-parts') as HTMLInputElement).checked = wanted.by_parts;
             const over = $('farm-colors-over');

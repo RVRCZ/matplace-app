@@ -30,8 +30,9 @@ zbytek před odesláním. Zaplacená zakázka čeká na schválení obsluhou.
   půl délky kolíku + 1 mm, `COLLAR_DEEP` = 13 mm × průměr/6).
 - **Podstavec** `base = plate`: disk Ø max(300 mm, úhlopříčka půdorysu × 1,15), výška 30 mm, figura 0,5 mm zapuštěná; pak vyduté a řezané (spodní díly plní písek).
 - **Rozpětí před řezem** (`GiantStatue::range`): gramy = povrch souboru × měřítko² × stěna × hustota druhu × `fill_factor` (nejvýš objem), rozpětí ×0,85 … ×1,3;
-  počet dílů odhad = buňky plánu × min(1, 0,25 + 2 × zaplnění boxu); minuty = vzorec jednoho průměrného dílu × počet; cena = `OrderService::priceOfEstimate` (stejná
-  funkce `priceFor` jako zakázka, balné v řádku fixed).
+  počet dílů odhad = buňky plánu × min(1, 0,25 + 2 × zaplnění boxu); minuty = max(vzorec jednoho průměrného dílu, gramy dílu / `g_per_hour` × 60) × počet
+  (stejné dno propustnosti jako pevná cena, aby rozpětí neslibovalo méně než řez); cena = `OrderService::priceOfEstimate` (stejná funkce `priceFor` jako
+  zakázka, balné v řádku fixed).
 - **Pevná cena po řezu**: gramy dílu = `volume_mm3 / 1000 × hustota druhu × fill_factor`; minuty dílu = `max(PreSliceQuote::minutes(...), gramy / g_per_hour × 60)`.
   **`g_per_hour` = 40 je zástupná hodnota**, dokud první skutečný tisk sochy nezměří propustnost (zkušební tisk určí Roman). Důvod: fitovaný vzorec je kalibrovaný
   na dílech desítek až stovek gramů, u kilogramových dílů vychází ~60 g/h, na trysku 0,4 mm moc rychle.
@@ -39,6 +40,8 @@ zbytek před odesláním. Zaplacená zakázka čeká na schválení obsluhou.
   největší díl (`fits`) a drží cívku zvolené barvy (před volbou barvy: kteréhokoli druhu zvoleného plastu), omezený `farm.giant.max_printers` (> 0) a `farm.giant.days_machines`
   (jen strop, nikdy ne samo číslo). Příklad: 38 kg = 950 strojových hodin, na 10 strojích asi 4 dny, na 2 asi 20 dnů.
 - **Záloha**: když `print_total` (v Kč) ≥ `giant_deposit_from` (nastavení, 0 = nikdy): `amount = ceil(total × 0,6)`, `rest = total − amount`. `expected_total` první platby je celková cena.
+- **Stránka zakázky nemůže řez odvolat**: `OrderService::reslice` u giant ignoruje `by_parts` a odmítne (`giant_one`) kusy > 1, jiné měřítko i jinou jednotku;
+  `farm.ts` box „po dílech“ neukazuje a pole jednotky, rozměrů a kusů má vypnutá (`state.giant_quote`).
 - **Doprava**: do `parcel_max_kg` (15 kg) balík nebo vyzvednutí, výš paleta (text, doprava sama je kolo 2). Balné = krabice (po 10 kg) × 60 Kč v řádku fixed.
 
 ## 4. API
@@ -57,8 +60,11 @@ Podložka řezu jediné místo `GiantStatue::bed()`: stroj z nastavení `giant_b
 | 2 m | 14 | 24 s |
 | 3 m (podložka 400 × 400 × 420, `max_parts` zvednuté na 300, aby řez prošel) | 72 | 30 s |
 
-Mřížka vyduťování má od 1 m 600 buněk na delší straně (`GRID_CELLS_BIG`). Pod 2 minuty s velkou rezervou. Vlastní postava s rozpaženýma rukama 3,4 m široká při výšce 3 m by
-přes 99 dílů, stránka to řekne hned („Snižte výšku“).
+Mřížka vyduťování má od 1 m 600 buněk na delší straně (`GRID_CELLS_BIG`), ale nejvýš `MAX_GRID_CELLS` = 40 mil. buněk v celém boxu (rozteč podle toho roste;
+vzdálenostní transformace nad ní bere kolem 1 GB; server má 16 GB a dva pracovníky fronty). Pod 2 minuty s velkou rezervou. Vlastní postava s rozpaženýma
+rukama 3,4 m široká při výšce 3 m by měla přes 99 dílů, stránka to řekne hned („Snižte výšku“) – **socha s rozpaženýma rukama se v kole 1 do 3 m nevejde do
+99 dílů**, s rukama u těla ano (otázka pro Romana: zvednout strop dílů, nebo nechat).
+Řezy za den: host `farm.giant.cuts_guest` (5), účet `cuts_user` (15); první řez běží hned po vložení modelu ve výchozí výšce, každý pohyb posuvníku je další.
 
 ## 6. Záchranná síť do nasazení kola 2
 

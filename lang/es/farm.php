@@ -251,6 +251,7 @@ return [
         'one_plate_needed' => 'Este diseño tiene dos colores en una misma capa: solo se imprime entero en una impresora que cambia bobinas. Elija bobinas de esa impresora, o la versión de un solo color.',
         'painted_one_plate' => 'Un modelo pintado se imprime en color solo en una impresora que cambia bobinas. Elija colores de esa impresora, o la versión de un solo color.',
         'too_many_colors' => 'Una impresión puede tener como máximo tantos colores como posiciones de bobina tiene la impresora, aquí :n. Deje algún color igual que el principal, o una colores en el diseño.',
+        'giant_one' => 'Una estatua grande se imprime de una en una y en el tamaño para el que fue cortada. Otra pieza u otra altura: cree un pedido nuevo.',
         'too_many_triangles' => 'El modelo tiene más de :max millones de triángulos, más de lo que nuestras impresoras pueden calcular. Reduzca los triángulos en un programa (Blender: Decimate, Meshmixer: Reduce) y súbalo de nuevo.',
         'filament_low' => 'No queda suficiente material en esta bobina. Elija otro color.',
         'price_changed' => 'Entretanto el precio ha cambiado a :total. Revíselo y confirme de nuevo.',

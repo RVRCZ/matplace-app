@@ -128,6 +128,8 @@ return [
         'g_per_hour' => 40,            // the throughput floor of a part: minutes >= grams / this × 60. A PLACEHOLDER until the first real statue print measures it
         'days_machines' => 10,         // a CEILING of the machines the days are spread over (the real number is counted from the farm, docs/AW.md)
         'max_printers' => 0,           // read by the farm side: 0 = every machine may take a piece
+        'cuts_guest' => 5,             // cuts of the statue a visitor may start in a day (the first model starts one, every move of the slider another): a guest, an account
+        'cuts_user' => 15,
     ],
 
     'settings' => [

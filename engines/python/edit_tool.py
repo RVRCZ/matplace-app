@@ -80,6 +80,7 @@ THIN_SHARE_WARN = 0.15                       # share of the surface lying on par
 GRID_MM = 0.6                                # the finest grid of the hollowing
 GRID_CELLS = 320                             # and its most cells along one axis
 GRID_CELLS_BIG = 600                         # the same for a model a metre high and more (a 3 m figure on 320 cells is 9 mm a cell)
+MAX_GRID_CELLS = 40_000_000                  # and the most cells of the whole grid, whatever the long side asks (a wide 3 m figure: ~1 GB at the distance transform)
 BASE_H, BASE_MIN_D, BASE_SINK = 30.0, 300.0, 0.5   # the base plate under a figure: its height, its smallest diameter, how far the figure sinks into it
 HOLLOW_FROM_CM3 = 200.0                      # life size: a model bigger than this is hollowed
 PLA_G_CM3 = 1.24
@@ -810,6 +811,8 @@ def hollow_solid(M, man, m, p, dst, notes, keep_planes=None):
     keep_at_cut = float(p.get("keep_at_cut", KEEP_AT_CUT))
     collar_deep = float(p.get("collar_deep", COLLAR_DEEP))
     pitch = max(GRID_MM, max(ext) / float(p.get("grid_cells") or GRID_CELLS))
+    # the grid stays within memory: no more than MAX_GRID_CELLS cells over the model's box (the pitch grows with the box)
+    pitch = max(pitch, (ext[0] * ext[1] * ext[2] / MAX_GRID_CELLS) ** (1.0 / 3.0))
     if pitch > GRID_MM + 1e-6:
         warn.append("coarse_grid")
     notes["hollow"] = {"wall": wall, "pitch": round(pitch, 2), "cavity_mm3": 0.0, "saved_g": 0.0, "drains": 0, "drain_at": [], "drain_d": drain_d}

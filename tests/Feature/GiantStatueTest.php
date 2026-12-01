@@ -288,6 +288,13 @@ final class GiantStatueTest extends TestCase
         $this->assertSame(3, $state['giant_quote']['parts']);
         // one statue only: two copies, a changed size are refused
         $this->actingAs($this->user)->postJson('/farm/orders', ['file' => $f->uuid, 'from' => 'tool', 'copies' => 2])->assertStatus(422)->assertJsonPath('error', 'giant_one');
+        // nor can the order page undo the cut: "parts off" is ignored, two copies or another size are refused (OrderService::reslice)
+        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/reslice", ['quality' => 'standard', 'strength' => 'standard', 'by_parts' => false])->assertOk();
+        $this->assertTrue($order->refresh()->isByParts());
+        $this->assertCount(3, $order->partPlates());
+        $this->assertEqualsWithDelta($q['total'], (float) $order->price_total, 0.001);
+        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/reslice", ['quality' => 'standard', 'strength' => 'standard', 'copies' => 2])->assertStatus(422)->assertJsonPath('error', 'giant_one');
+        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/reslice", ['quality' => 'standard', 'strength' => 'standard', 'scale' => 2])->assertStatus(422)->assertJsonPath('error', 'giant_one');
         // the cut of /tools/edit is no giant: its order is an ordinary one
         $this->assertFalse(GiantStatue::isGiantFile($plain));
         $this->assertFalse($this->order($plain)->isGiant());
@@ -405,8 +412,9 @@ final class GiantStatueTest extends TestCase
         $this->assertSame($src->uuid, $mine[0]['uuid']);
     }
 
-    public function test_a_guest_has_three_cuts_a_day_an_account_ten(): void
+    public function test_a_guest_has_a_few_cuts_a_day_an_account_more(): void
     {
+        config(['farm.giant.cuts_guest' => 3, 'farm.giant.cuts_user' => 10]);
         $giant = app(GiantStatue::class);
         $session = AnonymousSession::create(['token' => 'giant-test-'.uniqid()]);
         for ($i = 0; $i < 3; $i++) {

@@ -2,13 +2,11 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AccountSecurityController;
-use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AffiliateAdminController;
 use App\Http\Controllers\Admin\CatalogController as AdminCatalogController;
 use App\Http\Controllers\Admin\CollectionController as AdminCollectionController;
 use App\Http\Controllers\Admin\ContentController as AdminContentController;
 use App\Http\Controllers\Admin\EmailController as AdminEmailController;
-use App\Http\Controllers\Admin\ExitAnswersController;
 use App\Http\Controllers\Admin\FarmCatalogController;
 use App\Http\Controllers\Admin\FarmFileController;
 use App\Http\Controllers\Admin\FarmOrderController;
@@ -31,15 +29,12 @@ use App\Http\Controllers\Api\CalculationController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\DesignController;
 use App\Http\Controllers\Api\EditApiController;
-use App\Http\Controllers\Api\ExitController;
 use App\Http\Controllers\Api\GenerationController;
-use App\Http\Controllers\Api\GiantController;
 use App\Http\Controllers\Api\InquiryController as ApiInquiryController;
 use App\Http\Controllers\Api\MapApiController;
 use App\Http\Controllers\Api\ModelFileController;
 use App\Http\Controllers\Api\ModelPreviewController;
 use App\Http\Controllers\Api\PaintApiController;
-use App\Http\Controllers\Api\PartController;
 use App\Http\Controllers\Api\PlateController;
 use App\Http\Controllers\Api\RefusedController;
 use App\Http\Controllers\Api\SearchController;
@@ -456,7 +451,7 @@ Route::prefix('api')->name('api.')->group(function () {
     // the page's script says how far a visitor got on a tool's page before the server hears of them (the photo picked, the consent missing, left while waiting)
     Route::post('step', StepController::class)->middleware('throttle:60,1,step')->name('step');
     // the answer of a visitor asked why they leave (resources/js/calc/exit_survey.ts)
-    Route::post('exit', ExitController::class)->middleware('throttle:12,1,exit')->name('exit');
+    Route::post('exit', \App\Http\Controllers\Api\ExitController::class)->middleware('throttle:12,1,exit')->name('exit');
     // the page's script says a result was shared (the share sheet or a copied link): a visit that costs nothing (docs/AN.md §12)
     Route::post('shared', ShareController::class)->middleware('throttle:30,1,shared')->name('shared');
     Route::post('search', [SearchController::class, 'text'])->middleware('throttle:60,1,search')->name('search');
@@ -472,19 +467,19 @@ Route::prefix('api')->name('api.')->group(function () {
     // the tool page of a technical part (docs/AV.md, round 2): the question about its dimensions, the design, "write to me when it can be done", its colour
     // the question is asked again with every photo or sentence the visitor changes, so it has a limit of its own (the home page's 5 an hour
     // would allow two parts an hour); the designs are capped by the free counts of IntakeDesign on top of this
-    Route::post('part/ask', [PartController::class, 'ask'])->middleware('throttle:20,60,part-ask')->name('part.ask');
-    Route::post('part/design', [PartController::class, 'design'])->middleware('throttle:10,60,part-design')->name('part.design');
-    Route::post('part/later', [PartController::class, 'later'])->middleware('throttle:10,60,part-later')->name('part.later');
-    Route::post('part/{generation}/color', [PartController::class, 'color'])->middleware('throttle:60,1,part-color')->name('part.color');
+    Route::post('part/ask', [\App\Http\Controllers\Api\PartController::class, 'ask'])->middleware('throttle:20,60,part-ask')->name('part.ask');
+    Route::post('part/design', [\App\Http\Controllers\Api\PartController::class, 'design'])->middleware('throttle:10,60,part-design')->name('part.design');
+    Route::post('part/later', [\App\Http\Controllers\Api\PartController::class, 'later'])->middleware('throttle:10,60,part-later')->name('part.later');
+    Route::post('part/{generation}/color', [\App\Http\Controllers\Api\PartController::class, 'color'])->middleware('throttle:60,1,part-color')->name('part.color');
     // the binding price of the part's waiting order before it is made (docs/AN.md §27): "Objednat za X Kč" on the page
-    Route::get('part/{generation}/quote', [PartController::class, 'quote'])->middleware('throttle:60,1,part-quote')->name('part.quote');
+    Route::get('part/{generation}/quote', [\App\Http\Controllers\Api\PartController::class, 'quote'])->middleware('throttle:60,1,part-quote')->name('part.quote');
     // the giant statue page (docs/AW.md): the planes and the price range, the cut, the fixed price, the earlier designs, "write to me"
-    Route::get('giant/plan', [GiantController::class, 'plan'])->middleware('throttle:120,1,giant-plan')->name('giant.plan');
-    Route::get('giant/mine', [GiantController::class, 'mine'])->middleware('throttle:30,1,giant-mine')->name('giant.mine');
-    Route::post('giant/cut', [GiantController::class, 'cut'])->middleware('throttle:12,60,giant-cut')->name('giant.cut');
-    Route::post('giant/later', [GiantController::class, 'later'])->middleware('throttle:10,60,giant-later')->name('giant.later');
-    Route::post('giant/{modelFile}/color', [GiantController::class, 'color'])->middleware('throttle:60,1,giant-color')->name('giant.color');
-    Route::get('giant/{modelFile}/quote', [GiantController::class, 'quote'])->middleware('throttle:60,1,giant-quote')->name('giant.quote');
+    Route::get('giant/plan', [\App\Http\Controllers\Api\GiantController::class, 'plan'])->middleware('throttle:120,1,giant-plan')->name('giant.plan');
+    Route::get('giant/mine', [\App\Http\Controllers\Api\GiantController::class, 'mine'])->middleware('throttle:30,1,giant-mine')->name('giant.mine');
+    Route::post('giant/cut', [\App\Http\Controllers\Api\GiantController::class, 'cut'])->middleware('throttle:12,60,giant-cut')->name('giant.cut');
+    Route::post('giant/later', [\App\Http\Controllers\Api\GiantController::class, 'later'])->middleware('throttle:10,60,giant-later')->name('giant.later');
+    Route::post('giant/{modelFile}/color', [\App\Http\Controllers\Api\GiantController::class, 'color'])->middleware('throttle:60,1,giant-color')->name('giant.color');
+    Route::get('giant/{modelFile}/quote', [\App\Http\Controllers\Api\GiantController::class, 'quote'])->middleware('throttle:60,1,giant-quote')->name('giant.quote');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');
@@ -551,8 +546,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
 
     Route::get('/', [$orders, 'dashboard'])->name('dashboard');
     // what happened on the web, newest first (Roman 28 Nov 2026, App\Domain\Stats\ActivityStream)
-    Route::get('/activity', ActivityController::class)->name('activity');
-    Route::get('/exits', ExitAnswersController::class)->name('exits');
+    Route::get('/activity', \App\Http\Controllers\Admin\ActivityController::class)->name('activity');
+    Route::get('/exits', \App\Http\Controllers\Admin\ExitAnswersController::class)->name('exits');
     Route::post('/attention/clear', [$orders, 'clearAttention'])->name('attention.clear');
     Route::post('/orders/{order}/attention/clear', [$orders, 'clearAttention'])->name('attention.clear.one');
     Route::get('/orders', [$orders, 'index'])->name('orders');
