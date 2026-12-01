@@ -1,0 +1,52 @@
+{
+    "go.title": [
+        "Připravuji model, pak rovnou do zakázky",
+        "Preparing the model, then straight to the order",
+        "Preparo el modelo y paso directo al pedido"
+    ],
+    "go.step.sent": [
+        "Soubor je nahraný",
+        "The file is uploaded",
+        "El archivo está subido"
+    ],
+    "go.step.read": [
+        "Převádím model",
+        "Converting the model",
+        "Convirtiendo el modelo"
+    ],
+    "go.step.read_3mf": [
+        "Čtu model a jeho barvy",
+        "Reading the model and its colours",
+        "Leyendo el modelo y sus colores"
+    ],
+    "go.step.analyse": [
+        "Kontroluji tvar a rozměry",
+        "Checking the shape and size",
+        "Comprobando la forma y las medidas"
+    ],
+    "go.step.order": [
+        "Zakládám zakázku s cenou",
+        "Creating the order with its price",
+        "Creando el pedido con su precio"
+    ],
+    "go.note": [
+        "Obvykle to trvá několik vteřin, u velkého modelu i půl minuty. Stránka pak sama přejde do zakázky, nic se neobjedná ani nezaplatí bez vás.",
+        "It usually takes a few seconds, half a minute for a big model. The page then opens the order by itself; nothing is ordered or paid without you.",
+        "Suele tardar unos segundos, medio minuto con un modelo grande. Después la página abre sola el pedido; nada se encarga ni se paga sin usted."
+    ],
+    "go.stay": [
+        "Zůstat v kalkulaci",
+        "Stay in the calculator",
+        "Quedarme en la calculadora"
+    ],
+    "router.sending_file": [
+        "Nahrávám soubor :name…",
+        "Uploading the file :name…",
+        "Subiendo el archivo :name…"
+    ],
+    "router.opening.file": [
+        "Soubor je nahraný, připravuji model…",
+        "The file is uploaded, preparing the model…",
+        "El archivo está subido, preparo el modelo…"
+    ]
+}

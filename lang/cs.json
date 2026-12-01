@@ -2707,7 +2707,7 @@
     "router.hint.carnival.2.fill": "Čelenka s rohem a ušima jednorožce na karneval, obvod hlavy 54 cm, bílá a zlatá.",
     "router.opening": "Otevírám nástroj :tool…",
     "router.opening.design": "Vytvářím návrh podle vašeho popisu…",
-    "router.opening.file": "Otevírám kalkulačku s vaším souborem…",
+    "router.opening.file": "Soubor je nahraný, připravuji model…",
     "router.tag.again": "Zkusit jinak",
     "router.tag.free": "Volný návrh",
     "router.again.lead": "Vaše slova jsou zpátky v poli: upravte je a zmáčkněte Vytvořit znovu, nebo zkuste jednu z těchto cest.",
@@ -3330,5 +3330,14 @@
     "farm.admin.letter.parcel_confirm": "Změnit doručení na balík na stejnou adresu? Zákazník neplatí nic navíc, rozdíl v dopravě je na vás.",
     "farm.admin.letter.was_sent": "Odesláno dopisem :date, bez sledovacího čísla.",
     "farm.admin.letter.done": "Dopis je označený jako odeslaný a zákazník dostal e-mail.",
-    "farm.admin.letter.now_parcel": "Zakázka teď půjde jako balík na stejnou adresu."
+    "farm.admin.letter.now_parcel": "Zakázka teď půjde jako balík na stejnou adresu.",
+    "go.title": "Připravuji model, pak rovnou do zakázky",
+    "go.step.sent": "Soubor je nahraný",
+    "go.step.read": "Převádím model",
+    "go.step.read_3mf": "Čtu model a jeho barvy",
+    "go.step.analyse": "Kontroluji tvar a rozměry",
+    "go.step.order": "Zakládám zakázku s cenou",
+    "go.note": "Obvykle to trvá několik vteřin, u velkého modelu i půl minuty. Stránka pak sama přejde do zakázky, nic se neobjedná ani nezaplatí bez vás.",
+    "go.stay": "Zůstat v kalkulaci",
+    "router.sending_file": "Nahrávám soubor :name…"
 }

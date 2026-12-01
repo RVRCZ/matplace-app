@@ -9,6 +9,8 @@ use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PriceCalculator;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Contracts\Slicer;
+use App\Engines\Converter\ThreeMfConverter;
+use App\Engines\DTO\ConvertOptions;
 use App\Engines\Mesh\StlFile;
 use App\Engines\Repair\PythonTool;
 use App\Models\FarmAgent;
@@ -21,6 +23,7 @@ use App\Models\User;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\MeshFixtures;
@@ -131,6 +134,78 @@ final class ThreeMfColorsTest extends TestCase
         $this->assertArrayNotHasKey('filament_extruder_variant', $project);
         @unlink($src);
         @unlink($out);
+    }
+
+    /**
+     * The colour step reads a 3MF with numpy, once, and writes its STL (docs/AL.md §14.10): the colours, their order, the
+     * ranges, the layers and the triangles are what the tool answered before (painted-golden.json, commit 4d7d9ee4), whether
+     * it writes the STL itself or orders the PHP converter's.
+     */
+    public function test_the_fast_reading_gives_the_colours_and_the_triangles_it_always_gave(): void
+    {
+        $python = app(PythonTool::class);
+        $dir = sys_get_temp_dir().'/mp_fast_'.uniqid();
+        mkdir($dir);
+        $corners = function (string $stl): array {
+            $out = [];
+            $data = (string) file_get_contents($stl);
+            for ($i = 0, $n = unpack('V', $data, 80)[1]; $i < $n; $i++) {
+                array_push($out, ...array_values(unpack('g9', $data, 84 + 50 * $i + 12)));
+            }
+
+            return $out;
+        };
+        $golden = json_decode((string) file_get_contents(base_path('tests/fixtures/painted-golden.json')), true);
+        $this->assertCount(9, $golden);
+        foreach ($golden as $case) {
+            $src = base_path('tests/fixtures/'.$case['file']);
+            $what = $case['file'].' '.json_encode($case['params']);
+            $own = $python->runScript('colors_tool.py', ['upload', $src, $dir.'/own.stl', (string) json_encode($case['params'] + ['stl' => true])], 60);
+            $this->assertTrue($own['stl'], $what);
+            (new ThreeMfConverter)->convert($src, 'stl', $dir.'/php.stl', new ConvertOptions);
+            $php = $python->runScript('colors_tool.py', ['upload', $src, $dir.'/php.stl', (string) json_encode($case['params'])], 60);
+            $this->assertFalse($php['stl'], $what);
+            unset($own['stl'], $php['stl']);
+            $this->assertEquals($case['answer'], $own, $what);
+            $this->assertEquals($case['answer'], $php, $what);
+            $a = $corners($dir.'/own.stl');
+            $b = $corners($dir.'/php.stl');
+            $this->assertSame(count($b), count($a), $what);
+            $this->assertLessThan(0.001, max(array_map(fn ($x, $y) => abs($x - $y), $a, $b)), $what.': the same triangles in the same order');
+        }
+        File::deleteDirectory($dir);
+    }
+
+    public function test_the_file_is_read_once_and_what_the_tool_cannot_read_goes_through_the_converter(): void
+    {
+        $file = ModelFile::where('uuid', $this->upload()['uuid'])->firstOrFail();
+        $this->assertSame('colors', $file->timings['convert'], 'the colour step wrote the STL');
+        $this->assertArrayNotHasKey('convert_s', $file->timings);
+        $this->assertArrayNotHasKey('step', $file->timings, 'nothing is being done any more');
+
+        // XML the parser refuses (the document is never closed): the converter reads it by position, the model prints in one colour
+        $broken = sys_get_temp_dir().'/mp_unclosed_'.uniqid().'.3mf';
+        copy(base_path('tests/fixtures/painted-two-bodies.3mf'), $broken);
+        $zip = new \ZipArchive;
+        $zip->open($broken);
+        $zip->addFromString('3D/3dmodel.model', str_replace('</model>', '', (string) $zip->getFromName('3D/3dmodel.model')));
+        $zip->close();
+        $f = $this->actingAs($this->user)->postJson('/api/uploads', ['file' => new UploadedFile($broken, 'unclosed.3mf', null, null, true)])->assertCreated()->json('file');
+        $this->assertSame('ready', $f['status'], (string) $f['error']);
+        $this->assertNull($f['colors']);
+        $file = ModelFile::where('uuid', $f['uuid'])->firstOrFail();
+        $this->assertSame(2400, $file->triangles);
+        $this->assertSame('failed', $file->colors['status']);
+        $this->assertArrayHasKey('convert_s', $file->timings);
+    }
+
+    public function test_the_page_that_waits_hears_what_the_server_does_with_the_file(): void
+    {
+        $uuid = $this->upload()['uuid'];
+        $step = fn () => $this->getJson('/api/files/'.$uuid)->assertOk()->json('file.step');
+        $this->assertNull($step(), 'ready: nothing is being done');
+        ModelFile::where('uuid', $uuid)->update(['status' => ModelFile::STATUS_PROCESSING, 'timings' => json_encode(['step' => 'analyse'])]);
+        $this->assertSame('analyse', $step());
     }
 
     public function test_files_without_colours_stay_as_they_were(): void

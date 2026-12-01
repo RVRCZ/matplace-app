@@ -26,7 +26,7 @@
     $hints = \App\Domain\Intake\IntakeHints::chips();
     $pickup = in_array('pickup', (array) app(\App\Domain\Farm\FarmSettings::class)->get('delivery_modes'), true);
     $mainFormats = strtoupper(implode(', ', array_intersect(['stl', '3mf', 'step', 'obj'], $config['formats']))) ?: $formats;
-    $routerTexts = collect(['router.kind.photo', 'router.kind.file', 'router.need_input', 'router.error', 'router.too_many', 'router.sending', 'router.submit.hint', 'router.assistant',
+    $routerTexts = collect(['router.kind.photo', 'router.kind.file', 'router.need_input', 'router.error', 'router.too_many', 'router.sending', 'router.sending_file', 'router.submit.hint', 'router.assistant',
         'router.tag.tool', 'router.tag.human', 'router.tag.shape', 'router.tag.file', 'router.act.open_tool', 'router.act.open_tool_text', 'router.act.rather_human', 'router.act.open_calc',
         'router.act.send_request', 'router.act.sending', 'router.act.without_designer', 'router.act.rerouting', 'router.questions', 'router.request.title', 'router.request.lead', 'router.request.consent', 'router.request.sent',
         'router.request.need_consent', 'router.request.need_email', 'router.request.failed', 'router.tag.held', 'router.tag.price', 'router.tag.design', 'router.example_nudge',

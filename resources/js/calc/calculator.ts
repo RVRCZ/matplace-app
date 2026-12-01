@@ -1348,7 +1348,60 @@ async function restore(c: CalcInfo): Promise<void> {
     else { renderRough(); poll(c.token); }
 }
 
-/** Open a file that already exists on the server (generated model): wait until processed, show it, price it. */
+/**
+ * What a file on its way straight to the order waits for (`#go-panel`): the steps the server is in, one after another. The
+ * calculator behind it stays hidden, so nobody sets something there that the order would not know (Roman waited 44 s before
+ * "Převádím formát…" and clicked elsewhere, 1 Dec 2026). `stay()` = the visitor wants the calculator instead.
+ */
+const GO_STEPS = ['sent', 'read', 'analyse', 'order'] as const;
+const GO_WIDTH = { sent: 8, read: 25, analyse: 65, order: 90 };
+
+class GoPanel {
+    private at = -1;
+    stayed = false;
+
+    private constructor(private readonly box: HTMLElement, private readonly onStay: () => void) {
+        $('hero').classList.add('hidden');
+        box.classList.remove('hidden');
+        revealIfHidden(box, 'start');
+        document.getElementById('go-stay')?.addEventListener('click', () => { this.stayed = true; this.close(); this.onStay(); }, { once: true });
+        this.show('sent');
+    }
+
+    /** Null where the order cannot be made from here anyway (no farm button on the page): the calculator as before. */
+    static open(onStay: () => void): GoPanel | null {
+        const box = document.getElementById('go-panel');
+        return box && document.getElementById('cta-farm')?.dataset.store ? new GoPanel(box, onStay) : null;
+    }
+
+    file(f: FileInfo): void {
+        const name = this.box.querySelector('[data-go-name]');
+        if (name) name.textContent = f.name;
+        const read = this.box.querySelector('[data-go-step="read"] [data-go-text]');
+        if (read) read.textContent = (f.ext === '3mf' ? this.box.dataset.readPainted : this.box.dataset.read) ?? '';
+        this.show(f.status === 'ready' ? 'order' : f.step === 'analyse' ? 'analyse' : 'read');
+    }
+
+    show(step: typeof GO_STEPS[number]): void {
+        const to = GO_STEPS.indexOf(step);
+        if (to <= this.at) return;
+        this.at = to;
+        const bar = this.box.querySelector<HTMLElement>('[data-go-bar]');
+        if (bar) bar.style.width = `${GO_WIDTH[step]}%`;
+        this.box.querySelectorAll<HTMLElement>('[data-go-step]').forEach((li, i) => {
+            const done = i < to || (step === 'sent' && i === 0);
+            const now = i === to && step !== 'sent';
+            li.classList.toggle('text-ink', done || now);
+            li.classList.toggle('font-semibold', now);
+            const mark = li.querySelector<HTMLElement>('[data-go-mark]');
+            if (mark) mark.className = `inline-flex h-4 w-4 shrink-0 rounded-full border-2 ${now ? 'animate-spin border-action border-t-transparent' : done ? 'border-ok bg-ok' : 'border-line'}`;
+            if (now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+        });
+    }
+
+    close(): void { this.box.classList.add('hidden'); }
+}
+
 /**
  * A 3D file dropped on the home page's router goes straight to its order (`go=1`, docs/AN.md §27), the way a tool's page
  * does (tool_page.ts Stage.leave): the order is made with the processed file and its page opens with the price. Where it
@@ -1369,23 +1422,30 @@ async function orderNow(uuid: string): Promise<boolean> {
     return false;
 }
 
+/** Open a file that already exists on the server (generated model): wait until processed, show it, price it. */
 export async function openFile(uuid: string, go = false): Promise<void> {
     stopPolling();
     state.geometry = null; state.geo = null; state.calc = null; state.localFile = null;
-    showResult();
-    setStatus('calc.status.converting', true);
-    for (let i = 0; i < 60; i++) {
+    const calculator = (): void => { showResult(); setStatus('calc.status.converting', true); if (state.file) $('file-badge').textContent = state.file.name; };
+    const panel = go ? GoPanel.open(calculator) : null;
+    if (!panel) calculator();
+    const until = Date.now() + (panel ? 180_000 : 90_000);
+    while (Date.now() < until) {
         try {
             const info = await getFile(uuid);
             state.file = info;
             $('file-badge').textContent = info.name;
+            panel?.file(info);
             if (info.status === 'ready') break;
-            if (info.status === 'failed') { setStatus('calc.status.not_model', false); return; }
+            if (info.status === 'failed') { if (panel && !panel.stayed) { panel.close(); calculator(); } setStatus('calc.status.not_model', false); return; }
         } catch { /* retry */ }
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, panel && !panel.stayed ? 800 : 1500));
     }
-    // straight to the order: the page keeps saying "converting" until the order's page opens
-    if (go && state.file?.status === 'ready' && await orderNow(uuid)) return;
+    // straight to the order: the steps stay on the page until the order's page opens
+    if (panel && !panel.stayed) {
+        if (state.file?.status === 'ready' && await orderNow(uuid)) return;
+        if (!panel.stayed) { panel.close(); calculator(); }
+    }
     const h = state.file?.hints;
     if (h) {
         if (h.supports !== undefined) state.params.supports = h.supports;

@@ -159,6 +159,8 @@ class UploadController extends Controller
             'ext' => $f->ext,
             'size' => $f->size_bytes,
             'status' => $f->status,
+            // while it is processed: convert (the model and its colours read), analyse (ProcessModelFile)
+            'step' => $f->status === ModelFile::STATUS_PROCESSING ? ($f->timings['step'] ?? null) : null,
             'error' => $f->error,
             'bbox' => $f->bbox,
             'volume_mm3' => $f->volume_mm3,

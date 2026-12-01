@@ -3,6 +3,8 @@ export interface FileInfo {
     name: string;
     ext: string;
     status: string;
+    /** while the server processes the file: what it does now */
+    step?: 'convert' | 'analyse' | null;
     error: string | null;
     triangles?: number | null;
     big_model?: boolean;          // millions of triangles: thinned before the slice, the slice takes minutes (docs/AL.md §10.11)

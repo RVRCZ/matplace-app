@@ -8,7 +8,7 @@
         'farm_reslice' => 'Zakázky farmy, nové slicování (klik → nacenění)',
     ];
     $steps = [
-        'wait' => 'čekání od nahrání / kliku', 'queue' => 've frontě', 'convert' => 'převod na STL', 'analyse' => 'analýza sítě',
+        'wait' => 'čekání od nahrání / kliku', 'queue' => 've frontě', 'colors' => 'čtení 3MF a jeho barev', 'convert' => 'převod na STL', 'analyse' => 'analýza sítě',
         'prepare' => 'oprava + natočení', 'layout' => 'rozložení kopií', 'mesh' => 'přepis STL (měřítko, umístění)',
         'slice1' => 'slicování', 'slice2' => 'druhé slicování (s podpěrami)', 'parse' => 'čtení G-code', 'rest_slice' => 'slicování posledního plátu',
         'post' => 'úpravy G-code', 'price' => 'cena', 'total' => 'práce celkem', 'to_sliced' => 'zákazník čekal',

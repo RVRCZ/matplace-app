@@ -61,7 +61,9 @@ final class HomeFileToOrderTest extends TestCase
         $this->assertSame(1, preg_match('/[?&]go=1(&|$)/', (string) $r['go']), 'the page opens it at once');
 
         // the calculator's page that opens it carries the farm's button with the order's address (the script posts there)
-        $this->actingAs($this->user)->get('/?'.http_build_query($r['query']))->assertOk()->assertSee('id="cta-farm"', false)->assertSee('data-store="'.route('farm.orders.store').'"', false);
+        $this->actingAs($this->user)->get('/?'.http_build_query($r['query']))->assertOk()->assertSee('id="cta-farm"', false)->assertSee('data-store="'.route('farm.orders.store').'"', false)
+            // meanwhile the page says what is being done (docs/AN.md §27.3)
+            ->assertSee('id="go-panel"', false)->assertSee('data-go-step="analyse"', false)->assertSee(__('go.title'))->assertSee(__('go.stay'));
     }
 
     public function test_the_calculator_order_from_home_waits_with_its_price_and_is_counted_as_home(): void

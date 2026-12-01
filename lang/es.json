@@ -2707,7 +2707,7 @@
     "router.hint.carnival.2.fill": "Una diadema de unicornio con cuerno y orejas para el carnaval, contorno de cabeza 54 cm, blanca y dorada.",
     "router.opening": "Abriendo la herramienta :tool…",
     "router.opening.design": "Creando un diseño a partir de su descripción…",
-    "router.opening.file": "Abriendo la calculadora con su archivo…",
+    "router.opening.file": "El archivo está subido, preparo el modelo…",
     "router.tag.again": "Otra forma",
     "router.tag.free": "Diseño libre",
     "router.again.lead": "Sus palabras están de nuevo en el campo: cámbielas y pulse Crear otra vez, o pruebe una de estas opciones.",
@@ -3330,5 +3330,14 @@
     "farm.admin.letter.parcel_confirm": "¿Cambiar la entrega a un paquete a la misma dirección? El cliente no paga más, la diferencia es suya.",
     "farm.admin.letter.was_sent": "Enviado por carta :date, sin número de seguimiento.",
     "farm.admin.letter.done": "La carta está marcada como enviada y el cliente ha recibido un e-mail.",
-    "farm.admin.letter.now_parcel": "El pedido saldrá como paquete a la misma dirección."
+    "farm.admin.letter.now_parcel": "El pedido saldrá como paquete a la misma dirección.",
+    "go.title": "Preparo el modelo y paso directo al pedido",
+    "go.step.sent": "El archivo está subido",
+    "go.step.read": "Convirtiendo el modelo",
+    "go.step.read_3mf": "Leyendo el modelo y sus colores",
+    "go.step.analyse": "Comprobando la forma y las medidas",
+    "go.step.order": "Creando el pedido con su precio",
+    "go.note": "Suele tardar unos segundos, medio minuto con un modelo grande. Después la página abre sola el pedido; nada se encarga ni se paga sin usted.",
+    "go.stay": "Quedarme en la calculadora",
+    "router.sending_file": "Subiendo el archivo :name…"
 }

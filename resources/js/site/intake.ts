@@ -115,7 +115,8 @@ export function bootIntake(): void {
     const busy = (on: boolean): void => {
         submit.disabled = on;
         submit.setAttribute('aria-busy', on ? 'true' : 'false');
-        hint.textContent = on ? t('router.sending') : t('router.submit.hint');
+        // a model is only sent (and may be tens of MB); a photo and words are also looked at
+        hint.textContent = !on ? t('router.submit.hint') : picked?.kind === 'model' ? t('router.sending_file', { name: picked.file.name }) : t('router.sending');
     };
     /** The design opens by itself: the tool with the wish filled in, the free design, the calculator with the file. The button stays busy until the page goes. */
     let leaving = false;
