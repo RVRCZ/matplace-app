@@ -209,13 +209,21 @@
         {{-- the finished print, photographed right here (Roman, 29 Nov 2026): the same way as on the order page (PrintPhotos takes
              the background off and lays the piece on its backdrop); the videos are built again with it at the end --}}
         <div id="studio-photo" class="scroll-mt-4 rounded-xl border border-dashed border-slate-300 p-3" data-studio-upload="photo"
-             data-url="{{ route('admin.farm.orders.print_photo', $order) }}" data-photo-at="{{ $order->photo_meta['at'] ?? '' }}">
+             data-url="{{ route('admin.farm.orders.print_photo', $order) }}" data-again-url="{{ route('admin.farm.orders.print_photo.again', $order) }}"
+             data-delete-url="{{ route('admin.farm.orders.print_photo.delete', $order) }}" data-photo-at="{{ $order->photo_meta['at'] ?? '' }}">
             <h3 class="text-sm font-bold">Fotka hotového tisku</h3>
             @if($order->photoUrl())
                 <img src="{{ $order->photoUrl() }}" alt="hotový kus" class="mt-2 max-h-48 rounded-lg border border-slate-200">
+                <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    @if($order->photo_meta['source'] ?? null)
+                        <button type="button" class="min-h-11 underline" data-photo-again="{{ empty($order->photo_meta['cut']) ? 0 : 1 }}">{{ empty($order->photo_meta['cut']) ? 'Odstranit pozadí' : 'Nechat fotku, jak je' }}</button>
+                    @endif
+                    <button type="button" class="min-h-11 text-red-700 underline" data-photo-delete>Smazat fotku</button>
+                </div>
             @endif
             @if($order->photo_meta['error'] ?? null)<p class="mt-1 text-xs text-red-700">Poslední fotka se nepoužila: {{ $order->photo_meta['error'] }}</p>@endif
             <p class="mt-1 text-xs text-slate-500">Pozadí se odstraní a kus se položí na podklad; videa se pak přestaví s fotkou na konci.</p>
+            <label class="mt-1 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" data-photo-as-is class="h-5 w-5 accent-action"> Nechat novou fotku, jak je (pozadí zůstane)</label>
             <div class="mt-2 grid grid-cols-2 gap-2">
                 <label class="btn-primary flex min-h-14 cursor-pointer items-center justify-center text-base">Vyfotit
                     <input type="file" name="photo" accept="image/*" capture="environment" class="sr-only" data-upload-input></label>

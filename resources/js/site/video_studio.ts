@@ -77,10 +77,11 @@ function changed(): void {
 const mb = (bytes: number): string => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} MB`;
 
 /** One file sent with its progress; resolves with the HTTP status (0 when the connection broke). */
-function upload(url: string, name: string, file: File, progress: (share: number) => void): Promise<{ status: number; message: string }> {
+function upload(url: string, name: string, file: File, asIs: boolean, progress: (share: number) => void): Promise<{ status: number; message: string }> {
     return new Promise((resolve) => {
         const form = new FormData();
         form.append(name, file);
+        if (asIs) form.append('as_is', '1');
         const xhr = new XMLHttpRequest();
         xhr.open('POST', url);
         xhr.setRequestHeader('X-CSRF-TOKEN', csrf());
@@ -116,10 +117,11 @@ function bootUploads(): void {
             const files = Array.from(input.files ?? []);
             if (!files.length) return;
             busy(true);
+            const asIs = box.querySelector<HTMLInputElement>('[data-photo-as-is]')?.checked ?? false;
             for (const [i, file] of files.entries()) {
                 const count = files.length > 1 ? ` (${i + 1} z ${files.length})` : '';
                 say(`Nahrávám ${file.name}, ${mb(file.size)}${count}: 0 %`);
-                const r = await upload(box.dataset.url ?? '', input.name, file, (share) => say(`Nahrávám ${file.name}, ${mb(file.size)}${count}: ${Math.round(share * 100)} %`));
+                const r = await upload(box.dataset.url ?? '', input.name, file, asIs, (share) => say(`Nahrávám ${file.name}, ${mb(file.size)}${count}: ${Math.round(share * 100)} %`));
                 if (r.status < 200 || r.status >= 300) {
                     say(`${file.name} se nenahrál${r.status === 413 ? ': soubor je moc velký' : r.status === 0 ? ': spojení se přerušilo' : r.message ? `: ${r.message}` : ` (chyba ${r.status})`}. Zkuste to znovu.`, true);
                     busy(false);
@@ -129,13 +131,34 @@ function bootUploads(): void {
             }
             input.value = '';
             if (box.dataset.studioUpload === 'photo') {
-                say('Nahráno. Fotka se zpracovává (pozadí, podklad), pak se videa přestaví…');
+                say('Nahráno. Fotka se zpracovává, pak se videa přestaví…');
                 waitForPhoto(box.dataset.photoAt ?? '', say, () => busy(false));
             } else {
                 say(files.length > 1 ? `Nahráno (${files.length}), videa se přestaví…` : 'Nahráno, videa se přestaví…');
                 window.location.reload();
             }
         }));
+        // the stored photo again (as it is / the background off), or away
+        box.querySelector<HTMLButtonElement>('[data-photo-again]')?.addEventListener('click', async (e) => {
+            const button = e.currentTarget as HTMLButtonElement;
+            const free = (on: boolean): void => { busy(!on); button.disabled = !on; };
+            free(false);
+            say('Fotka se zpracovává, pak se videa přestaví…');
+            const r = await send(box.dataset.againUrl ?? '', { as_is: button.dataset.photoAgain === '1' }).catch(() => null);
+            if (r?.ok) {
+                waitForPhoto(box.dataset.photoAt ?? '', say, () => free(true));
+                return;
+            }
+            const body = (await r?.json().catch(() => null)) as { message?: string } | null;
+            say(body?.message ?? 'Nepovedlo se, zkuste to znovu.', true);
+            free(true);
+        });
+        box.querySelector<HTMLButtonElement>('[data-photo-delete]')?.addEventListener('click', async () => {
+            if (!window.confirm('Smazat fotku hotového tisku? Videa se přestaví bez ní.')) return;
+            const r = await send(box.dataset.deleteUrl ?? '', {}).catch(() => null);
+            if (r?.ok) window.location.reload();
+            else say('Fotku se nepodařilo smazat, zkuste to znovu.', true);
+        });
     });
 }
 

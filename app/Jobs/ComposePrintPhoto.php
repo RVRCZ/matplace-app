@@ -24,7 +24,7 @@ class ComposePrintPhoto implements ShouldQueue
     public int $tries = 1;
 
     /** @param  string  $sourceRel  the photo as uploaded, on the farm disk */
-    public function __construct(public readonly int $orderId, public readonly string $sourceRel, public readonly ?string $bg = null) {}
+    public function __construct(public readonly int $orderId, public readonly string $sourceRel, public readonly ?string $bg = null, public readonly bool $asIs = false) {}
 
     public function handle(PrintPhotos $photos): void
     {
@@ -34,13 +34,12 @@ class ComposePrintPhoto implements ShouldQueue
             return;
         }
         try {
-            $photos->attach($order, $disk->path($this->sourceRel), $this->bg, $this->sourceRel);
+            $photos->attach($order, $disk->path($this->sourceRel), $this->bg, $this->sourceRel, $this->asIs);
         } catch (EngineException $e) {
             Log::warning('Print photo could not be composed', ['order' => $order->id, 'error' => $e->getMessage()]);
-            if (! $order->hasPhoto()) {
-                // the admin's page says why there is none (a black frame from the photo box, a file Python cannot read)
-                $order->forceFill(['photo_meta' => ['error' => mb_substr($e->getMessage(), 0, 200), 'source' => $this->sourceRel, 'at' => now()->toIso8601String()]])->save();
-            }
+            // the admin's page says why there is none, or why the earlier photo stayed (a black frame from the photo box, a file Python cannot read)
+            $error = ['error' => mb_substr($e->getMessage(), 0, 200), 'at' => now()->toIso8601String()];
+            $order->forceFill(['photo_meta' => $order->hasPhoto() ? $error + (array) $order->photo_meta : $error + ['source' => $this->sourceRel]])->save();
 
             return;
         }
