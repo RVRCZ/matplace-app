@@ -538,6 +538,8 @@ return [
             'line_what' => 'Qué: :what',
             'line_where' => 'Dónde: :where',
             'line_progress' => ':percent % impreso',
+            'line_piece' => 'Pieza de la estatua gigante :number: :n de :of (:part)',
+            'line_next_piece' => 'Siguiente paso: las demás piezas siguen imprimiéndose. Vuelva a laminar esta pieza o muévala a otra impresora en la página de la estatua.',
             'line_next_failed' => 'Siguiente paso: el crédito volvió al cliente. Revise la impresora y la placa; el pedido puede volver a la cola desde la administración.',
             'line_next_start_failed' => 'Siguiente paso: el pedido sigue en la cola. Revise la impresora y el agente y confirme la placa de nuevo.',
             'line_when' => 'Cuándo: :time',

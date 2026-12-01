@@ -3764,3 +3764,26 @@ PrinterStatus,Wallet}.php`; `app/Http/Controllers/Admin/{FarmOrderController,Far
 `resources/js/calc/{farm,order_timeline}.ts`; `lang/src/no_auto_reprint.json` (+ `lang/{cs,en,es}.json`);
 `tests/Feature/FarmNoAutoReprintTest.php`, upravené `tests/Feature/{FarmGuestCheckoutTest,FarmAgentMessagesTest,FarmAdminNotifyTest,FarmOrderFlowTest}.php`; agent `farm_agent/{__init__,agent}.py`, `drivers/mock.py`,
 `README.md`, `tests/{test_resume_wait,test_messages_files}.py`.
+
+## 26. Velká socha na farmě: díl = vlastní dílčí zakázka, tisk na více strojích (1. 12. 2026, feature/giant-farm)
+
+Zadání docs/prompts/velka-socha.md §2. Jádro: `App\Domain\Farm\GiantPrints`.
+
+- **Rodič** = zakázka zákazníka (`kind` print, `farm_orders.giant`). **Díl** = zakázka `kind` piece s `parent_id` a `piece`
+  (číslo F26-000900-07), bez zákazníka, ceny a mailů. Řez, fronta, agent, zastavení a „vytisknout znovu“ jsou beze změny,
+  jeden zkažený díl nezastaví sochu. Dílčí zakázky vyhrály nad „záznamem podložky“, protože celý stav stroje, práce
+  a zastavení visí na stavu zakázky; agent se nemění.
+- **Platba** (`OrderFlow::pay`) založí díly a začne je řezat po jednom na frontě `default` (zákaznické řezy mají přednost);
+  přetržený řetěz naváže `farm:watch`. Rodič zůstane `paid`, dokud ho obsluha neschválí (vždy). Po nařezání posledního
+  dílu dostane rodič skutečné minuty a gramy a cena se porovná se zaplacenou (`PriceHold`, dřív PrepareFarmOrder::holdForPrice).
+- **Stroje**: díl se řeže pro třídu strojů se stejným G-code (`classOf`: profil, podložka, přepisy, ladění barvy). Největší díly
+  první, každý té třídě, která by ho dotiskla nejdřív; co se vejde jen na Max, jde na Max. Volný stroj třídy si vezme nejdelší
+  čekající díl (`take`), až když nemá vlastní zakázku; na cívce musí být dost gramů. Stroj s jiným laděním = jiná třída, díl
+  se tam dostane jen přes „nařezat znovu“. Tiskárna s výměnou nástrojů (INDX) se vynechává. `farm.giant.max_printers` omezí počet.
+- **Rezervace cívek**: rodič ani čekající díly cívku nerezervují (jinak by socha barvu vyprodala všem), počítá se jen tisknutý díl.
+- **Konec**: `plates_done` = hotové díly, printing s prvním dílem, done s posledním. Zrušení = poplatek a podíl podle gramů
+  vytištěných dílů. Zastavení rodiče zastaví běžící díly, pokračování je vrátí. Předání čeká na doplatek (`restDue`).
+- **Stránka**: `farm/_giant` + `giant_progress.ts` (díly hotové/celkem, obrázek, odhad). Admin `admin/farm/_giant`: díly, stroje,
+  kilogramy potřeba / v tiskárnách / skladem (`farm_colors.stock_spools`) / chybí. Montážní plán PDF `/farm/orders/{token}/assembly.pdf`.
+- **Doprava**: nad `farm.giant.parcel_max_kg` (15) jen osobní odběr nebo individuálně; u sochy je individuální vždy na výběr.
+- Nevyzkoušeno: skutečný řez velkého dílu Orcou, skutečný tisk na více strojích.

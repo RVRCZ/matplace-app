@@ -12,6 +12,9 @@ use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
+use App\Domain\Farm\GiantMap;
+use App\Domain\Farm\GiantPlan;
+use App\Domain\Farm\GiantPrints;
 use App\Domain\Farm\InsufficientCredit;
 use App\Domain\Farm\ModelValidator;
 use App\Domain\Farm\OrderFlow;
@@ -56,6 +59,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -768,7 +772,7 @@ class OrderController extends Controller
         }
         $currency = $this->currencyFor($order, $request);
         $country = strtoupper((string) ($data['country'] ?? 'CZ'));
-        if (! in_array($data['delivery'], $this->shipping->modes(), true) || (! Shipping::isLocal($data['delivery']) && ($this->shipping->tooBig($order)
+        if (! in_array($data['delivery'], $this->shipping->modes($order), true) || (! Shipping::isLocal($data['delivery']) && ($this->shipping->tooBig($order)
             || $this->shipping->price($data['delivery'], $country, $this->shipping->parcelGrams($order), $currency) === null))) {
             return response()->json(['error' => 'delivery_country', 'message' => __('farm.refuse.delivery_country')], 422);
         }
@@ -976,6 +980,48 @@ class OrderController extends Controller
         abort_unless($path, 404);
 
         return response()->file($path, ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, max-age=60']);
+    }
+
+    /** The assembly plan of a giant statue (GiantPlan). */
+    public function assembly(Request $request, FarmOrder $order, GiantPlan $plan): Response
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->paid_at !== null && GiantMap::has($order), 404);
+
+        return response($plan->pdf($order), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="matplace-'.$order->number.'-plan.pdf"', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * A giant statue on its page (App\Domain\Farm\GiantPrints): how many parts are printed, the statue from the front with
+     * the printed parts filled in, the assembly plan, how it will leave. Null for every other order.
+     */
+    private function giantOf(FarmOrder $order): ?array
+    {
+        if (! $order->isGiant()) {
+            return null;
+        }
+        $parts = app(GiantPrints::class)->parts($order);
+        $state = array_column($parts, 'state', 'part');
+        $front = GiantMap::front($order->modelFile);
+        $done = count(array_filter($parts, fn ($p) => $p['state'] === 'done'));
+        $printing = count(array_filter($parts, fn ($p) => $p['state'] === 'printing'));
+        $total = count($parts) ?: count((array) $order->part_plates);
+        $finish = $order->paid_at !== null && in_array($order->status, GiantPrints::RUNNING, true) ? app(Dispatcher::class)->estimate($order, $this->settings) : null;
+
+        return [
+            'done' => $done, 'total' => $total, 'printing' => $printing, 'paid' => $order->paid_at !== null,
+            'text' => __('giant_farm.progress', ['done' => $done, 'total' => $total]).($printing ? ' · '.__('giant_farm.printing_now', ['n' => $printing]) : ''),
+            'finish' => match (true) {
+                $order->status === FarmOrder::STATUS_PAID => __('giant_farm.waits_approval'),
+                $finish !== null && $finish['blocked'] === null => __('giant_farm.finish', ['date' => now()->addMinutes($finish['finish_in'])->setTimezone((string) config('farm.operator_timezone', 'Europe/Prague'))->isoFormat('LL')]),
+                default => null,
+            },
+            'front' => $front ? ['w' => $front['w'], 'h' => $front['h'], 'cells' => array_map(fn ($c) => ['x' => $c['x'], 'y' => $c['y'], 'w' => $c['w'], 'h' => $c['h'], 'n' => implode(', ', $c['n']),
+                'done' => count(array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'done')) / max(1, count($c['parts'])),
+                'printing' => array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'printing') !== []], $front['cells'])] : null,
+            'plan_url' => $order->paid_at !== null && GiantMap::has($order) ? route('farm.orders.assembly', $order) : null,
+            'delivery' => Shipping::parcelTooHeavy($order) ? __('giant_farm.delivery_heavy') : null,
+        ];
     }
 
     /** Last camera picture of the customer's own print. */
@@ -1328,6 +1374,7 @@ class OrderController extends Controller
             'max_copies' => $check['max_copies'] ?? null,
             'plates' => $order->plates,
             'plates_done' => $order->plates_done,
+            'giant' => $this->giantOf($order),
             'plate_copies' => $order->plate_copies,
             'plate_layout' => $order->plateLayout(),
             // the copies of one plate of parts in a grid [columns, rows] (docs/AL.md §10.13, §14.8); null for a single piece or a plate per part
@@ -1455,7 +1502,7 @@ class OrderController extends Controller
      */
     private function preselectedDelivery(FarmOrder $order, Request $request): string
     {
-        $modes = $this->shipping->modes();
+        $modes = $this->shipping->modes($order);
         $last = $order->user_id === null ? null : FarmOrder::where('user_id', $order->user_id)->whereNotNull('paid_at')->where('id', '!=', $order->id)->latest('paid_at')->value('delivery');
         // a delivery agreed by hand is an exception the customer picks every time, never the page's first choice
         if ($last && $last !== Shipping::INDIVIDUAL && in_array($last, $modes, true)) {

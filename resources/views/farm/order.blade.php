@@ -178,6 +178,10 @@
                     </dl>
                 </div>
 
+                @if($order->isGiant())
+                    @include('farm._giant')
+                @endif
+
                 {{-- print progress --}}
                 <div id="farm-print" class="mt-3 hidden">
                     <div class="text-sm font-semibold text-slate-700">{{ __('farm.order.progress') }} <span id="farm-progress-val" class="font-normal text-action-dark"></span></div>

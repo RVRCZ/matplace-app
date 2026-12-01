@@ -15,6 +15,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { piecesFromHeader } from './painted';
 import { money as moneyText } from '../site/money';
 import { timelinePrint, timelineDispatch } from './order_timeline';
+import { renderGiant, type GiantState } from './giant_progress';
 import { printOnly, shippingText, totalText } from './order_price';
 import { estimate as roughEstimate, shapeOf, rangeFactors, type RoughConfig } from './rough';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
@@ -62,7 +63,7 @@ interface FarmState {
     quote?: boolean;
     /** a tool's design whose coloured parts lie in one body: its model grouped by piece, for the preview before the parts are prepared */
     pieces_url?: string | null;
-    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; plate_layout: number[]; plate_now: number | null;
+    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; giant?: GiantState | null; plate_layout: number[]; plate_now: number | null;
     /** the copies of one plate of parts in a grid [columns, rows] (the parts of a design with flush colours, a painted 3MF); null otherwise */
     copies_grid?: [number, number] | null;
     scale: number; raw_bbox: { x: number; y: number; z: number } | null; slot: number | null; printer: { name: string; bed: string } | null;
@@ -1599,8 +1600,11 @@ export function bootFarmOrder(): void {
                 $('farm-camera-at')!.textContent = print.snapshot_at ? new Date(print.snapshot_at).toLocaleTimeString() : '';
             }
         }
+        renderGiant(s.giant);
         const q = $('farm-queue')!;
-        if (s.queue && s.status !== 'printing') {
+        if (s.giant) {
+            q.textContent = s.stopped ?? '';   // its own block says when it will be ready
+        } else if (s.queue && s.status !== 'printing') {
             const lines = [s.queue.ahead > 0 ? tr('farm.order.queue_ahead', { n: s.queue.ahead }) : '', s.queue.start_in > 0 ? tr('farm.order.queue_start', { time: duration(s.queue.start_in) }) : tr('farm.order.queue_starting'), tr('farm.order.queue_finish', { time: duration(s.queue.finish_in) })];
             // a paused farm: no start and finish times, they would not be true; the sentence of the pause alone
             if (s.queue.blocked === 'pause') lines.splice(0, lines.length, s.pause ?? '');
@@ -1613,7 +1617,7 @@ export function bootFarmOrder(): void {
             // the print stopped and waits for the farm's operator: no times, nothing that says it prints, the sentence alone
             q.textContent = s.stopped;
         }
-        show(q, !!s.queue || !!s.stopped);
+        show(q, (!!s.queue && !s.giant) || !!s.stopped);
         // a paid parcel: where it goes, and the link to follow it once it has left
         const dest = $('farm-destination');
         if (dest) {

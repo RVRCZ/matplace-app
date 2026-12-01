@@ -402,6 +402,7 @@ Route::get('/farm/orders/{order}/model.stl', [OrderController::class, 'model'])-
 Route::get('/farm/orders/{order}/parts/{part}.stl', [OrderController::class, 'partModel'])->where('part', '[A-Za-z0-9_-]+')->name('farm.orders.part_model');
 Route::get('/farm/orders/{order}/supports.bin', [OrderController::class, 'supports'])->name('farm.orders.supports');
 Route::get('/farm/orders/{order}/snapshot', [OrderController::class, 'snapshot'])->name('farm.orders.snapshot');
+Route::get('/farm/orders/{order}/assembly.pdf', [OrderController::class, 'assembly'])->middleware('throttle:20,1,farm_assembly')->name('farm.orders.assembly');
 Route::get('/farm/orders/{order}/timelapse.mp4', [OrderController::class, 'timelapse'])->name('farm.orders.timelapse');
 Route::get('/farm/orders/{order}/short.mp4', [OrderController::class, 'short'])->name('farm.orders.short');
 // a print video for Instagram to fetch (signed address that expires; App\Domain\Social\VideoSharer)
@@ -547,6 +548,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/approve', [$orders, 'approve'])->name('orders.approve');
     Route::post('/orders/{order}/status', [$orders, 'status'])->name('orders.status');
     Route::post('/orders/{order}/reprint', [$orders, 'reprint'])->name('orders.reprint');
+    Route::post('/orders/{order}/piece-again', [$orders, 'pieceAgain'])->name('orders.piece_again');
+    Route::post('/orders/{order}/replan', [$orders, 'replan'])->name('orders.replan');
+    Route::post('/colors/{color}/stock', [$orders, 'stock'])->name('colors.stock');
     Route::post('/orders/{order}/overrides', [$orders, 'overrides'])->name('orders.overrides');
     Route::post('/orders/{order}/print-photo', [$orders, 'printPhoto'])->name('orders.print_photo');
     Route::post('/orders/{order}/print-photo/again', [$orders, 'printPhotoAgain'])->name('orders.print_photo.again');

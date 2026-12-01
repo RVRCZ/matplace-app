@@ -19,7 +19,7 @@
 @php
     $farmState = \App\Domain\Farm\FarmState::current();
     $farmHeld = $farmState !== 'open'
-        ? \App\Models\FarmOrder::with('user')->where('status', \App\Models\FarmOrder::STATUS_QUEUED)->get()->filter(fn ($o) => \App\Domain\Farm\FarmState::holds($o))->count()
+        ? \App\Models\FarmOrder::with('user')->where('status', \App\Models\FarmOrder::STATUS_QUEUED)->where('kind', '!=', \App\Models\FarmOrder::KIND_PIECE)->get()->filter(fn ($o) => \App\Domain\Farm\FarmState::holds($o))->count()
         : 0;
     $farmUntil = \App\Domain\Farm\FarmState::pauseUntil();
 @endphp

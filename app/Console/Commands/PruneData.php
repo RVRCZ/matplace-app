@@ -165,7 +165,7 @@ class PruneData extends Command
         // file stays with the session and goes when anonymous files go (the cancelled order with it)
         $guestDays = max(1, (int) config('farm.guest.unpaid_days', 7));
         $guests = 0;
-        FarmOrder::whereNull('user_id')->whereNull('paid_at')->where('created_at', '<', now()->subDays($guestDays))
+        FarmOrder::whereNull('user_id')->whereNull('paid_at')->where('kind', '!=', FarmOrder::KIND_PIECE)->where('created_at', '<', now()->subDays($guestDays))
             ->whereIn('status', [FarmOrder::STATUS_AWAITING_CHOICES, FarmOrder::STATUS_UPLOADED, FarmOrder::STATUS_SLICED, FarmOrder::STATUS_FAILED])->get()
             ->each(function (FarmOrder $o) use (&$guests, $dry, $flow, $guestDays) {
                 $guests++;

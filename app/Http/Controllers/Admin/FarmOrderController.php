@@ -8,6 +8,7 @@ use App\Domain\Farm\Dispatcher;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\GcodeSlot;
+use App\Domain\Farm\GiantPrints;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PrinterFiles;
@@ -90,7 +91,7 @@ class FarmOrderController extends Controller
     {
         $p = $row['printer'];
         // a manual printer has no job: the order the operator moved to "printing" is what runs on it
-        $running = $row['job']?->order ?? FarmOrder::where('farm_printer_id', $p->id)->where('status', FarmOrder::STATUS_PRINTING)->latest('started_at')->first();
+        $running = $row['job']?->order ?? FarmOrder::where('farm_printer_id', $p->id)->where('status', FarmOrder::STATUS_PRINTING)->where('giant', false)->latest('started_at')->first();
         $eta = $running ? $this->dispatcher->estimate($running->setRelation('printer', $p), $this->settings) : null;
 
         return [
@@ -137,8 +138,9 @@ class FarmOrderController extends Controller
     private function attention(): Builder
     {
         return FarmOrder::query()
-            ->where(fn ($q) => $q->where('status', FarmOrder::STATUS_PAID)->orWhere('status', FarmOrder::STATUS_DONE)->orWhere('status', FarmOrder::STATUS_STOPPED)
-                ->orWhere(fn ($f) => $f->where('status', FarmOrder::STATUS_FAILED)->whereNotNull('paid_at'))
+            // (a part of a giant statue only when it stopped or failed: a printed one is the statue's business)
+            ->where(fn ($q) => $q->where('status', FarmOrder::STATUS_PAID)->orWhere(fn ($d) => $d->where('status', FarmOrder::STATUS_DONE)->where('kind', '!=', FarmOrder::KIND_PIECE))->orWhere('status', FarmOrder::STATUS_STOPPED)
+                ->orWhere(fn ($f) => $f->where('status', FarmOrder::STATUS_FAILED)->where(fn ($w) => $w->whereNotNull('paid_at')->orWhere('kind', FarmOrder::KIND_PIECE)))
                 // the gateway refused to send money back to the card: somebody must do it by hand (CardRefunds)
                 ->orWhereHas('refunds', fn ($r) => $r->where('status', PaymentRefund::STATUS_FAILED)
                     ->whereNotExists(fn ($d) => $d->from('payment_refunds as later')->whereColumn('later.farm_order_id', 'payment_refunds.farm_order_id')
@@ -160,7 +162,7 @@ class FarmOrderController extends Controller
         $status = (string) $request->query('status', '');
 
         return view('admin.farm.orders', [
-            'orders' => FarmOrder::with(['user', 'modelFile', 'color', 'printer'])
+            'orders' => FarmOrder::with(['user', 'modelFile', 'color', 'printer'])->where('kind', '!=', FarmOrder::KIND_PIECE)   // the parts of a statue are on its page
                 ->when($status !== '', fn ($q) => $q->where('status', $status), fn ($q) => $q->whereNotNull('paid_at'))
                 ->latest('id')->paginate(40)->withQueryString(),
             'status' => $status,
@@ -360,6 +362,37 @@ class FarmOrderController extends Controller
         $started = $job && $job->isActive();
 
         return back()->with('status', __($started ? 'farm.admin.stopped.reprint_started' : 'farm.admin.stopped.reprint_queued', ['number' => $order->number, 'printer' => (string) $order->printer?->name]));
+    }
+
+    /** A part of a giant statue sliced again, for another machine when one is chosen (GiantPrints::again). */
+    public function pieceAgain(Request $request, FarmOrder $order, GiantPrints $giants): RedirectResponse
+    {
+        $data = $request->validate(['printer' => ['nullable', 'integer', 'exists:farm_printers,id']]);
+        try {
+            $giants->again($order, isset($data['printer']) ? FarmPrinter::find((int) $data['printer']) : null, $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->with('error', 'Díl teď nejde nařezat znovu: tiskne se, je hotový, nebo vybraná tiskárna nemá jeho barvu.');
+        }
+
+        return back()->with('status', 'Díl '.$order->number.' se řeže znovu.');
+    }
+
+    /** The parts of a giant statue shared out anew over the machines that hold its colour now (GiantPrints::replan). */
+    public function replan(Request $request, FarmOrder $order, GiantPrints $giants): RedirectResponse
+    {
+        abort_unless($order->isGiant(), 404);
+        $n = $giants->replan($order, $request->user()->id);
+
+        return back()->with('status', $n ? "Rozděleno znovu, dílů k novému řezu: {$n}." : 'Rozdělení se nemění, žádný díl se neřeže znovu.');
+    }
+
+    /** Full spools of a colour on the shelf (1 kg each). */
+    public function stock(Request $request, FarmColor $color): RedirectResponse
+    {
+        $data = $request->validate(['stock_spools' => ['required', 'integer', 'min:0', 'max:9999']]);
+        $color->update(['stock_spools' => (int) $data['stock_spools']]);
+
+        return back()->with('status', __('farm.admin.saved'));
     }
 
     /** Real time and weight after the print: the data the correction factors are calibrated from. */

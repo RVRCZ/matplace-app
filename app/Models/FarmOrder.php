@@ -155,6 +155,12 @@ class FarmOrder extends Model
         return $this->kind === self::KIND_PIECE;
     }
 
+    /** The part of the design a piece prints (OrderService::partStl). */
+    public function piecePart(): string
+    {
+        return (string) ($this->part_plates[0]['part'] ?? '');
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');
@@ -521,6 +527,11 @@ class FarmOrder extends Model
     {
         // a failed order sent back without its G-code would stop the printer's queue behind it (Dispatcher::kick)
         if (in_array($this->status, [self::STATUS_FAILED, self::STATUS_STOPPED], true) && $status === self::STATUS_QUEUED && $this->filesPruned()) {
+            return false;
+        }
+
+        // paid by a deposit: it leaves once the rest is paid
+        if ($status === self::STATUS_HANDED_OVER && method_exists($this, 'restDue') && $this->restDue() > 0) {
             return false;
         }
 

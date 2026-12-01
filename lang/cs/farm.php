@@ -538,6 +538,8 @@ return [
             'line_what' => 'Co: :what',
             'line_where' => 'Kde: :where',
             'line_progress' => 'vytištěno :percent %',
+            'line_piece' => 'Díl velké sochy :number: :n z :of (:part)',
+            'line_next_piece' => 'Co dál: ostatní díly sochy tisknou dál. Díl nařežte znovu, nebo ho přeřaďte na jinou tiskárnu – na stránce zakázky sochy.',
             'line_next_failed' => 'Co dál: kredit se zákazníkovi vrátil. Zkontrolujte tiskárnu a podložku; zakázku můžete v adminu vrátit do fronty.',
             'line_next_start_failed' => 'Co dál: zakázka zůstává ve frontě. Zkontrolujte tiskárnu a agenta a potvrďte podložku znovu.',
             'line_when' => 'Kdy: :time',

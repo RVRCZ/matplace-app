@@ -27,9 +27,9 @@ class FarmColor extends Model
 
     public const PHOTO_PRINT = 'print';
 
-    protected $fillable = ['farm_material_id', 'code', 'name', 'name_en', 'manufacturer', 'hex', 'photo_path', 'photo_source', 'drive_folder', 'source_url', 'source_meta', 'print_overrides', 'test_notes', 'enabled', 'in_stock', 'sort'];
+    protected $fillable = ['farm_material_id', 'code', 'name', 'name_en', 'manufacturer', 'hex', 'photo_path', 'photo_source', 'drive_folder', 'source_url', 'source_meta', 'print_overrides', 'test_notes', 'enabled', 'in_stock', 'stock_spools', 'sort'];
 
-    protected $casts = ['enabled' => 'bool', 'in_stock' => 'bool', 'sort' => 'int', 'print_overrides' => 'array', 'source_meta' => 'array'];
+    protected $casts = ['enabled' => 'bool', 'in_stock' => 'bool', 'stock_spools' => 'int', 'sort' => 'int', 'print_overrides' => 'array', 'source_meta' => 'array'];
 
     /** "PLA+, modrá/blue, Matplace": kind, both names and the maker – how the admin tells spools apart in every list. */
     public function fullLabel(): string
