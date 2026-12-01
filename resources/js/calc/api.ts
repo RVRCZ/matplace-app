@@ -5,6 +5,8 @@ export interface FileInfo {
     status: string;
     /** while the server processes the file: what it does now */
     step?: 'convert' | 'analyse' | null;
+    /** … and how long files like it usually take, in seconds; null = nobody knows */
+    eta_s?: number | null;
     error: string | null;
     triangles?: number | null;
     big_model?: boolean;          // millions of triangles: thinned before the slice, the slice takes minutes (docs/AL.md §10.11)
@@ -13,6 +15,8 @@ export interface FileInfo {
     area_mm2: number | null;
     issues: string[];
     stl_url: string | null;
+    /** what the viewer loads of a big model: a light copy of it with its own triangle ranges by colour (X-Groups); null = stl_url */
+    view_url?: string | null;
     /** the coloured look of a generated model (the generator's GLB), for the viewer only; null when there is none or it is too big */
     glb_url?: string | null;
     /** where the viewer sends a still of those colours (the print's video), once per file; null when it has one */

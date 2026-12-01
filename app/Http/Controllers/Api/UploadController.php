@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Calculation\BigModel;
 use App\Domain\Farm\Palette;
 use App\Domain\Files\PaintedColors;
+use App\Domain\Files\ProcessingTime;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\ModelCheck;
 use App\Domain\Tools\ModelEditor;
@@ -12,9 +13,11 @@ use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\MoldGenerator;
 use App\Domain\Tools\ParametricGenerator;
 use App\Engines\Converter\ConverterChain;
+use App\Engines\Mesh\PreviewMesh;
 use App\Http\Controllers\Controller;
 use App\Jobs\ProcessModelFile;
 use App\Models\ModelFile;
+use App\Support\MeshResponse;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -161,6 +164,8 @@ class UploadController extends Controller
             'status' => $f->status,
             // while it is processed: convert (the model and its colours read), analyse (ProcessModelFile)
             'step' => $f->status === ModelFile::STATUS_PROCESSING ? ($f->timings['step'] ?? null) : null,
+            // … and how long that usually takes, in seconds (null: nobody knows)
+            'eta_s' => in_array($f->status, [ModelFile::STATUS_UPLOADED, ModelFile::STATUS_PROCESSING], true) ? ProcessingTime::expected($f) : null,
             'error' => $f->error,
             'bbox' => $f->bbox,
             'volume_mm3' => $f->volume_mm3,
@@ -204,6 +209,8 @@ class UploadController extends Controller
             // the design is drawn in free colours: which of our spools each one would be printed from (shown beside "print it with us")
             'nearest' => self::nearestOf($f),
             'stl_url' => $f->stl_path ? route('api.files.stl', $f->uuid) : null,
+            // what the viewer loads of a big model: a light copy of it (PreviewMesh); null = stl_url
+            'view_url' => app(PreviewMesh::class)->wantsFile($f) ? route('api.files.view', $f->uuid).'?v='.MeshResponse::version($f->absoluteStlPath()) : null,
             // the coloured look of a generated model (raw.glb with the texture), for the viewer only; null when there is none or it is too big
             'glb_url' => $f->glbOffered() ? route('api.files.glb', $f->uuid) : null,
             // the viewer sends a still of those colours once (the print's video shows the design so; raw.glb goes after a few days)

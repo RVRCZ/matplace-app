@@ -3339,5 +3339,10 @@
     "go.step.order": "Zakládám zakázku s cenou",
     "go.note": "Obvykle to trvá několik vteřin, u velkého modelu i půl minuty. Stránka pak sama přejde do zakázky, nic se neobjedná ani nezaplatí bez vás.",
     "go.stay": "Zůstat v kalkulaci",
-    "router.sending_file": "Nahrávám soubor :name…"
+    "router.sending_file": "Nahrávám soubor :name…",
+    "go.eta": "Ještě asi :n s",
+    "go.soon": "Ještě chvíli, už to bude.",
+    "router.sending_pct": "Nahrávám soubor :name… :n %",
+    "farm.order.model_wait": "Připravuji náhled modelu…",
+    "farm.order.model_mb": "Načítám model: :got z :all MB"
 }

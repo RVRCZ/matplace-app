@@ -48,5 +48,30 @@
         "Soubor je nahraný, připravuji model…",
         "The file is uploaded, preparing the model…",
         "El archivo está subido, preparo el modelo…"
+    ],
+    "go.eta": [
+        "Ještě asi :n s",
+        "About :n s more",
+        "Unos :n s más"
+    ],
+    "go.soon": [
+        "Ještě chvíli, už to bude.",
+        "Just a moment more.",
+        "Un momento más."
+    ],
+    "router.sending_pct": [
+        "Nahrávám soubor :name… :n %",
+        "Uploading the file :name… :n %",
+        "Subiendo el archivo :name… :n %"
+    ],
+    "farm.order.model_wait": [
+        "Připravuji náhled modelu…",
+        "Preparing the preview of the model…",
+        "Preparando la vista del modelo…"
+    ],
+    "farm.order.model_mb": [
+        "Načítám model: :got z :all MB",
+        "Loading the model: :got of :all MB",
+        "Cargando el modelo: :got de :all MB"
     ]
 }

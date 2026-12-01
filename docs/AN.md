@@ -2081,7 +2081,11 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
   („Připravuji model, pak rovnou do zakázky“, jméno souboru, pruh a čtyři kroky: nahráno, čtení modelu a barev, kontrola,
   zakázka), kalkulace je do té doby schovaná. Krok posílá server v `file.step` (`ProcessModelFile::step` → `timings.step`).
   „Zůstat v kalkulaci“ panel zavře a zakázka se nezaloží. Když zakázku založit nejde, panel zmizí a platí odstavec výše.
-  Při nahrávání 3D souboru tlačítko píše „Nahrávám soubor …“ místo „Posuzujeme fotku a popis…“.
+  Při nahrávání 3D souboru tlačítko píše „Nahrávám soubor … 34 %“ (XHR) místo „Posuzujeme fotku a popis…“. Panel říká
+  „Ještě asi 9 s“ podle mediánu posledních podobně velkých souborů (`ProcessingTime`, `file.eta_s`; s méně než třemi nic).
+- **Zakázka hned po nahrání** (soubor ještě nezpracovaný) není postavená: `OrderService::create` z hotového souboru bere stroj
+  (rozměry), jednotku, cívky a díly (barvy), „velký model“ i cenu předem, zakázka by musela vzniknout prázdná a vše doplnit po
+  zpracování, včetně stránky, limitů a odmítnutí. Odhad den a půl práce s testy; čekání na panelu je stejně dlouhé.
 - `store` bere `from` `tool` i `home`; `order_created` má `kind: home`. Poznámka z rozcestníku jde do poznámky
   zakázky jako dosud (`intakeNote`).
 

@@ -10,7 +10,7 @@ import { icon } from '../site/icon';
 import { flash, revealIfHidden } from '../site/sticky';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { Viewer, FacePaint, cutAtHeight, deep } from './viewer';
-import { loadGeometryFromUrl } from './loaders';
+import { fetchMesh, loadGeometryFromUrl, type MeshProgress } from './loaders';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { piecesFromHeader } from './painted';
 import { money as moneyText } from '../site/money';
@@ -152,8 +152,12 @@ export function bootFarmAdminViewer(): void {
  * changing spools (`together`): every part was moved by the same vector, so they stay where they are, assembled. Every
  * triangle is flagged with its part, so FacePaint colours each part in the colour of its spool.
  */
-async function loadParts(urls: string[], together = false): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
-    const loaded = await Promise.all(urls.map((u) => loadGeometryFromUrl(u)));
+async function loadParts(urls: string[], together = false, on?: MeshProgress): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
+    const got = urls.map(() => [0, 0]);
+    const loaded = await Promise.all(urls.map((u, i) => loadGeometryFromUrl(u, on && ((a, b) => {
+        got[i] = [a, b];
+        on(got.reduce((s, x) => s + x[0], 0), got.every((x) => x[1] > 0) ? got.reduce((s, x) => s + x[1], 0) : 0);
+    }))));
     const chunks: Float32Array[] = [];
     const counts: number[] = [];
     let x = 0;
@@ -190,10 +194,9 @@ async function loadParts(urls: string[], together = false): Promise<{ geom: Buff
  * calculation paints by), every triangle flagged with its part of the order, so the preview shows the motif in the
  * colours chosen instead of one plain body. A piece the order has no part for takes the first part's colour.
  */
-async function loadPieces(url: string, parts: string[]): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
-    const res = await fetch(url, { credentials: 'same-origin' });
-    if (!res.ok) throw new Error('pieces');
-    const loaded = new STLLoader().parse(await res.arrayBuffer());
+async function loadPieces(url: string, parts: string[], on?: MeshProgress): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
+    const { res, body } = await fetchMesh(url, on);
+    const loaded = new STLLoader().parse(body);
     const geom = loaded.index ? loaded.toNonIndexed() : loaded;
     const triangles = geom.getAttribute('position').count / 3;
     const pieces = piecesFromHeader(res.headers.get('X-Pieces'), triangles);
@@ -317,6 +320,20 @@ export function bootFarmOrder(): void {
     const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[k] ?? k);
     const viewer = new Viewer(canvas);
     let state = cfg.state;
+    /**
+     * The model on its way to the viewer, said on the empty canvas: first that the preview is being prepared (the server makes
+     * the light copy of a big model), then how many megabytes of it are here. Only for what takes over half a second.
+     */
+    const meshNote = (): { on: MeshProgress; end: () => void } => {
+        const el = $('farm-model-loading');
+        const mb = (n: number): string => new Intl.NumberFormat(document.documentElement.lang || 'cs', { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(n / 1048576);
+        let text = tr('farm.order.model_wait');
+        const timer = window.setTimeout(() => { if (el) { el.textContent = text; show(el, true); } }, 500);
+        return {
+            on: (got, total) => { if (total > 0) { text = tr('farm.order.model_mb', { got: mb(got), all: mb(total) }); if (el && !el.classList.contains('hidden')) el.textContent = text; } },
+            end: () => { window.clearTimeout(timer); if (el) show(el, false); },
+        };
+    };
     // how far the customer got on this page before paying (StepController, /admin/stats/campaigns): each step once per
     // page load, only while the order is unpaid and never in the admin's view; `what` = the field or the last step
     const opened = Date.now();
@@ -1647,14 +1664,17 @@ export function bootFarmOrder(): void {
             shownSupports = '';
             if (asParts) {
                 viewer.setSupports(null);
-                loadParts(partUrls, !!s.one_plate).then(({ geom: g, flags }) => { geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); }).catch(() => { shownModel = ''; });
+                const note = meshNote();
+                loadParts(partUrls, !!s.one_plate, note.on).finally(note.end).then(({ geom: g, flags }) => { geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); }).catch(() => { shownModel = ''; });
             } else if (piecesUrl) {
                 viewer.setSupports(null);
-                loadPieces(piecesUrl, (s.parts ?? []).map((p) => p.part)).then(({ geom: g, flags }) => { if (shownModel !== modelKey) return; geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); })
+                const note = meshNote();
+                loadPieces(piecesUrl, (s.parts ?? []).map((p) => p.part), note.on).finally(note.end).then(({ geom: g, flags }) => { if (shownModel !== modelKey) return; geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); })
                     .catch(() => { piecesOff = true; shownModel = ''; render(); });
             } else {
                 partFlags = null;
-                loadGeometryFromUrl(modelKey).then((g) => { geom = cutForTones(g, (s.changes ?? []).map((x) => x.z)); viewer.setGeometry(geom, 1, null); viewer.setColor((s.choosing ? state.colors.find((x) => x.slot === picked)?.hex : s.color?.hex) ?? null); paintTones(); showSupports(); }).catch(() => { shownModel = ''; });
+                const note = meshNote();
+                loadGeometryFromUrl(modelKey, note.on).finally(note.end).then((g) => { geom = cutForTones(g, (s.changes ?? []).map((x) => x.z)); viewer.setGeometry(geom, 1, null); viewer.setColor((s.choosing ? state.colors.find((x) => x.slot === picked)?.hex : s.color?.hex) ?? null); paintTones(); showSupports(); }).catch(() => { shownModel = ''; });
             }
         } else {
             showSupports();

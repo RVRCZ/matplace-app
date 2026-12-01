@@ -10,9 +10,11 @@ use App\Domain\Tools\MoldGenerator;
 use App\Engines\Contracts\ProjectExporter;
 use App\Engines\DTO\SliceParams;
 use App\Engines\Exceptions\EngineException;
+use App\Engines\Mesh\PreviewMesh;
 use App\Engines\Project\ColorChange;
 use App\Http\Controllers\Controller;
 use App\Models\ModelFile;
+use App\Support\MeshResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -176,12 +178,28 @@ class ModelFileController extends Controller
      * GET /api/files/{uuid}/pieces.stl → a painted file's model with X-Pieces: [{name: color_n, tris: [from, to)}], so the
      * order page shows it in the colours chosen before its parts are made (PaintedColors::pieces). 404 for any other file.
      */
-    public function pieces(ModelFile $modelFile): BinaryFileResponse
+    public function pieces(Request $request, ModelFile $modelFile, PreviewMesh $previews): BinaryFileResponse
     {
         $pieces = $modelFile->isReady() ? PaintedColors::pieces($modelFile) : null;
         abort_unless($pieces && is_file((string) $modelFile->absoluteStlPath()), 404);
+        // a big one in its light copy, the same pieces by the copy's own triangles
+        if ($light = $previews->ofFile($modelFile)) {
+            $pieces = array_map(fn ($p, $g) => ['name' => $p['name'], 'tris' => [$g['from'], $g['to']]], $pieces, (array) $light['groups']);
+        }
 
-        return response()->file((string) $modelFile->absoluteStlPath(), ['Content-Type' => 'model/stl', 'X-Pieces' => (string) json_encode($pieces), 'Cache-Control' => 'private, max-age=3600']);
+        return MeshResponse::make($request, $light['path'] ?? (string) $modelFile->absoluteStlPath(), ['X-Pieces' => (string) json_encode($pieces)]);
+    }
+
+    /**
+     * GET /api/files/{uuid}/view.stl — the model for the viewer alone: a light copy of a big one (PreviewMesh), with
+     * X-Groups = its triangle ranges by painted colour; the model itself when there is no copy.
+     */
+    public function view(Request $request, ModelFile $modelFile, PreviewMesh $previews): BinaryFileResponse
+    {
+        abort_unless($modelFile->isReady() && is_file((string) $modelFile->absoluteStlPath()), 404);
+        $light = $previews->ofFile($modelFile);
+
+        return MeshResponse::make($request, $light['path'] ?? (string) $modelFile->absoluteStlPath(), $light && $light['groups'] ? ['X-Groups' => (string) json_encode($light['groups'])] : []);
     }
 
     /** GET /api/files/{uuid}/model.stl — normalised STL for the viewer and for "I have a printer, download". */

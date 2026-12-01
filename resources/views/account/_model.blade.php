@@ -14,7 +14,7 @@
             <img src="{{ $picture }}" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover">
         @elseif($ready && ($m->triangles === null || $m->triangles <= 400000))
             {{-- no picture yet: the browser draws the model once and stores the picture (resources/js/site/thumbs.ts) --}}
-            <img alt="" class="h-full w-full object-cover" data-thumb-stl="{{ route('api.files.stl', $m) }}" data-thumb-store="{{ route('api.files.preview.store', $m) }}" data-thumb-kind="{{ $m->kind() }}"
+            <img alt="" class="h-full w-full object-cover" data-thumb-stl="{{ route('api.files.view', $m) }}" data-thumb-store="{{ route('api.files.preview.store', $m) }}" data-thumb-kind="{{ $m->kind() }}"
                  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 3'/%3E">
         @else
             <span class="flex h-full w-full items-center justify-center text-4xl text-slate-300">◇</span>

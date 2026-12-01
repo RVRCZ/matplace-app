@@ -3339,5 +3339,10 @@
     "go.step.order": "Creando el pedido con su precio",
     "go.note": "Suele tardar unos segundos, medio minuto con un modelo grande. Después la página abre sola el pedido; nada se encarga ni se paga sin usted.",
     "go.stay": "Quedarme en la calculadora",
-    "router.sending_file": "Subiendo el archivo :name…"
+    "router.sending_file": "Subiendo el archivo :name…",
+    "go.eta": "Unos :n s más",
+    "go.soon": "Un momento más.",
+    "router.sending_pct": "Subiendo el archivo :name… :n %",
+    "farm.order.model_wait": "Preparando la vista del modelo…",
+    "farm.order.model_mb": "Cargando el modelo: :got de :all MB"
 }

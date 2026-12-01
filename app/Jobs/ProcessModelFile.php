@@ -6,6 +6,7 @@ use App\Domain\Farm\OrderFlow;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Converter\ConverterChain;
+use App\Engines\Mesh\PreviewMesh;
 use App\Engines\Mesh\StlFile;
 use App\Models\Calculation;
 use App\Models\FarmOrder;
@@ -117,6 +118,8 @@ class ProcessModelFile implements ShouldQueue
                 ->update(['status' => Calculation::STATUS_FAILED, 'error' => 'file_processing_failed']);
         }
         $this->startWaiting($file);
+        // last, so nobody waits for it: the light copy the pages will ask for (a page that comes sooner waits for this one)
+        app(PreviewMesh::class)->ofFile($file);
     }
 
     /** What is being done right now, for the page that waits (`step` of the file's description); gone when the job ends. */

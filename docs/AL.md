@@ -2233,6 +2233,31 @@ Roman 1. 12.: `flexihorse_keychain_multicolor.3mf` z hlavní strany čekal 44 s,
   ztrácel; teď v STL je.
 - **Testy:** `ThreeMfColorsTest` (+3), `HomeFileToOrderTest` (stránka čekání).
 
+### 14.11 Odlehčený náhled velkého modelu (1. 12. 2026, feature/upload-speed)
+
+Po otevření zakázky stahoval prohlížeč `pieces.stl` koně (71 MB, po síti 31 MB) a parsoval 1,42 mil. trojúhelníků: druhé
+dlouhé čekání.
+
+- **Co to je.** Nad `engines.mesh.preview_above` (300 000, env `MESH_PREVIEW_ABOVE`, 0 = vypnuto) vidí stránky kopii o zhruba
+  `preview_target` (150 000) trojúhelnících: `App\Engines\Mesh\PreviewMesh` + `engines/python/preview_tool.py`. Řez, cena,
+  tisk, stažení a `groups` souboru dál berou originál. `MeshDecimator` na to nejde: hlídá tisknutelnost (minuta) a nepamatuje
+  si, která barva patří kterému trojúhelníku.
+- **Jak.** Slučování hran (`fast_simplification`, na serveru 0.2.0), sled sloučení převedený na trojúhelníky: zbylé jsou ve
+  stejném pořadí, takže rozsahy barev se jen přepočtou. Bez knihovny (místní PC) mřížka; ta je na okrajích barev hrubší.
+  Kraj modelu zůstává na jeho obálce. Kůň: 4,2 s, 7,2 MB, zabalené 3,4 MB; kachna 1,9 mil.: 6,1 s.
+- **Kde.** `api.files.view` (`view_url` v popisu souboru, rozsahy v `X-Groups`), `pieces.stl` (`X-Pieces`), model a díly zakázky.
+  Používá je stránka zakázky, kalkulace, řezací nástroje (náhled nahraného modelu), poptávky, nabídka, miniatury účtu.
+  **Ne** návrhy našich nástrojů (`origin` tool: barvy a plošky podle čísel trojúhelníků), vybarvování a forma.
+- **Kdy.** Hned po zpracování souboru (`ProcessModelFile`, až po „ready“, nikdo na ni nečeká), u starších souborů a podložek
+  zakázek při prvním pohledu (zámek, druhý požadavek počká). Složka `storage/app/preview-cache`, klíč cesta + velikost + čas,
+  po 14 dnech bez pohledu se smaže. Když nejde vyrobit, ukáže se originál a znovu se to nezkouší.
+- **Mezipaměť prohlížeče** (`App\Support\MeshResponse`): ETag (304 bez dat i po zabalení nginxem), `private` (dosud šlo
+  ven `public`, i když kód psal `private`: `BinaryFileResponse` je veřejná sama od sebe), adresa s `?v=` platí týden. `?v=` modelu
+  zakázky je podle souboru, ne podle času zakázky, takže každá změna zakázky už model nestahuje znovu.
+- **Průběh:** `X-Mesh-Bytes` (délka zabalené odpovědi není známá) → na plátně stránky zakázky „Připravuji náhled modelu…“ a
+  „Načítám model: 2,1 z 7,2 MB“ (`farm.ts meshNote`, až po půl vteřině).
+- **Testy:** `PreviewMeshTest` (6), s knihovnou i bez ní.
+
 ### 14.9 Texty stránky u více kusů, nabídka cívek, náhled (29. 10. 2026, fix/painted-copies-texts)
 
 Na produkci prošlo 12 i 13 želv (zakázky CrchUrse…, tGJpKmB4…; Orca 2.4 na serveru vzala 12 instancí, 4 × 3, 570 min,
