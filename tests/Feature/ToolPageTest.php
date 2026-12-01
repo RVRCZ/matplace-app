@@ -129,6 +129,15 @@ class ToolPageTest extends TestCase
             $this->assertSame(1, substr_count($html, 'id="param-qty"'), $key);
             preg_match_all('/data-nav="([a-z]+)" class="tool-nav-item"><span class="tool-nav-no">\d+<\/span>([^<]*)</', $html, $steps);
             preg_match_all('/data-section="([a-z]+)"/', $html, $sections);
+            if ($key === 'charm') {
+                // the charm's steps are its tiles; material and pieces sit in the one folded "More settings" (CharmPriceTest)
+                $this->assertSame(['input', 'eyelet', 'size', 'colors'], $steps[1], $key);
+                $this->assertStringContainsString('id="sec-print"', $html);
+                $this->assertGreaterThan(strpos($html, 'id="tool-more"'), strpos($html, 'id="sec-print"'), $key);
+                $seen++;
+
+                continue;
+            }
             $this->assertSame('print', end($steps[1]), $key);
             $this->assertSame('Materiál a počet kusů', trim((string) end($steps[2])), $key);
             $this->assertSame('print', end($sections[1]), $key);
