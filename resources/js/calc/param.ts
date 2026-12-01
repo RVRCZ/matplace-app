@@ -1431,16 +1431,18 @@ export function bootParam(stage: Stage): void {
         const eyeFlag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
         if (none && eyeFlag) {
             if (!eyeFlag.checked) none.checked = true;
-            else if (none.checked) eyeAt('free');      // ticked by a stored design without `eye_at`: the old meaning of absent
+            else if (none.checked) eyeAt('top');      // the eyelet ticked on again in the fold: back on top, the page's start (a stored design says its own)
         }
         setHandles();
     };
     applyWhen();
-    form.querySelectorAll<HTMLInputElement>('[data-choice="eye_at"], [data-eye-none]').forEach((r) => r.addEventListener('change', () => {
+    // capture: the tick `eyelet` follows the tile before any other listener reads the form (else "none" would win over the tile just chosen)
+    form.addEventListener('input', (e) => {
+        const r = e.target as HTMLInputElement;
+        if (!r.matches?.('[data-choice="eye_at"], [data-eye-none]')) return;
         const flag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
-        const want = !r.matches('[data-eye-none]');
-        if (flag && flag.checked !== want) { flag.checked = want; flag.dispatchEvent(new Event('input', { bubbles: true })); }
-    }));
+        if (flag) flag.checked = !r.matches('[data-eye-none]');
+    }, true);
     if (cfg.kind === 'qr') {
         // the kind of content says which field has to be filled; the address shows under its field as the code will carry it
         const need = (): void => {
