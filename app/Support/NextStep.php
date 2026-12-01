@@ -59,6 +59,16 @@ final class NextStep
     }
 
     /**
+     * A 3D file dropped on the home page's router goes straight to its order the same way (docs/AN.md §27): the
+     * calculator opens it with `go=1`, waits for the file to be processed and makes the order itself. Whatever refuses
+     * the order leaves the visitor on the calculator with the reason next to its button.
+     */
+    public static function directFile(): bool
+    {
+        return self::mode() === self::FARM && OrderService::sliceOnDemand();
+    }
+
+    /**
      * The text for this mode: "<key>.<mode>" when a variant exists, otherwise the plain key (written for the marketplace).
      * With `$tool` whose page goes straight to the order (direct), "<key>.order" first.
      *

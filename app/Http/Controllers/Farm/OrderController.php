@@ -544,7 +544,8 @@ class OrderController extends Controller
             'catalog_model' => ['nullable', 'integer'],
             // straight from a tool's page (docs/AN.md §26): the kind of plastic picked there, as a calculation would name it
             'material' => ['nullable', 'string', 'max:20'],
-            'from' => ['nullable', 'in:tool'],
+            // … or a 3D file dropped on the home page's router, ordered straight away (docs/AN.md §27)
+            'from' => ['nullable', 'in:tool,home'],
         ]);
         $card = isset($data['designer_model']) ? DesignerModel::with('profile')->find((int) $data['designer_model']) : null;
         $calc = isset($data['calc']) && ! $card ? Calculation::with('modelFile')->where('token', $data['calc'])->first() : null;
@@ -589,7 +590,7 @@ class OrderController extends Controller
             // from a tool's page, the calculation left out (the funnel counts it as the price step too, Funnel::PATHS)
             if (! $replace) {
                 Track::event('order_created', $card ?? $order->modelFile, array_filter(['order' => $order->id, 'tool' => $order->modelFile?->origin === 'tool' ? $order->modelFile->kind() : null,
-                    'kind' => ($data['from'] ?? null) === 'tool' ? 'tool' : null]));
+                    'kind' => $data['from'] ?? null]));
             }
         } catch (FarmRefusal $e) {
             return $request->expectsJson()
