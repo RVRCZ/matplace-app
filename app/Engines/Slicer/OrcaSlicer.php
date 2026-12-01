@@ -133,8 +133,16 @@ final class OrcaSlicer implements Slicer
                 }
                 // the CLI says next to nothing on the console: the reasons are in its log in the working directory (00000.log)
                 $log = $this->logOf($work, $clock);
+                // its verdict comes last, so the tail of `raw` (what a failure reports) always holds it: the exit line of the
+                // console ("run found error, return -17") and result.json of the output directory (error_string, return_code).
+                // Order 605 (1 Dec 2026) failed with a tail of nothing but the log's routine last lines
+                $verdict = trim($result->output().$result->errorOutput());
+                $json = is_file($out.'/result.json') ? json_decode((string) file_get_contents($out.'/result.json'), true) : null;
+                if (is_array($json) && ! empty($json['error_string']) && $json['error_string'] !== 'Success.') {
+                    $verdict .= ' | '.$json['error_string'].' (return '.($json['return_code'] ?? '?').')';
+                }
 
-                return ['gcodes' => File::glob($out.'/*.gcode'), 'raw' => $result->output().$result->errorOutput().$log];
+                return ['gcodes' => File::glob($out.'/*.gcode'), 'raw' => $log."\n".$verdict];
             };
 
             $forced = ($params->overrides['process']['enable_support'] ?? null) === '1';
