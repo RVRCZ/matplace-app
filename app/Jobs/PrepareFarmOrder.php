@@ -7,6 +7,7 @@ use App\Domain\Farm\ModelValidator;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PlateLayout;
+use App\Domain\Farm\PriceHold;
 use App\Domain\Farm\PrintProfile;
 use App\Domain\Farm\PrintSettings;
 use App\Domain\Farm\Shipping;
@@ -278,8 +279,13 @@ class PrepareFarmOrder implements ShouldQueue
             File::ensureDirectoryExists(dirname($disk->path($stlRel)));
             @unlink($disk->path($stlRel).'.stage');
             // a test object is built closed, on Z = 0, the way it must be printed: nothing to repair or turn
-            $mesh = $clock->measure('prepare', fn () => $order->isTest() ? (new PhpPrintPreparer)->prepare($file->absoluteStlPath(), $disk->path($stlRel), 1.0, $bed)
-                : $preparer->prepare($file->absoluteStlPath(), $disk->path($stlRel), $order->unit_scale * (float) ($order->scale ?: 1), $bed, $file->builtForPrinting()));
+            // a part of a giant statue is sliced from its own STL, not from the file of all the parts (GiantPrints)
+            $src = $order->isPiece() ? ($orders->partStl($file, $order->piecePart()) ?? throw new \RuntimeException('The part '.$order->piecePart().' of the statue is not there.')) : ['path' => $file->absoluteStlPath(), 'temp' => false];
+            $mesh = $clock->measure('prepare', fn () => $order->isTest() ? (new PhpPrintPreparer)->prepare($src['path'], $disk->path($stlRel), 1.0, $bed)
+                : $preparer->prepare($src['path'], $disk->path($stlRel), $order->unit_scale * (float) ($order->scale ?: 1), $bed, $file->builtForPrinting()));
+            if ($src['temp']) {
+                @unlink($src['path']);
+            }
             $clock->note('prepare_cached', (bool) ($mesh->orientation['reused'] ?? false));
             @unlink($disk->path($order->dir().'/print.stl.stage'));   // the tool's running commentary ends with it
             if ($this->overtaken($order)) {
@@ -336,7 +342,7 @@ class PrepareFarmOrder implements ShouldQueue
                 'min_model_mm' => (float) $settings->get('min_model_mm'),
                 'bed_margin_mm' => (float) $settings->get('bed_margin_mm'),
             ]);
-            $raw = Dimensions::fromArray((array) $file->bbox);
+            $raw = $order->isPiece() ? $piece->bbox : Dimensions::fromArray((array) $file->bbox);
             $order->check = $verdict + ['mesh' => $mesh->toArray(), 'unit_guess' => ModelValidator::guessUnit($raw, $bed), 'raw_dims' => $raw->toArray(),
                 'piece_dims' => $piece->bbox->toArray(), 'max_copies' => $capacity['max']];
             $order->orientation = $mesh->orientation;
@@ -361,7 +367,7 @@ class PrepareFarmOrder implements ShouldQueue
             // prints the instances (docs/AL.md §11.10); the glued plate stays beside it for the size, the preview and the record.
             // A plate of several pieces gets the slicer more time (sliceTimeout)
             $project = $toolPlan ? null : $this->instanceProject($order, $disk, $pieceRel, $piece, $mesh, $lay, $bed, $clock);
-            $params = $params->withTimeout(self::sliceTimeout($perPlate));
+            $params = $params->withTimeout($order->isPiece() ? (int) config('engines.orca.timeout_max', 1200) : self::sliceTimeout($perPlate));
             [$result, $instances] = $this->sliceCopies($slicer, $disk->path($sliceRel), $params, $project, $clock, 'slice');
             $clock->merge($result->timings);
             $postStart = hrtime(true);
@@ -650,7 +656,7 @@ class PrepareFarmOrder implements ShouldQueue
         if ($order->paid_at !== null) {
             // re-sliced for the chosen spool after payment, or sliced for the first time after a price paid before the
             // slice (docs/AN.md §27): the price stays what the customer paid
-            $held = isset($order->price['quote']) && $clock->measure('price', fn () => $this->holdForPrice($order, $printer, $orders));
+            $held = isset($order->price['quote']) && $clock->measure('price', fn () => app(PriceHold::class)->judge($order, $printer));
             $letterHeld = $this->holdForLetter($order);
             $order->fill(['stage' => null])->save();
             $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
@@ -669,30 +675,6 @@ class PrepareFarmOrder implements ShouldQueue
         $price = $clock->measure('price', fn () => $orders->priceFor($order, $printer));
         $order->fill(['price' => $price, 'price_total' => $price['total'], 'royalty_czk' => $price['royalty_unit'] ?? null, 'currency' => $price['currency'], 'stage' => null])->save();
         $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
-    }
-
-    /**
-     * A price paid before the slice: the real one (priceFor over the sliced numbers, the same delivery and currency) is
-     * kept next to it for the farm's own measure (`sliced_total`, `sliced_print_total`); the customer's stays. When the
-     * print alone came out dearer than promised by more than farm.quote.hold_percent and farm.quote.hold_czk both, the
-     * order is held for the operator (`hold`). The print price before any discount is compared, so a code used up by
-     * this very payment does not count as a dearer slice.
-     */
-    private function holdForPrice(FarmOrder $order, $printer, OrderService $orders): bool
-    {
-        $paid = (array) $order->price;
-        $sliced = $orders->priceFor($order, $printer, $order->delivery, null, $order->shipping_address['country'] ?? null, (string) $order->currency);
-        $real = (float) ($sliced['print_before_discount'] ?? $sliced['print_total']);
-        $quoted = (float) ($paid['print_before_discount'] ?? $paid['print_total'] ?? 0);
-        $czk = (float) config('farm.quote.hold_czk', 50);
-        $over = ($order->currency ?: Money::CZK) === Money::CZK ? $czk : $czk / max(0.0001, Money::rate());
-        $hold = $quoted > 0 && $real > $quoted * (1 + (float) config('farm.quote.hold_percent', 30) / 100) && $real - $quoted > $over;
-        $order->price = array_merge($paid, ['sliced_total' => $sliced['total'], 'sliced_print_total' => $sliced['print_total']],
-            $hold ? ['hold' => ['sliced' => $real, 'quoted' => $quoted]] : []);
-        $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'system',
-            'note' => 'sliced at '.$real.' against '.$quoted.' paid'.($hold ? ': held for the operator' : '')]);
-
-        return $hold;
     }
 
     /**

@@ -1,0 +1,953 @@
+[
+ {
+  "file": "painted-two-bodies.3mf",
+  "params": {
+   "merge_below": 1.0,
+   "max_colors": 11
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 2400,
+   "split_triangles": 0,
+   "found": 4,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#80FF80",
+     "share": 0.615,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E53935",
+     "share": 0.36,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#FFFF00",
+     "share": 0.023,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "paint"
+     ]
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.001,
+     "merged": true,
+     "extruder": 3,
+     "sources": [
+      "paint"
+     ],
+     "into": "#80FF80"
+    }
+   ],
+   "count": 3,
+   "merged": 1,
+   "too_many": false,
+   "groups": [
+    {
+     "hex": "#80FF80",
+     "from": 0,
+     "to": 1156
+    },
+    {
+     "hex": "#E53935",
+     "from": 1156,
+     "to": 2356
+    },
+    {
+     "hex": "#FFFF00",
+     "from": 2356,
+     "to": 2400
+    }
+   ],
+   "layers": {
+    "2": 77,
+    "3": 0
+   },
+   "height": 20.0
+  }
+ },
+ {
+  "file": "painted-two-bodies.3mf",
+  "params": {
+   "merge_below": 5.0,
+   "max_colors": 2
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 2400,
+   "split_triangles": 0,
+   "found": 4,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#80FF80",
+     "share": 0.615,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E53935",
+     "share": 0.36,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#FFFF00",
+     "share": 0.023,
+     "merged": true,
+     "extruder": 2,
+     "sources": [
+      "paint"
+     ],
+     "into": "#80FF80"
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.001,
+     "merged": true,
+     "extruder": 3,
+     "sources": [
+      "paint"
+     ],
+     "into": "#80FF80"
+    }
+   ],
+   "count": 2,
+   "merged": 2,
+   "too_many": false,
+   "groups": [
+    {
+     "hex": "#80FF80",
+     "from": 0,
+     "to": 1200
+    },
+    {
+     "hex": "#E53935",
+     "from": 1200,
+     "to": 2400
+    }
+   ],
+   "layers": {
+    "2": 76
+   },
+   "height": 20.0
+  }
+ },
+ {
+  "file": "painted-two-bodies.3mf",
+  "params": {
+   "merge_below": 0.0,
+   "max_colors": 3
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 2400,
+   "split_triangles": 0,
+   "found": 4,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#80FF80",
+     "share": 0.615,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E53935",
+     "share": 0.36,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#FFFF00",
+     "share": 0.023,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "paint"
+     ]
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.001,
+     "merged": true,
+     "extruder": 3,
+     "sources": [
+      "paint"
+     ],
+     "into": "#80FF80"
+    }
+   ],
+   "count": 3,
+   "merged": 1,
+   "too_many": true,
+   "groups": [
+    {
+     "hex": "#80FF80",
+     "from": 0,
+     "to": 1156
+    },
+    {
+     "hex": "#E53935",
+     "from": 1156,
+     "to": 2356
+    },
+    {
+     "hex": "#FFFF00",
+     "from": 2356,
+     "to": 2400
+    }
+   ],
+   "layers": {
+    "2": 77,
+    "3": 0
+   },
+   "height": 20.0
+  }
+ },
+ {
+  "file": "painted-six-cubes.3mf",
+  "params": {
+   "merge_below": 1.0,
+   "max_colors": 11
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1152,
+   "split_triangles": 0,
+   "found": 6,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#F4F4F0",
+     "share": 0.205,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.189,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.173,
+     "merged": false,
+     "extruder": 3,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.158,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.144,
+     "merged": false,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#101010",
+     "share": 0.131,
+     "merged": false,
+     "extruder": 6,
+     "sources": [
+      "objects"
+     ]
+    }
+   ],
+   "count": 6,
+   "merged": 0,
+   "too_many": false,
+   "groups": [
+    {
+     "hex": "#F4F4F0",
+     "from": 0,
+     "to": 192
+    },
+    {
+     "hex": "#C01818",
+     "from": 192,
+     "to": 384
+    },
+    {
+     "hex": "#1830C0",
+     "from": 384,
+     "to": 576
+    },
+    {
+     "hex": "#18A018",
+     "from": 576,
+     "to": 768
+    },
+    {
+     "hex": "#E0D000",
+     "from": 768,
+     "to": 960
+    },
+    {
+     "hex": "#101010",
+     "from": 960,
+     "to": 1152
+    }
+   ],
+   "layers": {
+    "2": 2,
+    "3": 1,
+    "4": 2,
+    "5": 2,
+    "6": 41
+   },
+   "height": 10.0
+  }
+ },
+ {
+  "file": "painted-six-cubes.3mf",
+  "params": {
+   "merge_below": 5.0,
+   "max_colors": 2
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1152,
+   "split_triangles": 0,
+   "found": 6,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#F4F4F0",
+     "share": 0.205,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.189,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.173,
+     "merged": true,
+     "extruder": 3,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.158,
+     "merged": true,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.144,
+     "merged": true,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    },
+    {
+     "hex": "#101010",
+     "share": 0.131,
+     "merged": true,
+     "extruder": 6,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    }
+   ],
+   "count": 2,
+   "merged": 4,
+   "too_many": true,
+   "groups": [
+    {
+     "hex": "#F4F4F0",
+     "from": 0,
+     "to": 960
+    },
+    {
+     "hex": "#C01818",
+     "from": 960,
+     "to": 1152
+    }
+   ],
+   "layers": {
+    "2": 48
+   },
+   "height": 10.0
+  }
+ },
+ {
+  "file": "painted-six-cubes.3mf",
+  "params": {
+   "merge_below": 0.0,
+   "max_colors": 3
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1152,
+   "split_triangles": 0,
+   "found": 6,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#F4F4F0",
+     "share": 0.205,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.189,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.173,
+     "merged": false,
+     "extruder": 3,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.158,
+     "merged": true,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.144,
+     "merged": true,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    },
+    {
+     "hex": "#101010",
+     "share": 0.131,
+     "merged": true,
+     "extruder": 6,
+     "sources": [
+      "objects"
+     ],
+     "into": "#F4F4F0"
+    }
+   ],
+   "count": 3,
+   "merged": 3,
+   "too_many": true,
+   "groups": [
+    {
+     "hex": "#F4F4F0",
+     "from": 0,
+     "to": 768
+    },
+    {
+     "hex": "#C01818",
+     "from": 768,
+     "to": 960
+    },
+    {
+     "hex": "#1830C0",
+     "from": 960,
+     "to": 1152
+    }
+   ],
+   "layers": {
+    "2": 2,
+    "3": 46
+   },
+   "height": 10.0
+  }
+ },
+ {
+  "file": "painted-forms.3mf",
+  "params": {
+   "merge_below": 1.0,
+   "max_colors": 11
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1032,
+   "split_triangles": 99,
+   "found": 9,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#101010",
+     "share": 0.346,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.214,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.131,
+     "merged": false,
+     "extruder": 3,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.13,
+     "merged": false,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ]
+    },
+    {
+     "hex": "#7CB342",
+     "share": 0.043,
+     "merged": false,
+     "extruder": 11,
+     "sources": [
+      "paint"
+     ]
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.041,
+     "merged": false,
+     "extruder": 1,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.039,
+     "merged": false,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ]
+    },
+    {
+     "hex": "#00ACC1",
+     "share": 0.034,
+     "merged": false,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#BDBDBD",
+     "share": 0.022,
+     "merged": false,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ]
+    }
+   ],
+   "count": 9,
+   "merged": 0,
+   "too_many": false,
+   "groups": [
+    {
+     "hex": "#101010",
+     "from": 0,
+     "to": 352
+    },
+    {
+     "hex": "#18A018",
+     "from": 352,
+     "to": 406
+    },
+    {
+     "hex": "#E0D000",
+     "from": 406,
+     "to": 624
+    },
+    {
+     "hex": "#1830C0",
+     "from": 624,
+     "to": 755
+    },
+    {
+     "hex": "#7CB342",
+     "from": 755,
+     "to": 853
+    },
+    {
+     "hex": "#FFFFFF",
+     "from": 853,
+     "to": 917
+    },
+    {
+     "hex": "#C01818",
+     "from": 917,
+     "to": 956
+    },
+    {
+     "hex": "#00ACC1",
+     "from": 956,
+     "to": 1010
+    },
+    {
+     "hex": "#BDBDBD",
+     "from": 1010,
+     "to": 1032
+    }
+   ],
+   "layers": {
+    "2": 22,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 0,
+    "8": 0,
+    "9": 46
+   },
+   "height": 13.55
+  }
+ },
+ {
+  "file": "painted-forms.3mf",
+  "params": {
+   "merge_below": 5.0,
+   "max_colors": 2
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1032,
+   "split_triangles": 99,
+   "found": 9,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#101010",
+     "share": 0.346,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.214,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.131,
+     "merged": true,
+     "extruder": 3,
+     "sources": [
+      "objects",
+      "paint"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.13,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#7CB342",
+     "share": 0.043,
+     "merged": true,
+     "extruder": 11,
+     "sources": [
+      "paint"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.041,
+     "merged": true,
+     "extruder": 1,
+     "sources": [
+      "objects",
+      "paint"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.039,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#00ACC1",
+     "share": 0.034,
+     "merged": true,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#BDBDBD",
+     "share": 0.022,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    }
+   ],
+   "count": 2,
+   "merged": 7,
+   "too_many": true,
+   "groups": [
+    {
+     "hex": "#101010",
+     "from": 0,
+     "to": 978
+    },
+    {
+     "hex": "#18A018",
+     "from": 978,
+     "to": 1032
+    }
+   ],
+   "layers": {
+    "2": 68
+   },
+   "height": 13.55
+  }
+ },
+ {
+  "file": "painted-forms.3mf",
+  "params": {
+   "merge_below": 0.0,
+   "max_colors": 3
+  },
+  "answer": {
+   "ok": true,
+   "triangles": 1032,
+   "split_triangles": 99,
+   "found": 9,
+   "has_colors": true,
+   "colors": [
+    {
+     "hex": "#101010",
+     "share": 0.346,
+     "merged": false,
+     "extruder": 2,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#18A018",
+     "share": 0.214,
+     "merged": false,
+     "extruder": 4,
+     "sources": [
+      "objects"
+     ]
+    },
+    {
+     "hex": "#E0D000",
+     "share": 0.131,
+     "merged": false,
+     "extruder": 3,
+     "sources": [
+      "objects",
+      "paint"
+     ]
+    },
+    {
+     "hex": "#1830C0",
+     "share": 0.13,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#7CB342",
+     "share": 0.043,
+     "merged": true,
+     "extruder": 11,
+     "sources": [
+      "paint"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#FFFFFF",
+     "share": 0.041,
+     "merged": true,
+     "extruder": 1,
+     "sources": [
+      "objects",
+      "paint"
+     ],
+     "into": "#E0D000"
+    },
+    {
+     "hex": "#C01818",
+     "share": 0.039,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    },
+    {
+     "hex": "#00ACC1",
+     "share": 0.034,
+     "merged": true,
+     "extruder": 5,
+     "sources": [
+      "objects"
+     ],
+     "into": "#E0D000"
+    },
+    {
+     "hex": "#BDBDBD",
+     "share": 0.022,
+     "merged": true,
+     "extruder": null,
+     "sources": [
+      "materials"
+     ],
+     "into": "#101010"
+    }
+   ],
+   "count": 3,
+   "merged": 6,
+   "too_many": true,
+   "groups": [
+    {
+     "hex": "#101010",
+     "from": 0,
+     "to": 642
+    },
+    {
+     "hex": "#18A018",
+     "from": 642,
+     "to": 696
+    },
+    {
+     "hex": "#E0D000",
+     "from": 696,
+     "to": 1032
+    }
+   ],
+   "layers": {
+    "2": 22,
+    "3": 46
+   },
+   "height": 13.55
+  }
+ }
+]

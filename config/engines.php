@@ -155,6 +155,12 @@ return [
         // skips the minute of Python; empty switches it off
         'decimate_cache' => env('MESH_DECIMATE_CACHE', storage_path('app/mesh-cache')),
         'max_triangles' => (int) env('MESH_MAX_TRIANGLES', 6000000),
+        // what the browser shows of a mesh above `preview_above` triangles: a light copy of about `preview_target`
+        // (App\Engines\Mesh\PreviewMesh, docs/AL.md §14.11); 0 switches it off, the slice and the downloads never use it
+        'preview_above' => (int) env('MESH_PREVIEW_ABOVE', 300000),
+        'preview_target' => (int) env('MESH_PREVIEW_TARGET', 150000),
+        'preview_timeout' => (int) env('MESH_PREVIEW_TIMEOUT', 60),
+        'preview_cache' => env('MESH_PREVIEW_CACHE', storage_path('app/preview-cache')),
         // "Automatic" supports of a farm order: the model's triangles are asked first whether anything of it can hang in the
         // air (engines/python/supports_tool.py, docs/AL.md §22); when nothing can, the slice runs with supports off. Off by
         // default: measured on 12 Nov 2026, Orca 2.5 loses next to nothing on a model that needs no supports (two meshes of

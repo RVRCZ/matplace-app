@@ -36,7 +36,7 @@ class EditToolsController extends Controller
         return view('tools.edit', [
             'op' => $op,
             'available' => $editor->available(),
-            'fields' => ModelEditor::FIELDS[$op] ?? [], 'choices' => ModelEditor::CHOICES[$op] ?? [], 'flags' => ModelEditor::FLAGS[$op] ?? [], 'flagsOn' => ModelEditor::FLAGS_ON,
+            'fields' => ModelEditor::fields($op), 'choices' => ModelEditor::CHOICES[$op] ?? [], 'flags' => ModelEditor::FLAGS[$op] ?? [], 'flagsOn' => ModelEditor::FLAGS_ON,
             'beds' => ModelEditor::BEDS,
             'from' => is_string($from) && preg_match('/^[0-9a-f-]{36}$/', $from) ? $from : null,
             'config' => ConfigController::payload($materials, $converters, true),

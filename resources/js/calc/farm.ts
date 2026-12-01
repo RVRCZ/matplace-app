@@ -10,11 +10,12 @@ import { icon } from '../site/icon';
 import { flash, revealIfHidden } from '../site/sticky';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { Viewer, FacePaint, cutAtHeight, deep } from './viewer';
-import { loadGeometryFromUrl } from './loaders';
+import { fetchMesh, loadGeometryFromUrl, type MeshProgress } from './loaders';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { piecesFromHeader } from './painted';
 import { money as moneyText } from '../site/money';
 import { timelinePrint, timelineDispatch } from './order_timeline';
+import { renderGiant, type GiantState } from './giant_progress';
 import { printOnly, shippingText, totalText } from './order_price';
 import { estimate as roughEstimate, shapeOf, rangeFactors, type RoughConfig } from './rough';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
@@ -49,6 +50,9 @@ interface Change { z: number; hex: string; code: string | null; slot_id: number 
 /** One part of a design printed by parts: its plate, the colour the design names for it, and the spool chosen so far. */
 interface Part { part: string; plate: number; label: string; hex: string | null; slot_id: number | null; color_id?: number | null; name?: string | null; copies: number; minutes?: number | null; grams?: number | null; spool_hex?: string | null; model_url?: string | null }
 interface FarmState {
+    /** a giant statue (docs/AW.md): the deposit {share, amount, rest, rest_paid_at} and what the page says of the approval */
+    deposit?: { share: number; amount: number; rest: number; rest_paid_at?: string | null } | null;
+    giant_quote?: { parts: number; grams: number; days: number; approval: boolean; parcel: boolean } | null;
     token: string; number: string | null; status: string; status_text: string; stage: string | null; stage_step: number | null; stage_total: number; error: string | null; error_text: string | null; big_model?: string | null;
     /** the admin's view: the spools' places ride with the colours (docs/AL.md §20); `material_kind` = the kind the order was made with, the kind a tile of several opens on */
     admin?: boolean; material_kind?: string | null;
@@ -62,7 +66,7 @@ interface FarmState {
     quote?: boolean;
     /** a tool's design whose coloured parts lie in one body: its model grouped by piece, for the preview before the parts are prepared */
     pieces_url?: string | null;
-    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; plate_layout: number[]; plate_now: number | null;
+    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; giant?: GiantState | null; plate_layout: number[]; plate_now: number | null;
     /** the copies of one plate of parts in a grid [columns, rows] (the parts of a design with flush colours, a painted 3MF); null otherwise */
     copies_grid?: [number, number] | null;
     scale: number; raw_bbox: { x: number; y: number; z: number } | null; slot: number | null; printer: { name: string; bed: string } | null;
@@ -152,8 +156,12 @@ export function bootFarmAdminViewer(): void {
  * changing spools (`together`): every part was moved by the same vector, so they stay where they are, assembled. Every
  * triangle is flagged with its part, so FacePaint colours each part in the colour of its spool.
  */
-async function loadParts(urls: string[], together = false): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
-    const loaded = await Promise.all(urls.map((u) => loadGeometryFromUrl(u)));
+async function loadParts(urls: string[], together = false, on?: MeshProgress): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
+    const got = urls.map(() => [0, 0]);
+    const loaded = await Promise.all(urls.map((u, i) => loadGeometryFromUrl(u, on && ((a, b) => {
+        got[i] = [a, b];
+        on(got.reduce((s, x) => s + x[0], 0), got.every((x) => x[1] > 0) ? got.reduce((s, x) => s + x[1], 0) : 0);
+    }))));
     const chunks: Float32Array[] = [];
     const counts: number[] = [];
     let x = 0;
@@ -190,10 +198,9 @@ async function loadParts(urls: string[], together = false): Promise<{ geom: Buff
  * calculation paints by), every triangle flagged with its part of the order, so the preview shows the motif in the
  * colours chosen instead of one plain body. A piece the order has no part for takes the first part's colour.
  */
-async function loadPieces(url: string, parts: string[]): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
-    const res = await fetch(url, { credentials: 'same-origin' });
-    if (!res.ok) throw new Error('pieces');
-    const loaded = new STLLoader().parse(await res.arrayBuffer());
+async function loadPieces(url: string, parts: string[], on?: MeshProgress): Promise<{ geom: BufferGeometry; flags: Uint8Array }> {
+    const { res, body } = await fetchMesh(url, on);
+    const loaded = new STLLoader().parse(body);
     const geom = loaded.index ? loaded.toNonIndexed() : loaded;
     const triangles = geom.getAttribute('position').count / 3;
     const pieces = piecesFromHeader(res.headers.get('X-Pieces'), triangles);
@@ -317,6 +324,20 @@ export function bootFarmOrder(): void {
     const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[k] ?? k);
     const viewer = new Viewer(canvas);
     let state = cfg.state;
+    /**
+     * The model on its way to the viewer, said on the empty canvas: first that the preview is being prepared (the server makes
+     * the light copy of a big model), then how many megabytes of it are here. Only for what takes over half a second.
+     */
+    const meshNote = (): { on: MeshProgress; end: () => void } => {
+        const el = $('farm-model-loading');
+        const mb = (n: number): string => new Intl.NumberFormat(document.documentElement.lang || 'cs', { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(n / 1048576);
+        let text = tr('farm.order.model_wait');
+        const timer = window.setTimeout(() => { if (el) { el.textContent = text; show(el, true); } }, 500);
+        return {
+            on: (got, total) => { if (total > 0) { text = tr('farm.order.model_mb', { got: mb(got), all: mb(total) }); if (el && !el.classList.contains('hidden')) el.textContent = text; } },
+            end: () => { window.clearTimeout(timer); if (el) show(el, false); },
+        };
+    };
     // how far the customer got on this page before paying (StepController, /admin/stats/campaigns): each step once per
     // page load, only while the order is unpaid and never in the admin's view; `what` = the field or the last step
     const opened = Date.now();
@@ -1299,6 +1320,45 @@ export function bootFarmOrder(): void {
     // server knew it), the delivery and the payment come under the model
     let pressed = false;
     let wasWorking: boolean | null = null;
+    /**
+     * The money of a giant statue under the price (docs/AW.md §E.4), outside the block of the progress: before the payment "you pay a deposit of X,
+     * the rest before shipping" and the approval sentence; after it "deposit paid, the rest Y" with a button that pays it (from credit, else by card);
+     * then "the rest is paid". Nothing for any other order.
+     */
+    const renderGiantMoney = (s: FarmState): void => {
+        let box = document.getElementById('farm-giant-money');
+        if (!s.giant_quote) { box?.remove(); return; }
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'farm-giant-money';
+            box.className = 'mt-2 space-y-1 text-sm text-ink';
+            document.getElementById('farm-total-line')?.after(box);
+        }
+        const d = s.deposit ?? null;
+        const paid = !(s.status === 'awaiting_choices' || s.status === 'sliced');
+        const lines: string[] = [];
+        if (d && !paid) lines.push(tr('farm.giant.deposit', { amount: money(d.amount), rest: money(d.rest) }));
+        if (d && paid) lines.push(d.rest_paid_at ? tr('farm.giant.rest_paid') : tr('farm.giant.deposit_paid', { rest: money(d.rest) }));
+        if (s.giant_quote.days) lines.push(tr('farm.giant.days', { n: s.giant_quote.days }));
+        lines.push(tr('farm.giant.approval'));
+        box.innerHTML = lines.map((l) => `<p>${l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))}</p>`).join('');
+        if (d && paid && !d.rest_paid_at) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'btn-primary mt-1 text-sm'; b.textContent = tr('farm.giant.pay_rest');
+            b.addEventListener('click', async () => {
+                b.disabled = true;
+                const url = `/farm/orders/${s.token}/rest`;
+                let r = await post(url, { expected: d.rest });
+                if (r.status === 402) r = await post(url, { expected: d.rest, card: 1 });      // the credit does not cover it: the card pays
+                const next = r.json as { checkout_url?: string; message?: string };
+                if (next.checkout_url) { location.href = next.checkout_url; return; }
+                if (r.ok) { state = r.json as unknown as FarmState; render(); return; }
+                b.disabled = false; box!.insertAdjacentHTML('beforeend', `<p class="text-xs text-danger"></p>`); box!.lastElementChild!.textContent = String(next.message ?? '');
+            });
+            box.appendChild(b);
+        }
+    };
+
     const render = (): void => {
         const s = state;
         const working = s.status === 'uploaded';
@@ -1412,6 +1472,8 @@ export function bootFarmOrder(): void {
         document.querySelectorAll<HTMLElement>('#farm-presets [data-group]').forEach((g) => g.querySelectorAll<HTMLElement>('.seg').forEach((b) => b.classList.toggle('seg-on', b.dataset.value === String(wanted[g.dataset.group as 'quality' | 'strength' | 'supports']))));
         ($('farm-unit') as HTMLSelectElement).value = wanted.unit;
         renderSizeInputs();
+        // a giant statue (docs/AW.md) is one statue cut for its size: its unit, size and number of copies are not choices here (the server refuses them too)
+        ['farm-unit', 'farm-size-x', 'farm-size-y', 'farm-size-z', 'farm-copies'].forEach((id) => { const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null; if (el) el.disabled = !!s.giant_quote; });
         const copiesInput = $<HTMLInputElement>('farm-copies');
         if (copiesInput && document.activeElement !== copiesInput) copiesInput.value = String(wanted.copies);
         const copiesNote = $('farm-copies-note');
@@ -1432,7 +1494,8 @@ export function bootFarmOrder(): void {
         if (adv && Object.keys(wanted.settings).length && !adv.open) adv.open = true;
         const partsBox = $('farm-by-parts-box');
         if (partsBox) {
-            const many = !!s.choosing && (s.part_count ?? 0) >= 2;
+            // a giant statue's pieces are its nature, not a choice: no "by parts" box for it (docs/AW.md)
+            const many = !!s.choosing && (s.part_count ?? 0) >= 2 && !s.giant_quote;
             partsBox.classList.toggle('hidden', !many); partsBox.classList.toggle('flex', many);
             ($('farm-by-parts') as HTMLInputElement).checked = wanted.by_parts;
             const over = $('farm-colors-over');
@@ -1502,7 +1565,10 @@ export function bootFarmOrder(): void {
                 show(totalLine, totalLine.textContent !== '');
             }
             const payBtn = $('farm-pay-btn') as HTMLButtonElement;
-            const short = total() !== null ? Math.max(0, total()! - s.balance) : 0;
+            // a giant statue is paid by its deposit first (state.deposit): that is what the credit has to cover now
+            const dueNow = (): number | null => (total() !== null && s.deposit && !s.deposit.rest_paid_at && (s.status === 'awaiting_choices' || s.status === 'sliced') ? Math.min(s.deposit.amount, total()!) : total());
+            const short = dueNow() !== null ? Math.max(0, dueNow()! - s.balance) : 0;
+            renderGiantMoney(s);
             // what the card takes: the shortfall rounded up to whole crowns or euros, never under the gateway's smallest charge
             const need = short > 0.005 ? Math.max(Math.ceil(short), s.min_charge ?? 0) : 0;
             payBtn.dataset.need = need > 0 ? String(need) : '';
@@ -1606,8 +1672,11 @@ export function bootFarmOrder(): void {
                 $('farm-camera-at')!.textContent = print.snapshot_at ? new Date(print.snapshot_at).toLocaleTimeString() : '';
             }
         }
+        renderGiant(s.giant);
         const q = $('farm-queue')!;
-        if (s.queue && s.status !== 'printing') {
+        if (s.giant) {
+            q.textContent = s.stopped ?? '';   // its own block says when it will be ready
+        } else if (s.queue && s.status !== 'printing') {
             const lines = [s.queue.ahead > 0 ? tr('farm.order.queue_ahead', { n: s.queue.ahead }) : '', s.queue.start_in > 0 ? tr('farm.order.queue_start', { time: duration(s.queue.start_in) }) : tr('farm.order.queue_starting'), tr('farm.order.queue_finish', { time: duration(s.queue.finish_in) })];
             // a paused farm: no start and finish times, they would not be true; the sentence of the pause alone
             if (s.queue.blocked === 'pause') lines.splice(0, lines.length, s.pause ?? '');
@@ -1620,7 +1689,7 @@ export function bootFarmOrder(): void {
             // the print stopped and waits for the farm's operator: no times, nothing that says it prints, the sentence alone
             q.textContent = s.stopped;
         }
-        show(q, !!s.queue || !!s.stopped);
+        show(q, (!!s.queue && !s.giant) || !!s.stopped);
         // a paid parcel: where it goes, and the link to follow it once it has left
         const dest = $('farm-destination');
         if (dest) {
@@ -1647,14 +1716,17 @@ export function bootFarmOrder(): void {
             shownSupports = '';
             if (asParts) {
                 viewer.setSupports(null);
-                loadParts(partUrls, !!s.one_plate).then(({ geom: g, flags }) => { geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); }).catch(() => { shownModel = ''; });
+                const note = meshNote();
+                loadParts(partUrls, !!s.one_plate, note.on).finally(note.end).then(({ geom: g, flags }) => { geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); }).catch(() => { shownModel = ''; });
             } else if (piecesUrl) {
                 viewer.setSupports(null);
-                loadPieces(piecesUrl, (s.parts ?? []).map((p) => p.part)).then(({ geom: g, flags }) => { if (shownModel !== modelKey) return; geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); })
+                const note = meshNote();
+                loadPieces(piecesUrl, (s.parts ?? []).map((p) => p.part), note.on).finally(note.end).then(({ geom: g, flags }) => { if (shownModel !== modelKey) return; geom = g; partFlags = flags; viewer.setGeometry(g, 1, null); paintTones(); })
                     .catch(() => { piecesOff = true; shownModel = ''; render(); });
             } else {
                 partFlags = null;
-                loadGeometryFromUrl(modelKey).then((g) => { geom = cutForTones(g, (s.changes ?? []).map((x) => x.z)); viewer.setGeometry(geom, 1, null); viewer.setColor((s.choosing ? state.colors.find((x) => x.slot === picked)?.hex : s.color?.hex) ?? null); paintTones(); showSupports(); }).catch(() => { shownModel = ''; });
+                const note = meshNote();
+                loadGeometryFromUrl(modelKey, note.on).finally(note.end).then((g) => { geom = cutForTones(g, (s.changes ?? []).map((x) => x.z)); viewer.setGeometry(geom, 1, null); viewer.setColor((s.choosing ? state.colors.find((x) => x.slot === picked)?.hex : s.color?.hex) ?? null); paintTones(); showSupports(); }).catch(() => { shownModel = ''; });
             }
         } else {
             showSupports();

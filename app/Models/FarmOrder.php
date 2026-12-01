@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\PreSliceQuote;
+use App\Engines\DTO\Dimensions;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -52,6 +54,8 @@ class FarmOrder extends Model
 
     public const KIND_SHOWCASE = 'showcase';      // a print for the YouTube channel (App\Domain\YouTube\ShowcasePrints): no price, sliced → queued
 
+    public const KIND_PIECE = 'piece';            // one part of a giant statue, a child of the customer's order (parent_id): no price, no customer (App\Domain\Farm\GiantPrints)
+
     public const TRANSITIONS = [
         // → paid: priced before the slice and paid from the choices, sliced after that (OrderFlow::pay, docs/AN.md §27)
         self::STATUS_AWAITING_CHOICES => [self::STATUS_UPLOADED, self::STATUS_PAID, self::STATUS_FAILED, self::STATUS_CANCELLED],
@@ -71,10 +75,10 @@ class FarmOrder extends Model
     /** The customer's money is held or spent in these states. */
     public const STATUSES_COMMITTED = [self::STATUS_PAID, self::STATUS_QUEUED, self::STATUS_PRINTING, self::STATUS_STOPPED, self::STATUS_DONE, self::STATUS_HANDED_OVER];
 
-    protected $attributes = ['currency' => 'CZK', 'quality' => 'standard', 'strength' => 'standard', 'supports' => 'auto', 'copies' => 1, 'plates' => 1, 'plates_done' => 0, 'plate_copies' => 1, 'unit_scale' => 1, 'scale' => 1, 'delivery' => 'pickup', 'kind' => 'print'];
+    protected $attributes = ['currency' => 'CZK', 'quality' => 'standard', 'strength' => 'standard', 'supports' => 'auto', 'copies' => 1, 'plates' => 1, 'plates_done' => 0, 'plate_copies' => 1, 'unit_scale' => 1, 'scale' => 1, 'delivery' => 'pickup', 'kind' => 'print', 'giant' => false];
 
     protected $fillable = [
-        'quality_rating', 'quality_note', 'timelapse_path', 'kind', 'farm_printer_material_id', 'test_params',
+        'giant', 'parent_id', 'piece', 'quality_rating', 'quality_note', 'timelapse_path', 'kind', 'farm_printer_material_id', 'test_params',
         'token', 'number', 'user_id', 'anonymous_session_id', 'model_file_id', 'status', 'stage', 'big_model', 'slice_run', 'slice_estimate_s', 'error', 'error_detail', 'quality', 'strength', 'supports', 'second_slot_id', 'second_color_id', 'color_changes', 'by_parts', 'part_plates', 'copies', 'plates', 'plates_done', 'plate_copies', 'rest_copies', 'unit_scale', 'scale',
         'farm_material_id', 'farm_color_id', 'farm_printer_id', 'farm_printer_slot_id', 'delivery', 'shipping_address', 'note',
         'print_settings', 'admin_overrides', 'check', 'orientation', 'print_stl_path', 'gcode_path', 'gcode_sha256', 'rest_gcode_path', 'slice_params', 'slice_result', 'est_minutes',
@@ -86,7 +90,7 @@ class FarmOrder extends Model
     ];
 
     protected $casts = [
-        'unit_scale' => 'float', 'scale' => 'float', 'copies' => 'int', 'plates' => 'int', 'plates_done' => 'int', 'plate_copies' => 'int', 'rest_copies' => 'int', 'shipping_address' => 'array', 'check' => 'array', 'orientation' => 'array', 'test_params' => 'array',
+        'giant' => 'bool', 'parent_id' => 'int', 'piece' => 'int', 'unit_scale' => 'float', 'scale' => 'float', 'copies' => 'int', 'plates' => 'int', 'plates_done' => 'int', 'plate_copies' => 'int', 'rest_copies' => 'int', 'shipping_address' => 'array', 'check' => 'array', 'orientation' => 'array', 'test_params' => 'array',
         'print_settings' => 'array', 'admin_overrides' => 'array', 'slice_params' => 'array', 'slice_result' => 'array', 'price' => 'array', 'est_minutes' => 'int', 'est_grams' => 'float',
         'est_meters' => 'float', 'supports_used' => 'bool', 'price_total' => 'float', 'actual_minutes' => 'int', 'actual_grams' => 'float', 'stats_estimated' => 'bool',
         'terms_accepted_at' => 'datetime', 'paid_at' => 'datetime', 'approved_at' => 'datetime', 'queued_at' => 'datetime',
@@ -141,6 +145,35 @@ class FarmOrder extends Model
         return __('farm.status.'.($this->status === self::STATUS_DONE && ($this->isParcel() || $this->isLetter()) ? 'done_parcel' : $this->status));
     }
 
+    /** A giant statue: its parts print as small orders of their own (pieces()), this one only says how far they are. */
+    public function isGiant(): bool
+    {
+        return (bool) $this->giant;
+    }
+
+    /** One part of a giant statue. */
+    public function isPiece(): bool
+    {
+        return $this->kind === self::KIND_PIECE;
+    }
+
+    /** The part of the design a piece prints (OrderService::partStl). */
+    public function piecePart(): string
+    {
+        return (string) ($this->part_plates[0]['part'] ?? '');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    /** The parts of a giant statue, each an order of its own. */
+    public function pieces(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('piece');
+    }
+
     /** The order leaves as a parcel (not picked up in person). */
     public function isParcel(): bool
     {
@@ -163,11 +196,12 @@ class FarmOrder extends Model
      * A paid order stays paid (out of the queue) until the operator lets it go: every order when the farm asks for
      * approvals, and one whose delivery is to be agreed until the operator has started it. So does one whose slice after
      * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it,
-     * and one paid with a letter that the slice showed not to fit one (`price.hold_letter`).
+     * and one paid with a letter that the slice showed not to fit one (`price.hold_letter`); a giant statue always does
+     * (the material is bought for it).
      */
     public function waitsForOperator(bool $requireApproval): bool
     {
-        return $requireApproval || (($this->isIndividual() || isset($this->price['hold']) || isset($this->price['hold_letter'])) && $this->approved_at === null);
+        return $requireApproval || (($this->isIndividual() || $this->isGiant() || isset($this->price['hold']) || isset($this->price['hold_letter'])) && $this->approved_at === null);
     }
 
     public function getRouteKeyName(): string
@@ -447,7 +481,7 @@ class FarmOrder extends Model
     /** The farm's own print (a tuning test or a showcase for YouTube): nobody pays, it is queued once sliced. */
     public function isFree(): bool
     {
-        return in_array($this->kind, [self::KIND_TEST, self::KIND_SHOWCASE], true);
+        return in_array($this->kind, [self::KIND_TEST, self::KIND_SHOWCASE, self::KIND_PIECE], true);
     }
 
     /** Money of this order sent back to the card (App\Domain\Farm\CardRefunds). */
@@ -502,6 +536,11 @@ class FarmOrder extends Model
     {
         // a failed order sent back without its G-code would stop the printer's queue behind it (Dispatcher::kick)
         if (in_array($this->status, [self::STATUS_FAILED, self::STATUS_STOPPED], true) && $status === self::STATUS_QUEUED && $this->filesPruned()) {
+            return false;
+        }
+
+        // paid by a deposit: it leaves once the rest is paid
+        if ($status === self::STATUS_HANDED_OVER && $this->restDue() > 0) {
             return false;
         }
 
@@ -561,9 +600,9 @@ class FarmOrder extends Model
             return true;
         }
         $scale = (float) ($this->unit_scale ?: 1) * (float) ($this->scale ?: 1);
-        $dims = is_array($file->bbox) ? \App\Engines\DTO\Dimensions::fromArray($file->bbox)->scaled($scale) : null;
+        $dims = is_array($file->bbox) ? Dimensions::fromArray($file->bbox)->scaled($scale) : null;
 
-        return \App\Domain\Farm\PreSliceQuote::printable($dims, (float) ($file->volume_mm3 ?? 0) * $scale ** 3);
+        return PreSliceQuote::printable($dims, (float) ($file->volume_mm3 ?? 0) * $scale ** 3);
     }
 
     /** A slice is running right now for an unpaid big model: a change of the choices starts it over (OrderService::reslice). */
@@ -701,5 +740,32 @@ class FarmOrder extends Model
     public function absoluteSupportsPath(): ?string
     {
         return $this->existing($this->dir().'/supports.bin');
+    }
+
+    /**
+     * What the customer owes right now. A giant statue dearer than the deposit line (docs/AW.md) is paid in two parts: the
+     * deposit while `price.giant.deposit.rest_paid_at` is empty, then all of it; everything else is paid in one go.
+     */
+    public function dueNow(): float
+    {
+        $deposit = $this->depositOwed();
+
+        return $deposit !== null ? (float) $deposit['amount'] : (float) $this->price_total;
+    }
+
+    /** What is still to be paid before the statue leaves (the rest of a deposit order, once the deposit is paid); 0.0 for everything else. */
+    public function restDue(): float
+    {
+        $deposit = $this->depositOwed();
+
+        return $deposit !== null ? round((float) $deposit['rest'], 2) : 0.0;
+    }
+
+    /** The deposit of a giant order while its rest is unpaid: {share, amount, rest, rest_paid_at: null}; null otherwise. */
+    public function depositOwed(): ?array
+    {
+        $deposit = $this->isGiant() ? ($this->price['giant']['deposit'] ?? null) : null;
+
+        return is_array($deposit) && empty($deposit['rest_paid_at']) && (float) ($deposit['amount'] ?? 0) > 0 ? $deposit : null;
     }
 }

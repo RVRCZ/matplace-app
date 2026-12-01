@@ -1,0 +1,567 @@
+{
+    "tools.giant.title": [
+        "Velká socha",
+        "Giant statue",
+        "Estatua gigante"
+    ],
+    "tools.giant.hint": [
+        "Postava z fotky, vlastního modelu nebo dřívějšího návrhu, až tři metry vysoká. Rozřežeme ji na očíslované díly s kolíky a pošleme jako stavebnici.",
+        "A figure from a photo, your own model or an earlier design, up to three metres tall. We cut it into numbered pieces with pins and send it as a kit.",
+        "Una figura a partir de una foto, de tu propio modelo o de un diseño anterior, de hasta tres metros. La cortamos en piezas numeradas con clavijas y te la enviamos como un kit."
+    ],
+    "tools.giant.action": [
+        "Vytvořit sochu",
+        "Make a statue",
+        "Crear una estatua"
+    ],
+    "giant.lead": [
+        "Zvolte výšku od 50 cm do 3 metrů. Postavu zvětšíme, rozřežeme na díly, které se vejdou na tiskárnu, a hned uvidíte cenu. Díly dostanete očíslované s kolíky a plánem sestavení.",
+        "Choose a height from 50 cm to 3 metres. We enlarge the figure, cut it into pieces that fit the printer, and you see the price at once. The pieces come numbered, with pins and an assembly plan.",
+        "Elige una altura de 50 cm a 3 metros. Ampliamos la figura, la cortamos en piezas que caben en la impresora y ves el precio al instante. Las piezas llegan numeradas, con clavijas y un plano de montaje."
+    ],
+    "giant.sample": [
+        "Přidejte fotku celé postavy, nahrajte model, nebo vyberte dřívější návrh.",
+        "Add a photo of a whole person, upload a model, or pick an earlier design.",
+        "Añade una foto de cuerpo entero, sube un modelo o elige un diseño anterior."
+    ],
+    "giant.window.title": [
+        "Z čeho má socha být?",
+        "What is the statue made from?",
+        "¿De qué será la estatua?"
+    ],
+    "giant.window.hint": [
+        "Tři cesty vedle sebe, vyberte si jednu.",
+        "Three ways side by side, pick one.",
+        "Tres caminos lado a lado, elige uno."
+    ],
+    "giant.window.tip": [
+        "Postava v celku, bez tenkých vyčnívajících částí (meč, anténa), nebo počítejte s podpěrami.",
+        "A whole figure without thin parts sticking out (a sword, an antenna), or expect supports.",
+        "Una figura entera, sin partes finas que sobresalgan (espada, antena), o cuenta con soportes."
+    ],
+    "giant.way.photo": [
+        "Fotka",
+        "Photo",
+        "Foto"
+    ],
+    "giant.way.photo.hint": [
+        "Celá postava zepředu, nejlépe před jednobarevnou stěnou.",
+        "The whole person from the front, ideally against a plain wall.",
+        "La persona entera de frente, mejor ante una pared lisa."
+    ],
+    "giant.photo.go": [
+        "Vytvořit postavu",
+        "Make the figure",
+        "Crear la figura"
+    ],
+    "giant.way.file": [
+        "Soubor",
+        "File",
+        "Archivo"
+    ],
+    "giant.way.file.hint": [
+        "Váš 3D model (STL, 3MF, OBJ), třeba z Printables.",
+        "Your 3D model (STL, 3MF, OBJ), for example from Printables.",
+        "Tu modelo 3D (STL, 3MF, OBJ), por ejemplo de Printables."
+    ],
+    "giant.file.pick": [
+        "Nahrát model",
+        "Upload a model",
+        "Subir un modelo"
+    ],
+    "giant.file.drag": [
+        "nebo ho sem přetáhněte",
+        "or drop it here",
+        "o suéltalo aquí"
+    ],
+    "giant.way.mine": [
+        "Dřívější návrh",
+        "Earlier design",
+        "Diseño anterior"
+    ],
+    "giant.way.mine.hint": [
+        "Busta, postava nebo mazlíček, které už máte hotové.",
+        "A bust, figure or pet you have already made.",
+        "Un busto, figura o mascota que ya tienes hechos."
+    ],
+    "giant.mine.none": [
+        "Zatím nemáte žádný hotový návrh.",
+        "You have no finished design yet.",
+        "Todavía no tienes ningún diseño terminado."
+    ],
+    "giant.mine.pick": [
+        "Použít návrh",
+        "Use this design",
+        "Usar este diseño"
+    ],
+    "giant.section.size": [
+        "Velikost",
+        "Size",
+        "Tamaño"
+    ],
+    "giant.section.color": [
+        "Barva",
+        "Colour",
+        "Color"
+    ],
+    "giant.height": [
+        "Výška",
+        "Height",
+        "Altura"
+    ],
+    "giant.height.note": [
+        ":cm cm je jako člověk. Můžete jít od 50 cm do 3 metrů.",
+        ":cm cm is about the size of a person. You can go from 50 cm to 3 metres.",
+        ":cm cm es como una persona. Puedes ir de 50 cm a 3 metros."
+    ],
+    "giant.finish": [
+        "Provedení",
+        "Finish",
+        "Acabado"
+    ],
+    "giant.finish.smooth": [
+        "Hladký",
+        "Smooth",
+        "Liso"
+    ],
+    "giant.finish.smooth.hint": [
+        "bez podpěr, čistý povrch",
+        "no supports, a clean surface",
+        "sin soportes, superficie limpia"
+    ],
+    "giant.finish.supports": [
+        "S podpěrami",
+        "With supports",
+        "Con soportes"
+    ],
+    "giant.finish.supports.hint": [
+        "pro vyčnívající části",
+        "for parts that stick out",
+        "para partes que sobresalen"
+    ],
+    "giant.base": [
+        "Podstavec",
+        "Base",
+        "Base"
+    ],
+    "giant.base.none": [
+        "Bez",
+        "None",
+        "Sin base"
+    ],
+    "giant.base.none.hint": [
+        "socha stojí na vlastních nohou",
+        "the statue stands on its own feet",
+        "la estatua se sostiene sobre sus pies"
+    ],
+    "giant.base.plate": [
+        "Deska se závažím",
+        "Plate with weight",
+        "Placa con peso"
+    ],
+    "giant.base.plate.hint": [
+        "spodní díly se plní pískem výpustěmi",
+        "the lower pieces are filled with sand through drain holes",
+        "las piezas inferiores se llenan de arena por orificios de drenaje"
+    ],
+    "giant.color.pick": [
+        "Vybrat barvu sochy",
+        "Pick the statue's colour",
+        "Elegir el color de la estatua"
+    ],
+    "giant.color.hint": [
+        "Socha je celá jedné barvy. Objednávku otevřeme na cívce, která je jí nejblíž.",
+        "The whole statue is one colour. The order opens on the spool nearest to it.",
+        "Toda la estatua es de un color. El pedido se abre con la bobina más cercana."
+    ],
+    "giant.price.label": [
+        "Cena sochy",
+        "Price of the statue",
+        "Precio de la estatua"
+    ],
+    "giant.price.range": [
+        "od :from do :to",
+        "from :from to :to",
+        "de :from a :to"
+    ],
+    "giant.price.note.range": [
+        "Odhad podle velikosti. Přesnou cenu ukážeme, jakmile postavu rozřežeme na díly.",
+        "An estimate by size. We show the exact price as soon as the figure is cut into pieces.",
+        "Una estimación por tamaño. Mostramos el precio exacto en cuanto la figura se corta en piezas."
+    ],
+    "giant.price.note.fixed": [
+        "Přesná cena podle skutečných dílů, nic dalšího se nepřipočítává.",
+        "The exact price from the real pieces, no extras added.",
+        "El precio exacto según las piezas reales, sin extras."
+    ],
+    "giant.price.approval": [
+        "Potvrdíme do 1 pracovního dne, materiál na vás objednáme.",
+        "We confirm within 1 working day and order the material for you.",
+        "Confirmamos en 1 día laborable y pedimos el material para ti."
+    ],
+    "giant.go.price": [
+        "Objednat za :price",
+        "Order for :price",
+        "Pedir por :price"
+    ],
+    "giant.go.preparing": [
+        "Připravuji díly…",
+        "Preparing the pieces…",
+        "Preparando las piezas…"
+    ],
+    "giant.go.hint": [
+        "Zatím nic neobjednáváte ani neplatíte. Na další stránce cenu zkontrolujete a zaplatíte (u velké sochy nejdřív zálohu). Potvrdíme do 1 pracovního dne, materiál na vás objednáme.",
+        "You are not ordering or paying anything yet. On the next page you check the price and pay (a deposit first for a big statue). We confirm within 1 working day and order the material for you.",
+        "Todavía no pides ni pagas nada. En la página siguiente revisas el precio y pagas (primero un anticipo si la estatua es grande). Confirmamos en 1 día laborable y pedimos el material para ti."
+    ],
+    "giant.days.one": [
+        "Tisk trvá asi :n den.",
+        "Printing takes about :n day.",
+        "La impresión tarda unos :n día."
+    ],
+    "giant.days.few": [
+        "Tisk trvá asi :n dny.",
+        "Printing takes about :n days.",
+        "La impresión tarda unos :n días."
+    ],
+    "giant.days.other": [
+        "Tisk trvá asi :n dnů.",
+        "Printing takes about :n days.",
+        "La impresión tarda unos :n días."
+    ],
+    "giant.days.note": [
+        "Díly dostanete očíslované s kolíky a plánem sestavení.",
+        "The pieces come numbered, with pins and an assembly plan.",
+        "Las piezas llegan numeradas, con clavijas y un plano de montaje."
+    ],
+    "giant.deposit": [
+        "Nyní záloha :percent % = :amount, zbytek :rest před odesláním.",
+        "Now a :percent % deposit = :amount, the rest, :rest, before shipping.",
+        "Ahora un anticipo del :percent % = :amount, el resto, :rest, antes del envío."
+    ],
+    "giant.ship.parcel": [
+        "Doprava balíkem nebo vyzvednutí.",
+        "Delivery by parcel or pick-up.",
+        "Envío por paquete o recogida."
+    ],
+    "giant.ship.pallet": [
+        "Doprava: paleta, cenu domluvíme, nebo vyzvednutí.",
+        "Delivery: a pallet, we agree the price, or pick-up.",
+        "Envío: palé, acordamos el precio, o recogida."
+    ],
+    "giant.warn.thin_parts": [
+        "Některé části jsou tenké, doporučujeme tisknout s podpěrami.",
+        "Some parts are thin, we recommend printing with supports.",
+        "Algunas partes son finas, recomendamos imprimir con soportes."
+    ],
+    "giant.warn.small_pieces_dropped": [
+        "Několik drobných kousků řezu jsme vynechali.",
+        "A few tiny crumbs of the cut were left out.",
+        "Dejamos fuera unos pocos fragmentos diminutos del corte."
+    ],
+    "giant.wall": [
+        "Stěna",
+        "Wall",
+        "Pared"
+    ],
+    "giant.wall.auto": [
+        "Automaticky podle výšky",
+        "Automatic by height",
+        "Automática según la altura"
+    ],
+    "giant.joint": [
+        "Spoj dílů",
+        "Joint",
+        "Unión"
+    ],
+    "giant.joint.pins": [
+        "Kolíky",
+        "Pins",
+        "Clavijas"
+    ],
+    "giant.joint.dovetail": [
+        "Rybina",
+        "Dovetail",
+        "Cola de milano"
+    ],
+    "giant.numbers": [
+        "Čísla na dílech",
+        "Numbers on the pieces",
+        "Números en las piezas"
+    ],
+    "giant.more.note": [
+        "Socha je vždy jeden kus. Změna těchto nastavení postavu znovu rozřeže.",
+        "A statue is always one piece. Changing these settings cuts the figure again.",
+        "Una estatua es siempre una sola pieza. Cambiar estos ajustes vuelve a cortar la figura."
+    ],
+    "giant.show_parts": [
+        "Zobrazit díly",
+        "Show the pieces",
+        "Mostrar las piezas"
+    ],
+    "giant.fail.other": [
+        "Nahrát jiný model",
+        "Upload another model",
+        "Subir otro modelo"
+    ],
+    "giant.fail.later": [
+        "Dejte mi vědět, až to půjde",
+        "Let me know when it works",
+        "Avísame cuando se pueda"
+    ],
+    "giant.later.email": [
+        "Váš e-mail",
+        "Your e-mail",
+        "Tu correo"
+    ],
+    "giant.later.consent": [
+        "Souhlasím, že mi ozvete e-mailem, až to půjde.",
+        "I agree you write to me by e-mail when it works.",
+        "Acepto que me escribáis por correo cuando se pueda."
+    ],
+    "giant.later.send": [
+        "Odeslat",
+        "Send",
+        "Enviar"
+    ],
+    "giant.later.sent": [
+        "Děkujeme, napíšeme vám, až to půjde. Nikomu nic neslibujeme předem.",
+        "Thank you, we will write when it works. Nobody is promised anything in advance.",
+        "Gracias, te escribiremos cuando se pueda. No se promete nada por adelantado."
+    ],
+    "giant.later.failed": [
+        "Nepodařilo se uložit. Zkuste to prosím znovu.",
+        "Could not save it. Please try again.",
+        "No se pudo guardar. Inténtalo de nuevo."
+    ],
+    "giant.need_photo": [
+        "Přidejte fotku celé postavy.",
+        "Add a photo of the whole person.",
+        "Añade una foto de cuerpo entero."
+    ],
+    "giant.need_consent": [
+        "Potvrďte souhlas se zpracováním fotky.",
+        "Confirm the consent for processing the photo.",
+        "Confirma el consentimiento para tratar la foto."
+    ],
+    "giant.photo.working": [
+        "Vytvářím postavu z fotky…",
+        "Making the figure from your photo…",
+        "Creando la figura a partir de tu foto…"
+    ],
+    "giant.photo.failed": [
+        "Postavu se nepodařilo vytvořit. Nahrajte raději vlastní model, nebo nám nechte e-mail.",
+        "We could not make the figure. Upload your own model instead, or leave us your e-mail.",
+        "No pudimos crear la figura. Sube tu propio modelo o déjanos tu correo."
+    ],
+    "giant.photo.rejected": [
+        "Tuhle fotku nemůžeme použít. Vyberte jinou, na které je celá postava.",
+        "We cannot use this photo. Pick another one showing the whole person.",
+        "No podemos usar esta foto. Elige otra en la que se vea la persona entera."
+    ],
+    "giant.upload.working": [
+        "Načítám model…",
+        "Loading the model…",
+        "Cargando el modelo…"
+    ],
+    "giant.upload.failed": [
+        "Model se nepodařilo načíst. Zkuste jiný soubor.",
+        "The model could not be loaded. Try another file.",
+        "No se pudo cargar el modelo. Prueba con otro archivo."
+    ],
+    "giant.status.parts.one": [
+        ":n díl (odhad)",
+        ":n piece (estimate)",
+        ":n pieza (estimación)"
+    ],
+    "giant.status.parts.few": [
+        ":n díly (odhad)",
+        ":n pieces (estimate)",
+        ":n piezas (estimación)"
+    ],
+    "giant.status.parts.other": [
+        ":n dílů (odhad)",
+        ":n pieces (estimate)",
+        ":n piezas (estimación)"
+    ],
+    "giant.status.cut.one": [
+        "rozřezáno: :n díl",
+        "cut: :n piece",
+        "cortada: :n pieza"
+    ],
+    "giant.status.cut.few": [
+        "rozřezáno: :n díly",
+        "cut: :n pieces",
+        "cortada: :n piezas"
+    ],
+    "giant.status.cut.other": [
+        "rozřezáno: :n dílů",
+        "cut: :n pieces",
+        "cortada: :n piezas"
+    ],
+    "giant.status.days.one": [
+        "asi :n den tisku",
+        "about :n day of printing",
+        "unos :n día de impresión"
+    ],
+    "giant.status.days.few": [
+        "asi :n dny tisku",
+        "about :n days of printing",
+        "unos :n días de impresión"
+    ],
+    "giant.status.days.other": [
+        "asi :n dnů tisku",
+        "about :n days of printing",
+        "unos :n días de impresión"
+    ],
+    "giant.status.kg": [
+        ":kg kg",
+        ":kg kg",
+        ":kg kg"
+    ],
+    "giant.status.cutting": [
+        "Připravuji díly: řežu…",
+        "Preparing the pieces: cutting…",
+        "Preparando las piezas: cortando…"
+    ],
+    "giant.stage.loading": [
+        "Připravuji díly: načítám model…",
+        "Preparing the pieces: loading the model…",
+        "Preparando las piezas: cargando el modelo…"
+    ],
+    "giant.stage.thinning": [
+        "Připravuji díly: zjednodušuji síť…",
+        "Preparing the pieces: thinning the mesh…",
+        "Preparando las piezas: simplificando la malla…"
+    ],
+    "giant.stage.repairing": [
+        "Připravuji díly: opravuji model…",
+        "Preparing the pieces: repairing the model…",
+        "Preparando las piezas: reparando el modelo…"
+    ],
+    "giant.stage.measuring": [
+        "Připravuji díly: měřím stěny…",
+        "Preparing the pieces: measuring the walls…",
+        "Preparando las piezas: midiendo las paredes…"
+    ],
+    "giant.stage.hollowing": [
+        "Připravuji díly: vyduťuji…",
+        "Preparing the pieces: hollowing…",
+        "Preparando las piezas: vaciando…"
+    ],
+    "giant.stage.cutting": [
+        "Připravuji díly: řežu…",
+        "Preparing the pieces: cutting…",
+        "Preparando las piezas: cortando…"
+    ],
+    "giant.stage.joints": [
+        "Připravuji díly: dělám spoje…",
+        "Preparing the pieces: making the joints…",
+        "Preparando las piezas: haciendo las uniones…"
+    ],
+    "giant.stage.numbers": [
+        "Připravuji díly: číslování…",
+        "Preparing the pieces: numbering…",
+        "Preparando las piezas: numerando…"
+    ],
+    "giant.stage.layout": [
+        "Připravuji díly: skládám na podložku…",
+        "Preparing the pieces: laying them on the bed…",
+        "Preparando las piezas: colocándolas en la cama…"
+    ],
+    "giant.stage.done": [
+        "Díly jsou hotové.",
+        "The pieces are ready.",
+        "Las piezas están listas."
+    ],
+    "giant.error.too_many_pieces": [
+        "Snižte výšku, dílů by bylo přes :max.",
+        "Lower the height, there would be more than :max pieces.",
+        "Reduce la altura, habría más de :max piezas."
+    ],
+    "giant.error.too_big": [
+        "Model je na tuto výšku příliš široký. Snižte výšku nebo nahrajte jiný model.",
+        "The model is too wide for this height. Lower the height or upload another model.",
+        "El modelo es demasiado ancho para esta altura. Reduce la altura o sube otro modelo."
+    ],
+    "giant.error.edit_failed": [
+        "Model se nepodařilo rozřezat. Zkuste jiný model, nebo nám nechte e-mail.",
+        "We could not cut the model. Try another model, or leave us your e-mail.",
+        "No pudimos cortar el modelo. Prueba con otro modelo o déjanos tu correo."
+    ],
+    "giant.error.thin": [
+        "Model má díry nebo příliš tenké části. Zkuste jiný model, nebo nám nechte e-mail.",
+        "The model has holes or parts that are too thin. Try another model, or leave us your e-mail.",
+        "El modelo tiene agujeros o partes demasiado finas. Prueba con otro modelo o déjanos tu correo."
+    ],
+    "giant.error.price": [
+        "Přesnou cenu teď nedokážeme určit. Najdete ji na další stránce.",
+        "We cannot name the exact price right now. You will find it on the next page.",
+        "Ahora no podemos dar el precio exacto. Lo verás en la página siguiente."
+    ],
+    "giant.error.cut_limit": [
+        "Dnes jste využili všechny řezy. Zkuste to zítra, nebo se přihlaste, ať máte víc.",
+        "You have used all of today's cuts. Try again tomorrow, or sign in for more.",
+        "Hoy has usado todos los cortes. Inténtalo mañana o inicia sesión para tener más."
+    ],
+    "giant.error.unavailable": [
+        "Řezání je teď dočasně nedostupné. Zkuste to prosím později.",
+        "Cutting is temporarily unavailable. Please try again later.",
+        "El corte no está disponible por ahora. Inténtalo más tarde."
+    ],
+    "giant.order.failed": [
+        "Objednávku se nepodařilo založit.",
+        "The order could not be made.",
+        "No se pudo crear el pedido."
+    ],
+    "farm.refuse.giant_one": [
+        "Velká socha je vždy jeden kus bez změny velikosti. Změňte výšku na stránce nástroje.",
+        "A giant statue is always one piece at its own size. Change the height on the tool page.",
+        "Una estatua gigante es siempre una sola pieza a su propio tamaño. Cambia la altura en la página de la herramienta."
+    ],
+    "farm.giant.deposit": [
+        "Zaplatíte zálohu :amount, zbytek :rest před odesláním.",
+        "You pay a deposit of :amount, the rest, :rest, before shipping.",
+        "Pagas un anticipo de :amount y el resto, :rest, antes del envío."
+    ],
+    "farm.giant.deposit_paid": [
+        "Záloha zaplacena, doplatek :rest.",
+        "Deposit paid, :rest remaining.",
+        "Anticipo pagado, quedan :rest."
+    ],
+    "farm.giant.pay_rest": [
+        "Doplatit",
+        "Pay the rest",
+        "Pagar el resto"
+    ],
+    "farm.giant.rest_paid": [
+        "Doplatek zaplacen, děkujeme.",
+        "The rest is paid, thank you.",
+        "Resto pagado, gracias."
+    ],
+    "farm.giant.approval": [
+        "Potvrdíme do 1 pracovního dne, materiál na vás objednáme.",
+        "We confirm within 1 working day and order the material for you.",
+        "Confirmamos en 1 día laborable y pedimos el material para ti."
+    ],
+    "farm.giant.days": [
+        "Tisk potrvá asi :n dní, díly dostanete očíslované s kolíky a plánem sestavení.",
+        "Printing takes about :n days; the pieces come numbered, with pins and an assembly plan.",
+        "La impresión tarda unos :n días; las piezas llegan numeradas, con clavijas y un plano de montaje."
+    ],
+    "giant.days.range.one": [
+        "Tisk trvá asi :from až :n den.",
+        "Printing takes about :from to :n day.",
+        "La impresión tarda de :from a :n día."
+    ],
+    "giant.days.range.few": [
+        "Tisk trvá asi :from až :n dny.",
+        "Printing takes about :from to :n days.",
+        "La impresión tarda de :from a :n días."
+    ],
+    "giant.days.range.other": [
+        "Tisk trvá asi :from až :n dnů.",
+        "Printing takes about :from to :n days.",
+        "La impresión tarda de :from a :n días."
+    ]
+}

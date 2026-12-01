@@ -7,7 +7,7 @@
         'farm.order.queue_ahead', 'farm.order.queue_start', 'farm.order.queue_starting', 'farm.order.queue_finish', 'farm.order.blocked_plate', 'farm.order.blocked_offline',
         'farm.order.blocked_approval', 'farm.order.cancel_confirm', 
         'farm.units.guess', 'farm.units.ask', 'farm.top_up', 'farm.copies.max', 'farm.copies.note', 'farm.copies.plates', 'farm.copies.grid', 'farm.copies.plate_of', 'farm.copies.more_plates', 'farm.order.printer', 'farm.order.supports_off', 'farm.order.second_same', 'farm.order.second_same_hint', 'farm.order.second_line', 'farm.order.second_color', 'farm.order.changes_title', 'farm.order.change_title', 'farm.order.change_same', 'farm.order.change_same_hint', 'farm.order.change_first', 'farm.order.change_line', 'farm.order.parts_title', 'farm.order.parts_hint', 'farm.order.part_main', 'farm.order.part_line', 'farm.order.parts_one_plate', 'farm.order.parts_one_machine', 'farm.order.colors_no_machine', 'farm.order.one_plate_required', 'farm.order.painted_plate', 'farm.order.painted_copies', 'farm.order.kind_all', 'farm.order.by_parts', 'farm.order.by_parts_painted', 'farm.order.by_parts_painted_hint', 'farm.order.by_parts_auto', 'farm.order.by_parts_auto_hint', 'farm.order.by_parts_painted_hint_quote', 'farm.order.by_parts_auto_hint_quote', 'farm.order.tile_now', 'farm.order.tile_queue', 'farm.order.kind_switch', 'farm.order.where_hint', 'farm.order.changes_one_machine',
-        'farm.units.mm', 'farm.units.cm', 'farm.units.in', 'farm.units.m', 'farm.order.cancel_running_confirm', 'farm.order.supports_hide', 'farm.order.supports_show',
+        'farm.units.mm', 'farm.units.cm', 'farm.units.in', 'farm.units.m', 'farm.order.cancel_running_confirm', 'farm.order.supports_hide', 'farm.order.supports_show', 'farm.order.model_wait', 'farm.order.model_mb',
         'farm.delivery.free', 'farm.delivery.individual_price', 'farm.delivery.fill_contact', 'farm.order.individual_start', 'farm.order.blocked_individual', 'farm.order.ship.individual', 'farm.order.tl.individual', 'farm.order.tl.letter', 'farm.order.ship.letter', 'farm.delivery.fill_letter', 'farm.order.slicing_colors', 'farm.order.sliced_colors', 'farm.delivery.not_here', 'farm.delivery.too_big', 'farm.delivery.too_big_pickup', 'farm.delivery.none', 'farm.delivery.pick_point', 'farm.delivery.fill_address', 'farm.delivery.to', 'farm.delivery.track',
         'farm.order.tl.print', 'farm.order.tl.printing', 'farm.order.tl.printing_now', 'farm.order.tl.printing_end', 'farm.order.tl.done', 'farm.order.tl.dispatched', 'farm.order.tl.parcel', 'farm.order.tl.pickup', 'farm.order.tl.none', 'farm.order.why.lead', 'farm.order.why.printer', 'farm.order.why.kind', 'farm.order.why.settings', 'farm.order.why.time', 'farm.order.reslicing', 'farm.order.ship.total', 'farm.order.ship.total_estimate', 'farm.order.pay_note_round', 'farm.order.pay_note_min', 'farm.order.while_slicing', 'farm.order.while_slicing_big', 'farm.order.estimate_range', 'farm.order.estimate_time', 'farm.order.estimate_wait', 'farm.order.estimate_running', 'farm.order.slice_start', 'farm.order.slice_start_hint', 'farm.order.restart_slice', 'farm.recalculate', 'farm.order.ship.choose', 'farm.order.ship.pickup', 'farm.order.ship.parcel', 'farm.order.ship.counting', 'farm.order.ship.free', 'farm.order.pay_total', 'farm.order.refunded',
         'farm.order.bar.pay', 'farm.order.bar.pay_card', 'farm.order.bar.pay_card_rest', 'farm.order.bar.pay_free', 'farm.order.bar.pay_delivery', 'farm.order.bar.pick_color', 'farm.order.bar.total', 'farm.order.bar.total_estimate', 'farm.order.bar.email', 'farm.order.bar.terms', 'farm.order.recolor_first',
@@ -19,6 +19,8 @@
         'farm.order.machine_title', 'farm.order.machine_hint', 'farm.order.colors_count', 'farm.order.positions_n', 'farm.order.machine_best', 'farm.order.machine_chosen', 'farm.order.preselected', 'farm.order.machine_repicked', 'farm.order.free.hint', 'farm.order.sets.rows', 'farm.order.sets.rows_hint', 'farm.order.free.clash', 'farm.order.free.repicked', 'farm.order.free.fell_back', 'farm.order.design_color', 'farm.order.machine_fell_back',
         // the discount code field (docs/AT.md; only on the page while the codes are switched on)
         'farm.promo.applied', 'farm.promo.line', 'farm.promo.empty',
+        // a giant statue: the deposit and the rest, the approval (docs/AW.md)
+        'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days',
         'farm.order.pos_reason.empty', 'farm.order.pos_reason.main', 'farm.order.pos_reason.off', 'farm.order.pos_reason.kind', 'farm.order.pos_reason.low', 'farm.order.pos_reason.manual_only', 'farm.order.pos_reason.limit'];
     $farmCfg = [
         'state' => $state,
@@ -82,6 +84,8 @@
                     @endif
                     {{-- colours that had to give way to one another: said on the model too, where the eyes are (farm.ts clashNote) --}}
                     <p id="farm-clash-toast" class="absolute inset-x-2 bottom-11 hidden rounded-lg bg-amber-50/95 px-3 py-2 text-xs text-amber-900 shadow" role="status" aria-live="polite"></p>
+                    {{-- the model on its way to the viewer: how much of it is here (farm.ts meshNote) --}}
+                    <p id="farm-model-loading" class="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 text-center text-sm text-slate-600" role="status"></p>
                     <div id="farm-dims" class="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-xs text-slate-600 shadow"></div>
                     <button type="button" id="farm-supports-toggle" class="absolute right-3 top-3 hidden rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow" aria-pressed="true">{{ __('farm.order.supports_hide') }}</button>
                 </div>
@@ -177,6 +181,10 @@
                         <p class="pt-1 text-xs text-slate-500">{{ __('farm.order.tl.estimate') }}</p>
                     </dl>
                 </div>
+
+                @if($order->isGiant())
+                    @include('farm._giant')
+                @endif
 
                 {{-- print progress --}}
                 <div id="farm-print" class="mt-3 hidden">

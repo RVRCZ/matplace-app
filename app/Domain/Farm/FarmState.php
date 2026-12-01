@@ -125,6 +125,10 @@ final class FarmState
      */
     public static function holds(FarmOrder $order): bool
     {
+        if ($order->isPiece()) {
+            return $order->parent !== null && self::holds($order->parent);   // a part of a giant statue waits as its customer's order does
+        }
+
         return ! self::isOpen() && ! $order->isFree() && ! $order->user?->isAdmin();
     }
 

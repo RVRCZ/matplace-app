@@ -45,7 +45,8 @@ final class ModelEditor
         // the wall left round the cavity, the drain holes through the lowest wall (0 = as many as there is room for)
         'hollow' => ['wall' => [1.5, 6, 2.5, 0.5], 'drain_d' => [3, 8, 5, 0.5], 'drains' => [0, 4, 0, 1]],
         // the height the model is to stand at, in centimetres; the bed it is cut for
-        'life_size' => ['height_cm' => [5, 100, 40, 0.5], 'bed_x' => [50, 600, 250, 1], 'bed_y' => [50, 600, 250, 1], 'bed_z' => [50, 600, 250, 1]],
+        // (the height's maximum is config farm.giant.max_height_cm, see fields()); wall / pin_d / min_piece_cm3: 0 = the tool chooses by the height
+        'life_size' => ['height_cm' => [5, 300, 40, 0.5], 'bed_x' => [50, 600, 250, 1], 'bed_y' => [50, 600, 250, 1], 'bed_z' => [50, 600, 250, 1], 'wall' => [0, 6, 0, 0.5], 'pin_d' => [0, 12, 0, 0.5], 'min_piece_cm3' => [0, 50, 0, 0.1]],
         // a jigsaw of a flat model: the grid, the head of a knob in % of a piece's side, the play of the knobs
         'puzzle' => ['rows' => [2, 8, 3, 1], 'cols' => [2, 8, 4, 1], 'knob' => [25, 45, 35, 1], 'clearance' => [0.1, 0.4, 0.2, 0.05]],
         // a holder out of a model: the model's height (0 = as it is), the play round the thing, the cavity's own sizes (custom) and offset
@@ -67,7 +68,7 @@ final class ModelEditor
 
     public const CHOICES = [
         'split' => ['bed' => ['farm', '220', '180', 'custom'], 'joint' => ['pins', 'dovetail', 'none']],
-        'life_size' => ['bed' => ['farm', '220', '180', 'custom'], 'joint' => ['pins', 'dovetail', 'none']],
+        'life_size' => ['bed' => ['farm', '220', '180', 'custom'], 'joint' => ['pins', 'dovetail', 'none'], 'base' => ['none', 'plate']],
         'puzzle' => ['lock' => ['tabs', 'pins']],
         'holder' => ['cavity' => ['can330', 'slim330', 'can500', 'pint', 'soap', 'candle', 'custom']],
         'flexi_cut' => ['axis' => ['auto', 'x', 'y', 'z']],
@@ -93,10 +94,21 @@ final class ModelEditor
         return $this->python->available();
     }
 
+    /** The fields of an operation; the life-size height reaches as far as the farm's giant statues do (one place for the number). */
+    public static function fields(string $op): array
+    {
+        $fields = self::FIELDS[$op] ?? [];
+        if ($op === 'life_size') {
+            $fields['height_cm'][1] = (float) config('farm.giant.max_height_cm', $fields['height_cm'][1]);
+        }
+
+        return $fields;
+    }
+
     public static function rules(string $op): array
     {
         $rules = [];
-        foreach (self::FIELDS[$op] ?? [] as $key => [$min, $max, , $step]) {
+        foreach (self::fields($op) as $key => [$min, $max, , $step]) {
             $rules[$key] = ['nullable', $step === 1 ? 'integer' : 'numeric', 'min:'.$min, 'max:'.$max];
         }
         foreach (self::FLAGS[$op] ?? [] as $flag) {
@@ -123,7 +135,7 @@ final class ModelEditor
     public static function clean(string $op, array $p): array
     {
         $out = [];
-        foreach (self::FIELDS[$op] ?? [] as $key => [$min, $max, $default]) {
+        foreach (self::fields($op) as $key => [$min, $max, $default]) {
             $v = isset($p[$key]) && is_numeric($p[$key]) ? (float) $p[$key] : $default;
             $out[$key] = max($min, min($max, $v));
         }
@@ -217,6 +229,14 @@ final class ModelEditor
         }
         if ($op === 'life_size') {
             $p['height'] = round((float) $clean['height_cm'] * 10, 1);
+            $p['max_mm'] = (float) config('farm.giant.max_height_cm', 100) * 10;      // the largest side the tool scales to
+            $p['max_parts'] = (int) config('farm.giant.max_parts', 99);
+            if ((float) ($clean['min_piece_cm3'] ?? 0) > 0) {
+                $p['min_piece_mm3'] = round((float) $clean['min_piece_cm3'] * 1000, 1);
+            }
+            if (($clean['base'] ?? 'none') === 'none') {
+                unset($p['base']);
+            }
         }
         if ($op === 'puzzle') {
             $p['font'] = base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf');
@@ -292,10 +312,12 @@ final class ModelEditor
 
     /**
      * A new model file of the operation's kind: made in the queue (App\Jobs\EditModel), the page waits for it.
+     * `$extra` goes into tool_params as it is (the giant statue page marks its cut with `giant` => true; the generic
+     * endpoints never pass it, so an order out of /tools/edit is never a giant one).
      *
      * @throws EngineException
      */
-    public function make(ModelFile $src, string $op, array $p, ?AnonymousSession $session, ?User $user): ModelFile
+    public function make(ModelFile $src, string $op, array $p, ?AnonymousSession $session, ?User $user, array $extra = []): ModelFile
     {
         if (! in_array($op, self::KINDS, true) || $op === 'gcode') {       // a model out of G-code starts from a G-code file (fromGcode), not from a model
             throw new EngineException('edit_failed');
@@ -312,7 +334,7 @@ final class ModelEditor
             'uuid' => $uuid, 'owner_user_id' => $user?->id ?? $src->owner_user_id, 'anonymous_session_id' => $session?->id ?? $src->anonymous_session_id,
             'original_name' => $name.'-'.$op.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => 0, 'sha256' => '',
             'storage_path' => $rel, 'origin' => 'tool', 'origin_ref' => $op, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => $clean + ['source' => $src->uuid],
+            'tool_params' => $clean + $extra + ['source' => $src->uuid],
         ]);
         EditModel::dispatch($file->id);
 

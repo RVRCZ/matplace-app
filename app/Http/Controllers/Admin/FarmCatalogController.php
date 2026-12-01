@@ -624,6 +624,9 @@ class FarmCatalogController extends Controller
             'vat_percent' => ['required', 'numeric', 'min:0', 'max:50'],
             'rounding' => ['required', 'numeric', 'min:0', 'max:1000'],
             'topup_amounts' => ['required', 'string', 'max:120'],
+            // giant statues (docs/AW.md): the machine they are cut for (empty = the biggest plate) and the price a deposit starts at
+            'giant_bed' => ['nullable', 'string', 'max:40', 'exists:farm_printers,key'],
+            'giant_deposit_from' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'topup_min' => ['required', 'integer', 'min:1'],
             'topup_max' => ['required', 'integer', 'gte:topup_min'],
             'generation_price' => ['required', 'numeric', 'min:0', 'max:10000'],
@@ -677,6 +680,17 @@ class FarmCatalogController extends Controller
             $data['charm_prices'] = json_decode((string) ($data['charm_prices'] ?? '[]'), true) ?: [];
         } else {
             unset($data['charm_prices']);
+        }
+        // a form without the boxes keeps both
+        if ($request->has('giant_bed')) {
+            $data['giant_bed'] = (string) ($data['giant_bed'] ?? '');
+        } else {
+            unset($data['giant_bed']);
+        }
+        if (! isset($data['giant_deposit_from'])) {
+            unset($data['giant_deposit_from']);
+        } else {
+            $data['giant_deposit_from'] = (float) $data['giant_deposit_from'];
         }
         // the letter: an older form without the boxes keeps the numbers and the address
         if ($request->has('letter_return')) {

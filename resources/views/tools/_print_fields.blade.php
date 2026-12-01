@@ -6,7 +6,10 @@
             @foreach($materials as $m)<option value="{{ $m['code'] }}" @selected($m['code'] === ($config['default_material'] ?? null))>{{ $m['label'] }} ({{ $m['code'] }})</option>@endforeach
         </select>
     </label>
+    {{-- a giant statue is one statue: no number of pieces (docs/AW.md) --}}
+    @if(empty($noQty))
     <label class="lbl">{{ __('calc.quantity') }}
         <input id="param-qty" type="number" inputmode="numeric" min="1" max="1000" value="1" class="field block !w-24">
     </label>
+    @endif
 </div>

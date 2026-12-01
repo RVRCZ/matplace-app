@@ -241,6 +241,7 @@ return [
         'cable_holder' => 'cable holder cables charger desk tidy',
         'vase' => 'vase flower pot planter saucer spiral flowers',
         'figure' => 'bust figure photo portrait statue 3d model from photo gift from a photo for a colleague birthday',
+        'giant' => 'giant statue large figure 3 metres cut pieces pins deposit gift big figurine statue from a photo',
         'relief' => 'lithophane relief photo lamp picture backlit gift from a photo lamp for mum for grandma',
         'gifts' => 'gift name christmas birthday wedding keyring ornament birthday gift for a colleague for mum for grandma for kids christmas gift anniversary graduation',
         'sign' => 'sign nameplate keyring name door tag lettering text key tag office door company desk name plate',

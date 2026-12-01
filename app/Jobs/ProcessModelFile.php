@@ -6,6 +6,7 @@ use App\Domain\Farm\OrderFlow;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Converter\ConverterChain;
+use App\Engines\Mesh\PreviewMesh;
 use App\Engines\Mesh\StlFile;
 use App\Models\Calculation;
 use App\Models\FarmOrder;
@@ -54,7 +55,19 @@ class ProcessModelFile implements ShouldQueue
             $stlAbs = $disk->path($stlRel);
             File::ensureDirectoryExists(dirname($stlAbs));
 
-            $clock->measure('convert', function () use ($file, $converters, $in, &$stlRel, &$stlAbs, $clock) {
+            $this->step($file, 'convert');
+            $convert = true;
+            if ($file->ext === '3mf') {
+                // the model, its STL and the colours it is painted in (Bambu Studio, OrcaSlicer, Anycubic Slicer Next, PrusaSlicer)
+                // from one reading of the file; the STL ordered by colour for the preview (docs/AL.md §14, §14.10)
+                $read = $clock->measure('colors', fn () => app(PaintedColors::class)->read($file, $stlAbs, true));
+                $file->colors = $read['colors'];
+                if ($read['stl']) {
+                    $clock->note('convert', 'colors');
+                }
+                $convert = ! $read['stl'];   // what could not be read there goes through the converter, in one colour
+            }
+            $convert && $clock->measure('convert', function () use ($file, $converters, $in, &$stlRel, &$stlAbs, $clock) {
                 if ($file->ext === 'stl') {
                     // a sound binary STL is what everything downstream wants already: copied as it is. Rewriting it
                     // triangle by triangle in PHP took most of the 23 s a calculation of 2.7 M triangles waited for its
@@ -75,11 +88,7 @@ class ProcessModelFile implements ShouldQueue
                 }
             });
 
-            // a 3MF painted in colours (Bambu Studio, OrcaSlicer, Anycubic Slicer Next, PrusaSlicer): its colours read, the
-            // STL ordered by them for the preview (docs/AL.md §14); a file without colours, or one that cannot be read, stays as it was
-            if ($file->ext === '3mf') {
-                $file->colors = $clock->measure('colors', fn () => app(PaintedColors::class)->analyse($file, $stlAbs));
-            }
+            $this->step($file, 'analyse');
             $report = $clock->measure('analyse', fn () => $repair->check($stlAbs));
             if ($report->triangles > (int) config('engines.mesh.max_triangles')) {
                 // beyond what thinning before the slice (MeshDecimator) can make printable in reasonable time: the customer
@@ -109,6 +118,14 @@ class ProcessModelFile implements ShouldQueue
                 ->update(['status' => Calculation::STATUS_FAILED, 'error' => 'file_processing_failed']);
         }
         $this->startWaiting($file);
+        // last, so nobody waits for it: the light copy the pages will ask for (a page that comes sooner waits for this one)
+        app(PreviewMesh::class)->ofFile($file);
+    }
+
+    /** What is being done right now, for the page that waits (`step` of the file's description); gone when the job ends. */
+    private function step(ModelFile $file, string $step): void
+    {
+        ModelFile::whereKey($file->id)->update(['timings' => json_encode(['step' => $step])]);
     }
 
     /**

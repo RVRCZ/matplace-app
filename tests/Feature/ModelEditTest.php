@@ -219,7 +219,7 @@ class ModelEditTest extends TestCase
         $this->assertSame(1, $one->json('file.edit.pieces'));
         $this->assertNull($one->json('file.edit.hollow'));
         $this->assertSame(['piece_1'], $one->json('file.parts'));
-        $this->postJson('/api/files/'.$uuid.'/edit', ['op' => 'life_size', 'height_cm' => 300])->assertStatus(422);
+        $this->postJson('/api/files/'.$uuid.'/edit', ['op' => 'life_size', 'height_cm' => 301])->assertStatus(422);
     }
 
     public function test_a_flat_model_becomes_a_jigsaw_with_knobs_or_hidden_pins(): void
@@ -584,5 +584,52 @@ class ModelEditTest extends TestCase
         $thin = $this->box(100, 40, 4, 'thin.stl');
         $this->assertStringStartsWith('too_thin', (string) $this->postJson('/api/files/'.$thin.'/edit', ['op' => 'slider'])->assertCreated()->json('file.error'));
         $this->postJson('/api/files/'.$uuid.'/edit', ['op' => 'slider', 'axis' => 'z'])->assertStatus(422);
+    }
+
+    public function test_the_life_size_cut_reaches_three_metres_and_the_wall_follows_the_height(): void
+    {
+        $uuid = $this->box(60, 60, 100, 'column.stl');
+        $this->postJson('/api/files/'.$uuid.'/edit/analysis', ['op' => 'life_size', 'height_cm' => 301, 'bed' => 'custom', 'bed_x' => 400, 'bed_y' => 400, 'bed_z' => 400])->assertStatus(422);
+        // the analysis says what the cut would be: the wall by the height, and that a column of three metres is too many pieces for such a bed
+        $walls = [];
+        foreach ([20, 60, 150, 250] as $cm) {
+            $a = $this->postJson('/api/files/'.$uuid.'/edit/analysis', ['op' => 'life_size', 'height_cm' => $cm, 'bed' => 'custom', 'bed_x' => 600, 'bed_y' => 600, 'bed_z' => 600])->assertOk()->json('analysis');
+            $walls[$cm] = $a['wall'];
+            $this->assertIsArray($a['cells'] ?? $a['planes']);
+        }
+        $this->assertSame([20 => 2.0, 60 => 3.0, 150 => 4.0, 250 => 5.0], array_map('floatval', $walls));
+        $big = $this->postJson('/api/files/'.$uuid.'/edit/analysis', ['op' => 'life_size', 'height_cm' => 300, 'bed' => 'custom', 'bed_x' => 150, 'bed_y' => 150, 'bed_z' => 150])->assertOk()->json('analysis');
+        $this->assertTrue($big['too_many']);
+        // a small bed: the cut itself is refused before the long work (too_many_pieces)
+        $made = $this->postJson('/api/files/'.$uuid.'/edit', ['op' => 'life_size', 'height_cm' => 200, 'bed' => 'custom', 'bed_x' => 80, 'bed_y' => 80, 'bed_z' => 80])->assertCreated();
+        $this->assertStringStartsWith('too_many_pieces', (string) $made->json('file.error'));
+    }
+
+    public function test_a_metre_high_cut_has_ten_millimetre_drains_the_volume_and_area_of_every_piece_and_the_map_of_the_layers(): void
+    {
+        $uuid = $this->box(50, 50, 100, 'block.stl');
+        $r = $this->postJson('/api/files/'.$uuid.'/edit', ['op' => 'life_size', 'height_cm' => 100, 'bed' => 'custom', 'bed_x' => 410, 'bed_y' => 410, 'bed_z' => 410])->assertCreated();
+        $r->assertJsonPath('file.status', 'ready');
+        $e = $r->json('file.edit');
+        $this->assertEquals(10, $e['hollow']['drain_d']);
+        $this->assertEquals(3, $e['wall']);
+        $this->assertEquals(6, $e['pin_d']);
+        $this->assertSame(0.0, (float) $e['thin_share']);
+        foreach ($e['map'] as $row) {
+            $this->assertArrayHasKey('area_mm2', $row);
+            $this->assertSame($row['cell'][2], $row['layer']);
+            $this->assertIsArray($row['drains']);
+            if ($row['layer'] > 0) {
+                $this->assertSame([], $row['drains']);
+            }
+        }
+        $this->assertNotEmpty(array_merge(...array_column($e['map'], 'drains')));         // the bottom layer holds the holes
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        foreach ($file->tool_params['pieces'] as $piece) {
+            $this->assertGreaterThan(0, $piece['volume_mm3'], $piece['name']);
+            $this->assertGreaterThan(0, $piece['area_mm2'], $piece['name']);
+        }
+        $this->assertContains('pins', array_column($file->tool_params['pieces'], 'name'));
+        $this->assertArrayNotHasKey('giant', $file->tool_params);                          // the generic tool never marks a cut as a giant statue
     }
 }

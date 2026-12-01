@@ -28,6 +28,8 @@ final class Dispatcher
             // a machine whose changer is off prints only what comes from its direct spool alone; an order sliced for another
             // position or for several spools waits for the changer (FarmPrinter::canFeed, docs/AL.md §24)
             $order = $this->queue($printer)->first(fn (FarmOrder $o) => ! FarmState::holds($o) && $printer->canFeed($o));
+            // nothing of its own to print: a part of a giant statue any machine of its class may take (GiantPrints)
+            $order ??= app(GiantPrints::class)->take($printer);
             if (! $order || ! $order->gcode_path) {
                 return null;
             }
@@ -36,10 +38,11 @@ final class Dispatcher
         });
     }
 
-    /** Queued orders of a printer in the order they will print. */
+    /** Queued orders of a printer in the order they will print. The parts of a giant statue wait for any machine (GiantPrints), not here. */
     public function queue(FarmPrinter $printer)
     {
-        return FarmOrder::where('farm_printer_id', $printer->id)->where('status', FarmOrder::STATUS_QUEUED)->orderBy('queued_at')->orderBy('id')->get();
+        return FarmOrder::where('farm_printer_id', $printer->id)->where('status', FarmOrder::STATUS_QUEUED)
+            ->where('giant', false)->where('kind', '!=', FarmOrder::KIND_PIECE)->orderBy('queued_at')->orderBy('id')->get();
     }
 
     private function start(FarmPrinter $printer, FarmOrder $order): FarmPrintJob
@@ -74,6 +77,9 @@ final class Dispatcher
      */
     public function estimate(FarmOrder $order, FarmSettings $settings): ?array
     {
+        if ($order->isGiant()) {
+            return app(GiantPrints::class)->estimate($order, $this);   // its parts print on many machines at once
+        }
         $printer = $order->printer;
         if (! $printer || ! in_array($order->status, [FarmOrder::STATUS_PAID, FarmOrder::STATUS_QUEUED, FarmOrder::STATUS_PRINTING], true)) {
             return null;

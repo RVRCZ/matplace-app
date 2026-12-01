@@ -44,10 +44,27 @@ final class Shipping
 
     public function __construct(private readonly CarrierBook $book, private readonly FarmSettings $settings) {}
 
-    /** @return list<string> the kinds of delivery the farm offers right now (admin's setting) */
-    public function modes(): array
+    /**
+     * The kinds of delivery the farm offers right now (admin's setting). A giant statue may always be agreed on
+     * individually (a pallet), and above the parcel limit nothing else but a pickup is left.
+     *
+     * @return list<string>
+     */
+    public function modes(?FarmOrder $order = null): array
     {
+        if ($order?->isGiant()) {
+            $modes = array_values(array_unique([...array_diff($this->modes(), [self::LETTER]), self::INDIVIDUAL]));   // never a letter
+
+            return self::parcelTooHeavy($order) ? array_values(array_diff($modes, [self::POINT, self::HOME])) : $modes;
+        }
+
         return array_values(array_intersect([self::POINT, self::HOME, self::LETTER, self::PICKUP, self::INDIVIDUAL], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
+    }
+
+    /** A giant statue heavier than its parcels may be (config farm.giant.parcel_max_kg). */
+    public static function parcelTooHeavy(FarmOrder $order): bool
+    {
+        return $order->isGiant() && ! GiantPacking::parcelAllowed((float) ($order->actual_grams ?: $order->est_grams));
     }
 
     /** No parcel: picked up in person, or handed over the way agreed with the operator. */
@@ -120,7 +137,7 @@ final class Shipping
     {
         $copies = max(1, (int) $order->copies);
         $l = $this->letter();
-        if ($copies > (int) $l['max_copies'] || $order->isIndividual() || ($order->isByParts() && ! $order->onePlate() && ! $order->modelFile?->onePlateRequired())) {
+        if ($copies > (int) $l['max_copies'] || $order->isIndividual() || $order->isGiant() || ($order->isByParts() && ! $order->onePlate() && ! $order->modelFile?->onePlateRequired())) {
             return false;
         }
         $grams = $this->letterGrams($order);
@@ -151,6 +168,19 @@ final class Shipping
     /** One piece is longer than a parcel may be: it cannot be sent (only picked up in person, when that is offered). */
     public function tooBig(FarmOrder $order): bool
     {
+        if (self::parcelTooHeavy($order)) {
+            return true;
+        }
+        if ($order->isGiant()) {
+            foreach ((array) $order->part_plates as $plate) {   // a parcel takes the statue in parts: the longest one counts
+                $d = GiantPrints::dims($order, (array) $plate);
+                if ($d && ($d->max() > (float) config('farm.shipping.limits.longest_mm', 700) || $d->x + $d->y + $d->z > (float) config('farm.shipping.limits.sum_mm', 1200))) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         $dims = (array) ($order->check['piece_dims'] ?? $order->check['dims'] ?? []);
         $sides = array_filter([(float) ($dims['x'] ?? 0), (float) ($dims['y'] ?? 0), (float) ($dims['z'] ?? 0)]);
         if (! $sides) {
@@ -207,7 +237,7 @@ final class Shipping
     {
         $grams = $this->parcelGrams($order);
         $tooBig = $this->tooBig($order);
-        $modes = $this->modes();
+        $modes = $this->modes($order);
         $letterFits = $this->letterOffered($order);
         $countries = [];
         foreach (Countries::names($this->countries()) as $code => $name) {
@@ -264,7 +294,7 @@ final class Shipping
      */
     public function destination(string $delivery, array $input, FarmOrder $order, string $currency): ?array
     {
-        if (! in_array($delivery, $this->modes(), true)) {
+        if (! in_array($delivery, $this->modes($order), true)) {
             throw new FarmRefusal('delivery');
         }
         if ($delivery === self::PICKUP) {

@@ -12,6 +12,9 @@ use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
+use App\Domain\Farm\GiantMap;
+use App\Domain\Farm\GiantPlan;
+use App\Domain\Farm\GiantPrints;
 use App\Domain\Farm\InsufficientCredit;
 use App\Domain\Farm\ModelValidator;
 use App\Domain\Farm\OrderFlow;
@@ -26,6 +29,7 @@ use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
+use App\Engines\Mesh\PreviewMesh;
 use App\Http\Controllers\Api\UploadController;
 use App\Http\Controllers\Controller;
 use App\Models\AnonymousSession;
@@ -42,6 +46,7 @@ use App\Models\User;
 use App\Support\Bots;
 use App\Support\Countries;
 use App\Support\Currency;
+use App\Support\MeshResponse;
 use App\Support\Money;
 use App\Support\Track;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -56,6 +61,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -131,7 +137,7 @@ class OrderController extends Controller
             'calc' => $calc,
             'carry' => $carry,
             // no 3D preview of a designer's file that is not offered for download
-            'previewUrl' => $file && (! $card || $card->download_allowed || $request->user()?->isAdmin() || ($request->user() && $request->user()->id === $card->profile->user_id)) ? route('api.files.stl', $file) : null,
+            'previewUrl' => $file && (! $card || $card->download_allowed || $request->user()?->isAdmin() || ($request->user() && $request->user()->id === $card->profile->user_id)) ? route('api.files.view', $file) : null,
             'bed' => $this->orders->largestBed(),
             'settings' => $this->settings->all(),
             // a guest has no credit (null: the page offers the login instead)
@@ -768,7 +774,7 @@ class OrderController extends Controller
         }
         $currency = $this->currencyFor($order, $request);
         $country = strtoupper((string) ($data['country'] ?? 'CZ'));
-        if (! in_array($data['delivery'], $this->shipping->modes(), true) || (! Shipping::isLocal($data['delivery']) && ($this->shipping->tooBig($order)
+        if (! in_array($data['delivery'], $this->shipping->modes($order), true) || (! Shipping::isLocal($data['delivery']) && ($this->shipping->tooBig($order)
             || $this->shipping->price($data['delivery'], $country, $this->shipping->parcelGrams($order), $currency) === null))) {
             return response()->json(['error' => 'delivery_country', 'message' => __('farm.refuse.delivery_country')], 422);
         }
@@ -870,6 +876,65 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * The rest of a giant statue's price (docs/AW.md §E.4): from credit, or with `card` through the gateway when the credit lacks it (the payment
+     * carries `rest` and OrderFlow::payFromCard pays the rest from it). The page sends the amount it showed.
+     */
+    public function rest(Request $request, FarmOrder $order, OrderFlow $flow, PaymentGateway $gateway): JsonResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->isGiant() && $order->user_id !== null, 404);
+        $data = $request->validate(['expected' => ['nullable', 'numeric'], 'card' => ['nullable', 'boolean']]);
+        Track::event('checkout_started', $order->modelFile, ['order' => $order->id, 'kind' => 'rest']);
+        try {
+            $flow->payRest($order, isset($data['expected']) ? (float) $data['expected'] : null);
+        } catch (InsufficientCredit $e) {
+            if (! $request->boolean('card')) {
+                return response()->json(['error' => 'credit', 'message' => __('farm.refuse.credit', ['missing' => $e->missingMoney()->format()]), 'missing' => $e->missing(), 'topup_url' => route('account.credit', ['need' => $e->missing(), 'back' => $order->token])], 402);
+            }
+            $amount = max((float) ceil($e->missing()), self::minCharge($e->currency));
+            $payment = Payment::create([
+                'user_id' => $order->user_id, 'farm_order_id' => $order->id, 'gateway' => $gateway->name(), 'purpose' => Payment::PURPOSE_ORDER,
+                'amount' => $amount, 'currency' => $e->currency, 'status' => Payment::STATUS_PENDING,
+                'context' => ['rest' => true, 'ip' => $request->ip(), 'locale' => app()->getLocale()],
+            ]);
+            try {
+                $url = $gateway->checkoutUrl($payment->load('user'), route('farm.orders.show', ['order' => $order, 'paid' => $payment->id]), route('farm.orders.show', $order));
+            } catch (\Throwable $ex) {
+                Log::error('Rest checkout failed', ['payment' => $payment->id, 'error' => $ex->getMessage()]);
+                $payment->update(['status' => Payment::STATUS_FAILED]);
+
+                return response()->json(['error' => 'gateway', 'message' => __('farm.credit.gateway_down')], 503);
+            }
+
+            return response()->json(['checkout_url' => $url, 'amount' => $amount, 'currency' => $e->currency]);
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()] + $e->data, 422);
+        }
+
+        return response()->json($this->describe($order->refresh(), $request));
+    }
+
+    /**
+     * What the order page says of a giant statue's money and approval (docs/AW.md §E): `deposit` {share, amount, rest, rest_paid_at}
+     * (null for everything else and below the deposit line) and `giant_quote` {parts, grams, days, approval, parcel}. The progress of
+     * the pieces is the farm side's (`giant`).
+     *
+     * @return array<string, mixed>
+     */
+    private function giantState(FarmOrder $order): array
+    {
+        if (! $order->isGiant()) {
+            return ['deposit' => null, 'giant_quote' => null];
+        }
+        $g = (array) ($order->price['giant'] ?? []);
+
+        return [
+            'deposit' => is_array($g['deposit'] ?? null) ? $g['deposit'] : null,
+            'giant_quote' => ['parts' => (int) ($g['parts'] ?? $order->plates), 'grams' => (float) ($g['grams'] ?? $order->est_grams), 'days' => (int) ($g['days'] ?? 0), 'approval' => true, 'parcel' => (bool) ($g['parcel'] ?? false)],
+        ];
+    }
+
     /** @return array<string, list<string>> */
     private static function payRules(): array
     {
@@ -949,18 +1014,18 @@ class OrderController extends Controller
     }
 
     /** The model as it will be printed (repaired, scaled, turned): what the viewer shows. */
-    public function model(Request $request, FarmOrder $order): BinaryFileResponse
+    public function model(Request $request, FarmOrder $order, PreviewMesh $previews): BinaryFileResponse
     {
         $this->authorizeOrder($request, $order);
         abort_if($order->hidesModelFrom($request->user()), 403);
         $path = $order->absolutePrintStlPath() ?: $order->modelFile?->absoluteStlPath();
         abort_unless($path && is_file($path), 404);
 
-        return response()->file($path, ['Content-Type' => 'model/stl', 'Cache-Control' => 'private, max-age=60']);
+        return MeshResponse::make($request, $previews->of($path)['path'] ?? $path, maxAge: 60);
     }
 
     /** One part of an order printed by parts, as its own plate will print it (prepared: repaired, scaled, turned). */
-    public function partModel(Request $request, FarmOrder $order, string $part): BinaryFileResponse
+    public function partModel(Request $request, FarmOrder $order, string $part, PreviewMesh $previews): BinaryFileResponse
     {
         $this->authorizeOrder($request, $order);
         abort_if($order->hidesModelFrom($request->user()), 403);
@@ -968,7 +1033,8 @@ class OrderController extends Controller
         $path = $plate ? $order->absolutePartStlPath($plate) : null;
         abort_unless($path, 404);
 
-        return response()->file($path, ['Content-Type' => 'model/stl', 'Cache-Control' => 'private, max-age=60']);
+        // all the parts together are about one light copy
+        return MeshResponse::make($request, $previews->of($path, [], intdiv((int) config('engines.mesh.preview_target'), max(1, count($order->partPlates()))))['path'] ?? $path, maxAge: 60);
     }
 
     /** Support structures of the slice, as line segments for the 3D preview. */
@@ -979,6 +1045,48 @@ class OrderController extends Controller
         abort_unless($path, 404);
 
         return response()->file($path, ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, max-age=60']);
+    }
+
+    /** The assembly plan of a giant statue (GiantPlan). */
+    public function assembly(Request $request, FarmOrder $order, GiantPlan $plan): Response
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->paid_at !== null && GiantMap::has($order), 404);
+
+        return response($plan->pdf($order), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="matplace-'.$order->number.'-plan.pdf"', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * A giant statue on its page (App\Domain\Farm\GiantPrints): how many parts are printed, the statue from the front with
+     * the printed parts filled in, the assembly plan, how it will leave. Null for every other order.
+     */
+    private function giantOf(FarmOrder $order): ?array
+    {
+        if (! $order->isGiant()) {
+            return null;
+        }
+        $parts = app(GiantPrints::class)->parts($order);
+        $state = array_column($parts, 'state', 'part');
+        $front = GiantMap::front($order->modelFile);
+        $done = count(array_filter($parts, fn ($p) => $p['state'] === 'done'));
+        $printing = count(array_filter($parts, fn ($p) => $p['state'] === 'printing'));
+        $total = count($parts) ?: count((array) $order->part_plates);
+        $finish = $order->paid_at !== null && in_array($order->status, GiantPrints::RUNNING, true) ? app(Dispatcher::class)->estimate($order, $this->settings) : null;
+
+        return [
+            'done' => $done, 'total' => $total, 'printing' => $printing, 'paid' => $order->paid_at !== null,
+            'text' => __('giant_farm.progress', ['done' => $done, 'total' => $total]).($printing ? ' · '.__('giant_farm.printing_now', ['n' => $printing]) : ''),
+            'finish' => match (true) {
+                $order->status === FarmOrder::STATUS_PAID => __('giant_farm.waits_approval'),
+                $finish !== null && $finish['blocked'] === null => __('giant_farm.finish', ['date' => now()->addMinutes($finish['finish_in'])->setTimezone((string) config('farm.operator_timezone', 'Europe/Prague'))->isoFormat('LL')]),
+                default => null,
+            },
+            'front' => $front ? ['w' => $front['w'], 'h' => $front['h'], 'cells' => array_map(fn ($c) => ['x' => $c['x'], 'y' => $c['y'], 'w' => $c['w'], 'h' => $c['h'], 'n' => implode(', ', $c['n']),
+                'done' => count(array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'done')) / max(1, count($c['parts'])),
+                'printing' => array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'printing') !== []], $front['cells'])] : null,
+            'plan_url' => $order->paid_at !== null && GiantMap::has($order) ? route('farm.orders.assembly', $order) : null,
+            'delivery' => Shipping::parcelTooHeavy($order) ? __('giant_farm.delivery_heavy') : null,
+        ];
     }
 
     /** Last camera picture of the customer's own print. */
@@ -1249,7 +1357,7 @@ class OrderController extends Controller
             'copies' => (int) ($p['copies'] ?? $order->copies), 'minutes' => $p['minutes'] ?? null, 'grams' => $p['grams'] ?? null,
             // the part's own plate for the preview, in the colour of its spool (the design's colour until one is chosen)
             'spool_hex' => $partSpools->get($p['slot_id'] ?? 0)?->color?->hex,
-            'model_url' => $order->absolutePartStlPath($p) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.part_model', [$order, $p['part']]).'?v='.($order->updated_at?->timestamp ?? 0) : null,
+            'model_url' => $order->absolutePartStlPath($p) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.part_model', [$order, $p['part']]).'?v='.MeshResponse::version($order->absolutePartStlPath($p)) : null,
         ], $partPlates, array_keys($partPlates));
 
         return [
@@ -1331,6 +1439,7 @@ class OrderController extends Controller
             'max_copies' => $check['max_copies'] ?? null,
             'plates' => $order->plates,
             'plates_done' => $order->plates_done,
+            'giant' => $this->giantOf($order),
             'plate_copies' => $order->plate_copies,
             'plate_layout' => $order->plateLayout(),
             // the copies of one plate of parts in a grid [columns, rows] (docs/AL.md §10.13, §14.8); null for a single piece or a plate per part
@@ -1356,6 +1465,7 @@ class OrderController extends Controller
             'price' => $order->price,
             'total' => $order->price_total,
             'currency' => $currency,
+            ...$this->giantState($order),
             // the discount code field of the page (null while the codes are switched off: the page has no field at all)
             'promo' => $this->promoState($order),
             // what delivery is on offer and for how much, while it can still be chosen
@@ -1382,7 +1492,7 @@ class OrderController extends Controller
             // a guest's order, or a guest looking at it: no credit (the card pays all of it)
             'balance' => $order->user && $request->user() ? $this->wallet->balance($request->user()->id === $order->user_id ? $request->user() : $order->user)->amount : 0.0,
             'guest' => $request->user() === null || $order->isGuest(),
-            'model_url' => ($order->absolutePrintStlPath() || $order->modelFile?->stl_path) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.model', $order).'?v='.($order->updated_at?->timestamp ?? 0) : null,
+            'model_url' => ($order->absolutePrintStlPath() || $order->modelFile?->stl_path) && ! $order->hidesModelFrom($request->user()) ? route('farm.orders.model', $order).'?v='.MeshResponse::version($order->absolutePrintStlPath() ?: $order->modelFile?->absoluteStlPath()) : null,
             'supports_url' => $order->absoluteSupportsPath() ? route('farm.orders.supports', $order).'?v='.($order->updated_at?->timestamp ?? 0) : null,
             'queue' => app(Dispatcher::class)->estimate($order, $this->settings),
             // the farm is paused and this order waits for its end (FarmState): the sentence the page says instead of start times
@@ -1458,7 +1568,7 @@ class OrderController extends Controller
      */
     private function preselectedDelivery(FarmOrder $order, Request $request): string
     {
-        $modes = $this->shipping->modes();
+        $modes = $this->shipping->modes($order);
         $last = $order->user_id === null ? null : FarmOrder::where('user_id', $order->user_id)->whereNotNull('paid_at')->where('id', '!=', $order->id)->latest('paid_at')->value('delivery');
         // a delivery agreed by hand is an exception the customer picks every time, never the page's first choice
         if ($last && $last !== Shipping::INDIVIDUAL && in_array($last, $modes, true) && ($last !== Shipping::LETTER || $this->shipping->letterFits($order))) {

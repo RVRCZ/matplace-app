@@ -107,11 +107,15 @@ class FarmPrinterSlot extends Model
             ->orWhereHas('printer', fn ($p) => $p->where('changer_attached', true)));
     }
 
-    /** Filament already promised to orders that have not finished printing. */
+    /**
+     * Filament already promised to orders that have not finished printing. A giant statue promises nothing of one spool:
+     * its parts take whichever spool of the colour has enough when they start (GiantPrints), so only those that print count.
+     */
     public function reservedGrams(): float
     {
         return (float) FarmOrder::where('farm_printer_slot_id', $this->id)
-            ->whereIn('status', FarmOrder::STATUSES_OPEN_PAID)
+            ->whereIn('status', FarmOrder::STATUSES_OPEN_PAID)->where('giant', false)
+            ->where(fn ($q) => $q->where('kind', '!=', FarmOrder::KIND_PIECE)->orWhere('status', FarmOrder::STATUS_PRINTING))
             ->sum('est_grams');
     }
 

@@ -4,6 +4,7 @@ namespace App\Domain\Files;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Farm\ColorLimit;
+use App\Engines\Mesh\StlFile;
 use App\Engines\Repair\PythonTool;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\File;
@@ -41,15 +42,27 @@ final class PaintedColors
      */
     public function analyse(ModelFile $file, string $stlAbs): ?array
     {
+        return $this->read($file, $stlAbs)['colors'];
+    }
+
+    /**
+     * analyse(), and with `$convert` the 3MF's STL written to `$stlAbs` by the same reading of the file (`stl` says whether
+     * it was): a painted model of 1.4 M triangles was read twice, 9 s by the PHP converter and 28 s here (1 Dec 2026,
+     * docs/AL.md §14.10). Without it (a file the tool cannot read) the converter does its work as before.
+     *
+     * @return array{colors: array<string, mixed>|null, stl: bool}
+     */
+    public function read(ModelFile $file, string $stlAbs, bool $convert = false): array
+    {
         if ($file->ext !== '3mf') {
-            return null;
+            return ['colors' => null, 'stl' => false];
         }
         $t = microtime(true);
         // as many colours as the farm's biggest changer holds (the Kobra X 7); the smaller ones join their body
         $max = ColorLimit::farm();
         try {
             $r = $this->python->runScript('colors_tool.py', ['upload', $file->absolutePath(), $stlAbs, (string) json_encode([
-                'merge_below' => self::mergeBelow($file), 'max_colors' => $max,
+                'merge_below' => self::mergeBelow($file), 'max_colors' => $max, 'stl' => $convert,
             ])], (int) config('engines.colors.timeout', 180));
         } catch (\Throwable $e) {
             $r = ['ok' => false, 'error' => $e->getMessage()];
@@ -58,15 +71,16 @@ final class PaintedColors
         if (empty($r['ok'])) {
             Log::warning('3MF colours could not be read', ['file' => $file->id, 'error' => mb_substr((string) ($r['error'] ?? ''), 0, 300)]);
 
-            return ['v' => 1, 'status' => 'failed', 'error' => mb_substr((string) ($r['code'] ?? $r['error'] ?? 'failed'), 0, 200), 'ms' => $ms];
+            return ['colors' => ['v' => 1, 'status' => 'failed', 'error' => mb_substr((string) ($r['code'] ?? $r['error'] ?? 'failed'), 0, 200), 'ms' => $ms], 'stl' => false];
         }
+        $stl = $convert && ! empty($r['stl']) && StlFile::binaryCount($stlAbs) > 0;
         if (empty($r['has_colors'])) {
-            return null;   // one colour: nothing to show, nothing to change
+            return ['colors' => null, 'stl' => $stl];   // one colour: nothing to show, nothing to change
         }
 
-        return ['v' => 1, 'status' => 'done', 'count' => (int) $r['count'], 'merged' => (int) ($r['merged'] ?? 0), 'too_many' => (bool) ($r['too_many'] ?? false), 'max' => $max,
+        return ['stl' => $stl, 'colors' => ['v' => 1, 'status' => 'done', 'count' => (int) $r['count'], 'merged' => (int) ($r['merged'] ?? 0), 'too_many' => (bool) ($r['too_many'] ?? false), 'max' => $max,
             'colors' => array_values((array) $r['colors']), 'groups' => $r['groups'] ?? null, 'layers' => (array) ($r['layers'] ?? []),
-            'height' => (float) ($r['height'] ?? 0), 'split_triangles' => (int) ($r['split_triangles'] ?? 0), 'ms' => $ms];
+            'height' => (float) ($r['height'] ?? 0), 'split_triangles' => (int) ($r['split_triangles'] ?? 0), 'ms' => $ms]];
     }
 
     /**

@@ -91,7 +91,7 @@ final class OrderFlow
         if (! $termsAccepted) {
             throw new FarmRefusal('terms');
         }
-        if (! in_array($delivery, $this->shipping->modes(), true)) {
+        if (! in_array($delivery, $this->shipping->modes($order), true)) {
             throw new FarmRefusal('delivery');
         }
         // a closed farm still takes the payment of a price shown before the slice (Roman, 1 Dec 2026): the slice runs as
@@ -205,7 +205,11 @@ final class OrderFlow
         $toolChanged = $offer['printer']->isToolChanger() && ! $order->isByParts() && ! PrepareFarmOrder::sameToolPlan(PrepareFarmOrder::toolPlan($order->fresh(['slot'])), $order->slice_params['tool'] ?? null);
         $this->paying = $order->id;
         try {
-            if ($quoted || $wanted !== ($order->slice_params['profile_fingerprint'] ?? null) || $offer['printer']->id !== $slicedFor || $partsChanged || $toolChanged) {
+            if ($order->isGiant()) {
+                // its parts become orders of their own, sliced one after another; none prints before the operator's approval
+                app(GiantPrints::class)->start($order);
+                $situation = $order->isIndividual() ? 'individual' : 'approval';
+            } elseif ($quoted || $wanted !== ($order->slice_params['profile_fingerprint'] ?? null) || $offer['printer']->id !== $slicedFor || $partsChanged || $toolChanged) {
                 // priced before the slice: sliced now, for the spool paid for. Or this spool (or this kind on this machine)
                 // prints with other slicer settings than the order was sliced with, or sits in another machine: slice
                 // again. Either way the paid order waits meanwhile and the price stays as quoted (PrepareFarmOrder::price)
@@ -276,6 +280,10 @@ final class OrderFlow
         if (! empty($context['result'])) {
             return (string) $context['result'];   // the gateway said it twice
         }
+        // the rest of a giant statue (docs/AW.md): no choices to pay with, only the credit that has arrived to hold
+        if (! empty($context['rest'])) {
+            return $this->payRestFromCard($payment);
+        }
         try {
             if ($order->status !== FarmOrder::STATUS_SLICED && ! OrderService::quoting($order)) {
                 throw new FarmRefusal('not_ready');
@@ -297,6 +305,52 @@ final class OrderFlow
         } catch (InsufficientCredit $e) {
             $result = 'credit';   // less arrived than the order costs now (another currency, a bigger price): the credit waits
             Log::warning('Card payment arrived but does not cover the order', ['payment' => $payment->id, 'order' => $order->id, 'missing' => $e->missing()]);
+        }
+        $payment->update(['context' => array_merge($context, ['result' => $result])]);
+
+        return $result;
+    }
+
+    /**
+     * The rest of a giant statue's price, after its deposit (docs/AW.md §E.4): held from credit (a second hold, so one capture covers
+     * both and a cancellation gives both back), and written into the price (`giant.deposit.rest_paid_at`). The page asks for it with
+     * the amount it showed; a different one is refused.
+     *
+     * @throws FarmRefusal|InsufficientCredit
+     */
+    public function payRest(FarmOrder $order, ?float $expected = null): FarmOrder
+    {
+        $rest = $order->restDue();
+        if (! $order->isGiant() || $order->paid_at === null || $rest <= 0 || in_array($order->status, [FarmOrder::STATUS_CANCELLED, FarmOrder::STATUS_FAILED], true)) {
+            throw new FarmRefusal('not_ready');
+        }
+        if ($expected !== null && abs($expected - $rest) > 0.009) {
+            throw new FarmRefusal('price_changed', ['total' => Money::of($rest, (string) $order->currency)->format()]);
+        }
+        DB::transaction(function () use ($order, $rest) {
+            $this->wallet->holdRest($order, $rest);
+            $price = (array) $order->price;
+            $price['giant']['deposit']['rest_paid_at'] = now()->toIso8601String();
+            $order->forceFill(['price' => $price])->save();
+            $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'user', 'actor_id' => $order->user_id, 'note' => 'rest paid: '.$rest.' '.$order->currency]);
+        });
+
+        return $order->refresh();
+    }
+
+    /** The card paid what the credit lacked for the rest of a giant statue: the rest is held from it. Returns "paid" or the reason it did not happen. */
+    private function payRestFromCard(Payment $payment): string
+    {
+        $context = (array) $payment->context;
+        try {
+            $this->payRest($payment->order, null);
+            $result = 'paid';
+        } catch (FarmRefusal $e) {
+            $result = $e->reason;
+            Log::warning('Card payment of a rest arrived but it could not be paid', ['payment' => $payment->id, 'order' => $payment->farm_order_id, 'reason' => $result]);
+        } catch (InsufficientCredit $e) {
+            $result = 'credit';
+            Log::warning('Card payment of a rest does not cover it', ['payment' => $payment->id, 'order' => $payment->farm_order_id, 'missing' => $e->missing()]);
         }
         $payment->update(['context' => array_merge($context, ['result' => $result])]);
 
@@ -336,6 +390,12 @@ final class OrderFlow
             $this->notifyCustomer($order);
         }
         $this->adminEvent($order, $to, $actor);
+        // a giant statue and its parts move together (App\Domain\Farm\GiantPrints)
+        if ($order->isPiece()) {
+            app(GiantPrints::class)->pieceMoved($order, $this);
+        } elseif ($order->isGiant()) {
+            app(GiantPrints::class)->parentMoved($order, $this, $actor, $actorId);
+        }
 
         return $order;
     }
@@ -386,18 +446,18 @@ final class OrderFlow
     {
         return (bool) config('farm.payments.auto_reprint', true) && (bool) $this->settings->get('auto_reprint_start')
             && $actor === 'agent' && in_array($code, self::AUTO_REPRINT_CODES, true)
-            && $order->paid_at !== null && $order->kind === FarmOrder::KIND_PRINT
+            && ($order->isPiece() || ($order->paid_at !== null && $order->kind === FarmOrder::KIND_PRINT))
             && (int) $order->reprints < self::AUTO_REPRINTS
             && ! $order->filesPruned()
             && in_array($order->status, [FarmOrder::STATUS_QUEUED, FarmOrder::STATUS_PRINTING], true)
             && (float) ($order->latestJob()?->progress ?? 0) < self::AUTO_REPRINT_BELOW_PERCENT;
     }
 
-    /** A customer's paid print that ended on the printer unfinished: it waits for the operator instead of failing. */
+    /** A customer's paid print (or a part of a statue) that ended on the printer unfinished: it waits for the operator instead of failing. */
     private function waitsForOperator(FarmOrder $order, string $code, string $actor): bool
     {
         return $actor === 'agent' && in_array($code, self::STOP_CODES, true)
-            && $order->paid_at !== null && $order->kind === FarmOrder::KIND_PRINT
+            && ($order->isPiece() || ($order->paid_at !== null && $order->kind === FarmOrder::KIND_PRINT))
             && $order->canMoveTo(FarmOrder::STATUS_STOPPED);
     }
 
@@ -465,11 +525,14 @@ final class OrderFlow
 
     private function onQueued(FarmOrder $order): void
     {
+        if ($order->isGiant()) {
+            return;   // its parts are taken by the machines as they get free
+        }
         if ($order->printer) {
             app(Dispatcher::class)->kick($order->printer);
             // a manual machine: a person must start the print. Said in the "paid" mail when the order is being paid right
             // now (and that mail goes out); on its own after an approval, a new slice or a return to the queue
-            if (! $order->printer->isAgentDriven() && ($this->paying !== $order->id || ! $this->settings->get('notify_paid'))) {
+            if (! $order->printer->isAgentDriven() && ! $order->isPiece() && ($this->paying !== $order->id || ! $this->settings->get('notify_paid'))) {
                 $this->alertAdmin($this->t('manual', ['number' => $order->number, 'printer' => $order->printer->name]), $order, [...$this->orderLines($order), $this->t('line_manual_start')], 'printing');
             }
         }
@@ -483,8 +546,8 @@ final class OrderFlow
         // the same moment the customer's money becomes final, the designer of the printed model gets the reward
         $this->wallet->creditRoyalty($order);
         BuildFarmTimelapse::dispatch($order->id);
-        if ($slot = $order->slot) {
-            // what really left the spool when we know it, else the estimate
+        if (! $order->isGiant() && ($slot = $order->slot)) {
+            // a statue's filament left the spools with its parts; what really left the spool when we know it, else the estimate
             $used = (float) ($order->actual_grams ?? $order->est_grams ?? 0);
             $slot->update(['remaining_g' => max(0, $slot->remaining_g - $used)]);
         }
@@ -512,6 +575,9 @@ final class OrderFlow
         // a cancelled print that already ran is paid for as far as it got: the handling fee in full, time and material
         // by the printed share (a failed print is the farm's problem and costs nothing)
         $progress = $cancelPrint ? (float) $jobs->whereIn('status', [FarmPrintJob::STATUS_PRINTING, FarmPrintJob::STATUS_PAUSED])->max('progress') : 0.0;
+        if ($cancelPrint && $order->isGiant()) {
+            $progress = 100 * app(GiantPrints::class)->printedShare($order);   // its parts ran, not the order itself
+        }
         $keep = $progress > 0 ? $this->shareOfPrice((array) $order->price, $progress / 100) : 0.0;
         // printed again on its own (fail()): the money stays held, only the print stops
         $back = $this->reprinting === $order->id ? 0.0
@@ -568,7 +634,7 @@ final class OrderFlow
      */
     public function ship(FarmOrder $order, int $adminId): FarmOrder
     {
-        if ($order->status !== FarmOrder::STATUS_DONE || ! isset(Shipping::KINDS[$order->delivery])) {
+        if ($order->status !== FarmOrder::STATUS_DONE || ! $order->canMoveTo(FarmOrder::STATUS_HANDED_OVER) || ! isset(Shipping::KINDS[$order->delivery])) {
             throw new \DomainException("Farm order {$order->id} is not a finished print waiting for a parcel.");
         }
         // asked twice (a double click, a retry after a timeout): the parcel that exists is the parcel
@@ -697,7 +763,14 @@ final class OrderFlow
      */
     private function adminEvent(FarmOrder $order, string $to, string $actor): void
     {
-        if ($to === FarmOrder::STATUS_PRINTING && (int) $order->plates_done === 0 && $order->printer?->isAgentDriven()) {
+        if ($order->isPiece()) {
+            // a hundred parts would be two hundred mails: the operator hears about those that need a hand
+            match ($to) {
+                FarmOrder::STATUS_FAILED => $this->adminFailed($order),
+                FarmOrder::STATUS_STOPPED => $this->adminStopped($order),
+                default => null,
+            };
+        } elseif ($to === FarmOrder::STATUS_PRINTING && (int) $order->plates_done === 0 && $order->printer?->isAgentDriven()) {
             $this->adminPrinting($order);      // a manual machine was started by the operator: nothing to tell
         } elseif ($to === FarmOrder::STATUS_DONE) {
             $this->adminDone($order);
@@ -790,8 +863,8 @@ final class OrderFlow
             $lines[] = $this->t('line_where', ['where' => $where]);
         }
         // printed again on its own, or the money goes back (to the card when it came from one)
-        $lines[] = $this->reprinting === $order->id ? $this->t('line_next_reprint', ['n' => (int) $order->reprints + 1])
-            : (app(CardRefunds::class)->goesToCard($order) ? Lang::get('farm.refund.admin.line_next_failed_card', [], 'cs') : $this->t('line_next_failed'));
+        $lines[] = $order->isPiece() ? $this->t('line_next_piece') : ($this->reprinting === $order->id ? $this->t('line_next_reprint', ['n' => (int) $order->reprints + 1])
+            : (app(CardRefunds::class)->goesToCard($order) ? Lang::get('farm.refund.admin.line_next_failed_card', [], 'cs') : $this->t('line_next_failed')));
         $this->alertAdmin($this->t('failed', ['number' => $order->number, 'reason' => $code]), $order, $lines, 'problem');
     }
 
@@ -834,7 +907,7 @@ final class OrderFlow
      */
     public function orderLines(FarmOrder $order): array
     {
-        $user = $order->user;
+        $user = $order->isPiece() ? $order->parent?->user : $order->user;
         $who = trim(($user?->name ? $user->name.' ' : '').($user?->email ? '('.$user->email.')' : '')) ?: $this->t('guest');
         $file = $order->modelFile;
         $name = (string) ($file?->original_name ?: '—');
@@ -842,6 +915,9 @@ final class OrderFlow
             $this->t('line_customer', ['who' => $who]),
             $file && $file->origin === 'tool' ? $this->t('line_model_tool', ['name' => $name, 'tool' => $file->kind()]) : $this->t('line_model', ['name' => $name]),
         ];
+        if ($order->isPiece()) {
+            $lines[] = $this->t('line_piece', ['n' => (int) $order->piece, 'of' => (int) $order->parent?->plates, 'part' => OrderService::partLabel($file, $order->piecePart()), 'number' => (string) $order->parent?->number]);
+        }
         if ($spools = $order->spoolText() ?: (string) $order->color?->name) {
             $lines[] = $this->t('line_spools', ['spools' => $spools]);
         }

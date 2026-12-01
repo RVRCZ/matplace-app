@@ -5,7 +5,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { moldReport } from './mold';
 import { Viewer, twoColorRegions, Piece } from './viewer';
 import { paintGroups, paintPieces, piecesFromHeader, toolColors, toolPaint, colorDots } from './painted';
-import { loadGeometry, loadGeometryFromUrl, extensionOf, BROWSER_FORMATS } from './loaders';
+import { loadGeometry, loadView, extensionOf, BROWSER_FORMATS } from './loaders';
 import ParseWorker from './parse.worker?worker';
 import type { ParseReply } from './parse.worker';
 import { stats, normaliseUnits, GeoStats } from './geometry';
@@ -471,7 +471,7 @@ function poll(token: string): void {
                 setStatus(marketplace() ? 'calc.status.done' : 'calc.status.done_facts', false);
                 renderPrecise(c);
                 enableDownload(c.file);
-                if (!state.geometry && c.file?.stl_url) await showServerStl(c.file.stl_url);
+                if (!state.geometry && c.file?.stl_url) await showServerStl(c.file);
                 return;
             }
             if (c.status === 'failed') {
@@ -491,19 +491,25 @@ function poll(token: string): void {
     tick();
 }
 
-async function showServerStl(url: string): Promise<boolean> {
+async function showServerStl(file: FileInfo): Promise<boolean> {
     try {
-        const geom = await loadGeometryFromUrl(url);
+        // a big model in its light copy (view_url): what is counted stays the model's own, measured by the server
+        const light = Boolean(file.view_url);
+        const { geom, groups: own } = await loadView(file.view_url ?? file.stl_url ?? '');
+        const groups = own ?? file.groups ?? null;
         state.geometry = geom;
         state.geo = stats(geom);
+        if (light && file.volume_mm3 != null && file.area_mm2 != null && file.bbox) {
+            state.geo = { ...state.geo, volume_mm3: file.volume_mm3, area_mm2: file.area_mm2, bbox: file.bbox, triangles: file.triangles ?? state.geo.triangles };
+        }
         const parts = partsByColour(geom, state.file?.tool?.params);
         const regions = parts ? null : twoColorRegions(state.file?.tool?.params);
         viewer?.setTurned(Boolean(state.file?.face_down));   // built face down: shown motif up (showKindTip)
         viewer?.setGeometry(geom, state.params.scale, state.file?.kind ?? null, regions);
         // colours painted in a slicer: the server's STL has its triangles sorted by colour, the runs paint it (docs/AN.md §19);
         // the canvas says how it went (data-painted: colors, or mismatch when the runs do not cover this STL), for a check from outside
-        if (viewer && !parts && state.file?.groups?.length) {
-            const ok = paintGroups(viewer, state.file.groups, triangleCount(geom));
+        if (viewer && !parts && state.file && groups?.length) {
+            const ok = paintGroups(viewer, groups, triangleCount(geom));
             if (ok) paintedFor = state.file.uuid;
             markPainted(ok ? 'colors' : 'mismatch');
         } else if (viewer && !parts && !regions) {
@@ -1221,7 +1227,7 @@ async function showPainted(file: FileInfo | null): Promise<void> {
             if (state.file?.uuid !== file.uuid || !viewer) return;   // another file meanwhile
             // the same model in another triangle order: the visitor's view stays (the viewer frames anew only a clearly different model)
             viewer.keepView(true);
-            const loaded = await showServerStl(file.stl_url).finally(() => viewer?.keepView(false));
+            const loaded = await showServerStl(file).finally(() => viewer?.keepView(false));
             if (loaded) { paintedFor = file.uuid; return; }   // painted, or runs that do not fit (data-painted says which): not again
         }
         markPainted('failed');
@@ -1341,14 +1347,83 @@ async function restore(c: CalcInfo): Promise<void> {
     showKindTip(c.file?.kind);
     showResult();
     $('file-badge').textContent = c.file?.name ?? '';
-    if (c.file?.stl_url) await showServerStl(c.file.stl_url);
+    if (c.file?.stl_url) await showServerStl(c.file);
     if (c.status === 'done') { setStatus(marketplace() ? 'calc.status.done' : 'calc.status.done_facts', false); renderPrecise(c); enableDownload(c.file); }
     else if (c.status === 'failed') { setStatus(failedKey(c), false); renderRough(); }
     else if (c.status === 'rough') { renderRough(); setBigOnly(c.file, c); enableDownload(c.file); }   // a big model or a design printed by parts: never sliced here (TODO #41, docs/AN.md §17.2)
     else { renderRough(); poll(c.token); }
 }
 
-/** Open a file that already exists on the server (generated model): wait until processed, show it, price it. */
+/**
+ * What a file on its way straight to the order waits for (`#go-panel`): the steps the server is in, one after another. The
+ * calculator behind it stays hidden, so nobody sets something there that the order would not know (Roman waited 44 s before
+ * "Převádím formát…" and clicked elsewhere, 1 Dec 2026). `stay()` = the visitor wants the calculator instead.
+ */
+const GO_STEPS = ['sent', 'read', 'analyse', 'order'] as const;
+const GO_WIDTH = { sent: 8, read: 25, analyse: 65, order: 90 };
+
+class GoPanel {
+    private at = -1;
+    private readonly from = Date.now();
+    private eta: number | null = null;
+    private timer = 0;
+    stayed = false;
+
+    private constructor(private readonly box: HTMLElement, private readonly onStay: () => void) {
+        $('hero').classList.add('hidden');
+        box.classList.remove('hidden');
+        revealIfHidden(box, 'start');
+        document.getElementById('go-stay')?.addEventListener('click', () => { this.stayed = true; this.close(); this.onStay(); }, { once: true });
+        this.show('sent');
+        this.timer = window.setInterval(() => this.tick(), 500);
+    }
+
+    /** Null where the order cannot be made from here anyway (no farm button on the page): the calculator as before. */
+    static open(onStay: () => void): GoPanel | null {
+        const box = document.getElementById('go-panel');
+        return box && document.getElementById('cta-farm')?.dataset.store ? new GoPanel(box, onStay) : null;
+    }
+
+    file(f: FileInfo): void {
+        const name = this.box.querySelector('[data-go-name]');
+        if (name) name.textContent = f.name;
+        const read = this.box.querySelector('[data-go-step="read"] [data-go-text]');
+        if (read) read.textContent = (f.ext === '3mf' ? this.box.dataset.readPainted : this.box.dataset.read) ?? '';
+        if (f.eta_s) this.eta = f.eta_s;
+        this.show(f.status === 'ready' ? 'order' : f.step === 'analyse' ? 'analyse' : 'read');
+    }
+
+    show(step: typeof GO_STEPS[number]): void {
+        const to = GO_STEPS.indexOf(step);
+        if (to <= this.at) return;
+        this.at = to;
+        this.tick();
+        this.box.querySelectorAll<HTMLElement>('[data-go-step]').forEach((li, i) => {
+            const done = i < to || (step === 'sent' && i === 0);
+            const now = i === to && step !== 'sent';
+            li.classList.toggle('text-ink', done || now);
+            li.classList.toggle('font-semibold', now);
+            const mark = li.querySelector<HTMLElement>('[data-go-mark]');
+            if (mark) mark.className = `inline-flex h-4 w-4 shrink-0 rounded-full border-2 ${now ? 'animate-spin border-action border-t-transparent' : done ? 'border-ok bg-ok' : 'border-line'}`;
+            if (now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+        });
+    }
+
+    /** The bar moves with the time between two steps, and the seconds left are said when the server knows how long such files take. */
+    private tick(): void {
+        const gone = (Date.now() - this.from) / 1000;
+        const low = GO_WIDTH[GO_STEPS[Math.max(0, this.at)]];
+        const next = this.at + 1 < GO_STEPS.length ? GO_WIDTH[GO_STEPS[this.at + 1]] : 98;
+        const bar = this.box.querySelector<HTMLElement>('[data-go-bar]');
+        if (bar) bar.style.width = `${Math.round(this.eta ? Math.min(next - 2, Math.max(low, 8 + 82 * gone / (this.eta + 2))) : low)}%`;
+        const line = this.box.querySelector('[data-go-eta]');
+        const left = this.eta === null ? 0 : Math.ceil(this.eta + 2 - gone);
+        if (line) line.textContent = this.eta === null ? '' : left > 0 ? (this.box.dataset.eta ?? '').replace(':n', String(left)) : this.box.dataset.soon ?? '';
+    }
+
+    close(): void { window.clearInterval(this.timer); this.box.classList.add('hidden'); }
+}
+
 /**
  * A 3D file dropped on the home page's router goes straight to its order (`go=1`, docs/AN.md §27), the way a tool's page
  * does (tool_page.ts Stage.leave): the order is made with the processed file and its page opens with the price. Where it
@@ -1369,23 +1444,30 @@ async function orderNow(uuid: string): Promise<boolean> {
     return false;
 }
 
+/** Open a file that already exists on the server (generated model): wait until processed, show it, price it. */
 export async function openFile(uuid: string, go = false): Promise<void> {
     stopPolling();
     state.geometry = null; state.geo = null; state.calc = null; state.localFile = null;
-    showResult();
-    setStatus('calc.status.converting', true);
-    for (let i = 0; i < 60; i++) {
+    const calculator = (): void => { showResult(); setStatus('calc.status.converting', true); if (state.file) $('file-badge').textContent = state.file.name; };
+    const panel = go ? GoPanel.open(calculator) : null;
+    if (!panel) calculator();
+    const until = Date.now() + (panel ? 180_000 : 90_000);
+    while (Date.now() < until) {
         try {
             const info = await getFile(uuid);
             state.file = info;
             $('file-badge').textContent = info.name;
+            panel?.file(info);
             if (info.status === 'ready') break;
-            if (info.status === 'failed') { setStatus('calc.status.not_model', false); return; }
+            if (info.status === 'failed') { if (panel && !panel.stayed) { panel.close(); calculator(); } setStatus('calc.status.not_model', false); return; }
         } catch { /* retry */ }
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, panel && !panel.stayed ? 800 : 1500));
     }
-    // straight to the order: the page keeps saying "converting" until the order's page opens
-    if (go && state.file?.status === 'ready' && await orderNow(uuid)) return;
+    // straight to the order: the steps stay on the page until the order's page opens
+    if (panel && !panel.stayed) {
+        if (state.file?.status === 'ready' && await orderNow(uuid)) return;
+        if (!panel.stayed) { panel.close(); calculator(); }
+    }
     const h = state.file?.hints;
     if (h) {
         if (h.supports !== undefined) state.params.supports = h.supports;
@@ -1396,7 +1478,7 @@ export async function openFile(uuid: string, go = false): Promise<void> {
     }
     showKindTip(state.file?.kind);
     renderSize();                                   // the server already measured the file: the size shows before the model has loaded
-    if (state.file?.stl_url) await showServerStl(state.file.stl_url);
+    if (state.file?.stl_url) await showServerStl(state.file);
     renderRough();
     requestNumbers();
 }
