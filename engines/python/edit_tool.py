@@ -67,14 +67,20 @@ import mesh_tool as T  # noqa: E402
 PIN_D, PIN_L, PLAY = 6.0, 12.0, 0.2
 KEY_W, KEY_WAIST, KEY_T = 8.0, 5.0, 3.0      # the double-dovetail key: 8 mm wide at the ends, 5 at the waist, 3 mm into each face
 NUMBER_DEPTH = 0.6
-MAX_K = 6                                    # cuts per axis the plan tries
+MAX_K = 9                                    # cuts per axis the plan tries (a 3 m figure with arms out needs more than 6)
 MAX_TRIANGLES = 2_000_000
 THIN_TO = 1_200_000
 GAP = 8.0                                    # between pieces on the bed
 BED_ROW = 240.0
-MIN_PIECE = 2.0                              # mm³: slivers below it are dust of the cut, not pieces
+MIN_PIECE = 2.0                              # mm³: slivers below it are dust of the cut, not pieces (the page may ask for more: min_piece_mm3)
+MIN_PIECE_SHARE = 2e-6                       # life size: a piece smaller than this share of the model is a crumb, left out with a warning
+MAX_MM = 1000.0                              # the largest side of a scaled model unless the caller allows more (max_mm)
+MAX_PARTS = 99                               # the most pieces of a life-size cut unless the caller allows more (max_parts)
+THIN_SHARE_WARN = 0.15                       # share of the surface lying on parts thinner than twice the wall: the page is told
 GRID_MM = 0.6                                # the finest grid of the hollowing
 GRID_CELLS = 320                             # and its most cells along one axis
+GRID_CELLS_BIG = 600                         # the same for a model a metre high and more (a 3 m figure on 320 cells is 9 mm a cell)
+BASE_H, BASE_MIN_D, BASE_SINK = 30.0, 300.0, 0.5   # the base plate under a figure: its height, its smallest diameter, how far the figure sinks into it
 HOLLOW_FROM_CM3 = 200.0                      # life size: a model bigger than this is hollowed
 PLA_G_CM3 = 1.24
 PUZZLE_PIN_D, PUZZLE_PIN_L = 3.0, 6.0        # hidden pins of a puzzle
@@ -92,8 +98,12 @@ CAVITIES = {
 MIN_WALL = 2.0
 FLEXI_GAP = 0.45                             # mm between the segments of a flexi (two layers of play)
 SURFACE_OFFSET = 1.1                         # cells: how far inside the true surface the centre of a surface cell lies (calibrated on a cube and a sphere)
-KEEP_AT_CUT = 6.0                            # mm: a life-size model stays solid this far on each side of a cutting plane, so pins have something to sit in
-COLLAR_DEEP = 13.0                           # mm: and that collar reaches this deep under the surface (a pin of Ø 6 with 2.5 mm of wall round it)
+# a life-size model stays solid this far on each side of a cutting plane, so pins have something to sit in (half the pin's
+# length and a mm), and that collar reaches this deep under the surface (a pin of Ø 6 with 2.5 mm of wall round it: 13 mm); both
+# grow with the pin, see pin_sizes() and collar_of()
+KEEP_AT_CUT = 6.0
+COLLAR_DEEP = 13.0
+PIN_LENGTH_X = 2.5                           # a pin is this many diameters long
 
 
 class Invalid(Exception):
@@ -117,7 +127,7 @@ def stage(dst, name):
         pass
 
 
-def load_solid(src, dst, notes):
+def load_solid(src, dst, notes, max_mm=MAX_MM):
     """The model as an exact solid standing on the bed with its corner at the origin, and its trimesh for sizes."""
     import numpy as np
     import trimesh
@@ -135,7 +145,7 @@ def load_solid(src, dst, notes):
     target = float(max(m.extents))
     if target < 5:
         raise Invalid("too_small")
-    if target > 1000:
+    if target > max_mm:
         raise Invalid("too_big")
     repaired = False
     if not m.is_watertight or not m.is_winding_consistent:
@@ -372,7 +382,8 @@ def write_pieces(M, dst, pieces, parts_dir):
         if not len(t):
             continue
         lo, hi = t.reshape(-1, 3).min(axis=0), t.reshape(-1, 3).max(axis=0)
-        listed.append({"name": name, "tris": [at, at + len(t)], "bbox": [round(float(c), 2) for c in (*lo, *hi)]})
+        listed.append({"name": name, "tris": [at, at + len(t)], "bbox": [round(float(c), 2) for c in (*lo, *hi)],
+                       "volume_mm3": round(float(piece.volume()), 1), "area_mm2": round(float(piece.surface_area()), 1)})
         chunks.append(t)
         at += len(t)
         if parts_dir:
@@ -410,13 +421,51 @@ def bed_of(p):
 
 
 def wall_for(height_mm):
-    """The wall of a life-size hollow: 2 mm at 200 mm, 5 mm at a metre."""
-    return max(2.0, min(5.0, 2.0 + 3.0 * (height_mm - 200.0) / 800.0))
+    """The wall of a life-size hollow by the height: 2 mm below 30 cm, 3 mm to a metre, 4 mm to two metres, 5 mm above."""
+    if height_mm < 300.0:
+        return 2.0
+    if height_mm <= 1000.0:
+        return 3.0
+    if height_mm <= 2000.0:
+        return 4.0
+    return 5.0
+
+
+def drain_for(height_mm):
+    """The drain holes of a hollow figure: 10 mm from a metre up (the bottom pieces are filled with sand through them), else 5."""
+    return 10.0 if height_mm >= 1000.0 else 5.0
+
+
+def pin_for(height_mm):
+    """The pin of a life-size joint by the height: Ø 6 to a metre, 8 to two metres, 10 above."""
+    if height_mm <= 1000.0:
+        return 6.0
+    return 8.0 if height_mm <= 2000.0 else 10.0
+
+
+def pin_sizes(p, default_height=0.0):
+    """(diameter, length, margin round it) of the pins of a cut: the caller's `pin_d`, else by the height of the model."""
+    if not p.get("height") and not p.get("pin_d"):
+        return PIN_D, PIN_L, 2.5                      # a plain split keeps its Ø 6 × 12 pins
+    d = float(p.get("pin_d") or 0) or pin_for(float(p.get("height") or default_height))
+    if not 3.0 <= d <= 14.0:
+        raise Invalid("out_of_range", "pin_d 3-14")
+    return d, PIN_LENGTH_X * d, max(2.5, 0.4 * d)
+
+
+def collar_of(pin_d):
+    """(KEEP_AT_CUT, COLLAR_DEEP) for a pin: the ring of material round a cut has to take the pin in whole."""
+    return PIN_LENGTH_X * pin_d / 2 + 1.0, COLLAR_DEEP * pin_d / PIN_D
+
+
+def max_parts_of(p):
+    n = int(float(p.get("max_parts") or MAX_PARTS))
+    return max(2, min(999, n))
 
 
 def analyse(src, p):
     notes = {}
-    man, m = load_solid(src, None, notes)
+    man, m = load_solid(src, None, notes, float(p.get("max_mm") or MAX_MM))
     ext = [float(v) for v in m.extents]
     bed = bed_of(p)
     forced = clean_planes(p.get("planes"), ext)
@@ -440,10 +489,14 @@ def analyse(src, p):
         # life size: what the scaled model would come to (hollow or not, how many pieces)
         factor = float(p["height"]) / ext[2]
         big = [v * factor for v in ext]
+        if p.get("base") == "plate":
+            big = plate_extents(big)[0]
         planes = plan(big, bed, {})
+        pieces = (len(planes["x"]) + 1) * (len(planes["y"]) + 1) * (len(planes["z"]) + 1) if planes else None
         answer.update({"factor": round(factor, 4), "scaled": [round(v, 1) for v in big], "scaled_volume_mm3": round(man.volume() * factor ** 3, 1),
-                       "hollow": man.volume() * factor ** 3 > HOLLOW_FROM_CM3 * 1000, "wall": round(wall_for(big[2]), 1),
-                       "pieces": (len(planes["x"]) + 1) * (len(planes["y"]) + 1) * (len(planes["z"]) + 1) if planes else None, "planes": planes, "too_many": planes is None, "fits": planes is not None and not any(planes.values())})
+                       "hollow": man.volume() * factor ** 3 > HOLLOW_FROM_CM3 * 1000, "wall": float(p.get("wall") or 0) or wall_for(float(p["height"])),
+                       "pieces": pieces, "planes": planes, "too_many": planes is None or pieces > max_parts_of(p), "fits": planes is not None and not any(planes.values()),
+                       "cells": [len(planes[a]) + 1 for a in "xyz"] if planes else None, "too_big": max(big) > float(p.get("max_mm") or MAX_MM)})
     out(answer)
 
 
@@ -459,6 +512,9 @@ def split_solid(M, man, ext, p, dst, notes):
         raise Invalid("bad_choice", "joint")
     numbers = bool(p.get("numbers", True))
     lay = bool(p.get("lay", True))
+    pin_d, pin_l, pin_room = pin_sizes(p, ext[2])
+    min_piece = max(MIN_PIECE, float(p.get("min_piece_mm3") or 0))
+    dropped = []
     forced = clean_planes(p.get("planes"), ext)
     planes = plan(ext, bed, forced) if not forced or len(forced) < 3 else forced
     if planes is None:
@@ -468,6 +524,9 @@ def split_solid(M, man, ext, p, dst, notes):
     cuts = sum(len(v) for v in planes.values())
     if cuts == 0:
         raise Invalid("fits_already")
+    cells = (len(planes["x"]) + 1) * (len(planes["y"]) + 1) * (len(planes["z"]) + 1)
+    if cells > max_parts_of(p):
+        raise Invalid("too_many_pieces", str(cells))
     bounds = {a: [0.0] + planes[a] + [ext[i]] for i, a in enumerate("xyz")}
 
     # ── cutting ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -485,14 +544,24 @@ def split_solid(M, man, ext, p, dst, notes):
                 pad_hi = [eps if idx == last else 0.0 for idx, last in ((i, len(bounds["x"]) - 2), (j, len(bounds["y"]) - 2), (k, len(bounds["z"]) - 2))]
                 box = M.Manifold.cube([hi[0] - lo[0] + pad_lo[0] + pad_hi[0], hi[1] - lo[1] + pad_lo[1] + pad_hi[1], hi[2] - lo[2] + pad_lo[2] + pad_hi[2]]).translate([lo[0] - pad_lo[0], lo[1] - pad_lo[1], lo[2] - pad_lo[2]])
                 piece = man ^ box
-                if piece.is_empty() or piece.volume() < MIN_PIECE:
+                if piece.is_empty():
+                    continue
+                volume = piece.volume()
+                if volume < min_piece:
+                    if volume >= MIN_PIECE:                # more than the dust of a cut: a crumb the page is told about
+                        dropped.append({"cell": [i, j, k], "volume_mm3": round(volume, 1)})
                     continue
                 n += 1
                 pieces.append({"n": n, "cell": [i, j, k], "lo": lo, "hi": hi, "solid": piece, "faces": {}})
     if len(pieces) < 2:
         raise Invalid("fits_already")
+    if len(pieces) > max_parts_of(p):
+        raise Invalid("too_many_pieces", str(len(pieces)))
     if len(pieces) > 20:
         warn.append("many_pieces")
+    if dropped:
+        warn.append("small_pieces_dropped")
+        notes["dropped"] = dropped
     by_cell = {tuple(pc["cell"]): pc for pc in pieces}
 
     # ── the faces the pieces share, and the joints on them ─────────────────────────────────────────────────────────
@@ -522,9 +591,9 @@ def split_solid(M, man, ext, p, dst, notes):
             other["faces"][(a, -1)] = area
             joint_here = {"axis": a, "at": round(at, 2), "a": pc["n"], "b": other["n"], "area_mm2": round(area, 1), "pins": [], "key": None}
             if joint == "pins":
-                want = 1 if area < 400 else 2 if area < 2500 else 3 if area < 8000 else 4
-                for (u, v) in spots(M, region, PIN_D / 2 + 2.5, want):
-                    hole = cylinder_along(M, a, at, u, v, PIN_L + 2 * PLAY, PIN_D / 2 + PLAY / 2)
+                want = 1 if area < 400 else 2 if area < 2500 else 3 if area < 8000 else 4 if area < 30000 else 6 if area < 80000 else 8
+                for (u, v) in spots(M, region, pin_d / 2 + pin_room, want):
+                    hole = cylinder_along(M, a, at, u, v, pin_l + 2 * PLAY, pin_d / 2 + PLAY / 2)
                     pc["solid"] = pc["solid"] - hole
                     other["solid"] = other["solid"] - hole
                     joint_here["pins"].append([round(u, 1), round(v, 1)])
@@ -544,8 +613,8 @@ def split_solid(M, man, ext, p, dst, notes):
                     key_count += 1
                 else:
                     want = 1 if area < 400 else 2
-                    for (u, v) in spots(M, region, PIN_D / 2 + 2.5, want):
-                        hole = cylinder_along(M, a, at, u, v, PIN_L + 2 * PLAY, PIN_D / 2 + PLAY / 2)
+                    for (u, v) in spots(M, region, pin_d / 2 + pin_room, want):
+                        hole = cylinder_along(M, a, at, u, v, pin_l + 2 * PLAY, pin_d / 2 + PLAY / 2)
                         pc["solid"] = pc["solid"] - hole
                         other["solid"] = other["solid"] - hole
                         joint_here["pins"].append([round(u, 1), round(v, 1)])
@@ -568,7 +637,7 @@ def split_solid(M, man, ext, p, dst, notes):
             region = pc["regions"][down]
             at = pc["hi"]["xyz".index(a)] if side > 0 else pc["lo"]["xyz".index(a)]
             here = [j_ for j_ in joints if j_["axis"] == a and abs(j_["at"] - at) < 0.05 and pc["n"] in (j_["a"], j_["b"])]
-            busy = [(u, v, PIN_D / 2 + PLAY) for j_ in here for (u, v) in j_["pins"]]
+            busy = [(u, v, pin_d / 2 + PLAY) for j_ in here for (u, v) in j_["pins"]]
             for j_ in here:
                 if j_["key"]:                                 # the channel of a key runs along v: a row of discs keeps the number off it
                     half = j_["key"]["length"] / 2 + 1.0
@@ -604,7 +673,7 @@ def split_solid(M, man, ext, p, dst, notes):
         pins = None
         cols = max(1, int(math.sqrt(pin_count)))
         for q in range(pin_count):
-            one = M.Manifold.cylinder(PIN_L, PIN_D / 2, PIN_D / 2, 48).translate([(q % cols) * (PIN_D + 4.0), (q // cols) * (PIN_D + 4.0), 0])
+            one = M.Manifold.cylinder(pin_l, pin_d / 2, pin_d / 2, 48).translate([(q % cols) * (pin_d + 4.0), (q // cols) * (pin_d + 4.0), 0])
             pins = one if pins is None else pins + one
         extras.append(("pins", pins))
     if key_count:
@@ -630,12 +699,21 @@ def split_solid(M, man, ext, p, dst, notes):
         warn.append("does_not_fit")
     notes.update({
         "planes": planes, "bed": bed, "joint": joint, "pins": pin_count, "keys": key_count, "pieces": len(pieces), "cells": [len(bounds[a]) - 1 for a in "xyz"],
-        "model": [round(v, 1) for v in ext], "volume_in_mm3": round(man.volume(), 1), "each": each, "too_big": too_big,
+        "model": [round(v, 1) for v in ext], "volume_in_mm3": round(man.volume(), 1), "each": each, "too_big": too_big, "pin_d": pin_d,
         "map": [{"n": pc["n"], "part": "piece_%d" % pc["n"], "cell": pc["cell"], "lo": [round(v, 1) for v in pc["lo"]], "hi": [round(v, 1) for v in pc["hi"]], "volume_mm3": round(pc["solid"].volume(), 1),
+                 "area_mm2": round(pc["solid"].surface_area(), 1), "layer": pc["cell"][2], "drains": drains_in(pc, notes),
                  "down": list(pc["down"]) if pc["down"] else None, "number_at": pc.get("number_at")} for pc in pieces],
         "joints": joints,
     })
     return laid
+
+
+def drains_in(pc, notes):
+    """The drain holes (u, v) of the hollowing that lie under this piece: only the lowest layer of cells has any."""
+    if pc["cell"][2] != 0 or not isinstance(notes.get("hollow"), dict):
+        return []
+    lo, hi = pc["lo"], pc["hi"]
+    return [[u, v] for u, v in notes["hollow"].get("drain_at", []) if lo[0] <= u <= hi[0] and lo[1] <= v <= hi[1]]
 
 
 def split(src, dst, p, parts_dir):
@@ -683,6 +761,27 @@ def filled_grid(M, man, m, pitch):
     return grid, np.array(lo, dtype=np.float64)
 
 
+def thin_share_of(grid, inside, pitch, wall):
+    """
+    The share (0-1) of the surface that lies on parts too thin to be hollowed: where the greatest distance inwards (the
+    radius of the ball that fits there, read off the nearest ridge of the distance field) is under twice the wall.
+    Measured on every second or third cell of a big grid, the share does not need more.
+    """
+    import numpy as np
+    from scipy import ndimage
+    step = max(1, int(math.ceil((grid.size / 12e6) ** (1 / 3))))
+    g, d = grid[::step, ::step, ::step], inside[::step, ::step, ::step]
+    surface = g & ~ndimage.binary_erosion(g)
+    if not surface.any():
+        return 0.0
+    ridge = g & (d >= ndimage.maximum_filter(d, size=3)) & (d >= 2 * pitch)
+    if not ridge.any():
+        return 1.0
+    _, idx = ndimage.distance_transform_edt(~ridge, return_indices=True)
+    radius = d[idx[0], idx[1], idx[2]]
+    return round(float((radius[surface] < 2 * wall).mean()), 3)
+
+
 def hollow_solid(M, man, m, p, dst, notes, keep_planes=None):
     """
     The inside taken out of `man`, a wall of `wall` mm left. The distance to the surface is measured on a grid (the
@@ -700,15 +799,17 @@ def hollow_solid(M, man, m, p, dst, notes, keep_planes=None):
     if not 1.5 <= wall <= 6.0:
         raise Invalid("out_of_range", "wall 1.5-6")
     drain_d = float(p.get("drain_d", 5.0))
-    if not 3.0 <= drain_d <= 8.0:
-        raise Invalid("out_of_range", "drain_d 3-8")
+    if not 3.0 <= drain_d <= 12.0:
+        raise Invalid("out_of_range", "drain_d 3-12")
     drains = int(p.get("drains", 0))
     if not 0 <= drains <= 4:
         raise Invalid("out_of_range", "drains 0-4")
     no_drain = bool(p.get("no_drain", False))
     stage(dst, "measuring")
     ext = [float(v) for v in m.extents]
-    pitch = max(GRID_MM, max(ext) / GRID_CELLS)
+    keep_at_cut = float(p.get("keep_at_cut", KEEP_AT_CUT))
+    collar_deep = float(p.get("collar_deep", COLLAR_DEEP))
+    pitch = max(GRID_MM, max(ext) / float(p.get("grid_cells") or GRID_CELLS))
     if pitch > GRID_MM + 1e-6:
         warn.append("coarse_grid")
     notes["hollow"] = {"wall": wall, "pitch": round(pitch, 2), "cavity_mm3": 0.0, "saved_g": 0.0, "drains": 0, "drain_at": [], "drain_d": drain_d}
@@ -718,13 +819,16 @@ def hollow_solid(M, man, m, p, dst, notes, keep_planes=None):
     inside = ndimage.distance_transform_edt(grid).astype(np.float32) * pitch       # mm to the nearest outside cell, from the cell centre
     # the surface cells themselves lie about half a cell inside the true surface
     field = ndimage.gaussian_filter(inside, 0.8) - (wall + SURFACE_OFFSET * pitch)
+    notes["thin_share"] = thin_share_of(grid, inside, pitch, wall)
+    if notes["thin_share"] > THIN_SHARE_WARN:
+        warn.append("thin_parts")
     for axis, ats in (keep_planes or {}).items():
         # a ring of material stays round every cut: KEEP_AT_CUT on each side of the plane, COLLAR_DEEP under the surface
         k = "xyz".index(axis)
-        deep = inside > wall + COLLAR_DEEP
+        deep = inside > wall + collar_deep
         for at in ats:
             idx = int(round((at - origin[k]) / pitch))
-            reach = int(math.ceil(KEEP_AT_CUT / pitch))
+            reach = int(math.ceil(keep_at_cut / pitch))
             lo, hi = max(0, idx - reach), min(field.shape[k], idx + reach + 1)
             sl = [slice(None)] * 3
             sl[k] = slice(lo, hi)
@@ -782,13 +886,13 @@ def hollow(src, dst, p, parts_dir):
 
 # ── scale, life size ───────────────────────────────────────────────────────────────────────────────────────────────
 
-def factor_of(p, ext):
+def factor_of(p, ext, most=50):
     factor = None
     if p.get("height"):
         factor = float(p["height"]) / ext[2]
     elif p.get("factor"):
         factor = float(p["factor"])
-    if not factor or factor <= 0 or factor > 50:
+    if not factor or factor <= 0 or factor > most:
         raise Invalid("out_of_range", "factor")
     return factor
 
@@ -813,30 +917,70 @@ def scale(src, dst, p, parts_dir):
     finish(M, "scale", dst, [("body", solid)], notes, parts_dir)
 
 
+def plate_extents(ext):
+    """The extents of a model standing on a base plate (and the plate's diameter): a disc 30 mm high, the footprint's diagonal × 1.15 across (300 mm at least)."""
+    d = max(BASE_MIN_D, math.hypot(ext[0], ext[1]) * 1.15)
+    return [max(ext[0], d), max(ext[1], d), ext[2] + BASE_H - BASE_SINK], d
+
+
+def with_plate(M, solid, notes):
+    """The model sunk a hair into a base plate under it: one solid, standing on the plate; returns it and a box standing for its trimesh."""
+    import trimesh
+    x0, y0, z0, x1, y1, z1 = solid.bounding_box()
+    _, d = plate_extents([x1 - x0, y1 - y0, z1 - z0])
+    plate = M.Manifold.cylinder(BASE_H, d / 2, d / 2, 128).translate([(x1 + x0) / 2, (y1 + y0) / 2, 0.0])
+    joined = plate + solid.translate([0, 0, BASE_H - BASE_SINK - z0])
+    if joined.is_empty() or joined.status() != M.Error.NoError:
+        raise Invalid("empty_result")
+    bx0, by0, bz0, bx1, by1, bz1 = joined.bounding_box()
+    joined = joined.translate([-bx0, -by0, -bz0])
+    notes["base"] = {"d": round(d, 1), "h": BASE_H}
+    return joined, trimesh.creation.box(extents=[bx1 - bx0, by1 - by0, bz1 - bz0], transform=trimesh.transformations.translation_matrix([(bx1 - bx0) / 2, (by1 - by0) / 2, (bz1 - bz0) / 2]))
+
+
 def life_size(src, dst, p, parts_dir):
     import manifold3d as M
-    notes = {"warnings": []}
-    man, m = load_solid(src, dst, notes)
-    factor = factor_of(p, [float(v) for v in m.extents])
+    notes = {"warnings": [], "thin_share": 0.0}
+    max_mm = float(p.get("max_mm") or MAX_MM)
+    man, m = load_solid(src, dst, notes, max_mm)
+    factor = factor_of(p, [float(v) for v in m.extents], 100)
     solid, big = scaled(M, man, m, factor)
     ext = [float(v) for v in big.extents]
-    if max(ext) > 1000:
+    if max(ext) > max_mm:
         raise Invalid("too_big")
+    height = float(p.get("height") or ext[2])
+    if p.get("base") == "plate":
+        solid, big = with_plate(M, solid, notes)
+        ext = [float(v) for v in big.extents]
     notes.update({"factor": round(factor, 4), "model": [round(float(v), 1) for v in m.extents], "scaled": [round(v, 1) for v in ext], "scaled_volume_mm3": round(solid.volume(), 1)})
     bed = bed_of(p)
     planes = plan(ext, bed, {})
+    if planes is None:
+        raise Invalid("too_many_pieces", "no plan")
+    cells = (len(planes["x"]) + 1) * (len(planes["y"]) + 1) * (len(planes["z"]) + 1)
+    if cells > max_parts_of(p):
+        raise Invalid("too_many_pieces", str(cells))             # before the long work of hollowing
+    q = dict(p)
+    q["wall"] = float(p.get("wall") or 0) or wall_for(height)
+    q["drain_d"] = float(p.get("drain_d") or 0) or drain_for(height)
+    q.setdefault("height", height)
+    pin_d, _, _ = pin_sizes(q, height)
+    q["pin_d"] = pin_d
+    q["keep_at_cut"], q["collar_deep"] = collar_of(pin_d)
+    if not float(p.get("min_piece_mm3") or 0):
+        q["min_piece_mm3"] = round(max(MIN_PIECE, MIN_PIECE_SHARE * solid.volume()), 1)
+    if height >= 1000.0:
+        q["grid_cells"] = GRID_CELLS_BIG                         # a metre and more: a finer grid, or the wall of 4-5 mm is a coarse guess
+    notes["wall"] = q["wall"]
     hollowed = bool(p.get("hollow", True)) and solid.volume() > HOLLOW_FROM_CM3 * 1000
     if hollowed:
-        q = dict(p)
-        q.setdefault("wall", round(wall_for(ext[2]), 1))
         solid = hollow_solid(M, solid, big, q, dst, notes, planes if planes else None)
     else:
         notes["hollow"] = None
     notes["grams"] = round(solid.volume() / 1000 * PLA_G_CM3, 1)
-    if planes is not None and not any(planes.values()):
-        notes.update({"pieces": 1, "pins": 0, "keys": 0, "planes": planes, "bed": bed, "cells": [1, 1, 1], "map": [], "joints": []})
+    if not any(planes.values()):
+        notes.update({"pieces": 1, "pins": 0, "keys": 0, "planes": planes, "bed": bed, "cells": [1, 1, 1], "map": [], "joints": [], "pin_d": q["pin_d"]})
         finish(M, "life_size", dst, [("piece_1", solid)], notes, parts_dir)
-    q = dict(p)
     q.setdefault("joint", "pins")
     q.pop("planes", None)
     laid = split_solid(M, solid, ext, q, dst, notes)

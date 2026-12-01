@@ -112,12 +112,31 @@ return [
     // true brings back the `M104/M109` + `T0` lines every other machine gets.
     'direct_spool_tool_line' => (bool) env('FARM_DIRECT_SPOOL_TOOL_LINE', false),
 
+    // The giant statue (/tools/giant, docs/AW.md): a figure up to 3 m cut into numbered pieces, each printed on a farm machine.
+    // The measures the page and the order read; the two the admin changes live in `settings` (giant_bed, giant_deposit_from).
+    'giant' => [
+        'min_height_cm' => 50,
+        'max_height_cm' => 300,
+        'default_height_cm' => 180,    // "like a person"
+        'max_parts' => 99,             // above it the cut is refused (the part files are named piece_1 … piece_99)
+        'box_kg' => 10,                // one shipping box takes this much of the parts
+        'box_price_czk' => 60,         // a box's price without VAT, in the order's fixed fee
+        'parcel_max_kg' => 15,         // up to this the parts go as a parcel, above it a pallet or pick-up
+        'deposit_from_czk' => 15000,   // the default of the setting giant_deposit_from
+        'deposit_share' => 0.6,        // the deposit's share of the price (Roman, 1 Dec 2026)
+        'fill_factor' => 1.0,          // grams of a part = its volume × density × this (the slicer's walls and infill, tuned on real prints)
+        'days_machines' => 10,         // the machines the days of printing are spread over (docs/AW.md: days = ceil(minutes / 60 / 20 h / this))
+        'max_printers' => 0,           // read by the farm side: 0 = every machine may take a piece
+    ],
+
     'settings' => [
         // ── upload and abuse limits ──────────────────────────────────────────
         'max_upload_mb' => (int) env('FARM_MAX_UPLOAD_MB', 120),
         'daily_slices_per_user' => (int) env('FARM_DAILY_SLICES', 20),
         'min_model_mm' => 5.0,              // largest side below this = "extremely small part"
         'bed_margin_mm' => 2.0,             // kept free on each side of the plate
+        'giant_bed' => '',                  // the machine a giant statue is cut for (its key); empty = the farm's largest bed
+        'giant_deposit_from' => 15000,      // a giant statue dearer than this (CZK) is paid 60 % in advance; 0 = never
 
         // ── customer presets: quality = process profile key + layer, strength = infill ──
         'qualities' => [
