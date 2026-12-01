@@ -11,6 +11,9 @@ use App\Engines\Ai\Assistant;
 use App\Engines\Ai\ClaudeAssistant;
 use App\Engines\Ai\FakeAssistant;
 use App\Engines\Contracts\MeshRepair;
+use App\Engines\Scad\FakeScadRenderer;
+use App\Engines\Scad\OpenScadRenderer;
+use App\Engines\Scad\ScadRenderer;
 use App\Engines\Contracts\ModelGenerator;
 use App\Engines\Contracts\PaymentGateway;
 use App\Engines\Contracts\PrintPreparer;
@@ -159,6 +162,7 @@ class EngineServiceProvider extends ServiceProvider
         $this->app->singleton(Assistant::class, fn () => config('engines.assistant') === 'fake'
             ? new FakeAssistant
             : new ClaudeAssistant((array) config('ai.anthropic')));
+        $this->app->singleton(ScadRenderer::class, fn () => config('engines.scad.driver') === 'fake' ? new FakeScadRenderer : new OpenScadRenderer((array) config('engines.scad')));
         // posts on Facebook and Instagram; the fake "publishes" nothing, so it must never answer in production
         $this->app->singleton(MetaClient::class, fn ($app) => config('engines.social') === 'fake' && ! $app->environment('production')
             ? new FakeMetaClient

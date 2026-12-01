@@ -59,6 +59,16 @@
                 <a data-design-back id="design-back" href="{{ route('home') }}" class="ml-1 whitespace-nowrap font-semibold text-action-dark underline underline-offset-2">{{ __('router.got.back') }}</a></p>
             <p class="mt-1 text-muted" data-design-note>{{ __('router.design.note') }}</p>
             <p class="mt-1 hidden text-ink" data-design-fit>{{ __('router.design.fit') }}</p>
+            {{-- a technical part of the AI designer (docs/AV.md, calculator.ts showScadParams): a slider per parameter of its script, what was made, the honest limits --}}
+            <div id="design-params" class="mt-3 hidden">
+                <p class="font-semibold" data-params-title></p>
+                <div class="mt-2 grid gap-3" data-params-list></div>
+                <div class="mt-3 hidden text-sm" data-params-echoes><p class="font-semibold">{{ __('design.echoes') }}</p><p class="mt-1 whitespace-pre-line text-muted" data-params-echoes-list></p></div>
+                <p class="mt-2 text-xs text-muted" data-params-msg role="status" aria-live="polite"></p>
+                <p class="mt-3 text-ink" data-params-summary></p>
+                <p class="mt-1 text-muted" data-params-notes></p>
+                <p class="mt-2"><a data-params-source class="hidden font-semibold text-action-dark underline underline-offset-2"></a></p>
+            </div>
             <div id="design-failed" class="mt-2 hidden" role="alert">
                 <p class="font-semibold text-danger" data-design-error></p>
                 <p class="mt-2 flex flex-wrap gap-2"><a data-design-back href="{{ route('home') }}" class="btn-primary">{{ __('router.design.retry') }}</a><a data-design-back href="{{ route('home') }}" class="btn-secondary">{{ __('router.act.rather_designer') }}</a></p>

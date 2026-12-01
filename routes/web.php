@@ -107,6 +107,8 @@ $pages = function () {
     // wish again by its token; "try a free design" starts the generator where it was not started by itself (the same five an hour)
     Route::get('/intake/{intake}', [IntakeController::class, 'show'])->middleware('throttle:60,1,intake-show')->name('intake.show');
     Route::post('/intake/{intake}/design', [IntakeController::class, 'design'])->middleware('throttle:intake')->name('intake.design');
+    // the AI designer of technical parts (OpenSCAD, docs/AV.md): the visitor's own press with the answers to the questions
+    Route::post('/intake/{intake}/param', [IntakeController::class, 'param'])->middleware('throttle:intake')->name('intake.param');
 
     // Marketplace (config/features.php): public printer pages, quotes, customer inquiries — 404 while switched off
     Route::middleware('feature:marketplace')->group(function () {
@@ -453,6 +455,9 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('photo-consent/withdraw', [GenerationController::class, 'withdrawConsent'])->middleware('auth')->name('photo_consent.withdraw');
     // the coloured model of a generation whose printable file is still being made
     Route::get('generate/{generation}/preview.glb', [GenerationController::class, 'preview'])->name('generate.preview');
+    // the sliders of a technical part: the same script with other values, no model asked (docs/AV.md); its script as a download
+    Route::post('generate/{generation}/params', [GenerationController::class, 'params'])->middleware('throttle:60,1,gen-params')->name('generate.params');
+    Route::get('generate/{generation}/source.scad', [GenerationController::class, 'source'])->name('generate.source');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');
@@ -533,6 +538,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/reprint', [$orders, 'reprint'])->name('orders.reprint');
     Route::post('/orders/{order}/overrides', [$orders, 'overrides'])->name('orders.overrides');
     Route::post('/orders/{order}/print-photo', [$orders, 'printPhoto'])->name('orders.print_photo');
+    Route::post('/orders/{order}/print-photo/again', [$orders, 'printPhotoAgain'])->name('orders.print_photo.again');
+    Route::post('/orders/{order}/print-photo/delete', [$orders, 'printPhotoDelete'])->name('orders.print_photo.delete');
     Route::post('/orders/{order}/actuals', [$orders, 'actuals'])->name('orders.actuals');
     Route::post('/orders/{order}/refund', [$orders, 'refund'])->name('orders.refund');
     Route::post('/orders/{order}/card-refund', [$orders, 'cardRefund'])->name('orders.card_refund');

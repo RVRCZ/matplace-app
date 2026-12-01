@@ -217,7 +217,7 @@ def _remap_tree(t, f):
     return ("split", t[1], t[2], kids)
 
 
-DROP_KEYS = set((os.environ.get("REPAINT_DROP") or "flush_volumes_matrix").split(","))
+DROP_KEYS = set((os.environ.get("REPAINT_DROP") or "flush_volumes_matrix,filament_self_index,filament_extruder_variant").split(","))
 
 
 def repaint(src, dst, p):
@@ -467,12 +467,15 @@ def gather(model):
         name, hexv = lst[idx]
         return key_id(("mat", file, pid, idx), name, hexv or BASE_HEX, None, "materials")
 
-    def walk(file, oid, tf, depth):
+    def walk(file, oid, tf, depth, above=0):
+        # `above`: the extruder of the object this one is a part of. Bambu and Orca keep the body's filament on the object and
+        # give a part its own only when it differs; without it the body counted as "no colour" (order 602, 1 Dec 2026)
         o = model.objects.get((file, oid))
         if o is None or depth > 8:
             return
+        e = model.extruders.get(oid, 0) or above
         for pth, cid, ctf in o.get("components", []):
-            walk(pth, cid, _mul(ctf, tf), depth + 1)
+            walk(pth, cid, _mul(ctf, tf), depth + 1, e)
         if "mesh" not in o:
             return
         V, T, P = o["mesh"]
@@ -481,7 +484,6 @@ def gather(model):
         Va = _apply(tf, np.asarray(V, dtype=np.float64))
         F = np.asarray(T, dtype=np.int64)
         ok = (F >= 0).all(axis=1) & (F < len(Va)).all(axis=1)
-        e = model.extruders.get(oid, 0)
         obj_key = filament(e, "objects") if e > 0 else (material(file, o["pid"], o.get("pindex") or 0, "materials") if o.get("pid") is not None else None)
         vols = model.volumes.get(oid, [])
         ks = np.full(len(F), -1, dtype=np.int64)

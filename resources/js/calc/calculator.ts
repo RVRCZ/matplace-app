@@ -150,7 +150,7 @@ function renderSize(): void {
     if (slider && document.activeElement !== slider) slider.value = String(Math.round(s * 100));
     const val = document.getElementById('scale-val');
     if (val) val.textContent = `${Math.round(s * 100)} %`;
-    document.getElementById('size-generated')?.classList.toggle('hidden', state.file?.kind !== 'generated');
+    document.getElementById('size-generated')?.classList.toggle('hidden', state.file?.kind !== 'generated' || Boolean(state.file?.generation?.scad));
     document.getElementById('size-reset')?.classList.toggle('hidden', Math.abs(s - 1) < 0.0005);   // back to the file's own size, once it was changed
     const fit = document.getElementById('bed-fit');
     if (fit) {
@@ -904,6 +904,106 @@ function syncControls(): void {
     $('supports').querySelectorAll<HTMLElement>('.seg').forEach((s) => s.classList.toggle('seg-on', s.dataset.supports === sup));
 }
 
+interface ScadDesign {
+    params: { key: string; label: string; value: number; min: number; max: number; step: number; unit: string; source?: string }[];
+    echoes?: string[];
+    summary: string; notes: string | null; source_url: string | null;
+}
+
+/**
+ * A technical part of the AI designer (docs/AV.md): one slider and one number field per parameter of its OpenSCAD script, what
+ * was made and assumed, the honest limits, the source to take away. A change renders the same script with other values on the
+ * server (seconds, no model asked, nothing counted); the new model opens here and the address follows it.
+ */
+async function showScadParams(file: FileInfo | null): Promise<void> {
+    const box = document.getElementById('design-params');
+    if (!box) return;
+    const gen = file?.generation;
+    if (!gen?.scad) { box.classList.add('hidden'); return; }
+    // the free design's notes (an approximate shape from words, whether it fits) do not apply to a part with its own dimensions
+    const line = document.getElementById('design-line');
+    line?.querySelector('[data-design-note]')?.classList.add('hidden');
+    line?.querySelector('[data-design-fit]')?.classList.add('hidden');
+    let design: ScadDesign | null = null;
+    try {
+        const res = await fetch(`${routes().generateShow}/${gen.token}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        design = res.ok ? (await res.json()).generation?.design ?? null : null;
+    } catch { design = null; }
+    if (!design || (box.dataset.token === gen.token && !box.classList.contains('hidden'))) return;
+    box.dataset.token = gen.token;
+    const q = <T extends HTMLElement>(s: string): T => box.querySelector<T>(s)!;
+    q('[data-params-title]').textContent = design.params.length ? t('design.params.title') : '';
+    q('[data-params-summary]').textContent = design.summary;
+    const notes = q('[data-params-notes]'); notes.textContent = design.notes ?? ''; notes.classList.toggle('hidden', !design.notes);
+    const src = q<HTMLAnchorElement>('[data-params-source]');
+    src.classList.toggle('hidden', !design.source_url);
+    if (design.source_url) { src.href = design.source_url; src.textContent = t('design.source'); }
+    const echoes = q('[data-params-echoes]');
+    echoes.classList.toggle('hidden', !design.echoes?.length);
+    q('[data-params-echoes-list]').textContent = (design.echoes ?? []).join('\n');
+    const msg = q('[data-params-msg]');
+    msg.textContent = design.params.length ? t('design.params.hint') : '';
+    const list = q('[data-params-list]');
+    list.innerHTML = '';
+    const inputs: HTMLInputElement[] = [];
+    let timer: number | undefined;
+    const lock = (on: boolean): void => inputs.forEach((i) => { i.disabled = on; });
+    const params = design.params;
+    const send = async (): Promise<void> => {
+        const values: Record<string, number> = {};
+        params.forEach((p, i) => { values[p.key] = Number(inputs[i * 2].value); });
+        lock(true); msg.textContent = t('design.params.rendering');
+        try {
+            const res = await fetch(`${routes().generateShow}/${gen.token}/params`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ values }) });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) { msg.textContent = body.message ?? t('design.params.failed'); lock(false); return; }
+            let g = body.generation;
+            for (let i = 0; i < 200 && g.status !== 'done' && g.status !== 'failed'; i++) {
+                await new Promise((r) => setTimeout(r, 1500));
+                g = (await (await fetch(`${routes().generateShow}/${g.token}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json()).generation;
+            }
+            if (g.status !== 'done' || !g.file) { msg.textContent = t('design.params.failed'); lock(false); return; }
+            // the address follows the new model, so a reload or a shared link shows this one
+            const url = new URL(location.href);
+            if (url.searchParams.has('design')) { url.searchParams.set('design', g.token); history.replaceState(null, '', url.toString()); }
+            box.classList.add('hidden');
+            await openFile(g.file.uuid);
+        } catch {
+            msg.textContent = t('design.params.failed'); lock(false);
+        }
+    };
+    const changed = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { void send(); }, 500); };
+    params.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1';
+        const label = document.createElement('span'); label.className = 'text-sm font-semibold'; label.textContent = p.label;
+        // where the value comes from: written by the customer, worked out from the photo, or a starting value without ground
+        const tag = document.createElement('span'); tag.className = 'ml-2 rounded-full bg-studio px-2 py-0.5 text-xs font-normal text-muted'; tag.dataset.source = p.source ?? 'default'; tag.textContent = t(`design.source.${p.source ?? 'default'}`);
+        label.appendChild(tag);
+        const num = document.createElement('input'); num.type = 'number'; num.value = String(p.value); num.step = 'any'; num.inputMode = 'decimal';
+        num.className = 'w-24 rounded-lg border border-slate-300 px-2 py-1 text-right text-sm'; num.setAttribute('aria-label', p.label);
+        const range = document.createElement('input'); range.type = 'range'; range.min = String(p.min); range.max = String(p.max); range.step = String(p.step); range.value = String(p.value);
+        range.className = 'col-span-2 w-full accent-action'; range.setAttribute('aria-label', p.label);
+        const unit = document.createElement('span'); unit.className = 'ml-1 text-xs text-muted'; unit.textContent = p.unit;
+        const right = document.createElement('span'); right.className = 'flex items-center'; right.append(num, unit);
+        range.addEventListener('input', () => { num.value = range.value; changed(); });
+        // an exact value, with decimals, even beyond the guide of the slider (the slider stretches to it; the server has its own wide limit)
+        num.addEventListener('input', () => {
+            const v = Number(num.value);
+            // zero is a value where the script allows it (a hub of 0 = no hub); below a positive range it is a slip
+            if (num.value === '' || !Number.isFinite(v) || (v <= 0 && Number(range.min) > 0)) return;
+            if (v < Number(range.min)) range.min = String(v);
+            if (v > Number(range.max)) range.max = String(v);
+            range.value = String(v);
+            changed();
+        });
+        inputs.push(num, range);
+        row.append(label, right, range);
+        list.appendChild(row);
+    });
+    box.classList.remove('hidden');
+}
+
 /** Generated models: "change it in words" → a new generation, then the new model opens here. */
 function showRefine(file: FileInfo | null): void {
     const box = document.getElementById('refine-box') as HTMLFormElement | null;
@@ -1220,6 +1320,7 @@ function showKindTip(kind: string | undefined): void {
         }
     }
     showRefine(kind === 'generated' ? state.file : null);
+    void showScadParams(kind === 'generated' ? state.file : null);
     showPedestal(kind === 'generated' ? state.file : null);
     showMold(state.file);
 }
@@ -1287,10 +1388,11 @@ export async function openFile(uuid: string): Promise<void> {
  */
 async function openDesign(token: string, wish: string | null): Promise<void> {
     const line = document.getElementById('design-line');
-    const failed = (key: 'failed' | 'unprintable'): void => {
+    const failed = (key: 'failed' | 'unprintable', said = ''): void => {
         const box = document.getElementById('design-failed');
         const text = box?.querySelector<HTMLElement>('[data-design-error]');
-        if (text) text.textContent = line?.dataset[key] ?? '';
+        // a technical part that could not be designed says why, in the visitor's language (the designer's own sentence)
+        if (text) text.textContent = said || (line?.dataset[key] ?? '');
         box?.classList.remove('hidden');
         line?.querySelector('[data-design-note]')?.classList.add('hidden');
         setStatus('', false);
@@ -1320,7 +1422,7 @@ async function openDesign(token: string, wish: string | null): Promise<void> {
     const dots = host ? startParticles(host) : null;
     dots?.say(line?.dataset.waiting ?? '');
     try {
-        let g: { status: string; progress: number; file: { uuid: string } | null } | null = null;
+        let g: { status: string; progress: number; file: { uuid: string } | null; kind?: string | null; error?: string | null } | null = null;
         // ten minutes at most, like the job itself (120 tries, five seconds apart)
         for (let i = 0; i < 240; i++) {
             const res = await fetch(`${routes().generateShow}/${token}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -1330,7 +1432,7 @@ async function openDesign(token: string, wish: string | null): Promise<void> {
             dots?.say(line?.dataset.waiting ?? '', g ? Math.max(5, g.progress) : null);
             await new Promise((r) => setTimeout(r, 3000));
         }
-        if (!g || g.status !== 'done' || !g.file) { await dots?.fail(); failed('failed'); return; }
+        if (!g || g.status !== 'done' || !g.file) { await dots?.fail(); failed('failed', g?.kind === 'scad' && g.error && g.error !== 'failed' ? g.error : ''); return; }
         await dots?.finish();
         await openFile(g.file.uuid);
         // the same preparation and check as an uploaded file: a design that cannot be prepared says so, with the ways on

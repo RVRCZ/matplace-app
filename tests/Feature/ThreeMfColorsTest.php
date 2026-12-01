@@ -10,6 +10,7 @@ use App\Domain\Farm\PriceCalculator;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Contracts\Slicer;
 use App\Engines\Mesh\StlFile;
+use App\Engines\Repair\PythonTool;
 use App\Models\FarmAgent;
 use App\Models\FarmColor;
 use App\Models\FarmOrder;
@@ -92,6 +93,44 @@ final class ThreeMfColorsTest extends TestCase
         $this->assertSame(['color_1', 'color_2', 'color_3'], OrderService::designParts($file));
         $this->assertSame('#FFFF00', PaintedColors::partHex($file, 'color_3'));
         $this->assertSame(__('edit.colors.part.color', ['n' => 3]), OrderService::partLabel($file, 'color_3'));
+    }
+
+    /**
+     * A Bambu Studio 2 project keeps the body's filament on the object and nothing on its only part (order 602, the
+     * flexi horse, 1 Dec 2026): the body is that filament, not "no colour", so the painted project can be mapped; and
+     * the project's filament variants, which no longer fit the mapped filaments, stay out (Orca refused the file).
+     */
+    public function test_a_bambu_body_takes_its_objects_filament_and_the_project_is_mapped_for_orca(): void
+    {
+        $src = sys_get_temp_dir().'/mp_bambu_'.uniqid().'.3mf';
+        $out = $src.'.out.3mf';
+        $ns = 'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"';
+        $faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+        $paint = [2 => '8', 3 => '8', 4 => '0C', 5 => '0C'];
+        $vertices = implode('', array_map(fn ($v) => "<vertex x=\"{$v[0]}\" y=\"{$v[1]}\" z=\"{$v[2]}\"/>", [[0, 0, 0], [9, 0, 0], [9, 9, 0], [0, 9, 0], [0, 0, 9], [9, 0, 9], [9, 9, 9], [0, 9, 9]]));
+        $triangles = implode('', array_map(fn ($i, $f) => "<triangle v1=\"{$f[0]}\" v2=\"{$f[1]}\" v3=\"{$f[2]}\"".(isset($paint[$i]) ? " paint_color=\"{$paint[$i]}\"" : '').'/>', array_keys($faces), $faces));
+        $zip = new \ZipArchive;
+        $zip->open($src, \ZipArchive::CREATE);
+        $zip->addFromString('3D/Objects/object_4.model', "<model unit=\"millimeter\" {$ns}><resources><object id=\"1\" type=\"model\"><mesh><vertices>{$vertices}</vertices><triangles>{$triangles}</triangles></mesh></object></resources></model>");
+        $zip->addFromString('3D/3dmodel.model', "<model unit=\"millimeter\" {$ns}><resources><object id=\"2\" type=\"model\"><components><component p:path=\"/3D/Objects/object_4.model\" objectid=\"1\"/></components></object></resources><build><item objectid=\"2\"/></build></model>");
+        $zip->addFromString('Metadata/model_settings.config', '<config><object id="2"><metadata key="extruder" value="1"/><part id="1" subtype="normal_part"><metadata key="name" value="horse"/></part></object></config>');
+        $zip->addFromString('Metadata/project_settings.config', (string) json_encode(['filament_colour' => ['#FFFFFF', '#000000', '#8C8C8C'],
+            'filament_self_index' => ['1', '2', '3'], 'filament_extruder_variant' => ['Direct Drive Standard', 'Direct Drive Standard', 'Direct Drive Standard']]));
+        $zip->close();
+
+        $python = app(PythonTool::class);
+        $found = $python->runScript('colors_tool.py', ['analyse', $src], 60);
+        $this->assertTrue($found['ok']);
+        $this->assertSame([1 => '#FFFFFF', 2 => '#000000', 3 => '#8C8C8C'], collect($found['colors'])->sortBy('extruder')->pluck('hex', 'extruder')->all(), 'no colour without a filament');
+
+        $r = $python->runScript('colors_tool.py', ['repaint', $src, $out, (string) json_encode(['map' => ['1' => 1, '2' => 3, '3' => 2], 'keep_project' => true])], 60);
+        $this->assertTrue($r['ok']);
+        $project = json_decode($this->zipEntry($out, 'Metadata/project_settings.config'), true);
+        $this->assertSame(['#FFFFFF', '#8C8C8C', '#000000'], $project['filament_colour']);
+        $this->assertArrayNotHasKey('filament_self_index', $project);
+        $this->assertArrayNotHasKey('filament_extruder_variant', $project);
+        @unlink($src);
+        @unlink($out);
     }
 
     public function test_files_without_colours_stay_as_they_were(): void

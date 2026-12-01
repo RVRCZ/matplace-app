@@ -1,0 +1,97 @@
+{
+    "router.tag.param": [
+        "Technický díl",
+        "Technical part",
+        "Pieza técnica"
+    ],
+    "router.act.param": [
+        "Navrhnout díl",
+        "Design the part",
+        "Diseñar la pieza"
+    ],
+    "router.param.starting": [
+        "Navrhuji…",
+        "Designing…",
+        "Diseñando…"
+    ],
+    "router.param.optional": [
+        "Nepovinné",
+        "Optional",
+        "Opcional"
+    ],
+    "router.param.lead": [
+        "Čím víc rozměrů a podmínek napíšete, tím líp díl vyjde. Nic z toho není povinné.",
+        "The more dimensions and conditions you give, the better the part. None of it is required.",
+        "Cuantas más medidas y condiciones indique, mejor saldrá la pieza. Nada es obligatorio."
+    ],
+    "router.param.honest": [
+        "Díl navrhne umělá inteligence podle vašeho popisu a hned ho uvidíte s posuvníky rozměrů. Je to návrh, ne ověřená součástka: nikdo nezaručí, že bude pasovat nebo vydrží zátěž, a řekneme vám, co jsme předpokládali.",
+        "An AI designs the part from your description and you see it at once with sliders for its dimensions. It is a draft, not a tested component: nobody can promise that it fits or carries a load, and we tell you what we assumed.",
+        "Una IA diseña la pieza según su descripción y la ve enseguida con deslizadores de medidas. Es un borrador, no un componente probado: nadie garantiza que encaje o aguante carga, y le decimos qué hemos supuesto."
+    ],
+    "ai_designer.summary": [
+        "Technický díl navržený umělou inteligencí podle popisu.",
+        "A technical part designed by an AI from the description.",
+        "Una pieza técnica diseñada por una IA según la descripción."
+    ],
+    "ai_designer.failed": [
+        "Díl se nepovedlo navrhnout. Zkuste to popsat jinak, nebo to nechte na člověku.",
+        "The part could not be designed. Try describing it differently, or leave it to a person.",
+        "No se pudo diseñar la pieza. Intente describirla de otro modo o déjela en manos de una persona."
+    ],
+    "ai_designer.params.unknown": [
+        "Neznámý parametr „:key“.",
+        "Unknown parameter \":key\".",
+        "Parámetro desconocido «:key»."
+    ],
+    "ai_designer.params.range": [
+        "Hodnota musí být mezi :min a :max.",
+        "The value must be between :min and :max.",
+        "El valor debe estar entre :min y :max."
+    ],
+    "design.params.title": [
+        "Rozměry dílu",
+        "Dimensions of the part",
+        "Medidas de la pieza"
+    ],
+    "design.params.rendering": [
+        "Počítám nový tvar…",
+        "Working out the new shape…",
+        "Calculando la nueva forma…"
+    ],
+    "design.params.failed": [
+        "Tuhle hodnotu se nepovedlo spočítat. Zkuste jinou.",
+        "This value could not be worked out. Try another.",
+        "No se pudo calcular este valor. Pruebe otro."
+    ],
+    "design.source": [
+        "Stáhnout zdroj (OpenSCAD)",
+        "Download the source (OpenSCAD)",
+        "Descargar el código (OpenSCAD)"
+    ],
+    "design.params.hint": [
+        "Posuňte posuvník a tvar se přepočítá za pár vteřin. Úpravu slovy najdete níže.",
+        "Move a slider and the shape is recalculated within seconds. Changing it in words is further down.",
+        "Mueva un deslizador y la forma se recalcula en segundos. Más abajo puede cambiarla con palabras."
+    ],
+    "design.source.given": [
+        "zadáno",
+        "given",
+        "indicado"
+    ],
+    "design.source.photo": [
+        "odhad z fotky",
+        "estimate from the photo",
+        "estimación de la foto"
+    ],
+    "design.source.default": [
+        "výchozí",
+        "default",
+        "predeterminado"
+    ],
+    "design.echoes": [
+        "Odvozené rozměry",
+        "Derived dimensions",
+        "Medidas derivadas"
+    ]
+}

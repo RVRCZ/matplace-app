@@ -1493,6 +1493,8 @@ jednou proměnnou, kdyby zkouška vyšla líp; „recept“ z koncepce je krok 3
   rozměry, díly na míru, závity, věci, které mají někam pasovat, text na modelu spolehlivě, podobu konkrétního
   člověka. To patří parametrickým nástrojům nebo návrháři.
 
+**Technický díl s rozměry (AI návrhář, OpenSCAD).** Přání, které rozcestník předal člověku (botka na hůl, ozubené kolo, držák), může dostat tlačítko „Navrhnout díl“: model napíše parametrický skript OpenSCAD, server ho vykreslí a stránka návrhu ukáže posuvníky parametrů bez dalšího volání modelu. Vypnuto, dokud to v `/admin/intake/design` nezapne správce a na serveru není OpenSCAD; počty jsou stejné jako u volného návrhu. Viz `docs/AV.md`.
+
 **Přepínač a počty** (`/admin/intake/design`, uloženo ve `farm_settings` pod `home.design`, výchozí v
 `config/home.php intake.design`):
 

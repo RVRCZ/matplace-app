@@ -74,6 +74,12 @@ class IntakeController extends Controller
         return response()->json($service->describe($service->startDesign($intake, $request)));
     }
 
+    /** POST /intake/{token}/param {answers: {"0": "…"}}: "design the part", the AI designer of technical parts (docs/AV.md). 200 with the decision (its `go` opens the design), 422 with the sentence why not. */
+    public function param(Request $request, Intake $intake, IntakeService $service): JsonResponse
+    {
+        return response()->json($service->describe($service->startParam($intake, $request)));
+    }
+
     /** POST /intake/{token}/reroute: "try it now without a designer", the decision made again without a person (round 2). 200 with the new decision. */
     public function reroute(Intake $intake, IntakeService $service): JsonResponse
     {

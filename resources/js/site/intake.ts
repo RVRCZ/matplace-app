@@ -29,7 +29,7 @@ interface Decision {
     // the free designs have counts (docs/AN.md §24.4): `login` = a visitor without an account used theirs, signing in gives more;
     // `pay_design` = an account used its free ones and a price is set: the same press, paid from the credit, the button names the price
     login?: string | null;
-    actions: { tool: string | null; calc: string | null; request: string | null; reroute?: string | null; design?: string | null; start_design?: string | null;
+    actions: { tool: string | null; calc: string | null; request: string | null; reroute?: string | null; design?: string | null; start_design?: string | null; start_param?: string | null;
         pay_design?: { url: string; price: string; topup: string | null } | null };
 }
 
@@ -201,6 +201,7 @@ export function bootIntake(): void {
         assist.classList.remove('hidden');
         const tag = d.held ? t(d.held === 'price' ? 'router.tag.price' : 'router.tag.held')
             : d.again ? t('router.tag.again')
+                : d.actions.start_param ? t('router.tag.param')
                 : d.route === 'tool' ? t('router.tag.tool', { tool: d.tool ?? d.tool_key ?? '' }) : d.route === 'file' ? t('router.tag.file') : d.route === 'design' ? t('router.tag.free')
                     : d.wants_shape ? t(d.has_photo ? 'router.tag.shape' : 'router.tag.design') : t('router.tag.human');
         const bubble = document.createElement('div');
@@ -209,7 +210,13 @@ export function bootIntake(): void {
         let html = `<p class="text-xs font-semibold uppercase tracking-wide text-muted">${esc(t('router.assistant'))} · <span class="rounded-full bg-ok-soft px-2 py-0.5 text-ok normal-case tracking-normal">${esc(tag)}</span></p>`;
         html += `<p class="mt-2 text-ink">${esc(d.again ? t('router.again.lead') : d.summary)}</p>`;
         if (d.design_note) html += `<p class="mt-2 text-sm text-ink" data-design-note>${esc(d.design_note)}</p>`;
-        if (d.questions?.length && !d.again) html += `<p class="mt-2 text-sm text-muted">${esc(t('router.questions'))} ${d.questions.map(esc).join(' · ')}</p>`;
+        // a technical part: the questions are fields (optional), one press designs the part (docs/AV.md)
+        const asks = d.actions.start_param && !d.again ? d.questions ?? [] : [];
+        if (asks.length) {
+            html += `<p class="mt-2 text-sm text-muted">${esc(t('router.param.lead'))}</p><div class="mt-2 grid gap-2" data-param-fields>`
+                + asks.map((q, i) => `<label class="block text-sm font-semibold text-ink">${esc(q)}<input name="answers[${i}]" maxlength="300" placeholder="${esc(t('router.param.optional'))}" class="field mt-1 font-normal"></label>`).join('')
+                + '</div>';
+        } else if (d.questions?.length && !d.again) html += `<p class="mt-2 text-sm text-muted">${esc(t('router.questions'))} ${d.questions.map(esc).join(' · ')}</p>`;
         html += '<p data-assist-error class="mt-2 hidden rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert"></p>';
         bubble.innerHTML = html;
         const acts = document.createElement('div');
@@ -220,6 +227,15 @@ export function bootIntake(): void {
         if (d.route === 'file' && d.actions.calc) acts.appendChild(link(d.actions.calc, t('router.act.open_calc'), true));
         (d.others ?? []).forEach((o) => { const a = link(o.url, o.title, false); a.dataset.other = o.key; acts.appendChild(a); });
         if (d.actions.design) acts.appendChild(link(d.actions.design, t('router.act.open_design'), !d.again));
+        if (d.actions.start_param) {
+            const b = button(t('router.act.param'), true, () => {
+                const answers: Record<string, string> = {};
+                bubble.querySelectorAll<HTMLInputElement>('[data-param-fields] input').forEach((el, i) => { if (el.value.trim() !== '') answers[String(i)] = el.value.trim(); });
+                void startDesign(d, bubble, b, d.actions.start_param!, false, { answers }, t('router.param.starting'));
+            });
+            b.dataset.startParam = '1';
+            acts.appendChild(b);
+        }
         if (d.actions.start_design) {
             const b = button(t('router.act.free_design'), false, () => { void startDesign(d, bubble, b, d.actions.start_design!, false); });
             b.dataset.startDesign = '1';
@@ -233,25 +249,27 @@ export function bootIntake(): void {
             if (paid.topup) acts.appendChild(link(paid.topup, t('router.act.topup'), false));
         }
         if (d.login) { const a = link(d.login, t('router.act.login'), false); a.dataset.login = '1'; acts.appendChild(a); }
-        if ((d.again || d.route === 'tool' || d.route === 'design') && d.actions.request) acts.appendChild(button(t('router.act.rather_human'), false, () => human(d, bubble)));
+        if ((d.again || d.route === 'tool' || d.route === 'design' || d.actions.start_param) && d.actions.request) acts.appendChild(button(t('router.act.rather_human'), false, () => human(d, bubble)));
         if (acts.children.length) bubble.appendChild(acts);
+        if (d.actions.start_param) bubble.insertAdjacentHTML('beforeend', `<p class="mt-2 text-xs text-muted">${esc(t('router.param.honest'))}</p>`);
         if (d.actions.start_design) bubble.insertAdjacentHTML('beforeend', `<p class="mt-2 text-xs text-muted">${esc(t('router.design.honest'))}</p>`);
         assist.appendChild(bubble);
         // a wish the rules held (an advertisement, a bare question about the price): the sentence alone, the field stays for another try
         // a person's own work (a part with dimensions, a wish nothing could be made of): the e-mail field right away
-        if (!d.held && !d.again && d.route !== 'tool' && d.route !== 'file' && d.route !== 'design') human(d, bubble);
+        // (a technical part offers the designer first: the e-mail form opens with "Raději poptávka designérovi")
+        if (!d.held && !d.again && d.route !== 'tool' && d.route !== 'file' && d.route !== 'design' && !d.actions.start_param) human(d, bubble);
         bubble.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     /** "Try a free design": the generator is started by the visitor's own press; the design then opens like any other. */
-    async function startDesign(d: Decision, bubble: HTMLElement, b: HTMLButtonElement, url: string, pay: boolean): Promise<void> {
+    async function startDesign(d: Decision, bubble: HTMLElement, b: HTMLButtonElement, url: string, pay: boolean, extra: Record<string, unknown> = {}, busyText = ''): Promise<void> {
         const err = bubble.querySelector<HTMLElement>('[data-assist-error]');
         const tell = (m: string): void => { if (err) { err.textContent = m; err.classList.toggle('hidden', m === ''); } };
         const label = b.textContent ?? '';
         tell('');
-        b.disabled = true; b.textContent = t('router.design.starting'); b.setAttribute('aria-busy', 'true');
+        b.disabled = true; b.textContent = busyText || t('router.design.starting'); b.setAttribute('aria-busy', 'true');
         try {
-            const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf() }, body: JSON.stringify({ pay }) });
+            const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf() }, body: JSON.stringify({ pay, ...extra }) });
             const answer = await res.json().catch(() => ({})) as Partial<Decision> & { message?: string; errors?: Record<string, string[]> };
             if (res.status === 429) tell(t('router.too_many'));
             else if (!res.ok || !answer.token) tell(Object.values(answer.errors ?? {})[0]?.[0] ?? answer.message ?? t('router.error'));
