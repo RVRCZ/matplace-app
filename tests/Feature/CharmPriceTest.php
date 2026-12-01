@@ -260,6 +260,89 @@ class CharmPriceTest extends TestCase
         $this->get('/')->assertOk()->assertSee('.stl', false);
     }
 
+    /** The order of a charm made from an uploaded cube, waiting for its choices (docs/AN.md §27: the price is binding before the slice). */
+    private function waitingCharm(User $user, bool $charm = true, int $copies = 1): FarmOrder
+    {
+        $path = sys_get_temp_dir().'/mp_charmq_'.uniqid().'.stl';
+        \Tests\Support\MeshFixtures::cubeStl($path, 20.0);
+        $uuid = $this->actingAs($user)->postJson('/api/uploads', ['file' => new \Illuminate\Http\UploadedFile($path, 'cube.stl', null, null, true)])->assertCreated()->json('file.uuid');
+        if ($charm) {
+            ModelFile::where('uuid', $uuid)->firstOrFail()->forceFill(['origin' => 'tool', 'origin_ref' => 'charm'])->save();
+        }
+        $r = $this->actingAs($user)->postJson('/farm/orders', ['file' => $uuid, 'copies' => $copies])->assertCreated();
+
+        return FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+    }
+
+    private function quoteWorld(): User
+    {
+        \Illuminate\Support\Facades\Storage::fake('models');
+        \Illuminate\Support\Facades\Storage::fake('farm');
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(\Database\Seeders\FarmSeeder::class);
+        config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com']);
+        \App\Engines\Payment\FakeGateway::$refunds = [];
+
+        return User::factory()->create(['email' => 'customer@example.com']);
+    }
+
+    public function test_a_band_is_the_binding_price_before_the_slice_and_stays_through_payment_and_slicing(): void
+    {
+        $user = $this->quoteWorld();
+        $this->bands([[40, 149], [80, 249]]);
+        $order = $this->waitingCharm($user, true, 2);
+        $state = $this->actingAs($user)->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertSame('awaiting_choices', $state['status']);
+        $this->assertTrue($state['quote']);
+        $this->assertEquals(298, $state['price']['print_total'], 'band x copies, as the page said');
+        $this->assertSame('charm', $state['price']['statue']['kind']);
+        foreach ($state['colors'] as $c) {
+            $this->assertEquals(298, $c['price']['print_total']);
+        }
+        $quoted = (float) $order->refresh()->price_total;
+
+        // paid from credit with the quoted price, then sliced: the price paid stays
+        $this->actingAs($user)->post('/account/credit', ['amount' => 1000])->assertRedirect();
+        $payment = \App\Models\Payment::latest('id')->firstOrFail();
+        $this->postJson('/webhooks/payments/fake', ['ref' => $payment->gateway_ref, 'paid' => true], ['X-Fake-Signature' => 'fake'])->assertOk();
+        $color = collect($state['colors'])->firstWhere('slot', $state['slot']) ?? $state['colors'][0];
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($user)->postJson("/farm/orders/{$order->token}/pay", ['slot' => $color['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $color['total']])->assertOk();
+        $order->refresh();
+        $this->assertNotNull($order->paid_at);
+        $this->assertEquals($quoted, (float) $order->price_total);
+        $this->assertEquals(298, $order->price['print_total']);
+
+        app()->call([new \App\Jobs\PrepareFarmOrder($order->id), 'handle']);
+        $order->refresh();
+        $this->assertSame(FarmOrder::STATUS_QUEUED, $order->status, (string) $order->error);
+        $this->assertEquals($quoted, (float) $order->price_total, 'the slice does not move it');
+        $this->assertEquals(298, $order->price['print_total']);
+        $this->assertEquals(298, $order->price['sliced_print_total'], 'the band wins over the slice too');
+    }
+
+    public function test_with_no_band_the_quote_of_a_charm_is_the_quote_of_any_file(): void
+    {
+        $user = $this->quoteWorld();
+        $this->assertSame([], app(FarmSettings::class)->get('charm_prices'));
+        $charm = $this->waitingCharm($user, true, 2);
+        $plain = $this->waitingCharm($user, false, 2);
+        $a = $this->actingAs($user)->getJson("/farm/orders/{$charm->token}/status")->assertOk()->json();
+        $b = $this->actingAs($user)->getJson("/farm/orders/{$plain->token}/status")->assertOk()->json();
+        $this->assertTrue($a['quote']);
+        $this->assertArrayNotHasKey('statue', $a['price']);
+        $this->assertEquals($b['price']['print_total'], $a['price']['print_total']);
+        $this->assertEquals($b['price']['total'], $a['price']['total']);
+        $this->assertEquals($b['price']['quote']['minutes'], $a['price']['quote']['minutes']);
+        $this->assertEquals($b['price']['quote']['grams'], $a['price']['quote']['grams']);
+        // over the last band the quote is the same computed one too
+        $this->bands([[10, 149]]);
+        $c = $this->waitingCharm($user, true, 2);
+        $over = $this->actingAs($user)->getJson("/farm/orders/{$c->token}/status")->assertOk()->json();
+        $this->assertArrayNotHasKey('statue', $over['price']);
+        $this->assertEquals($b['price']['print_total'], $over['price']['print_total']);
+    }
+
     public function test_the_admin_saves_the_bands_and_empty_means_none(): void
     {
         $admin = User::factory()->create();
