@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Domain\Farm;
+
+use App\Domain\Calculation\MaterialCatalog;
+use App\Domain\Calculation\RoughEstimator;
+use App\Models\Calculation;
+use App\Models\FarmMaterial;
+use App\Models\FarmOrder;
+use App\Models\FarmPrinter;
+
+/**
+ * The minutes and grams of an order before it is sliced (docs/AN.md §27): what the binding price is made of. The grams
+ * come from the calculator's rough estimate (RoughEstimator: real/estimate median 1.01, p10–p90 0.86–1.23 on 317
+ * production orders, 1 Dec 2026); its minutes are too low for the farm (median 1.46×), so the minutes come from a
+ * log-linear formula fitted on the farm's own prints (config farm.quote.minutes). Copies multiply both.
+ */
+final class PreSliceQuote
+{
+    public function __construct(private readonly RoughEstimator $rough, private readonly MaterialCatalog $catalog, private readonly FarmSettings $settings) {}
+
+    /**
+     * @return array{minutes: int, grams: float, inputs: array<string, mixed>}
+     */
+    public function estimate(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
+    {
+        $file = $order->modelFile;
+        $scale = (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1);
+        $volume = (float) ($file?->volume_mm3 ?? 0);
+        $area = $file?->area_mm2 !== null ? (float) $file->area_mm2 : null;
+        $quality = (string) ($order->quality ?: 'standard');
+        $infill = (int) (PrintSettings::of($order)['infill'] ?? ((array) $this->settings->get('strengths'))[(string) $order->strength]['infill'] ?? 15);
+        $s = $this->supports($order);
+
+        $rough = $this->rough->estimate($volume, $area, (string) $material->code, $quality, $infill, false, $scale);
+        // the farm's own density of the kind (a silk, a PETG) where the calculator's catalogue knows another
+        $density = (float) $material->density > 0 ? (float) $material->density / $this->catalog->density((string) $material->code) : 1.0;
+        // supports left to the slicer add their share by how likely they are (s = 1 is the estimator's "with supports")
+        $grams = max(0.1, (float) $rough['grams'] * $density * (1 + ((float) config('pricing.rough.support_factor', 1.12) - 1) * $s));
+
+        // the height as it prints (the check's, once the model was laid on the plate), else the file's box in this size
+        $dims = $order->check['piece_dims'] ?? $order->check['dims'] ?? null;
+        $height = is_array($dims) && isset($dims['z']) ? (float) $dims['z'] : (float) ($file?->bbox['z'] ?? 0) * $scale;
+        // the surface of one piece in cm²; a file without a measured one: a cube of its volume
+        $areaCm2 = $area !== null ? $area * $scale ** 2 / 100 : 6 * (($volume * $scale ** 3) ** (2 / 3)) / 100;
+        $family = self::family($printer);
+        $minutes = self::minutes($grams, $height, $areaCm2, $s, $family, $quality);
+        $copies = max(1, (int) $order->copies);
+
+        return [
+            'minutes' => max(1, (int) round($minutes * $copies)),
+            'grams' => round($grams * $copies, 1),
+            'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
+                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code],
+        ];
+    }
+
+    /** Minutes of one piece: the fitted formula (config farm.quote.minutes). */
+    public static function minutes(float $grams, float $heightMm, float $areaCm2, float $supports, ?string $family, string $quality): float
+    {
+        $c = (array) config('farm.quote.minutes');
+        $ln = fn (float $v): float => log(max(0.1, $v));
+
+        return exp((float) $c['intercept'] + (float) $c['grams'] * $ln($grams) + (float) $c['height'] * $ln($heightMm) + (float) $c['area'] * $ln($areaCm2)
+            + (float) $c['supports'] * $supports + (float) ($c['family'][$family] ?? 0) + (float) ($c['quality'][$quality] ?? 0));
+    }
+
+    /** The machine's family by the prefix of its key (the longest one that matches); null = none of them. */
+    public static function family(FarmPrinter $printer): ?string
+    {
+        $found = null;
+        foreach (array_keys((array) config('farm.quote.minutes.family')) as $prefix) {
+            if (str_starts_with((string) $printer->key, (string) $prefix) && strlen((string) $prefix) > strlen((string) $found)) {
+                $found = (string) $prefix;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * 0 without supports, 1 with; `auto` by the overhanging share of the surface the first page measured (the file's
+     * latest calculation, as OrderController::estimateFor), ramped like ShapeRange; unknown = config supports_unknown.
+     */
+    private function supports(FarmOrder $order): float
+    {
+        if ($order->supports === 'off') {
+            return 0.0;
+        }
+        $rough = $order->model_file_id ? Calculation::query()->where('model_file_id', $order->model_file_id)->whereNotNull('rough')->latest('id')->value('rough') : null;
+        $share = is_array($rough) && isset($rough['shape']['overhang_share']) && is_numeric($rough['shape']['overhang_share']) ? (float) $rough['shape']['overhang_share'] : null;
+        if ($share === null) {
+            return (float) config('farm.quote.supports_unknown', 0.5);
+        }
+        [$a, $b] = array_map('floatval', (array) config('farm.quote.overhang_share', [0.05, 0.3]));
+
+        return $b <= $a ? ($share >= $b ? 1.0 : 0.0) : max(0.0, min(1.0, ($share - $a) / ($b - $a)));
+    }
+}
