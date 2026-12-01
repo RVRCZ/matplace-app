@@ -12,6 +12,9 @@ return [
     'translator' => env('ENGINE_TRANSLATOR', 'claude'),   // claude | fake
     'shipping' => env('ENGINE_SHIPPING', 'packeta'),      // packeta | fake
     'assistant' => env('ENGINE_ASSISTANT', 'claude'),     // claude | fake
+    // parametric parts written by the model as OpenSCAD scripts and rendered here (App\Domain\Design\ScadDesigner, docs/AV.md);
+    // `apt install openscad` (2021.01), then ENGINE_SCAD=openscad and the switch at /admin/intake/design
+    'scad' => ['driver' => env('ENGINE_SCAD', 'openscad'), 'bin' => env('OPENSCAD_BIN', 'openscad'), 'timeout' => (int) env('OPENSCAD_TIMEOUT', 120), 'work_dir' => storage_path('app/scad')],  // driver: openscad | fake
     'social' => env('ENGINE_SOCIAL', 'meta'),             // meta | fake
     'mailbox' => env('ENGINE_MAILBOX', 'gmail'),          // gmail | fake — the shared inbox the admin answers from
     // the background off a photo of a finished print (App\Domain\Farm\PrintPhotos): rembg | fake | none; rembg asks the

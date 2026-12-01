@@ -200,7 +200,8 @@ class ModelFile extends Model
         return match ($this->kind()) {
             // a model coloured here (App\Domain\Tools\ModelPainter) prints as the model it was painted over
             'paint' => self::where('uuid', (string) $this->origin_ref)->first()?->printHints() ?? [],
-            'generated' => ['supports' => true],                                           // organic shapes: tree supports
+            // a technical part of the AI designer (docs/AV.md) is drawn to print flat side down: the slicer decides on supports
+            'generated' => ! empty($this->tool_params['scad']) ? [] : ['supports' => true],                                           // organic shapes: tree supports
             'lithophane' => ['infill' => 100, 'quality' => 'fine', 'supports' => false],   // must be solid, fine layers = smooth picture
             'vase' => ['supports' => false] + (($this->tool_params['purpose'] ?? 'vase') === 'vase' ? ['vase' => true] : []),   // a plain vase is one closed contour: it prints best in vase mode, one wall and no infill
             'relief', 'sign', 'logo', 'stamp', 'qr', 'stencil', 'lightbox', 'modular', 'organizer', 'box', 'phone_stand', 'cable_holder', 'cutter', 'holder', 'cap',
@@ -265,7 +266,9 @@ class ModelFile extends Model
 
         return [
             'token' => $req->token,
-            'refinable' => app(GenerationService::class)->basePrompt($req) !== null,
+            'refinable' => $req->type === 'scad' || app(GenerationService::class)->basePrompt($req) !== null,
+            // a technical part (OpenSCAD): its size is its own, the page shows the sliders instead of the free design's notes (docs/AV.md)
+            'scad' => $req->type === 'scad',
             // a free design of the home page (docs/AN.md §24.4): its changes in words are counted by the home page's own counts
             'design' => ! empty($req->description['intake']),
             'pedestal' => app(PedestalChanger::class)->state($this),

@@ -162,6 +162,40 @@ final class IntakeService
     }
 
     /**
+     * "Navrhnout díl": the AI designer of technical parts (docs/AV.md), started by the visitor's own press with the
+     * answers to the questions they chose to answer. Only where a person was offered and the wish is no shape of the
+     * generator's kind. An intake that has its design already changes nothing.
+     *
+     * @throws ValidationException
+     */
+    public function startParam(Intake $intake, Request $request): Intake
+    {
+        if ($intake->route === Intake::ROUTE_FILE || $intake->status === Intake::STATUS_SPAM) {
+            throw ValidationException::withMessages(['route' => __('router.error')]);
+        }
+        if ($intake->route === Intake::ROUTE_DESIGN) {
+            return $intake;
+        }
+        if ($intake->route !== Intake::ROUTE_HUMAN || $intake->wants_shape) {
+            throw ValidationException::withMessages(['route' => __('router.error')]);
+        }
+        $data = $request->validate(['answers' => ['nullable', 'array', 'max:5'], 'answers.*' => ['nullable', 'string', 'max:300'], 'pay' => ['nullable', 'boolean']]);
+        $answers = [];
+        foreach ((array) ($data['answers'] ?? []) as $i => $a) {
+            if (is_string($a) && trim($a) !== '' && mb_check_encoding($a, 'UTF-8')) {
+                $answers[(string) (int) $i] = trim($a);
+            }
+        }
+        $refused = $this->design->startParam($intake, $answers, $request->ip(), $request->attributes->get('anon_session'), $request->user(), $request->boolean('pay'));
+        if ($refused !== null) {
+            $intake->forceFill(['answer' => ['design_refused' => $refused] + (array) $intake->answer])->save();
+            throw ValidationException::withMessages(['route' => $refused === IntakeDesign::OFF ? __('router.error') : IntakeDesign::sentence($refused, $intake->locale, $this->design->last)]);
+        }
+
+        return $intake;
+    }
+
+    /**
      * The photo as uploaded, and next to it the picture for the model: upright (EXIF), the long edge at most 2000 px,
      * a JPEG whatever came in (HEIC through pillow_heif). When Python cannot help, a JPEG, PNG or WebP goes as it is;
      * anything else is refused as unreadable.
@@ -296,7 +330,10 @@ final class IntakeService
         // where a free design could still be started by a press: what stands in its way for this visitor right now (their
         // free designs used up, the day's cap), so signing in or a price set meanwhile shows at once
         $canDesign = ! $generation && $intake->route !== Intake::ROUTE_FILE && $intake->status !== Intake::STATUS_SPAM && $this->design->enabled() && IntakeDesign::prompt($intake) !== null;
-        $limit = $canDesign ? IntakeDesign::limit(request()->ip(), request()->attributes->get('anon_session')?->id, request()->user()) : null;
+        // the AI designer of technical parts: where a person was offered (not a shape), while no design was started
+        $canParam = ! $generation && $intake->route === Intake::ROUTE_HUMAN && ! $intake->wants_shape && $intake->status !== Intake::STATUS_SPAM
+            && IntakeDesign::paramEnabled() && (IntakeDesign::prompt($intake) !== null || IntakeDesign::paramPhoto($intake) !== null);
+        $limit = $canDesign || $canParam ? IntakeDesign::limit(request()->ip(), request()->attributes->get('anon_session')?->id, request()->user()) : null;
         $file = $intake->route === Intake::ROUTE_FILE ? $intake->modelFile : null;
         $calc = $file ? route('home').'?'.http_build_query(array_filter(['open' => $file->uuid, 'note' => $intake->text])) : null;
         $rerouted = ($intake->answer['origin'] ?? null) === IntakeRouter::ORIGIN_REROUTE;
@@ -318,7 +355,7 @@ final class IntakeService
             'again' => $again,
             'text' => $again ? (string) $intake->text : null,
             // a thing that is worn or has to fit: the design's page says that nobody knows whether it will
-            'fit' => $intake->route === Intake::ROUTE_DESIGN && IntakeDesign::mustFit($intake->text),
+            'fit' => $intake->route === Intake::ROUTE_DESIGN && ($intake->answer['design']['by'] ?? null) !== 'param' && IntakeDesign::mustFit($intake->text),
             'unsure' => $tool !== null && (float) $intake->confidence < IntakeDesign::directConfidence(),
             'others' => array_map(fn (string $key) => ['key' => $key, 'title' => __('tools.'.$key.'.title'), 'url' => $toolUrl($key)], $others),
             // a free design that was wanted and could not be started for a count (the switch being off is no news to the visitor)
@@ -344,6 +381,8 @@ final class IntakeService
                 // the free design that is on its way (or done), and the press that starts one where none was started
                 'design' => $designUrl,
                 'start_design' => $canDesign && $limit === null ? route('intake.design', $intake) : null,
+                // the technical part: the questions become fields, one press designs it (docs/AV.md)
+                'start_param' => $canParam && $limit === null ? route('intake.param', $intake) : null,
                 // past the free designs with a price set: the same press, paid from the credit, on a button that names the price
                 'pay_design' => $limit === IntakeDesign::PAY
                     ? ['url' => route('intake.design', $intake), 'price' => Money::czk((float) IntakeDesign::settings()['price'])->format(), 'topup' => route('account.credit')] : null,

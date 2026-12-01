@@ -8,6 +8,7 @@ use App\Domain\Farm\Wallet;
 use App\Domain\Intake\IntakeDesign;
 use App\Engines\Contracts\ModelGenerator;
 use App\Jobs\GenerateModel;
+use App\Jobs\RenderScadDesign;
 use App\Models\AnonymousSession;
 use App\Models\GenerationRequest;
 use App\Models\User;
@@ -119,6 +120,95 @@ final class GenerationService
         $req = $this->make('text', $ip, $session, $user, ['prompt' => $prompt, 'image_sha256' => hash('sha256', 'text:'.mb_strtolower($prompt)), 'description' => $about, 'target_mm' => $targetMm]);
 
         return $this->reuseOrDispatch($req, fn ($q) => $q->where('type', 'text')->where('image_sha256', $req->image_sha256), $pay);
+    }
+
+    /**
+     * A technical part from the home page (App\Domain\Design\ScadDesigner, docs/AV.md): the model writes an OpenSCAD script
+     * from the visitor's words and answers. Goes through the home page's own gate like a free design (a first design and a
+     * change in words count, the sliders' renders do not); never scaled (`target_mm` null: the dimensions are the part's).
+     *
+     * @param  array<int|string, string>  $answers  the answers to the router's questions, by the question's number
+     */
+    public function fromIntakeScad(string $intakeToken, string $text, array $answers, string $locale, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): GenerationRequest
+    {
+        $req = $this->make('scad', $ip, $session, $user, ['prompt' => mb_substr(trim($text), 0, 500), 'image_sha256' => null, 'target_mm' => null,
+            'description' => ['kind' => 'scad', 'intake' => $intakeToken, 'answers' => $answers, 'name_en' => 'part', 'attempts' => 0, 'locale' => $locale]]);
+        $req->engine = 'openscad';
+
+        return $this->admitScad($req, $pay);
+    }
+
+    /** "Change it in words" on a part: a new script from the old one and the instruction. Counts as a design. */
+    public function refineScad(GenerationRequest $src, string $instruction, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): GenerationRequest
+    {
+        $d = (array) $src->description;
+        $req = $this->make('scad', $ip, $session, $user, ['prompt' => $src->prompt, 'image_sha256' => null, 'target_mm' => null, 'source_request_id' => $src->id,
+            'description' => ['kind' => 'scad', 'intake' => $d['intake'] ?? null, 'answers' => $d['answers'] ?? [], 'name_en' => $d['name_en'] ?? 'part', 'attempts' => 0,
+                'locale' => $d['locale'] ?? app()->getLocale(), 'instruction' => mb_substr(trim($instruction), 0, 300), 'from' => $src->token]]);
+        $req->engine = 'openscad';
+
+        return $this->admitScad($req, $pay);
+    }
+
+    /**
+     * The sliders: the same script with other values, no model and no count (only the render). The same values as a finished
+     * render of this part (or the part itself) give that render back.
+     *
+     * @param  array<string, int|float>  $values  every parameter of the script, already checked
+     */
+    public function paramsScad(GenerationRequest $src, array $values, ?string $ip, ?AnonymousSession $session, ?User $user): GenerationRequest
+    {
+        $d = (array) $src->description;
+        $same = fn (array $a, array $b) => self::normalised($a) === self::normalised($b);
+        if ($same((array) ($d['values'] ?? []), $values)) {
+            return $src;
+        }
+        $twin = GenerationRequest::where('type', 'scad')->where('source_request_id', $src->id)->where('engine', 'openscad+params')
+            ->where('status', 'done')->whereNotNull('result_model_file_id')->latest('id')->get()
+            ->first(fn (GenerationRequest $c) => $same((array) ($c->description['values'] ?? []), $values));
+        if ($twin) {
+            return $twin;
+        }
+        // what the customer changed against the parent is theirs now (`source = given`, the slider is stretched to a value beyond its range);
+        // the others keep where they came from
+        $before = self::normalised((array) ($d['values'] ?? []));
+        $now = self::normalised($values);
+        $params = array_map(function ($p) use ($before, $now) {
+            $k = $p['key'];
+            if (isset($now[$k]) && ($before[$k] ?? null) !== $now[$k]) {
+                $p['source'] = 'given';
+                $p['value'] = $now[$k];
+                $p['min'] = min((float) $p['min'], $now[$k]);
+                $p['max'] = max((float) $p['max'], $now[$k]);
+            }
+
+            return $p;
+        }, (array) ($d['params'] ?? []));
+        $req = $this->make('scad', $ip, $session, $user, ['prompt' => $src->prompt, 'image_sha256' => null, 'target_mm' => null, 'source_request_id' => $src->id,
+            'description' => ['values' => $values, 'params' => $params, 'attempts' => 0, 'from' => $src->token] + array_diff_key($d, array_flip(['values', 'params', 'attempts', 'instruction', 'from']))]);
+        $req->engine = 'openscad+params';
+        $req->save();
+        RenderScadDesign::dispatch($req->id);
+
+        return $req->refresh();
+    }
+
+    /** @param  array<string, mixed>  $v */
+    private static function normalised(array $v): array
+    {
+        $out = array_map(fn ($x) => round((float) $x, 6), $v);
+        ksort($out);
+
+        return $out;
+    }
+
+    private function admitScad(GenerationRequest $req, bool $pay): GenerationRequest
+    {
+        IntakeDesign::admit($req, $pay);
+        $req->save();
+        RenderScadDesign::dispatch($req->id);
+
+        return $req->refresh();
     }
 
     /**
