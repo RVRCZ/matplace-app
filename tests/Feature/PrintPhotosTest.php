@@ -244,6 +244,62 @@ final class PrintPhotosTest extends TestCase
         $this->assertSame([1080, 1920], array_slice(getimagesize(PrintPhotos::file($order, 'short')), 0, 2));
     }
 
+    /** F26-000224, 30 Nov 2026: the cut took the dark base with the name away, the crop the head, and the old photo could not go. */
+    public function test_a_photo_can_stay_as_it_is_be_made_again_and_be_deleted_and_its_address_changes(): void
+    {
+        $order = FarmOrder::factory()->paid()->done()->create();
+        $upload = fn () => new UploadedFile($this->photo('phone.jpg', 480, 640), 'IMG_0002.jpg', 'image/jpeg', null, true);
+        $this->actingAs($this->admin());
+        $this->post(route('admin.farm.orders.print_photo', $order), ['photo' => $upload(), 'as_is' => '1'], ['Accept' => 'application/json'])->assertStatus(202);
+        $order->refresh();
+        $this->assertSame([], FakeBackgroundRemover::$calls, 'the background was not touched');
+        $this->assertTrue($order->photo_meta['as_is']);
+        $this->assertFalse($order->photo_meta['cut']);
+        $this->assertSame('uncut', PrintPhotos::cutState($order->photo_meta), 'a redo leaves it alone');
+        $first = $order->photoUrl();
+        $this->assertStringContainsString('?v=', $first);
+
+        // an upright photo in 3:2 is whole: its own edge colour (the wall behind the piece) reaches the top and the bottom in the middle column
+        $web = imagecreatefromjpeg(PrintPhotos::file($order, 'web'));
+        foreach ([3, 796] as $y) {
+            $this->assertGreaterThan(215, imagecolorat($web, 600, $y) & 0xFF, 'the top and the bottom of the photo are there');
+            $this->assertGreaterThan(215, (imagecolorat($web, 600, $y) >> 16) & 0xFF);
+        }
+        // the piece keeps its place between them: 60 % of the photo's height
+        $rows = count(array_filter(range(0, 799), fn (int $y) => ((imagecolorat($web, 600, $y) >> 16) & 0xFF) < 120));
+        $this->assertEqualsWithDelta(480, $rows, 30, 'not filled and cropped to the width');
+
+        // made again with the background off, the address is a new one
+        $this->travel(5)->seconds();
+        $this->get(route('admin.youtube.studio', $order))->assertOk()->assertSee('Odstranit pozadí')->assertSee('Smazat fotku');
+        $this->postJson(route('admin.farm.orders.print_photo.again', $order), ['as_is' => false])->assertStatus(202);
+        $order->refresh();
+        $this->assertTrue($order->photo_meta['cut']);
+        $this->assertNotSame($first, $order->photoUrl());
+        $this->get(route('admin.youtube.studio', $order))->assertSee('Nechat fotku, jak je');
+        $this->get(route('admin.farm.orders.show', $order))->assertOk()->assertSee('Nechat fotku, jak je')->assertSee('Smazat fotku');
+
+        // a black photo does not take the good one away, and the page that waits hears why
+        $good = $order->photoUrl('web');
+        $this->travel(5)->seconds();
+        $this->post(route('admin.farm.orders.print_photo', $order), ['photo' => new UploadedFile($this->blackPhoto(), 'b.jpg', 'image/jpeg', null, true)], ['Accept' => 'application/json'])->assertStatus(202);
+        $order->refresh();
+        $this->assertTrue($order->hasPhoto());
+        $this->assertStringStartsWith('dark', $order->photo_meta['error']);
+        $this->assertNotSame($good, $order->photoUrl());
+
+        // gone: the renders, the upload, what the order remembers
+        $this->postJson(route('admin.farm.orders.print_photo.delete', $order))->assertOk();
+        $order->refresh();
+        $this->assertFalse($order->hasPhoto());
+        $this->assertNull($order->photo_meta);
+        Storage::disk('farm')->assertMissing($order->dir().'/photos/print-source.jpg');
+        $this->postJson(route('admin.farm.orders.print_photo.again', $order))->assertStatus(422);
+
+        // nobody else
+        $this->actingAs(User::factory()->create())->postJson(route('admin.farm.orders.print_photo.delete', $order))->assertRedirect();
+    }
+
     public function test_the_command_serves_one_order_and_a_whole_folder(): void
     {
         $order = FarmOrder::factory()->paid()->done()->create(['number' => 'F26-000777']);

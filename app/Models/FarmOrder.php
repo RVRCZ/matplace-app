@@ -114,7 +114,13 @@ class FarmOrder extends Model
     {
         $rel = $this->photoFile($variant);
 
-        return $rel !== null && Storage::disk('public')->exists($rel) ? Storage::disk('public')->url($rel) : null;
+        if ($rel === null || ! Storage::disk('public')->exists($rel)) {
+            return null;
+        }
+        // a new photo keeps the file's name: the address says which one it is, or the browser shows the old one
+        $at = strtotime((string) ($this->photo_meta['at'] ?? ''));
+
+        return Storage::disk('public')->url($rel).($at ? '?v='.$at : '');
     }
 
     public function hasPhoto(): bool

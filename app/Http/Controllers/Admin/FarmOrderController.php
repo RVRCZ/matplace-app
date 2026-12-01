@@ -20,6 +20,7 @@ use App\Engines\Shipping\Parcel;
 use App\Engines\Shipping\ShippingCarrier;
 use App\Engines\Shipping\ShippingFailed;
 use App\Http\Controllers\Controller;
+use App\Jobs\AddFinishPhotoToVideo;
 use App\Jobs\ComposePrintPhoto;
 use App\Models\FarmColor;
 use App\Models\FarmCommand;
@@ -228,18 +229,50 @@ class FarmOrderController extends Controller
      */
     public function printPhoto(Request $request, FarmOrder $order): RedirectResponse|JsonResponse
     {
-        $data = $request->validate(['photo' => ['required', 'file', 'max:30720', 'mimes:jpg,jpeg,png,webp,heic'], 'bg' => ['nullable', 'in:'.implode(',', PrintPhotos::backgrounds())]]);
+        $data = $request->validate(['photo' => ['required', 'file', 'max:30720', 'mimes:jpg,jpeg,png,webp,heic'], 'bg' => ['nullable', 'in:'.implode(',', PrintPhotos::backgrounds())], 'as_is' => ['nullable', 'boolean']]);
         $rel = $order->dir().'/photos/print-source.'.strtolower((string) $data['photo']->getClientOriginalExtension());
         $disk = Storage::disk(config('farm.disk'));
         $disk->makeDirectory(dirname($rel));
         $disk->putFileAs(dirname($rel), $data['photo'], basename($rel));
-        ComposePrintPhoto::dispatch($order->id, $rel, $data['bg'] ?? null);
+        ComposePrintPhoto::dispatch($order->id, $rel, $data['bg'] ?? null, $request->boolean('as_is'));
         // the video studio sends it in the background and waits for the photo (resources/js/site/video_studio.ts)
         if ($request->expectsJson()) {
             return response()->json(['ok' => true], 202);
         }
 
         return redirect()->to(route('admin.farm.orders.show', ['order' => $order, 'photo_wait' => 1]).'#foto')->with('status', 'Fotka se zpracovává (pozadí, podklad, velikosti); obnovte stránku za chvíli.');
+    }
+
+    /** The stored photo made again: as it is (the background kept), or with the background off. */
+    public function printPhotoAgain(Request $request, FarmOrder $order): RedirectResponse|JsonResponse
+    {
+        $source = (string) ($order->photo_meta['source'] ?? '');
+        if ($source === '' || ! Storage::disk(config('farm.disk'))->exists($source)) {
+            $message = 'Původní fotka už na serveru není, vyfoťte kus znovu.';
+
+            return $request->expectsJson() ? response()->json(['message' => $message], 422) : back()->with('error', $message);
+        }
+        $asIs = $request->boolean('as_is');
+        ComposePrintPhoto::dispatch($order->id, $source, $order->photo_meta['bg'] ?? null, $asIs);
+
+        return $request->expectsJson() ? response()->json(['ok' => true], 202)
+            : back()->with('status', $asIs ? 'Fotka se připravuje bez odstranění pozadí; obnovte stránku za chvíli.' : 'Pozadí se odstraňuje; obnovte stránku za chvíli.');
+    }
+
+    /** The photo of the finished print goes (its renders and the uploaded file); the videos are built again without it. */
+    public function printPhotoDelete(Request $request, FarmOrder $order, PrintPhotos $photos): RedirectResponse|JsonResponse
+    {
+        $source = (string) ($order->photo_meta['source'] ?? '');
+        $photos->remove($order);
+        // only the admin's own upload: a photo of the photo box stays in its list
+        if (str_starts_with($source, $order->dir().'/photos/print-source.')) {
+            Storage::disk(config('farm.disk'))->delete($source);
+        }
+        if ($order->timelapse_path) {
+            AddFinishPhotoToVideo::dispatch($order->id);
+        }
+
+        return $request->expectsJson() ? response()->json(['ok' => true]) : back()->with('status', 'Fotka je smazaná, videa se přestaví bez ní.');
     }
 
     /** The admin's process overrides for one order (JSON object of slicer settings), then a new slice. */

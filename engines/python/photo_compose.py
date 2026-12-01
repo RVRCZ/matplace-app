@@ -2,7 +2,8 @@
 """
 A print's photo on a backdrop (the photo box, TODO #48): the cut-out from photo_cut.py (an RGBA PNG) is put on a drawn
 or textured background, standing on a soft shadow, at the size the place wants (the web 3:2, a Short 9:16, a square
-for the end of the square Short). Without a cut-out (rembg not installed) the photo itself is fitted and cropped.
+for the end of the square Short). Without a cut-out (rembg not installed, or the admin keeps the photo) the photo
+itself fills the size; where that would crop the piece it is shown whole on its own blurred copy (fit_photo).
 
   photo_compose.py <cutout.png|photo.jpg> <out.jpg> --bg studio --size 1200x800 [--cut 1|0] [--webp out.webp]
                    [--backgrounds <dir with wood.jpg, paper.jpg …>] [--scenes <dir with shelf-1.jpg + shelf-1.json …>]
@@ -238,6 +239,23 @@ def place_in_scene(piece, scene, size):
     return canvas.convert("RGB")
 
 
+def fit_photo(im, size):
+    """The photo without a cut-out: filled and cropped (the middle kept) where little is lost, else whole on its own
+    blurred copy. A phone's upright photo filled into 3:2 lost the head of the dog of F26-000224 (30 Nov 2026): at
+    most a tenth of the height may go, and a quarter of the width (the piece stands in the middle)."""
+    w, h = size
+    ratio, want = im.width / im.height, w / h
+    lost_w = 1 - want / ratio if ratio > want else 0
+    lost_h = 1 - ratio / want if ratio < want else 0
+    filled = ImageOps.fit(im, size, Image.LANCZOS, centering=(0.5, 0.5))
+    if lost_w <= 0.26 and lost_h <= 0.10:
+        return filled
+    canvas = filled.filter(ImageFilter.GaussianBlur(min(size) * 0.04)).point(lambda v: int(v * 0.8))
+    whole = ImageOps.contain(im, size, Image.LANCZOS)
+    canvas.paste(whole, ((w - whole.width) // 2, (h - whole.height) // 2))
+    return canvas
+
+
 def main(argv):
     if len(argv) < 2:
         out({"ok": False, "error": "usage"})
@@ -272,8 +290,7 @@ def main(argv):
             canvas.alpha_composite(piece, (x, y))
             result = canvas.convert("RGB")
     else:
-        # no cut-out: the photo as it is, filled and cropped to the size (the middle kept)
-        result = ImageOps.fit(im.convert("RGB"), size, Image.LANCZOS, centering=(0.5, 0.5))
+        result = fit_photo(im.convert("RGB"), size)
     result.save(dst, "JPEG", quality=88, optimize=True, progressive=True)
     if webp:
         result.save(webp, "WEBP", quality=82, method=4)

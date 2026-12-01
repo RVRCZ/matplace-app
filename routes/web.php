@@ -537,6 +537,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/reprint', [$orders, 'reprint'])->name('orders.reprint');
     Route::post('/orders/{order}/overrides', [$orders, 'overrides'])->name('orders.overrides');
     Route::post('/orders/{order}/print-photo', [$orders, 'printPhoto'])->name('orders.print_photo');
+    Route::post('/orders/{order}/print-photo/again', [$orders, 'printPhotoAgain'])->name('orders.print_photo.again');
+    Route::post('/orders/{order}/print-photo/delete', [$orders, 'printPhotoDelete'])->name('orders.print_photo.delete');
     Route::post('/orders/{order}/actuals', [$orders, 'actuals'])->name('orders.actuals');
     Route::post('/orders/{order}/refund', [$orders, 'refund'])->name('orders.refund');
     Route::post('/orders/{order}/card-refund', [$orders, 'cardRefund'])->name('orders.card_refund');

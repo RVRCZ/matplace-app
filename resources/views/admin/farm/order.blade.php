@@ -53,9 +53,15 @@
             <h2 class="font-bold">Fotka výtisku</h2>
             @if($order->photoUrl())
                 <a href="{{ $order->photoUrl() }}" target="_blank" rel="noopener"><img src="{{ $order->photoUrl() }}" alt="fotka výtisku" class="mt-2 w-full rounded-xl border border-slate-200"></a>
-                <p class="mt-1 text-xs text-slate-500">podklad {{ $order->photo_meta['bg'] ?? '—' }} · {{ match (\App\Domain\Farm\PrintPhotos::cutState((array) $order->photo_meta)) { 'cut' => 'pozadí odstraněno', 'uncut' => 'pozadí ponecháno (výřez nic nenašel: '.($order->photo_meta['cut_error'] ?? '').')', 'empty' => 'výřez prázdný – přepočítat (farm:photo --redo-videos --apply --ids='.$order->number.')', default => 'pozadí ponecháno (rembg nebyl k dispozici)' } }}
+                <p class="mt-1 text-xs text-slate-500">podklad {{ $order->photo_meta['bg'] ?? '—' }} · {{ match (\App\Domain\Farm\PrintPhotos::cutState((array) $order->photo_meta)) { 'cut' => 'pozadí odstraněno', 'uncut' => ! empty($order->photo_meta['as_is']) ? 'fotka tak, jak je' : 'pozadí ponecháno (výřez nic nenašel: '.($order->photo_meta['cut_error'] ?? '').')', 'empty' => 'výřez prázdný – přepočítat (farm:photo --redo-videos --apply --ids='.$order->number.')', default => 'pozadí ponecháno (rembg nebyl k dispozici)' } }}
                     @if($order->photoUrl('short')) · <a class="underline" href="{{ $order->photoUrl('short') }}" target="_blank" rel="noopener">9:16</a>@endif
                     @if($order->photoUrl('cutout')) · <a class="underline" href="{{ $order->photoUrl('cutout') }}" target="_blank" rel="noopener">výřez PNG</a>@endif</p>
+                <div class="mt-2 flex flex-wrap gap-x-4">
+                    @if($order->photo_meta['source'] ?? null)
+                        <form method="post" action="{{ route('admin.farm.orders.print_photo.again', $order) }}">@csrf<input type="hidden" name="as_is" value="{{ empty($order->photo_meta['cut']) ? 0 : 1 }}"><button class="min-h-11 underline">{{ empty($order->photo_meta['cut']) ? 'Odstranit pozadí' : 'Nechat fotku, jak je' }}</button></form>
+                    @endif
+                    <form method="post" action="{{ route('admin.farm.orders.print_photo.delete', $order) }}" onsubmit="return confirm('Smazat fotku výtisku? Videa se přestaví bez ní.')">@csrf<button class="min-h-11 text-red-700 underline">Smazat fotku</button></form>
+                </div>
             @else
                 @if($order->photo_meta['error'] ?? null)<p class="mt-1 text-xs text-red-700">Poslední fotka se nepoužila: {{ $order->photo_meta['error'] }}</p>@endif
                 <p class="mt-1 text-xs text-slate-600">Zatím žádná. Vyfoťte výtisk telefonem; pozadí se odstraní a kus se položí na podklad ve velikostech pro web, Short a konec videa.</p>
@@ -81,6 +87,7 @@
                     <label class="btn-quiet flex min-h-16 w-full cursor-pointer items-center justify-center text-lg">Z galerie
                         <input type="file" name="photo" accept="image/*,.heic" class="sr-only" data-photo-input></label>
                 </div>
+                <label class="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" name="as_is" value="1" class="h-5 w-5 accent-action"> Nechat fotku, jak je (pozadí zůstane)</label>
                 <p class="mt-2 hidden text-center font-semibold" data-photo-busy>Nahrávám a zpracovávám…</p>
                 <label class="mt-2 flex items-center gap-2 text-xs text-slate-600">Podklad
                     <select name="bg" class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
