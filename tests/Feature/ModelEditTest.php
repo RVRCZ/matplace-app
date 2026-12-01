@@ -56,6 +56,27 @@ class ModelEditTest extends TestCase
         $this->get('/tools/split?from=not-a-uuid')->assertOk()->assertSee('from: null', false);
     }
 
+    public function test_a_model_cut_by_any_tool_is_told_in_words_and_not_in_keys(): void
+    {
+        // what the script says of the pieces, the map and the joints (renderMap, partLabel and the report in edit.ts)
+        $told = ['report', 'report.split', 'report.pins', 'report.keys', 'report.none', 'report.repaired', 'map', 'map.level', 'piece', 'piece.size', 'piece.down.x', 'piece.down.y', 'piece.down.z', 'part.pins', 'part.keys', 'part.piece', 'glue'];
+        foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $lang => $prefix) {
+            foreach (['split' => 'split', 'life_size' => 'life-size', 'wearable' => 'wearable', 'puzzle' => 'puzzle'] as $op => $slug) {
+                $html = (string) $this->get($prefix.'/tools/'.$slug)->assertOk()->getContent();
+                $this->assertSame(1, preg_match("/i18n: JSON\.parse\('(.*)'\)/", $html, $m), $op);
+                $i18n = json_decode((string) json_decode('"'.str_replace("\'", "'", $m[1]).'"'), true);
+                $this->assertIsArray($i18n, $op);
+                foreach ($told as $key) {
+                    $text = (string) ($i18n['edit.'.$op.'.'.$key] ?? '');
+                    $this->assertNotSame('', $text, $lang.' '.$op.' '.$key);
+                    $this->assertDoesNotMatchRegularExpression('/^(edit\.)?([a-z_]+\.)*(map|piece|part|report)(\.[a-z]+)*$/', $text, $lang.' '.$op.' '.$key);
+                }
+                $this->assertStringContainsString(':n', $i18n['edit.'.$op.'.map.level']);
+                $this->assertStringContainsString(':n', $i18n['edit.'.$op.'.piece']);
+            }
+        }
+    }
+
     public function test_the_analysis_plans_the_fewest_cuts_for_the_bed(): void
     {
         $uuid = $this->box(300, 60, 40);

@@ -469,6 +469,23 @@ class PartToolTest extends TestCase
         $file = ModelFile::findOrFail(GenerationRequest::where('token', $token)->firstOrFail()->result_model_file_id);
         $this->assertSame('#2a7fd5', $file->tool_params['part_colors']['body']['hex']);
         $this->assertTrue($file->tool_params['scad'], 'what the file had stays');
+        // the page gets the colour back (a page opened by its address shows the part in it)
+        $this->getJson(route('api.generate.show', $token))->assertOk()->assertJsonPath('generation.design.color', '#2a7fd5');
+
+        // a render with other values (the sliders) is a new generation with a new file: the colour comes along (Roman, 1 Dec 2026: the gear went white)
+        $child = $this->postJson(route('api.generate.params', $token), ['values' => ['w' => 60, 'd' => 20, 'h' => 10]])->assertOk()->json('generation.token');
+        $this->assertNotSame($token, $child);
+        $childFile = ModelFile::findOrFail(GenerationRequest::where('token', $child)->firstOrFail()->result_model_file_id);
+        $this->assertSame('#2a7fd5', $childFile->tool_params['part_colors']['body']['hex']);
+        $this->assertTrue($childFile->tool_params['scad']);
+        $this->getJson(route('api.generate.show', $child))->assertOk()->assertJsonPath('generation.design.color', '#2a7fd5');
+        // … and a change in words too
+        $revised = $this->postJson(route('api.generate.refine', $child), ['instruction' => 'přidej druhou díru'])->assertStatus(201)->json('generation.token');
+        $this->assertNotSame($child, $revised);
+        $this->getJson(route('api.generate.show', $revised))->assertOk()->assertJsonPath('generation.design.color', '#2a7fd5');
+        // a part without a colour picked says so
+        $plain = $this->design(['text' => 'krytka 50 mm'])->assertCreated()->json('generation.token');
+        $this->getJson(route('api.generate.show', $plain))->assertOk()->assertJsonPath('generation.design.color', null);
     }
 
     public function test_the_button_into_the_order_is_the_pages_own_where_an_order_can_be_made(): void

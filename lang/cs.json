@@ -3457,5 +3457,6 @@
     "go.soon": "Ještě chvíli, už to bude.",
     "router.sending_pct": "Nahrávám soubor :name… :n %",
     "farm.order.model_wait": "Připravuji náhled modelu…",
-    "farm.order.model_mb": "Načítám model: :got z :all MB"
+    "farm.order.model_mb": "Načítám model: :got z :all MB",
+    "ai_designer.coarse": "Díl je vykreslený o něco hruběji (jemné vykreslení trvalo příliš dlouho); na tisku to nebude znát."
 }

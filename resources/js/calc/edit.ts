@@ -374,7 +374,7 @@ export function bootEdit(stage: Stage): void {
             if (r.frame) lines.push(t('report.frame', { w: nf.format(r.frame.rim), b: nf.format(r.frame.base), h: nf.format(r.frame.height) }));
         }
         if (cfg.op === 'split' || ((cfg.op === 'life_size' || cfg.op === 'wearable') && (r.pieces ?? 1) > 1)) {
-            lines.push(t('report', { n: r.pieces ?? 0, c: cuts }));
+            lines.push(t('report.split', { n: r.pieces ?? 0, c: cuts }));
             if (r.pins) lines.push(t('report.pins', { n: r.pins }));
             if (r.keys) lines.push(t('report.keys', { n: r.keys }));
             if (!r.pins && !r.keys) lines.push(t('report.none'));

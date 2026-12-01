@@ -117,7 +117,8 @@ export class Viewer {
      * kind: what the model is ('lithophane' previews as if lit from behind: thin = bright)
      * faces: one number per triangle of the file and the colours they stand for; the triangles keep their order
      */
-    setGeometry(geom: BufferGeometry, scale = 1, kind: string | null = null, regions: Region[] | null = null, faces: FacePaint | null = null): void {
+    /** `plain`: one solid in the filament colour of setColor(), whatever its shape or kind – never the plate's gradient nor the sculpture's bronze (a designed part) */
+    setGeometry(geom: BufferGeometry, scale = 1, kind: string | null = null, regions: Region[] | null = null, faces: FacePaint | null = null, plain = false): void {
         if (this.mesh) {
             this.scene.remove(this.mesh);
             this.mesh.geometry.dispose();
@@ -132,7 +133,7 @@ export class Viewer {
         this.dropPreview();
         if (this.grid) this.scene.remove(this.grid);
         const painted = !!faces && paintByFaces(geom, faces);
-        const sculpture = kind === 'generated' && !regions?.length && !painted;
+        const sculpture = !plain && kind === 'generated' && !regions?.length && !painted;
         if (sculpture) {
             // STL has no shared vertices; weld them so the normals blend across faces
             geom.deleteAttribute('normal');
@@ -145,7 +146,8 @@ export class Viewer {
         if (change && !painted) geom = cutAtHeight(geom, change.z0);
         // in the colours of its filaments (faces, parts), or a plate whose colour follows the height, or plain
         const filament = painted || (!!regions?.length && paintByRegion(geom, regions));
-        const plate = !filament && !regions?.length && paintByHeight(geom, kind === 'lithophane', kind === 'qr');
+        // a designed part is a plain solid however flat it is (a thin gear is no sign plate; Roman, 1 Dec 2026: the gear went white after a slider move)
+        const plate = !plain && !filament && !regions?.length && paintByHeight(geom, kind === 'lithophane', kind === 'qr');
         // the plate is drawn in facets, as it was; the bust got its smooth normals above
         if (!plate && !sculpture) creaseNormals(geom, CREASE_DEGREES);
         const looks = new Set((painted ? [] : regions ?? []).map((r) => lookOf(r.color)));

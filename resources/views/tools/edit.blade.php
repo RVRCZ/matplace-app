@@ -8,10 +8,15 @@
         'error.fits_already', 'error.too_heavy', 'error.too_small', 'error.too_big', 'error.not_watertight', 'error.edit_failed', 'error.too_tall', 'error.pieces_too_small', 'warn.wall_thin', 'error.too_short', 'warn.small_foot', 'warn.solid_bottle', 'warn.label_failed', 'warn.joint_no_room', 'warn.segment_split', 'error.segments_too_short',
         'report.slicer', 'report.printer', 'report.layers', 'report.time', 'report.colors.one', 'report.colors.height', 'report.colors.parts', 'report.cast', 'hours', 'minutes', 'download.colors', 'stage.parsing', 'stage.layers', 'stage.building', 'warn.truncated', 'warn.open_loops', 'error.no_walls', 'error.not_gcode',
         'found', 'none', 'not_3mf', 'majority', 'filament', 'report.parts', 'part.color', 'warn.inlay_failed', 'warn.recess_failed', 'warn.body_open', 'warn.many_colors', 'error.no_colors', 'error.not_3mf', 'error.empty', 'error.empty_result', 'report.drain.grooves', 'report.drain.grid', 'report.drain.ribs', 'report.drain.none', 'report.already', 'report.cuts', 'warn.no_opening', 'report.detents', 'error.too_thin', 'error.too_narrow', 'auto_skip.not_watertight'];
+    // what is told of a model cut into pieces is the same whichever tool cut it (life size, wearable, puzzle): the split's own words
+    $cut = ['map', 'map.level', 'piece', 'piece.size', 'piece.down.x', 'piece.down.y', 'piece.down.z', 'part.pins', 'part.keys', 'part.piece', 'report.pins', 'report.keys', 'report.none', 'report.repaired', 'joint.pins', 'joint.dovetail', 'joint.none'];
+    $has = fn (string $k) => \Illuminate\Support\Facades\Lang::has($k);
+    $text = fn (string $k) => \App\Support\NextStep::text($has('edit.'.$op.'.'.$k) ? 'edit.'.$op.'.'.$k : (! $has('edit.'.$k) && in_array($k, $cut, true) ? 'edit.split.'.$k : 'edit.'.$k));
     // the model out of G-code takes a bigger file than the models (its own limit); the page says the limit it has
     $maxMb = $op === 'gcode' ? \App\Domain\Tools\ModelEditor::GCODE_MAX_MB : (int) $config['max_upload_mb'];
     $i18n = collect(['check.page.max', 'toolpage.status.empty', 'param.too_fast'])->mapWithKeys(fn ($k) => [$k => __($k, ['max' => $maxMb])])
-        ->merge(collect($keys)->mapWithKeys(fn ($k) => ['edit.'.$op.'.'.$k => \Illuminate\Support\Facades\Lang::has('edit.'.$op.'.'.$k) ? \App\Support\NextStep::text('edit.'.$op.'.'.$k) : \App\Support\NextStep::text('edit.'.$k)])
+        ->put('edit.'.$op.'.report.split', \App\Support\NextStep::text('edit.split.report'))
+        ->merge(collect($keys)->mapWithKeys(fn ($k) => ['edit.'.$op.'.'.$k => $text($k)])
             // a text nobody wrote goes nowhere: the script then says its general line ("working", "the edit failed") instead of the key
             ->reject(fn ($text, $key) => $text === 'edit.'.\Illuminate\Support\Str::after($key, 'edit.'.$op.'.')))->all();
     $sections = ['file' => __('toolpage.section.file'), 'settings' => __('toolpage.section.settings'), 'result' => __('toolpage.section.result')];
