@@ -772,6 +772,9 @@ class OrderController extends Controller
             || $this->shipping->price($data['delivery'], $country, $this->shipping->parcelGrams($order), $currency) === null))) {
             return response()->json(['error' => 'delivery_country', 'message' => __('farm.refuse.delivery_country')], 422);
         }
+        if ($data['delivery'] === Shipping::LETTER && ! $this->shipping->letterFits($order)) {
+            return response()->json(['error' => 'delivery_letter', 'message' => __('farm.refuse.delivery_letter')], 422);
+        }
         $price = $quoting ? $this->orders->quoteFor($order, $offer['printer'], $data['delivery'], $offer['color']->material, $country, $currency)
             : $this->orders->priceFor($order, $offer['printer'], $data['delivery'], $offer['color']->material, $country, $currency);
 
@@ -1358,7 +1361,7 @@ class OrderController extends Controller
             // what delivery is on offer and for how much, while it can still be chosen
             'shipping' => $order->status === FarmOrder::STATUS_SLICED || $quoting ? $this->shipping->offer($order, $currency) : null,
             // a delivery to agree: the contact the operator will use, so the customer sees it is the right one
-            'destination' => $order->isParcel() ? $this->destinationText($order)
+            'destination' => $order->isParcel() || $order->isLetter() ? $this->destinationText($order)
                 : ($order->isIndividual() && $order->paid_at !== null ? __('farm.delivery.individual_contact', ['contact' => implode(', ', array_filter([$order->shipping_address['phone'] ?? null, $order->shipping_address['email'] ?? $order->user?->email]))]) : null),
             'tracking_url' => $order->tracking_url,
             'colors' => $colors,
@@ -1458,7 +1461,7 @@ class OrderController extends Controller
         $modes = $this->shipping->modes();
         $last = $order->user_id === null ? null : FarmOrder::where('user_id', $order->user_id)->whereNotNull('paid_at')->where('id', '!=', $order->id)->latest('paid_at')->value('delivery');
         // a delivery agreed by hand is an exception the customer picks every time, never the page's first choice
-        if ($last && $last !== Shipping::INDIVIDUAL && in_array($last, $modes, true)) {
+        if ($last && $last !== Shipping::INDIVIDUAL && in_array($last, $modes, true) && ($last !== Shipping::LETTER || $this->shipping->letterFits($order))) {
             return (string) $last;
         }
         if (in_array(Shipping::PICKUP, $modes, true)) {
@@ -1469,14 +1472,14 @@ class OrderController extends Controller
         $currency = $this->currencyFor($order, $request);
         $grams = $this->shipping->parcelGrams($order);
         $prices = [];
-        foreach ([Shipping::POINT, Shipping::HOME] as $mode) {
-            if (in_array($mode, $modes, true) && ($p = $this->shipping->price($mode, $country, $grams, $currency)) !== null) {
+        foreach ([Shipping::POINT, Shipping::HOME, Shipping::LETTER] as $mode) {
+            if (in_array($mode, $modes, true) && ($mode !== Shipping::LETTER || $this->shipping->letterFits($order)) && ($p = $this->shipping->price($mode, $country, $grams, $currency)) !== null) {
                 $prices[$mode] = $p->amount;
             }
         }
         asort($prices);
 
-        return (string) (array_key_first($prices) ?? (array_values(array_diff($modes, [Shipping::INDIVIDUAL]))[0] ?? $modes[0] ?? Shipping::POINT));
+        return (string) (array_key_first($prices) ?? (array_values(array_diff($modes, [Shipping::INDIVIDUAL, Shipping::LETTER]))[0] ?? $modes[0] ?? Shipping::POINT));
     }
 
     /** "Z-BOX Praha 9, Českomoravská 12" or "Roman Vzor, Dlouhá 1, 301 00 Plzeň, Česko": where the parcel goes, for the paid order. */
@@ -1484,6 +1487,13 @@ class OrderController extends Controller
     {
         $to = (array) $order->shipping_address;
         $country = Countries::name($to['country'] ?? null);
+        if ($order->isLetter()) {
+            $where = implode(', ', array_filter([(string) ($to['name'] ?? ''), (string) ($to['street'] ?? ''), trim(($to['zip'] ?? '').' '.($to['city'] ?? ''))]));
+
+            return $order->shipped_at
+                ? __('farm.delivery.letter_sent', ['where' => $where, 'date' => $order->shipped_at->timezone(config('app.timezone'))->format('j. n. Y')])
+                : __('farm.delivery.letter_to', ['where' => $where]);
+        }
 
         return $order->delivery === Shipping::POINT
             ? implode(', ', array_filter([(string) ($to['pickup_point_name'] ?? ''), $country]))

@@ -245,6 +245,12 @@ final class OrderFlow
         $this->adminPaid($order, 'hold');
     }
 
+    /** Paid with a letter and the slice does not fit one (PrepareFarmOrder::holdForLetter): the order waits, one mail says so. */
+    public function letterHeld(FarmOrder $order): void
+    {
+        $this->adminPaid($order, 'letter');
+    }
+
     public function approve(FarmOrder $order, int $adminId): void
     {
         $order->forceFill(['approved_at' => now(), 'approved_by' => $adminId])->save();
@@ -579,6 +585,42 @@ final class OrderFlow
     }
 
     /**
+     * The finished print was posted as an ordinary letter (Shipping::LETTER): nothing to announce, no number to follow. The
+     * order is handed over, the customer is told it is on its way without tracking. Asked twice it is refused: it left already.
+     *
+     * @throws \DomainException
+     */
+    public function shipLetter(FarmOrder $order, int $adminId): FarmOrder
+    {
+        if ($order->status !== FarmOrder::STATUS_DONE || ! $order->isLetter()) {
+            throw new \DomainException("Farm order {$order->id} is not a finished print waiting to be posted.");
+        }
+        $order->forceFill(['shipped_at' => now()])->save();
+
+        return $this->move($order, FarmOrder::STATUS_HANDED_OVER, 'admin', $adminId, 'letter');
+    }
+
+    /**
+     * A letter the print does not fit (the slice came out heavier, or it does not go into the envelope) leaves as a parcel to
+     * the same address. What the customer paid stays: the farm bears the difference. A held order still waits to be approved.
+     *
+     * @throws \DomainException
+     */
+    public function letterToParcel(FarmOrder $order, int $adminId): FarmOrder
+    {
+        $to = (array) $order->shipping_address;
+        $carrier = app(CarrierBook::class)->home((string) ($to['country'] ?? Shipping::LETTER_COUNTRY));
+        if (! $order->isLetter() || $order->paid_at === null || $order->shipped_at !== null || $carrier === null
+            || in_array($order->status, [FarmOrder::STATUS_HANDED_OVER, FarmOrder::STATUS_CANCELLED, FarmOrder::STATUS_FAILED], true)) {
+            throw new \DomainException("Farm order {$order->id} cannot become a parcel.");
+        }
+        $order->forceFill(['delivery' => Shipping::HOME, 'shipping_address' => $to + ['carrier_id' => $carrier]])->save();
+        $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'admin', 'actor_id' => $adminId, 'note' => 'letter → parcel']);
+
+        return $order;
+    }
+
+    /**
      * A second parcel for an order that already left as one (Roman, 30 Nov 2026: the first was lost, came back, or a
      * replacement print goes out). The carrier is told the same parcel again, the order carries the new numbers (barcode,
      * Z-BOX code, tracking link, time), the first parcel stays in the order's history, and the customer gets the tracking
@@ -668,7 +710,7 @@ final class OrderFlow
         }
     }
 
-    /** @param string $situation queued | approval | individual | reslice | slicing | hold – what happened to the order right after the payment (hold: after its slice) */
+    /** @param string $situation queued | approval | individual | reslice | slicing | hold | letter – what happened to the order right after the payment (hold, letter: after its slice) */
     private function adminPaid(FarmOrder $order, string $situation): void
     {
         $lines = $this->orderLines($order);
@@ -695,10 +737,11 @@ final class OrderFlow
             'reslice' => $this->t('paid_reslice', ['number' => $order->number, 'printer' => (string) $order->printer?->name]),
             'slicing' => $this->t('paid_slicing', ['number' => $order->number, 'printer' => (string) $order->printer?->name]),
             'hold' => $this->t('paid_hold', ['number' => $order->number]),
+            'letter' => $this->t('paid_letter', ['number' => $order->number]),
             default => $this->t('paid', ['number' => $order->number]),
         };
         // a delivery to agree and a price to judge are the operator's task: their mail goes out even with the "paid" mails switched off
-        $this->alertAdmin($subject, $order, $lines, 'paid', always: $order->isIndividual() || $situation === 'hold');
+        $this->alertAdmin($subject, $order, $lines, 'paid', always: $order->isIndividual() || in_array($situation, ['hold', 'letter'], true));
     }
 
     private function adminPrinting(FarmOrder $order): void
@@ -723,6 +766,7 @@ final class OrderFlow
         }
         $lines[] = match (true) {
             $order->isTest() => $this->t('line_next_test'),
+            $order->isLetter() => $this->t('line_next_letter', ['where' => $this->deliveryText($order)]),
             $order->isParcel() => $this->t('line_next_parcel', ['where' => $this->deliveryText($order)]),
             $order->isIndividual() => $this->t('line_next_individual', ['phone' => (string) ($order->shipping_address['phone'] ?? '—'), 'email' => (string) ($order->shipping_address['email'] ?? $order->user?->email ?? '—')]),
             default => $this->t('line_next_pickup'),
@@ -823,6 +867,9 @@ final class OrderFlow
 
             return $this->t('line_queue_hold', ['sliced' => Money::of((float) ($hold['sliced'] ?? 0), $currency)->format(), 'quoted' => Money::of((float) ($hold['quoted'] ?? 0), $currency)->format()]);
         }
+        if ($situation === 'letter') {
+            return $this->t('line_queue_letter', ['grams' => (string) ($order->price['hold_letter']['grams'] ?? '?'), 'max' => (string) $this->shipping->letter()['max_g']]);
+        }
         if ($situation === 'approval') {
             return $this->t('line_queue_approval');
         }
@@ -855,7 +902,7 @@ final class OrderFlow
         $label = Lang::get('farm.delivery.'.$order->delivery, [], 'cs');
         $place = match ($order->delivery) {
             Shipping::POINT => (string) ($a['pickup_point_name'] ?? ''),
-            Shipping::HOME => implode(', ', array_filter([$a['street'] ?? null, $a['city'] ?? null, $a['zip'] ?? null])),
+            Shipping::HOME, Shipping::LETTER => implode(', ', array_filter([$a['street'] ?? null, $a['city'] ?? null, $a['zip'] ?? null])),
             default => '',
         };
         $place = trim($place.(! empty($a['country']) ? ' ('.$a['country'].')' : ''));

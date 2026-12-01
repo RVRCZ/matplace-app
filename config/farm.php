@@ -149,7 +149,13 @@ return [
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.
         // The parcel prices are the table `shipping` below.
+        // `letter` (an ordinary letter within Czechia, Shipping::LETTER) is added here by the admin
         'delivery_modes' => ['packeta_point', 'packeta_home'],
+        // the letter: its price with VAT, and what still fits one (Shipping::letterFits). max_g is the letter with the envelope
+        // (the post takes 50 g, the reserve is for the estimate); the sides are the inside of a padded C5 envelope
+        'letter' => ['CZK' => 39, 'EUR' => 1.60, 'max_g' => 40, 'packaging_g' => 15, 'thickness_mm' => 15, 'mid_mm' => 150, 'long_mm' => 215, 'max_copies' => 3],
+        // the sender on the letter's label, where an undelivered letter comes back (config/seo.php has the same seat)
+        'letter_return' => 'matplace s.r.o., Rybná 716/24, 110 00 Praha 1',
 
         // ── credit (accounts in crowns; accounts in euros use `topup_eur` below) ──
         'topup_amounts' => [200, 500, 1000],

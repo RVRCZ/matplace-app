@@ -2121,3 +2121,26 @@ Změřeno 1. 12. na 317 zakázkách z produkce (zadání §1):
 
 Žádná migrace. `npm run build`, `config:cache`. Přepínač je zapnutý, dokud `.env` neřekne `FARM_QUOTE_BEFORE_SLICE=false`.
 Zakázky čekající na volby z doby před nasazením dostanou cenu při prvním otevření stránky (`describe` → `applyQuote`).
+
+## 28. Dopisem do schránky, jen ploché lehké věci (větev `feature/letter-shipping`, 1. 12. 2026)
+
+Zadání: `docs/prompts/doprava-dopisem.md`. Třetí způsob doručení `letter` (`Shipping::LETTER`) vedle Zásilkovny: obyčejný dopis
+bez sledování, jen do Česka.
+
+- **Zapnutí**: zaškrtnout „Dopisem do schránky“ v nastavení farmy (`delivery_modes`); výchozí je vypnuto. Cena, limity a zpáteční
+  adresa jsou tamtéž (`letter`, `letter_return`; výchozí čísla v `config/farm.php` `settings`: 39 Kč / 1,60 €, 40 g s obálkou 15 g,
+  15 × 150 × 215 mm, 3 kusy).
+- **Kdy se nabídne** (`Shipping::letterFits`): podle čísel zakázky, nikdy podle nástroje. Váha kusů s obálkou, seřazené strany kusu
+  (`check.piece_dims`, před řezem `bbox × měřítko`), počet kusů a jestli se kusy vejdou vedle sebe nebo na sebe. Díly na
+  samostatných podložkách ne; díly tištěné dohromady na jedné podložce (vícebarevná klíčenka) jsou jeden kus a ano.
+- **Váha u více barev** (`letterGrams`): gramy řezu obsahují proplach a věž, které zůstanou u nás. Strop je plný objem modelu
+  × hustota; u jedné barvy se bere řez tak, jak je.
+- **Výběr**: stránka otevírá nejlevnější způsob (dnešní pravidlo), takže u zakázky, která se vejde, je to dopis. Adresa povinná,
+  telefon ne.
+- **Po řezu** (`PrepareFarmOrder::holdForLetter`): když se zaplacená zakázka do dopisu nevejde, dostane `price.hold_letter`, zůstane
+  `paid`, obsluze jde e-mail. V administraci „Poslat radši jako balík domů“ (`OrderFlow::letterToParcel`, stejná adresa, zákazník
+  neplatí nic navíc) a „Schválit k tisku“, nebo zrušit.
+- **Odeslání**: štítek 105 × 74 mm (`admin.farm.orders.letter_label`, dompdf) a „Odesláno dopisem“ (`OrderFlow::shipLetter`):
+  `shipped_at`, stav předáno, e-mail `letter_sent` bez čísla zásilky. Dopravci se nic nehlásí.
+- **Testy**: `FarmLetterShippingTest`. Neověřeno: skutečný dopis (váha a tloušťka obálky na poště), podání balíku vzniklého z dopisu
+  bez telefonu. Obchodní podmínky a časté dotazy (`lang/*/pages.php`) zatím mluví jen o Packetě: doplnit se zapnutím.
