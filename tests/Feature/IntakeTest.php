@@ -313,9 +313,9 @@ class IntakeTest extends TestCase
         $this->assertSame('A known painting: the tool '.__('tools.filament_art.title', [], 'en').', 20 cm.', $intake->answer['summary']['en'], 'every language is cleaned');
         $this->assertSame(['coaster', 'charm'], $intake->answer['alternatives']);
 
-        // the catalogue the model got: every tool with its public names in three languages, what it takes, what it makes, when to choose it
+        // the catalogue the model got: every tool on offer (the AI designer's page only while the designer is on, round 2) with its public names in three languages, what it takes, what it makes, when to choose it
         $call = FakeAssistant::$calls[0];
-        foreach (IntakeRouter::TOOLS as $key => $tool) {
+        foreach (IntakeRouter::tools() as $key => $tool) {
             $this->assertStringContainsString("\n$key | ".__('tools.'.$key.'.title', [], 'cs').' / '.__('tools.'.$key.'.title', [], 'en').' / '.__('tools.'.$key.'.title', [], 'es').' | '.$tool['takes'].' | '.$tool['makes'].' | '.$tool['when'].' | ', $call['user'], $key);
         }
         foreach (['filament_art', 'papel', 'sign', 'text', 'cutter', 'coaster', 'earrings', 'charm'] as $key) {

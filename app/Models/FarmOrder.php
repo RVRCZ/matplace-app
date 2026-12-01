@@ -53,7 +53,8 @@ class FarmOrder extends Model
     public const KIND_SHOWCASE = 'showcase';      // a print for the YouTube channel (App\Domain\YouTube\ShowcasePrints): no price, sliced → queued
 
     public const TRANSITIONS = [
-        self::STATUS_AWAITING_CHOICES => [self::STATUS_UPLOADED, self::STATUS_FAILED, self::STATUS_CANCELLED],
+        // → paid: priced before the slice and paid from the choices, sliced after that (OrderFlow::pay, docs/AN.md §27)
+        self::STATUS_AWAITING_CHOICES => [self::STATUS_UPLOADED, self::STATUS_PAID, self::STATUS_FAILED, self::STATUS_CANCELLED],
         self::STATUS_UPLOADED => [self::STATUS_SLICED, self::STATUS_FAILED, self::STATUS_CANCELLED],
         self::STATUS_SLICED => [self::STATUS_UPLOADED, self::STATUS_PAID, self::STATUS_CANCELLED, self::STATUS_QUEUED],   // → queued: tests only (OrderFlow)
         self::STATUS_PAID => [self::STATUS_QUEUED, self::STATUS_CANCELLED],
@@ -154,11 +155,12 @@ class FarmOrder extends Model
 
     /**
      * A paid order stays paid (out of the queue) until the operator lets it go: every order when the farm asks for
-     * approvals, and one whose delivery is to be agreed until the operator has started it.
+     * approvals, and one whose delivery is to be agreed until the operator has started it. So does one whose slice after
+     * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it.
      */
     public function waitsForOperator(bool $requireApproval): bool
     {
-        return $requireApproval || ($this->isIndividual() && $this->approved_at === null);
+        return $requireApproval || (($this->isIndividual() || isset($this->price['hold'])) && $this->approved_at === null);
     }
 
     public function getRouteKeyName(): string

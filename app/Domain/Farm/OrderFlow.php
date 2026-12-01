@@ -83,7 +83,9 @@ final class OrderFlow
      */
     public function pay(FarmOrder $order, FarmPrinterSlot $slot, string $delivery, ?array $address, bool $termsAccepted, ?string $ip, ?float $expectedTotal = null, ?string $note = null, ?int $secondSlotId = null, ?string $currency = null, ?array $changeSlotIds = null, ?array $partSlotIds = null): FarmOrder
     {
-        if ($order->status !== FarmOrder::STATUS_SLICED) {
+        // priced before the slice (docs/AN.md §27): paid straight from the choices, sliced after the payment
+        $quoted = OrderService::quoting($order);
+        if ($order->status !== FarmOrder::STATUS_SLICED && ! $quoted) {
             throw new FarmRefusal('not_ready');
         }
         if (! $termsAccepted) {
@@ -91,6 +93,12 @@ final class OrderFlow
         }
         if (! in_array($delivery, $this->shipping->modes(), true)) {
             throw new FarmRefusal('delivery');
+        }
+        // a closed farm still takes the payment of a price shown before the slice (Roman, 1 Dec 2026): the slice runs as
+        // for any paid order and the print waits in the queue until the farm opens, as a sliced order paid meanwhile does
+        // the estimate's grams before anything reads them: the parcel's weight, enough filament on the spool
+        if ($quoted && $slot->printer && $slot->color?->material) {
+            $this->orders->estimateInto($order, $slot->printer, $slot->color->material);
         }
         $currency = (string) ($order->user?->currency ?: $currency ?: $order->currency);
         // a country we send to, a pickup point that lies in it, an address a courier can find
@@ -148,7 +156,9 @@ final class OrderFlow
         // another machine is refused (one_machine), not sliced for and found out after the payment
         $partPlates = $order->isByParts() ? $this->orders->partPlatesOn($offer['slot'], $order->partPlates(), (array) $partSlotIds, false) : null;
 
-        $price = $this->orders->priceFor($order, $offer['printer'], $delivery, $offer['color']->material, $destination['country'] ?? null, $currency);
+        // … and for the machine and kind that print it: the price the customer saw for this colour (OrderService::quoteFor)
+        $quote = $quoted ? $this->orders->estimateInto($order, $offer['printer'], $offer['color']->material) : null;
+        $price = $this->orders->priceFor($order, $offer['printer'], $delivery, $offer['color']->material, $destination['country'] ?? null, $currency) + ($quote ? ['quote' => $quote] : []);
         if ($expectedTotal !== null && abs($expectedTotal - $price['total']) > 0.009) {
             throw new FarmRefusal('price_changed', ['total' => Money::of($price['total'], $currency)->format()]);
         }
@@ -195,13 +205,14 @@ final class OrderFlow
         $toolChanged = $offer['printer']->isToolChanger() && ! $order->isByParts() && ! PrepareFarmOrder::sameToolPlan(PrepareFarmOrder::toolPlan($order->fresh(['slot'])), $order->slice_params['tool'] ?? null);
         $this->paying = $order->id;
         try {
-            if ($wanted !== ($order->slice_params['profile_fingerprint'] ?? null) || $offer['printer']->id !== $slicedFor || $partsChanged || $toolChanged) {
-                // this spool (or this kind on this machine) prints with other slicer settings than the order was sliced with,
-                // or sits in another machine: slice again, the paid order waits meanwhile (the price stays as quoted)
+            if ($quoted || $wanted !== ($order->slice_params['profile_fingerprint'] ?? null) || $offer['printer']->id !== $slicedFor || $partsChanged || $toolChanged) {
+                // priced before the slice: sliced now, for the spool paid for. Or this spool (or this kind on this machine)
+                // prints with other slicer settings than the order was sliced with, or sits in another machine: slice
+                // again. Either way the paid order waits meanwhile and the price stays as quoted (PrepareFarmOrder::price)
                 $order->forceFill(['status' => FarmOrder::STATUS_UPLOADED, 'stage' => 'slicing'])->save();
-                $order->events()->create(['from' => FarmOrder::STATUS_PAID, 'to' => FarmOrder::STATUS_UPLOADED, 'actor' => 'system', 'note' => $offer['printer']->id !== $slicedFor ? 'reslice for '.$offer['printer']->key : ($partsChanged ? 'reslice for the spools of the parts' : ($toolChanged ? 'reslice for the tools' : 'reslice for the tuned profile'))]);
+                $order->events()->create(['from' => FarmOrder::STATUS_PAID, 'to' => FarmOrder::STATUS_UPLOADED, 'actor' => 'system', 'note' => $quoted ? 'sliced after payment for '.$offer['printer']->key : ($offer['printer']->id !== $slicedFor ? 'reslice for '.$offer['printer']->key : ($partsChanged ? 'reslice for the spools of the parts' : ($toolChanged ? 'reslice for the tools' : 'reslice for the tuned profile')))]);
                 PrepareFarmOrder::dispatch($order->id);
-                $situation = 'reslice';
+                $situation = $quoted ? 'slicing' : 'reslice';
             } elseif ($order->isIndividual()) {
                 // the handover is agreed first: the operator gets the contact and starts the print by approving it
                 $situation = 'individual';
@@ -222,6 +233,16 @@ final class OrderFlow
         }
 
         return $order->refresh();
+    }
+
+    /**
+     * The slice after the payment came out dearer than the price paid by more than the farm lets pass (config
+     * farm.quote.hold_percent and hold_czk, docs/AN.md §27): the order stays paid and waits for the operator, who
+     * approves it (it prints for the price paid) or cancels it (the money goes back). One mail says both prices.
+     */
+    public function priceHeld(FarmOrder $order): void
+    {
+        $this->adminPaid($order, 'hold');
     }
 
     public function approve(FarmOrder $order, int $adminId): void
@@ -250,7 +271,7 @@ final class OrderFlow
             return (string) $context['result'];   // the gateway said it twice
         }
         try {
-            if ($order->status !== FarmOrder::STATUS_SLICED) {
+            if ($order->status !== FarmOrder::STATUS_SLICED && ! OrderService::quoting($order)) {
                 throw new FarmRefusal('not_ready');
             }
             $slot = FarmPrinterSlot::find((int) ($context['slot'] ?? 0)) ?? throw new FarmRefusal('color_gone');
@@ -647,7 +668,7 @@ final class OrderFlow
         }
     }
 
-    /** @param string $situation queued | approval | individual | reslice – what happened to the order right after the payment */
+    /** @param string $situation queued | approval | individual | reslice | slicing | hold – what happened to the order right after the payment (hold: after its slice) */
     private function adminPaid(FarmOrder $order, string $situation): void
     {
         $lines = $this->orderLines($order);
@@ -672,10 +693,12 @@ final class OrderFlow
             'approval' => $this->t('paid_approval', ['number' => $order->number]),
             'individual' => $this->t('paid_individual', ['number' => $order->number]),
             'reslice' => $this->t('paid_reslice', ['number' => $order->number, 'printer' => (string) $order->printer?->name]),
+            'slicing' => $this->t('paid_slicing', ['number' => $order->number, 'printer' => (string) $order->printer?->name]),
+            'hold' => $this->t('paid_hold', ['number' => $order->number]),
             default => $this->t('paid', ['number' => $order->number]),
         };
-        // a delivery to agree is the operator's task: its mail goes out even with the "paid" mails switched off
-        $this->alertAdmin($subject, $order, $lines, 'paid', always: $order->isIndividual());
+        // a delivery to agree and a price to judge are the operator's task: their mail goes out even with the "paid" mails switched off
+        $this->alertAdmin($subject, $order, $lines, 'paid', always: $order->isIndividual() || $situation === 'hold');
     }
 
     private function adminPrinting(FarmOrder $order): void
@@ -790,6 +813,15 @@ final class OrderFlow
     {
         if ($situation === 'reslice') {
             return $this->t('line_queue_reslice', ['printer' => (string) $order->printer?->name]);
+        }
+        if ($situation === 'slicing') {
+            return $this->t('line_queue_slicing', ['printer' => (string) $order->printer?->name]);
+        }
+        if ($situation === 'hold') {
+            $hold = (array) ($order->price['hold'] ?? []);
+            $currency = (string) ($order->currency ?: Money::CZK);
+
+            return $this->t('line_queue_hold', ['sliced' => Money::of((float) ($hold['sliced'] ?? 0), $currency)->format(), 'quoted' => Money::of((float) ($hold['quoted'] ?? 0), $currency)->format()]);
         }
         if ($situation === 'approval') {
             return $this->t('line_queue_approval');

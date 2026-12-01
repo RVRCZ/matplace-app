@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
 /** Everything the customer can do with a farm order before it is paid: create, change presets, see colours and price. */
 final class OrderService
 {
-    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues, private readonly CharmPrice $charms) {}
+    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues, private readonly PreSliceQuote $quotes, private readonly CharmPrice $charms) {}
 
     /**
      * Nothing is sliced before the customer asks for the price (`farm.slice_on_demand`, docs/AN.md §26): the order is
@@ -174,13 +174,72 @@ final class OrderService
             PrepareFarmOrder::dispatch($order->id);
         }
 
-        return $order;
+        // the price before the slice (docs/AN.md §27): the waiting order carries its estimate and price from the start
+        return $this->applyQuote($order);
     }
 
     /** No order is sliced before its customer asks for the price (config farm.slice_on_demand, docs/AN.md §26). */
     public static function sliceOnDemand(): bool
     {
         return (bool) config('farm.slice_on_demand', true);
+    }
+
+    /**
+     * The price is known before the slice and binding (config farm.quote_before_slice, docs/AN.md §27): the waiting
+     * order is priced from an estimate, paid from there and sliced after the payment. Only where orders wait for the
+     * customer's word at all.
+     */
+    public static function quoteBeforeSlice(): bool
+    {
+        return self::sliceOnDemand() && (bool) config('farm.quote_before_slice', true);
+    }
+
+    /** This order is priced from the estimate: a print waiting for the choices, not paid, the switch on. */
+    public static function quoting(FarmOrder $order): bool
+    {
+        return self::quoteBeforeSlice() && $order->awaitsChoices() && $order->paid_at === null && $order->kind === FarmOrder::KIND_PRINT;
+    }
+
+    /**
+     * What the order would cost on this machine and kind before any slice: priceFor over the estimated minutes and grams
+     * (PreSliceQuote), so a statue's tier, a discount code, the designer's reward and the parcel apply as to every price.
+     * Computed on a copy: the page prices every colour's machine without touching the order.
+     *
+     * @return array<string,mixed> price breakdown with `quote` (minutes, grams, inputs)
+     */
+    public function quoteFor(FarmOrder $order, FarmPrinter $printer, ?string $delivery = null, ?FarmMaterial $material = null, ?string $country = null, ?string $currency = null): array
+    {
+        $copy = clone $order;
+        $quote = $this->estimateInto($copy, $printer, $material ?? $order->material);
+
+        return $this->priceFor($copy, $printer, $delivery, $material, $country, $currency) + ['quote' => $quote];
+    }
+
+    /**
+     * The estimate for this machine and kind written into the order's minutes and grams (not saved): the checks that
+     * read them (enough filament, the parcel's weight) and priceFor then work as after a slice.
+     *
+     * @return array{minutes: int, grams: float, inputs: array<string, mixed>}
+     */
+    public function estimateInto(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
+    {
+        $quote = $this->quotes->estimate($order, $printer, $material);
+        $order->forceFill(['est_minutes' => $quote['minutes'], 'est_grams' => $quote['grams']]);
+
+        return $quote;
+    }
+
+    /** A waiting order's numbers follow its choices: the estimate and its price on the order's own machine and kind, saved. */
+    public function applyQuote(FarmOrder $order): FarmOrder
+    {
+        if (! self::quoting($order) || ! $order->printer || ! $order->material) {
+            return $order;
+        }
+        $quote = $this->estimateInto($order, $order->printer, $order->material);
+        $price = $this->priceFor($order, $order->printer, Shipping::PICKUP, null, null, (string) $order->currency) + ['quote' => $quote];
+        $order->forceFill(['price' => $price, 'price_total' => $price['total']])->save();
+
+        return $order;
     }
 
     /**
@@ -200,15 +259,24 @@ final class OrderService
         if ((! in_array($order->status, [FarmOrder::STATUS_SLICED, FarmOrder::STATUS_FAILED], true) && ! $first && ! $restart) || $order->paid_at !== null) {
             throw new FarmRefusal('locked');
         }
-        if ($first && ! FarmGate::open($order->user)) {
+        // priced before the slice (docs/AN.md §27): the choices are only kept and priced again, nothing is sliced, so
+        // neither the closed farm nor the daily limit has a say here (the payment asks the farm)
+        $quoting = self::quoting($order);
+        if ($first && ! $quoting && ! FarmGate::open($order->user)) {
             throw new FarmRefusal('closed');   // the farm closed while the order waited; an admin goes on
         }
-        $this->assertDailyLimit($order->user ?? $order->anonymousSession);
+        if (! $quoting) {
+            $this->assertDailyLimit($order->user ?? $order->anonymousSession);
+        }
         $from = $order->status;
         $quality = $this->knownQuality($quality);
+        if (! $quoting) {
+            $order->fill([
+                'status' => FarmOrder::STATUS_UPLOADED, 'stage' => 'checking', 'error' => null, 'error_detail' => null,
+                'slice_run' => (int) $order->slice_run + 1,
+            ]);
+        }
         $order->fill([
-            'status' => FarmOrder::STATUS_UPLOADED, 'stage' => 'checking', 'error' => null, 'error_detail' => null,
-            'slice_run' => (int) $order->slice_run + 1,
             'quality' => $quality, 'strength' => $this->knownStrength($strength),
             'supports' => $supports === null ? $order->supports : ($supports === 'off' ? 'off' : 'auto'),
             'copies' => $copies === null ? $order->copies : max(1, min(PlateLayout::MAX_COPIES, $copies)),
@@ -247,6 +315,12 @@ final class OrderService
             [$printer, $material] = $this->printerAndMaterialFor($dims, $quality) ?? throw new FarmRefusal('no_printer');
             $order->farm_printer_id = $printer->id;
             $order->farm_material_id = $material->id;
+            $order->unsetRelation('printer')->unsetRelation('material');
+        }
+        if ($quoting) {
+            $order->save();
+
+            return $this->applyQuote($order);
         }
         DB::transaction(function () use ($order, $from, $first, $restart) {
             $order->save();

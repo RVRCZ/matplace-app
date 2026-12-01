@@ -14,7 +14,7 @@ final class ToolInput
 
     /** Tools whose input is not read from the generators. */
     private const OWN = [
-        'figure' => 'photo', 'pet' => 'photo', 'relief' => 'photo', 'filament_art' => 'photo', 'mosaic' => 'photo', 'spare' => 'photo',
+        'figure' => 'photo', 'pet' => 'photo', 'part' => 'photo', 'relief' => 'photo', 'filament_art' => 'photo', 'mosaic' => 'photo', 'spare' => 'photo',
         'qr' => 'link', 'map' => 'place', 'svg_to_stl' => 'picture',
         'gifts' => 'text', 'nameplate' => 'text', 'text' => 'text', 'compose' => 'text_or_picture',
     ];

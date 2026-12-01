@@ -10,6 +10,7 @@ use App\Mail\IntakeReceived;
 use App\Models\Intake;
 use App\Models\IntakeRequest;
 use App\Support\Money;
+use App\Support\NextStep;
 use App\Support\ToolSeo;
 use App\Support\Track;
 use Illuminate\Http\Request;
@@ -335,7 +336,8 @@ final class IntakeService
             && IntakeDesign::paramEnabled() && (IntakeDesign::prompt($intake) !== null || IntakeDesign::paramPhoto($intake) !== null);
         $limit = $canDesign || $canParam ? IntakeDesign::limit(request()->ip(), request()->attributes->get('anon_session')?->id, request()->user()) : null;
         $file = $intake->route === Intake::ROUTE_FILE ? $intake->modelFile : null;
-        $calc = $file ? route('home').'?'.http_build_query(array_filter(['open' => $file->uuid, 'note' => $intake->text])) : null;
+        // the farm takes orders straight away: the calculator orders the file itself and opens the order (`go`, docs/AN.md §27)
+        $calc = $file ? route('home').'?'.http_build_query(array_filter(['open' => $file->uuid, 'note' => $intake->text, 'go' => NextStep::directFile() ? 1 : null])) : null;
         $rerouted = ($intake->answer['origin'] ?? null) === IntakeRouter::ORIGIN_REROUTE;
         // held by the rules against advertising: a sentence and nothing to press (`held` = neutral, `price` = the answer about prices)
         $held = $intake->status === Intake::STATUS_SPAM ? (string) ($intake->answer['spam']['reply'] ?? 'held') : null;
@@ -346,7 +348,7 @@ final class IntakeService
         $go = $held || $again ? null : ($tool ? $toolUrl($tool) : ($designUrl ?? $calc));
         // the other ways on the card: the tools that would also do (the chosen one too, on the way back)
         $others = array_values(array_unique(array_filter(array_merge($again && $tool ? [$tool] : [], (array) ($intake->answer['alternatives'] ?? []), $again && $intake->route === Intake::ROUTE_DESIGN ? (array) ($intake->answer['design']['was']['tool_key'] ?? []) : []),
-            fn ($key) => is_string($key) && isset(IntakeRouter::TOOLS[$key]) && ($intake->hasPhoto() || ! in_array($key, ['figure', 'pet'], true)))));
+            fn ($key) => is_string($key) && isset(IntakeRouter::tools()[$key]) && ($intake->hasPhoto() || ! in_array($key, ['figure', 'pet'], true)))));
 
         return [
             'token' => $intake->token,

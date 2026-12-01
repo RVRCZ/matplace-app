@@ -164,6 +164,8 @@ $pages = function () {
     Route::get('/tools', [ToolsController::class, 'index'])->name('tools');
     Route::get('/gifts', [ToolsController::class, 'gifts'])->name('tools.gifts');
     Route::get('/tools/figure', [ToolsController::class, 'figure'])->name('tools.figure');
+    // a technical part from photos and a sentence, designed by the AI as an OpenSCAD script (docs/AV.md, round 2); the page says so when the designer is off
+    Route::get('/tools/part', [ToolsController::class, 'part'])->name('tools.part');
     Route::get('/tools/pet-figurine', [ToolsController::class, 'pet'])->name('tools.pet');
     Route::get('/tools/sign', [ToolsController::class, 'param'])->defaults('kind', 'sign')->name('tools.sign');
     Route::get('/tools/relief', [ToolsController::class, 'relief'])->name('tools.relief');
@@ -458,6 +460,13 @@ Route::prefix('api')->name('api.')->group(function () {
     // the sliders of a technical part: the same script with other values, no model asked (docs/AV.md); its script as a download
     Route::post('generate/{generation}/params', [GenerationController::class, 'params'])->middleware('throttle:60,1,gen-params')->name('generate.params');
     Route::get('generate/{generation}/source.scad', [GenerationController::class, 'source'])->name('generate.source');
+    // the tool page of a technical part (docs/AV.md, round 2): the question about its dimensions, the design, "write to me when it can be done", its colour
+    // the question is asked again with every photo or sentence the visitor changes, so it has a limit of its own (the home page's 5 an hour
+    // would allow two parts an hour); the designs are capped by the free counts of IntakeDesign on top of this
+    Route::post('part/ask', [\App\Http\Controllers\Api\PartController::class, 'ask'])->middleware('throttle:20,60,part-ask')->name('part.ask');
+    Route::post('part/design', [\App\Http\Controllers\Api\PartController::class, 'design'])->middleware('throttle:10,60,part-design')->name('part.design');
+    Route::post('part/later', [\App\Http\Controllers\Api\PartController::class, 'later'])->middleware('throttle:10,60,part-later')->name('part.later');
+    Route::post('part/{generation}/color', [\App\Http\Controllers\Api\PartController::class, 'color'])->middleware('throttle:60,1,part-color')->name('part.color');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');

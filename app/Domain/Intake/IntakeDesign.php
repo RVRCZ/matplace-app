@@ -68,6 +68,9 @@ final class IntakeDesign
     /** The reasons the page tells the visitor about without being asked (the switch being off is no news to them). */
     public const TOLD = [self::DAY_LIMIT, self::GUEST_LIMIT, self::USER_LIMIT, self::PAY, self::CREDIT];
 
+    /** The three places for a photo on the tool page of a part: the part itself, where it belongs, beside a ruler (also the order the designer is told them in). */
+    public const PART_ROLES = ['part', 'place', 'ruler'];
+
     /** An address without the browser's cookie is counted over this many days (a cleared cookie does not give ten more; a shared address is not held for ever). */
     public const IP_DAYS = 30;
 
@@ -290,9 +293,31 @@ final class IntakeDesign
     /** The photo for Assistant::ask(): its path on this machine, as IntakeRouter::ask passes it; empty without one. @return list<string> */
     public static function paramPhotoPath(Intake $intake): array
     {
+        return array_values(self::paramPhotos($intake));
+    }
+
+    /**
+     * The photos the designer looks at with their meaning (role => path on this machine, in the order of PART_ROLES): the up to three of
+     * the tool page of a part (`answer.part_photos`, kept with the intake like its other photo for 30 days), else the one of the router.
+     *
+     * @return array<string, string>
+     */
+    public static function paramPhotos(Intake $intake): array
+    {
+        $disk = Storage::disk(IntakeService::DISK);
+        $own = [];
+        foreach (self::PART_ROLES as $role) {
+            $rel = (string) ($intake->answer['part_photos'][$role] ?? '');
+            if ($rel !== '' && $intake->photos_pruned_at === null && $disk->exists($rel)) {
+                $own[$role] = $disk->path($rel);
+            }
+        }
+        if ($own !== []) {
+            return $own;
+        }
         $rel = self::paramPhoto($intake);
 
-        return $rel === null ? [] : [Storage::disk(IntakeService::DISK)->path($rel)];
+        return $rel === null ? [] : ['photo' => $disk->path($rel)];
     }
 
     /**
@@ -318,16 +343,30 @@ final class IntakeDesign
      * "Navrhnout díl": the AI designer is started by the visitor's own press and the intake becomes a design like the free
      * one (`answer.design.by = param`). Returns null when it was started, else the reason.
      *
-     * @param  array<int|string, string>  $answers  the answers to the questions of the router, by the number of the question
+     * @param  array<int|string, string|int|float>  $answers  the answers to the questions of the router, by the number of the question; from the tool page of a part the dimensions by their keys
+     * @param  string  $by  `param` (the home page's button) | `part` (the tool page of a part, docs/AV.md round 2: the photos go with the run and are deleted after it)
      */
-    public function startParam(Intake $intake, array $answers, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): ?string
+    public function startParam(Intake $intake, array $answers, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false, string $by = 'param'): ?string
     {
         if ($reason = $this->paramRefusal($intake, $ip, $session, $user, $pay)) {
             return $reason;
         }
+        // the run's own copies of the part's photos: the job deletes them when the part is made, the intake keeps its own for 30 days
+        $copies = [];
+        if ($by === 'part') {
+            $disk = Storage::disk(IntakeService::DISK);
+            foreach (self::PART_ROLES as $role) {
+                $rel = (string) ($intake->answer['part_photos'][$role] ?? '');
+                if ($rel !== '' && $disk->exists($rel)) {
+                    $copies[$role] = 'photos/parts/'.Str::uuid().'.jpg';
+                    $disk->copy($rel, $copies[$role]);
+                }
+            }
+        }
         try {
-            $generation = $this->generations->fromIntakeScad($intake->token, (string) $intake->text, $answers, (string) $intake->locale, $ip, $session, $user, $pay);
+            $generation = $this->generations->fromIntakeScad($intake->token, (string) $intake->text, $answers, (string) $intake->locale, $ip, $session, $user, $pay, $copies);
         } catch (QuotaExceeded $e) {
+            Storage::disk(IntakeService::DISK)->delete(array_values($copies));
             $this->last = $e;
 
             return $e->reason;
@@ -340,9 +379,9 @@ final class IntakeDesign
             'tool_key' => null,
             'wants_shape' => false,
             'summary' => IntakeRouter::sentence('ai_designer.summary', $intake->locale),
-            'answer' => ['design' => ['generation' => $generation->token, 'by' => 'param', 'from' => 'text', 'answers' => $answers, 'paid' => (float) $generation->paid_credit, 'at' => now()->toIso8601String(), 'was' => $was]] + $answer,
+            'answer' => ['design' => ['generation' => $generation->token, 'by' => $by, 'from' => $copies !== [] ? 'photo' : 'text', 'answers' => $answers, 'paid' => (float) $generation->paid_credit, 'at' => now()->toIso8601String(), 'was' => $was]] + $answer,
         ])->save();
-        Track::event('intake_designed', $intake, ['code' => 'param', 'kind' => 'scad', 'from' => (string) $was['route']]);
+        Track::event('intake_designed', $intake, ['code' => $by, 'kind' => 'scad', 'from' => (string) $was['route']]);
 
         return null;
     }
@@ -381,7 +420,8 @@ final class IntakeDesign
     public static function wanted(Intake $intake): bool
     {
         if ($intake->route === Intake::ROUTE_TOOL) {
-            return (float) $intake->confidence < self::directConfidence();
+            // the part's page keeps its dimensions (round 2): a doubt about it is never turned into the generator's free shape
+            return $intake->tool_key !== 'part' && (float) $intake->confidence < self::directConfidence();
         }
         if ($intake->route !== Intake::ROUTE_HUMAN || ! empty($intake->answer['failed'])) {
             return false;

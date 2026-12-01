@@ -62,6 +62,12 @@ final class VisionDescriber
                 .'A person in the background, far behind the two, does not count as a second person only when they are clearly a passer-by; when in doubt about a second person use "several_people". '
                 .'A collar, a leash, a toy, grass or furniture are fine. One whole animal and one whole person, each on the ground, sitting or standing, is ok.';
         }
+        if ($want === 'part') {
+            // the tool page of a technical part (docs/AV.md, round 2): the part, the place it belongs to or the part beside a ruler. A machine,
+            // a tool, a hand or a ruler in the frame belong to such a photo, so "no clear single subject" is no reason here
+            $system .= ' This photo is for a TECHNICAL PART (a spare part, a gear, a bracket, a cap): the part itself, the machine or place it belongs to, or the part next to a ruler. '
+                .'A machine, a device, a tool, a hand, a workbench or a ruler in the picture are fine and are NOT a reason to refuse; do NOT use "no clear single subject" for this photo. Refuse only for the content rules.';
+        }
         if ($want === 'figure' && $view === 'front') {
             // a whole figure is made of what the photo shows: of a photo to the waist the generator invents the legs, and
             // of a bust's photo comes a stranger's body (15 Nov 2026). Such a photo is sent back with the advice to make

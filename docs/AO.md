@@ -347,6 +347,15 @@ Společné kusy navrhla session 3 v commitu 19dfe46c: třídy v `app.css`, `reso
   začíná pod hlavičkou na 113 px.
 - Nové texty: `lang/src/layout_order.json` má teď 8 klíčů.
 
+### 5.4 Cena před řezem (1. 12. 2026, docs/AN.md §27)
+
+- Čekající zakázka s cenou předem (`state.quote`) se chová jako nařezaná: karta ceny s „Cena je konečná…“, krabice
+  s placením a lišta dole s částkou jsou na stránce hned; lišta „Spočítat cenu“ (`#farm-price-bar`) se neukazuje.
+- Změna volby: cena a částka v liště zešednou (`opacity-50`), stránka se neposune, za chvíli nová cena s prstencem;
+  platba mezitím nic neodešle.
+- Po zaplacení přišpendlený model zůstává; během řezu stav „Zaplaceno. Připravujeme tisk…“, pak průběh jako dosud.
+- Ověřeno bezhlavým Chromem na 390 a 1280 px (bez vodorovného posuvu, `data-pin` drží).
+
 ## 6. Host s e-mailem účtu v jiné měně (29. 11. 2026)
 
 Účet má jednu měnu, daná první řádkou účtu (`users.currency`, `CreditTransaction::booted`). Host, který na pokladně napsal

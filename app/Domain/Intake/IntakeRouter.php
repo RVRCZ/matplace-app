@@ -80,11 +80,29 @@ final class IntakeRouter
         'sign' => ['takes' => 'a name or a short text, up to three lines; no photo', 'makes' => 'a sign, a name tag or a label with the text in relief', 'when' => 'words only: a door sign, a name tag, a label for a desk or a shelf', 'size' => [4, 80], 'colors' => 2, 'input' => 'text'],
         'text' => ['takes' => 'a word or a name; no photo', 'makes' => 'standing 3D letters for a shelf, a desk or a shop window', 'when' => 'a word or a name that stands on its own (HOME, LOVE, a name)', 'size' => [4, 80], 'colors' => 2, 'input' => 'text'],
         'cutter' => ['takes' => 'a drawing, a logo or a simple outline', 'makes' => 'a cookie cutter following the outline of the picture', 'when' => 'a cookie cutter, baking, the outline of a drawing', 'size' => [30, 150], 'colors' => 1],
+        // the AI designer's own page (docs/AV.md, round 2): offered only while the designer is on (self::tools()); its size is the widest side of the part
+        'part' => ['takes' => 'a photo or words of a technical part with dimensions: a gear, a bracket, a cap, a spacer, an adapter, a spare part, something that has to fit', 'makes' => 'the part as a parametric 3D model with exact dimensions, a slider for every size', 'when' => 'a thing that has to fit or work: a spare part, a gear, a holder or a bracket for a specific thing, a spacer, a cap, an adapter, a part with dimensions, a thread or a tolerance; also when the wish is only the photo of a broken part', 'size' => [5, 400], 'colors' => 1],
         // (docs/AN.md §25) its size is the edge of one bead; the beads and the letters on them are two colours
         'beads' => ['takes' => 'a name or a short word, up to 16 characters; no photo', 'makes' => 'letter beads to thread on a string: one bead for every letter of the name (cubes, balls, hearts or stars), the letters raised in a second colour', 'when' => 'beads with letters, a name made of beads, a bracelet or a necklace of letter beads', 'size' => [8, 14], 'colors' => 2, 'input' => 'text'],
         // (docs/P.md §13) its size is the head's circumference; params.kind names the decoration
         'headband' => ['takes' => 'the decoration wanted and, when known, the circumference of the head or the age; no photo', 'makes' => 'a headband sized to the head with a decoration on top: devil horns, cat ears, bunny ears, reindeer antlers, a crown, a halo or a unicorn (a horn and ears); the band and the decoration can be two colours', 'when' => 'a headband, horns or ears to wear on the head, a costume for St Nicholas, a carnival, Halloween or a Christmas party; params.kind = horns, cat, bunny, antlers, crown, halo or unicorn; params.size_mm = the circumference of the head in mm, only when it is said', 'size' => [440, 640], 'colors' => 2, 'input' => 'text'],
     ];
+
+    /**
+     * The tools as they are offered now: the AI designer's page (`part`) only while the designer is on (the owner's switch, OpenSCAD and
+     * the model are there), so the router never sends anybody to a page that says it is unavailable.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function tools(): array
+    {
+        $tools = self::TOOLS;
+        if (! IntakeDesign::paramEnabled()) {
+            unset($tools['part']);
+        }
+
+        return $tools;
+    }
 
     /**
      * The tools that take decorations (docs/AR.md): a photo sent to one of them with the wish "a relief of it" is laid
@@ -246,7 +264,7 @@ final class IntakeRouter
     public static function decide(array $answer, bool $hasPhoto, string $locale): array
     {
         $route = is_string($answer['route'] ?? null) && in_array($answer['route'], self::ROUTES, true) ? $answer['route'] : Intake::ROUTE_HUMAN;
-        $tool = is_string($answer['tool_key'] ?? null) && isset(self::TOOLS[$answer['tool_key']]) ? $answer['tool_key'] : null;
+        $tool = is_string($answer['tool_key'] ?? null) && isset(self::tools()[$answer['tool_key']]) ? $answer['tool_key'] : null;
         $confidence = is_numeric($answer['confidence'] ?? null) ? max(0.0, min(1.0, (float) $answer['confidence'])) : 0.0;
         $params = self::params(is_array($answer['params'] ?? null) ? $answer['params'] : [], $tool);
         if (! $hasPhoto) {
@@ -320,6 +338,10 @@ final class IntakeRouter
         $t = mb_strtolower(trim((string) $text));
         foreach (self::WORDS as $target => $pattern) {
             if ($t !== '' && preg_match($pattern, $t)) {
+                // the words of a technical part lead to the designer's page while it is on (round 2), else to a person as before
+                if ($target === Intake::ROUTE_HUMAN && self::partOn()) {
+                    $target = 'part';
+                }
                 $route = in_array($target, [Intake::ROUTE_HUMAN, Intake::ROUTE_SHAPE], true) ? $target : Intake::ROUTE_TOOL;
                 // "a medal with a relief from a photo": the words name a tool that takes decorations and a relief as well
                 $decor = in_array($target, self::DECORATED, true) && preg_match(self::WORDS['relief'], $t) ? ['decor' => 'photo'] : [];
@@ -407,7 +429,7 @@ final class IntakeRouter
         $how = 'kind';
         foreach ($alternatives as $candidate) {
             // a bust or a pet without a photo makes no sense; everything else does
-            if (is_string($candidate) && isset(self::TOOLS[$candidate]) && ($hasPhoto || ! in_array($candidate, ['figure', 'pet'], true))) {
+            if (is_string($candidate) && isset(self::tools()[$candidate]) && ($hasPhoto || ! in_array($candidate, ['figure', 'pet'], true))) {
                 $tool = $candidate;
                 $how = 'alternatives';
                 break;
@@ -416,7 +438,7 @@ final class IntakeRouter
         if ($tool === null) {
             $t = mb_strtolower(trim((string) $text));
             foreach (self::WORDS as $target => $pattern) {
-                if ($t !== '' && isset(self::TOOLS[$target]) && preg_match($pattern, $t) && ($hasPhoto || ! in_array($target, ['figure', 'pet'], true))) {
+                if ($t !== '' && isset(self::tools()[$target]) && preg_match($pattern, $t) && ($hasPhoto || ! in_array($target, ['figure', 'pet'], true))) {
                     $tool = $target;
                     $how = 'words';
                     break;
@@ -471,7 +493,7 @@ final class IntakeRouter
             return $text;
         }
         $lang = Locales::supported($lang) ? $lang : Locales::DEFAULT;
-        $keys = array_keys(self::TOOLS);
+        $keys = array_keys(self::tools());
         usort($keys, fn ($a, $b) => strlen($b) <=> strlen($a));
         $alt = implode('|', array_map(fn ($k) => preg_quote($k, '/'), $keys));
         $name = fn (string $key): string => Lang::has('tools.'.$key.'.title', $lang) ? (string) __('tools.'.$key.'.title', [], $lang) : $key;
@@ -490,7 +512,7 @@ final class IntakeRouter
                 }
                 $key = strtolower($m[5] ?? '');
 
-                return isset(self::TOOLS[$key]) ? $name($key) : $m[0];
+                return isset(self::tools()[$key]) ? $name($key) : $m[0];
             },
             $text
         );
@@ -563,7 +585,7 @@ final class IntakeRouter
     {
         $out = [];
         foreach ($raw as $key) {
-            if (is_string($key) && isset(self::TOOLS[$key]) && $key !== $tool && ! in_array($key, $out, true)) {
+            if (is_string($key) && isset(self::tools()[$key]) && $key !== $tool && ! in_array($key, $out, true)) {
                 $out[] = $key;
             }
         }
@@ -582,14 +604,16 @@ final class IntakeRouter
             'Routes:',
             '- `tool`: one of our ready tools makes it right away, with a preview and a price within a minute. Name it in `tool_key` and fill `params`. The tools are listed between <tools> and </tools> as: key | public name (cs / en / es) | takes | makes | when to choose it | main size range in mm | filament colours at most.',
             '- `shape`: a three-dimensional thing no tool has a template for: a statuette of an animal that is not the visitor\'s pet, a toy, a mascot, a vehicle, a building, a decoration, something to wear, any object described in words. No person is asked: a 3D generator makes a first free design of it from the words (and from the photo, when it shows the thing itself), the visitor sees it in 3D at once, changes it in words, sets the size and the colour, sees the price and orders or downloads it. Fill `prompt_en` and `alternatives` (the tools that would make a flat version of it).',
-            '- `human`: only parts with dimensions, tolerances, threads, "so that it fits", a holder or a bracket for a specific thing, a spare part, anything technical that has to fit exactly (a free design cannot keep dimensions), and words that describe no thing at all.',
+            self::partOn()
+                ? '- `human`: only words that describe no thing at all, and wishes nothing here can make; even for those prefer `tool` `part` with a low confidence when a technical part could be meant. A part with dimensions, tolerances, threads, "so that it fits", a holder or a bracket for a specific thing, a spare part, a gear, a spacer, a cap, an adapter, anything technical that has to fit exactly is NOT `human` and NOT `shape` (a free design cannot keep dimensions): it is `tool` `part`, where an AI designer makes it as a parametric model with exact dimensions and a slider for each. A photo of a broken or missing part with no words is `part` too.'
+                : '- `human`: only parts with dimensions, tolerances, threads, "so that it fits", a holder or a bracket for a specific thing, a spare part, anything technical that has to fit exactly (a free design cannot keep dimensions), and words that describe no thing at all.',
             '- `file`: only when the visitor says they have a 3D file (STL, 3MF, STEP, OBJ) and asks for nothing else.',
             '',
             'The main rule: a picture is never a person\'s job. A photo, a drawing, a painting, a logo, a well-known motif, a known character, a poster, a child\'s picture → the nearest tool for a picture, always. A flat motif: coaster, filament_art (a picture for the wall), charm (keys, a bag), earrings, sign. A photo whose picture should stand out by thickness or by light: relief (on a medal, a key ring, a Christmas ornament or a coaster it is that tool with `params.decor` = "photo"). A portrait of a person: figure (a 3D bust or figure) or papel (a flat cut-out panel). An animal: pet. When two tools would do, choose the one the words point to, name the other ones in `alternatives` (up to three, the best first) and ask a question. When you are not sure between tools, still choose a tool and ask; a low confidence is no reason for a person.',
             '',
             'What a tool takes is all it takes. Never promise the customer, and never ask them for, an input that the chosen tool\'s `takes` does not list: do not ask for a photo for a tool that takes no photo, do not promise a relief of a photo on a thing whose tool takes no photo (a cake topper, a sign, standing letters, a map). A medal, a key ring, a Christmas ornament and a coaster DO take a photo as a decoration: when the wish is a relief of a photo on one of them ("a medal with a relief from a photo", "an ornament with our dog\'s face in relief"), choose that tool (medallion, charm, ornament, coaster), set `params.decor` to "photo" and say it honestly in `summary`: the photo becomes a relief in one colour on the front of the thing, how well a face reads depends on the photo and on the size, and the preview shows it before anything is ordered; a name or a year from the words goes on the back (`params.text`). When no photo is attached, choose that tool all the same and say that the photo is added on the tool\'s page, in its step "Zdobení" / "Decoration" / "Decoración". When the wish asks for a combination no single tool makes (a cake topper with a relief from a photo: the topper tool takes no photo), a picture is still not a person\'s job: choose the tool for the main thing, say plainly in `summary` what that tool makes and what it does not ("a cake topper with a name and a number; a relief of a photo on it is not something we can make"), put the tools that DO take the photo into `alternatives` (for a photo: relief, coaster, charm, filament_art, as the catalogue says) and name the best of them in `summary` by its public name. Ask only questions the chosen tool can use.',
             '',
-            'Rules of thumb: a face or a person → figure; an animal → pet; a drawing, a logo, a child\'s picture or a name meant to hang on keys or a bag → charm; a name with a cake → topper; the name of a place → map; a medal, winners, places → medallion; a Christmas tree ornament, a bauble, a gift tag for the tree → ornament; a coaster → coaster; a picture for the wall, a painting, a poster → filament_art; a photo as a relief or a lithophane → relief; earrings → earrings; a door sign, a name tag, a label → sign; a word standing on its own → text; a cookie cutter → cutter; a name made of letter beads → beads; a headband with horns, ears, antlers or a crown → headband. The photo says what is there, the words say what is to be made of it: a photo of a dog with "a keychain from this" is charm, not pet. A person\'s face without any words is figure (kind bust). An animal without words is pet. A well-known painting without words is filament_art.',
+            'Rules of thumb: a face or a person → figure; an animal → pet; a drawing, a logo, a child\'s picture or a name meant to hang on keys or a bag → charm; a name with a cake → topper; the name of a place → map; a medal, winners, places → medallion; a Christmas tree ornament, a bauble, a gift tag for the tree → ornament; a coaster → coaster; a picture for the wall, a painting, a poster → filament_art; a photo as a relief or a lithophane → relief; earrings → earrings; a door sign, a name tag, a label → sign; a word standing on its own → text; a cookie cutter → cutter; a name made of letter beads → beads; a headband with horns, ears, antlers or a crown → headband'.(self::partOn() ? '; a technical part, a spare part, a gear, a bracket, a spacer, a cap, an adapter, something that has to fit → part' : '').'. The photo says what is there, the words say what is to be made of it: a photo of a dog with "a keychain from this" is charm, not pet. A person\'s face without any words is figure (kind bust). An animal without words is pet. A well-known painting without words is filament_art.',
             '',
             'Parameters: `size_mm` is the main size the tool asks for (the height for figure and pet, the letter height for sign and text, the width for the rest), inside the tool\'s range, converted from centimetres; null when not said. `colors`: colour names in English as the visitor named them, at most the tool\'s count. `copies`: how many pieces, null when not said. `text`: a name or an inscription to put on the thing, at most 24 characters, null otherwise. `place`: the place of a map, as a map names it (the dictionary form: "Olomouc" for "mapa Olomouce", "Praha" for "mapu Prahy"), with the street and the number when an address was given; null when no place is named ("a map of our town"). `kind`: bust or figure for figure, realistic, miniature or cartoon for pet, the decoration for headband (horns, cat, bunny, antlers, crown, halo, unicorn); null otherwise. `decor`: "photo" when the attached photo should become a relief laid on a medal, a key ring, a Christmas ornament or a coaster (medallion, charm, ornament, coaster) instead of flat areas of filament colours; null otherwise. `text2`: a second line when the wish has one (a surname, a date, a year, a dedication), null otherwise. `number`: a number that stands on its own (the age on a cake topper, the place 1, 2 or 3 on a medal), as digits, null otherwise. `shape`: the outline the visitor named, one of circle, square, rect, oval, heart, star, hex, shield, cloud, bone, house; null when none was named. The tool\'s page opens with these values filled in and the preview drawn, so fill every one the words give and invent none.',
             '',
@@ -605,11 +629,17 @@ final class IntakeRouter
         return implode("\n", $lines);
     }
 
+    /** The AI designer's page is on offer, so a technical part goes there and not to a person. */
+    private static function partOn(): bool
+    {
+        return isset(self::tools()['part']);
+    }
+
     /** The material: the language, the catalogue of tools with their public names, whether a photo came, the words. */
     public static function user(Intake $intake, bool $reroute = false): string
     {
         $lines = ['<lang>'.$intake->locale.'</lang>', '', '<tools>'];
-        foreach (self::TOOLS as $key => $tool) {
+        foreach (self::tools() as $key => $tool) {
             $names = implode(' / ', array_map(fn ($l) => (string) __('tools.'.$key.'.title', [], $l), Locales::SUPPORTED));
             $lines[] = implode(' | ', [$key, $names, $tool['takes'], $tool['makes'], $tool['when'], $tool['size'][0].'–'.$tool['size'][1].' mm', $tool['colors']]);
         }

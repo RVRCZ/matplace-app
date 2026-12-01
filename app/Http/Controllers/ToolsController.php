@@ -142,6 +142,19 @@ class ToolsController extends Controller
         ]);
     }
 
+    /**
+     * A technical part from up to three photos and a sentence (docs/AV.md, round 2): the page of the bust in the shape of the AI designer.
+     * It says it is unavailable while the designer is off (the owner's switch, OpenSCAD, the model).
+     */
+    public function part(MaterialCatalog $materials, ConverterChain $converters): View
+    {
+        return view('tools.part', [
+            'config' => ConfigController::payload($materials, $converters),
+            'available' => \App\Domain\Intake\IntakeDesign::paramEnabled(),
+            'freeGuest' => \App\Domain\Intake\IntakeDesign::settings()['free_guest'],
+        ]);
+    }
+
     /** A pet figurine from a photo: the figure tool again, with the looks and the bases of an animal. */
     public function pet(GenerationService $generation, MaterialCatalog $materials, ConverterChain $converters): View
     {
