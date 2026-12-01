@@ -3194,5 +3194,14 @@
     "farm.admin.individual_todo": "Doručení se domlouvá individuálně. Ozvěte se zákazníkovi (tel. :phone, e-mail :email), domluvte odběr nebo dodání a potom tisk spusťte.",
     "figure.generating.button": "Generuji…",
     "farm.order.sign_in_register": "Přihlásit se nebo zaregistrovat",
-    "farm.order.signin_needed": "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce."
+    "farm.order.signin_needed": "Nejste přihlášeni (přihlášení mohlo vypršet). Přihlaste se prosím tlačítkem níže, vrátíte se k této zakázce.",
+    "farm.order.price_final": "Cena je konečná. Po zaplacení model připravíme k tisku a tisk se spustí sám.",
+    "farm.order.step_material_hint_quote": "Vyberte barvu a nastavení tisku. Cena se mění hned podle vaší volby; zatím nic neplatíte.",
+    "farm.order.quote_failed_credit": "Model se nepodařilo připravit k tisku, peníze jsou zpět ve vašem kreditu.",
+    "farm.order.quote_failed_card": "Model se nepodařilo připravit k tisku, peníze vracíme na vaši kartu.",
+    "farm.order.preparing_paid": "Zaplaceno. Připravujeme tisk, obvykle to trvá do minuty, pak se tisk spustí sám.",
+    "farm.admin.quote.title": "Cena předem a po řezu",
+    "farm.admin.quote.line": "Slíbená a zaplacená cena tisku :quoted, cena po řezu :sliced (:diff).",
+    "farm.admin.quote.hold": "Řez vyšel o víc než :percent % a :czk Kč dráž, než zákazník zaplatil. Schvalte (tiskne se za zaplacenou cenu), nebo zakázku zrušte (peníze se vrátí).",
+    "farm.order.supports_auto": "kde budou potřeba"
 }

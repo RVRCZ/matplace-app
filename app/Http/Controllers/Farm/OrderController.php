@@ -702,7 +702,8 @@ class OrderController extends Controller
         $this->authorizeOrder($request, $order);
         // the price asked for on this page is on it now: the same mark the calculator leaves with its exact price, once
         // per model and only for its owner (the funnel's "saw the exact price", docs/AN.md §26)
-        if (OrderService::sliceOnDemand() && $order->status === FarmOrder::STATUS_SLICED && $order->paid_at === null && $order->modelFile) {
+        // … or priced before the slice, at once (docs/AN.md §27)
+        if (OrderService::sliceOnDemand() && (($order->status === FarmOrder::STATUS_SLICED && $order->paid_at === null) || OrderService::quoting($order)) && $order->modelFile) {
             Track::outcome('price_shown', $order->modelFile, array_filter(['kind' => 'order', 'tool' => $order->modelFile->origin === 'tool' ? $order->modelFile->kind() : null]));
         }
 
@@ -755,7 +756,8 @@ class OrderController extends Controller
             'part_slots' => ['nullable', 'array', 'max:16'], 'part_slots.*' => ['nullable', 'integer'],
         ]);
         try {
-            $first = $order->status === FarmOrder::STATUS_SLICED ? FarmPrinterSlot::find((int) $data['slot']) : null;
+            $quoting = OrderService::quoting($order);
+            $first = $order->status === FarmOrder::STATUS_SLICED || $quoting ? FarmPrinterSlot::find((int) $data['slot']) : null;
             $offer = $first ? $this->orders->machineFor($order, $first, array_merge(array_values((array) ($data['change_slots'] ?? [])), array_values((array) ($data['part_slots'] ?? [])))) : null;
         } catch (FarmRefusal $e) {
             return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);   // spools of two machines, say
@@ -769,7 +771,8 @@ class OrderController extends Controller
             || $this->shipping->price($data['delivery'], $country, $this->shipping->parcelGrams($order), $currency) === null))) {
             return response()->json(['error' => 'delivery_country', 'message' => __('farm.refuse.delivery_country')], 422);
         }
-        $price = $this->orders->priceFor($order, $offer['printer'], $data['delivery'], $offer['color']->material, $country, $currency);
+        $price = $quoting ? $this->orders->quoteFor($order, $offer['printer'], $data['delivery'], $offer['color']->material, $country, $currency)
+            : $this->orders->priceFor($order, $offer['printer'], $data['delivery'], $offer['color']->material, $country, $currency);
 
         return response()->json(['price' => $price, 'total' => $price['total'], 'currency' => $currency]);
     }
@@ -1122,6 +1125,13 @@ class OrderController extends Controller
         if ($order->status === FarmOrder::STATUS_SLICED && $order->paid_at === null && ($order->promo_code_id || isset($order->price['discount']))) {
             $this->orders->reprice($order);
         }
+        // priced before the slice (docs/AN.md §27): the waiting order's estimate and price as the page shows them now (the
+        // customer's currency, a code applied or expired, the farm's rates)
+        $quoting = OrderService::quoting($order);
+        if ($quoting) {
+            $order->forceFill(['currency' => $currency]);
+            $this->orders->applyQuote($order);
+        }
         $job = $order->latestJob();
         $check = (array) $order->check;
         // a design that must print on one plate takes only machines that change spools (an operator feeds one at a time)
@@ -1151,7 +1161,7 @@ class OrderController extends Controller
         // availableSlots): a second spool short of that for a part says so (`short_for`), and the page greys it in that part's row
         $needs = collect($order->partPlates())->filter(fn (array $p) => (float) ($p['grams'] ?? 0) > 0)->mapWithKeys(fn (array $p) => [(string) $p['part'] => (float) $p['grams'] * 1.05 + 5]);
         $colors = $choosing
-            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $required, $currency, $multi, $admin, $place, $where, $positions, $needs): array {
+            ? $this->orders->availableColors($order, $required)->map(function ($r) use ($order, $sliced, $quoting, $required, $currency, $multi, $admin, $place, $where, $positions, $needs): array {
                 // the spools of this colour that could print the order, this entry's own first: the admin's "Farm U #3 · ACE 3"
                 $places = $r['spools']->map($place)->unique()->values()->all();
 
@@ -1160,8 +1170,10 @@ class OrderController extends Controller
                     // the page shows one tile per colour, its kinds of plastic as a switch inside: the colours of one tile share this key
                     'group' => Str::lower($r['color']->displayName()).'|'.(string) $r['color']->material->finish,
                     'enough' => $r['enough'],
-                    // the price for this colour's machine and kind once sliced; before that the page estimates it from these rates
-                    'price' => $price = $sliced ? $this->orders->priceFor($order, $r['printer'], Shipping::PICKUP, $r['color']->material, null, $currency) : null, 'total' => $price['total'] ?? null,
+                    // the price for this colour's machine and kind once sliced, or before the slice from the estimate (binding,
+                    // docs/AN.md §27); without either the page estimates a big model's from these rates
+                    'price' => $price = $sliced ? $this->orders->priceFor($order, $r['printer'], Shipping::PICKUP, $r['color']->material, null, $currency)
+                        : ($quoting ? $this->orders->quoteFor($order, $r['printer'], Shipping::PICKUP, $r['color']->material, null, $currency) : null), 'total' => $price['total'] ?? null,
                     'rates' => ['price_per_gram' => (float) $r['color']->material->price_per_gram, 'density' => (float) ($r['color']->material->density ?: 1.24),
                         'hourly_rate' => (float) ($r['printer']->hourly_rate ?? $this->settings->get('hourly_rate')), 'time_factor' => (float) ($r['printer']->time_factor ?: 1), 'weight_factor' => (float) ($r['printer']->weight_factor ?: 1)],
                     'starts_now' => $r['printer']->readyForAutoStart() && ! $this->settings->get('require_approval') && ! FarmState::holds($order),
@@ -1185,8 +1197,9 @@ class OrderController extends Controller
                                     'short_for' => $needs->filter(fn (float $g) => $s->availableGrams() < $g)->keys()->values()->all()] + $where($s))->values()->all()]
                             + ($admin ? ['code' => $place($f), 'printer_code' => $f->printer->shortCode()] : []))
                         ->values()->all() : [],
-                    // the time, the weight and the price on the page were computed for this colour's machine and kind
-                    'sliced' => $r['printer']->id === $order->farm_printer_id && $r['color']->material->id === $order->farm_material_id
+                    // the time, the weight and the price on the page were computed for this colour's machine and kind (before the
+                    // slice every colour has its own price, nothing to recalculate)
+                    'sliced' => $quoting || $r['printer']->id === $order->farm_printer_id && $r['color']->material->id === $order->farm_material_id
                         && ($order->farm_color_id === null || $order->farm_color_id === $r['color']->id),
                 ] + ($admin ? ['code' => $places[0] ?? null, 'codes' => $places] : []);
             })
@@ -1268,12 +1281,16 @@ class OrderController extends Controller
             'max_colors' => $order->printer?->colorLimit() ?? ColorLimit::farm(),
             'colors_over' => $choosing ? $this->colorsOver($order) : null,
             'status' => $order->status,
-            'status_text' => $order->statusText(),
+            // priced before the slice the order is ready to be ordered, not waiting for anything (docs/AN.md §27)
+            'status_text' => $quoting ? __('farm.status.sliced') : $order->statusText(),
             // a big model (docs/AL.md §11): sliced only on the customer's word, the page estimates the price until then
             'big' => (bool) $order->big_model,
             // no slice before the customer's word (farm.slice_on_demand, docs/AN.md §26): a small waiting order shows the
             // choices and one button, and a changed choice makes the price out of date until it is recalculated
             'on_demand' => OrderService::sliceOnDemand(),
+            // … and priced from an estimate before that, binding (docs/AN.md §27): the page shows the price at once, a changed
+            // choice is priced again without a slice, and the order is paid from here
+            'quote' => $quoting,
             // a tool's design, not paid yet: the way back to the tool with this design open ("Upravit tvar a rozměry")
             'tool_url' => $order->paid_at === null && ! $order->designer_model_id && $order->modelFile ? (UploadController::toolOf($order->modelFile)['url'] ?? null) : null,
             // … and its model grouped by piece (ToolsApiController::paramPieces, what the calculation paints by): until the
@@ -1286,13 +1303,13 @@ class OrderController extends Controller
             'choosing' => $choosing,
             'slice_minutes' => $order->big_model ? BigModel::minutes($order->slice_estimate_s) : null,
             'slice_run' => (int) $order->slice_run,
-            'estimate' => $this->estimateFor($order),
+            'estimate' => $quoting ? null : $this->estimateFor($order),
             'stage' => $stage = $this->stageOf($order),
             'stage_step' => $stage ? (array_search($stage, self::STAGES, true) ?: 0) + 1 : null,
             'stage_total' => count(self::STAGES),
             'error' => $order->error,
             // a stopped print waits for the operator with the money held: the texts of a failure ("we gave the credit back") would not be true
-            'error_text' => $order->error && ! $order->isStopped() ? CardRefunds::errorText($order, $this->errorDataFor($order, $check)) : null,
+            'error_text' => $order->error && ! $order->isStopped() ? trim(CardRefunds::errorText($order, $this->errorDataFor($order, $check)).' '.$this->quoteRefundText($order)) : null,
             // the print stopped and the farm's operator decides what next (docs/AL.md §25): the sentence the page says instead of times
             'stopped' => $order->isStopped() ? __('farm.order.stopped_note') : null,
             // money sent back to the card for this order (what the bank has confirmed giving back)
@@ -1338,7 +1355,7 @@ class OrderController extends Controller
             // the discount code field of the page (null while the codes are switched off: the page has no field at all)
             'promo' => $this->promoState($order),
             // what delivery is on offer and for how much, while it can still be chosen
-            'shipping' => $order->status === FarmOrder::STATUS_SLICED ? $this->shipping->offer($order, $currency) : null,
+            'shipping' => $order->status === FarmOrder::STATUS_SLICED || $quoting ? $this->shipping->offer($order, $currency) : null,
             // a delivery to agree: the contact the operator will use, so the customer sees it is the right one
             'destination' => $order->isParcel() ? $this->destinationText($order)
                 : ($order->isIndividual() && $order->paid_at !== null ? __('farm.delivery.individual_contact', ['contact' => implode(', ', array_filter([$order->shipping_address['phone'] ?? null, $order->shipping_address['email'] ?? $order->user?->email]))]) : null),
@@ -1380,6 +1397,19 @@ class OrderController extends Controller
             'can_cancel' => $order->cancellableByCustomer(),
             'final' => in_array($order->status, [FarmOrder::STATUS_HANDED_OVER, FarmOrder::STATUS_CANCELLED], true),
         ];
+    }
+
+    /**
+     * A price paid before the slice whose slice then failed (the model could not be prepared): the money went back by
+     * itself (OrderFlow::fail gives it back, to the card when it came from one), and the page says so.
+     */
+    private function quoteRefundText(FarmOrder $order): string
+    {
+        if ($order->status !== FarmOrder::STATUS_FAILED || $order->paid_at === null || $order->queued_at !== null || ! isset($order->price['quote'])) {
+            return '';
+        }
+
+        return __(app(CardRefunds::class)->goesToCard($order) ? 'farm.order.quote_failed_card' : 'farm.order.quote_failed_credit');
     }
 
     /**

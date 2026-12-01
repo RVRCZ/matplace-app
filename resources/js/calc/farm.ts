@@ -58,6 +58,8 @@ interface FarmState {
     big?: boolean; choosing?: boolean; slice_minutes?: number | null; slice_run?: number; estimate?: EstimateCfg | null;
     /** nothing is sliced before the customer's word (docs/AN.md §26): a small waiting order has one button, a changed choice makes the price out of date; `face_down` = shown turned over, motif up */
     on_demand?: boolean; face_down?: boolean; tool_url?: string | null;
+    /** priced before the slice, binding (docs/AN.md §27): the waiting order shows its price at once and is paid from there */
+    quote?: boolean;
     /** a tool's design whose coloured parts lie in one body: its model grouped by piece, for the preview before the parts are prepared */
     pieces_url?: string | null;
     quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; plate_layout: number[]; plate_now: number | null;
@@ -375,7 +377,8 @@ export function bootFarmOrder(): void {
     const otherSlots = (): { change_slots: (number | null)[]; part_slots: Record<string, number | null> | undefined } => ({ change_slots: changes, part_slots: resolved().part_slots });
     // …and the slice it was asked for: after "Přepočítat cenu" the same colour and delivery have another price (found on
     // production 14 Nov 2026: four pieces showed the price of two, 150 Kč, while the order held 260 Kč)
-    const quoteKey = (): string => `${resolved().slot}|${delivery}|${country}|${JSON.stringify(otherSlots())}|${state.slice_run ?? 0}|${state.status}|${state.promo?.code ?? ''}`;
+    // … and, priced before the slice, the price of the choices (a changed choice is priced again without a slice)
+    const quoteKey = (): string => `${resolved().slot}|${delivery}|${country}|${JSON.stringify(otherSlots())}|${state.slice_run ?? 0}|${state.status}|${state.promo?.code ?? ''}|${state.total ?? ''}`;
     const askQuote = async (): Promise<void> => {
         const key = quoteKey();
         if (!kind() || picked === null || quoted?.key === key || quoting === key) return;
@@ -452,6 +455,25 @@ export function bootFarmOrder(): void {
     // with the slice on the customer's word (docs/AN.md §26) the price on the page is then out of date: greyed, said so,
     // and nothing can be paid until it is recalculated. With the switch off the page behaves as it did
     const stalePrice = (): boolean => !!state.on_demand && state.status === 'sliced' && choicesChanged();
+    // priced before the slice (docs/AN.md §27): the waiting order has its price and is paid like a sliced one
+    const priced = (): boolean => state.status === 'sliced' || (state.status === 'awaiting_choices' && !!state.quote);
+    // … a changed choice is priced again by the server without a slice, a moment after the last change; meanwhile the
+    // price is greyed and nothing is paid for choices the price is not for yet
+    const requoting = (): boolean => !!state.quote && state.status === 'awaiting_choices' && choicesChanged();
+    let requoteTimer = 0;
+    let requoteSent = '';
+    const requote = (): void => {
+        window.clearTimeout(requoteTimer);
+        requoteTimer = window.setTimeout(async () => {
+            const key = JSON.stringify(wanted);
+            if (!requoting() || requoteSent === key) return;
+            requoteSent = key;
+            const r = await post(cfg.routes.reslice, { ...wanted, slot: resolved().slot, ...otherSlots() });
+            requoteSent = '';
+            if (r.ok) { state = r.json as unknown as FarmState; quoted = null; render(); return; }
+            const err = $('farm-error')!; err.textContent = String(r.json.message ?? ''); show(err, true); revealIfHidden(err);
+        }, 350);
+    };
     // the parts of the design printed apart or together: a preset like the others, the order is sliced again
     $('farm-by-parts')?.addEventListener('change', (e) => { wanted.by_parts = (e.target as HTMLInputElement).checked; render(); });
     // the "advanced" numbers and choices: what the fields hold, only the filled ones (a select is a word, an input a number)
@@ -494,11 +516,11 @@ export function bootFarmOrder(): void {
     };
     // the price of the print alone (with VAT and the designer's share, without delivery): the big number of the page.
     // Before payment the picked colour's (or the delivery quote's, the country may change the VAT), after it the order's
-    const priceNow = (): Price | null => (state.status === 'sliced' && ((kind() && quoted?.key === quoteKey() ? quoted.price : null) ?? state.colors.find((x) => x.slot === picked)?.price)) || state.price;
+    const priceNow = (): Price | null => (priced() && ((kind() && quoted?.key === quoteKey() ? quoted.price : null) ?? state.colors.find((x) => x.slot === picked)?.price)) || state.price;
     const printPrice = (): number | null => printOnly(priceNow());
     // the small line under it: what the delivery chosen costs (before payment), or what it cost (after) – order_price.ts
     const shippingLine = (): string => {
-        const open = state.status === 'sliced';
+        const open = priced();
         return shippingText(open ? delivery : state.delivery, open ? (kind() && quoted?.key === quoteKey() ? quoted.price : null) : state.price, open, tr, money);
     };
 
@@ -571,6 +593,7 @@ export function bootFarmOrder(): void {
     const payBlocker = (): { el: HTMLElement | null; text: string } | null => {
         // a choice changed after the price was computed: the price is out of date, recalculated first (stalePrice)
         if (stalePrice()) return { el: $('farm-reslice'), text: tr('farm.order.price_stale_pay') };
+        if (requoting()) return { el: null, text: '' };   // the price of the new choices is on its way
         if (picked === null) return { el: $('farm-material'), text: tr('farm.order.bar.pick_color') };
         if (state.colors.find((c) => c.slot === picked)?.sliced === false) return { el: $('farm-recolor'), text: tr('farm.order.recolor_first') };
         if (noMachine()) return { el: $('farm-material'), text: tr('farm.order.colors_no_machine') };
@@ -1147,7 +1170,7 @@ export function bootFarmOrder(): void {
     const renderSliceColors = (working: boolean): void => {
         const box = $('farm-slice-colors');
         if (!box) return;
-        const open = !state.number && (working || state.status === 'sliced');
+        const open = !state.number && (working || priced());
         const tags = open ? summaryTags() : null;
         show(box, !!tags);
         if (!tags) return;
@@ -1288,7 +1311,9 @@ export function bootFarmOrder(): void {
         // change of the choices starts it over
         const awaiting = s.status === 'awaiting_choices';
         const restartable = working && !!s.big && !s.number;
-        $('farm-status')!.textContent = (working && s.stage ? tr(`farm.stage.${s.stage}`) : s.status_text) + (working && s.big_model ? ` ${s.big_model}` : '');
+        // paid and being prepared (a price paid before the slice, or another spool's machine): no "working out the price"
+        $('farm-status')!.textContent = working && s.number ? tr('farm.order.preparing_paid')
+            : (working && s.stage ? tr(`farm.stage.${s.stage}`) : s.status_text) + (working && s.big_model ? ` ${s.big_model}` : '');
         // what is happening right now, as a step of the whole preparation
         const step = working && s.stage_step ? s.stage_step : 0;
         show($('farm-progress'), step > 0);
@@ -1328,10 +1353,14 @@ export function bootFarmOrder(): void {
         show($('farm-result'), resultShown);
         // … and a price that a changed choice made out of date is greyed the same way, with the sentence above it
         const outdated = stalePrice();
-        $('farm-result')?.classList.toggle('opacity-50', stale || outdated);
+        // … and so is a price before the slice while the new choices are being priced (docs/AN.md §27)
+        const repricing = requoting();
+        if (repricing) requote();
+        $('farm-result')?.classList.toggle('opacity-50', stale || outdated || repricing);
+        show($('farm-price-final'), !!s.quote && awaiting);
         show($('farm-stale-note'), outdated);
         // a small order waiting for the customer's word: what the button does, and that nothing is ordered or paid by it
-        show($('farm-await-note'), awaiting && !s.big);
+        show($('farm-await-note'), awaiting && !s.big && !s.quote);
         if (!stale) show($('farm-total-line'), false);   // filled below once the delivery on offer is known (sliced)
         if (hasResult) {
             const print = printPrice();
@@ -1359,11 +1388,12 @@ export function bootFarmOrder(): void {
             const tlDispatch = $('farm-tl-dispatch-text');
             if (tlDispatch) tlDispatch.textContent = timelineDispatch(s, tr) ?? tlDispatch.dataset.rule ?? '';
             const tlDelivery = $('farm-tl-delivery');
-            const chosen = s.status === 'sliced' ? delivery : s.delivery;
+            const chosen = priced() ? delivery : s.delivery;
             if (tlDelivery) tlDelivery.textContent = tr(chosen === 'pickup' ? 'farm.order.tl.pickup' : chosen === 'individual' ? 'farm.order.tl.individual' : chosen ? 'farm.order.tl.parcel' : 'farm.order.tl.none');
             show($('farm-tl-dispatch'), !LOCAL.includes(chosen ?? ''));
             $('farm-grams')!.textContent = `${s.grams} g${s.meters ? ` · ${s.meters} m` : ''}`;
-            $('farm-supports')!.textContent = tr(s.supports ? 'farm.order.supports_yes' : s.supports_mode === 'off' ? 'farm.order.supports_off' : 'farm.order.supports_no');
+            // before the slice nobody knows yet whether the slicer props the model: "where needed", not "none needed"
+            $('farm-supports')!.textContent = tr(s.supports ? 'farm.order.supports_yes' : s.supports_mode === 'off' ? 'farm.order.supports_off' : s.quote && s.status === 'awaiting_choices' ? 'farm.order.supports_auto' : 'farm.order.supports_no');
         }
 
         // presets stay editable until the order is paid; a failed check can be retried with other units
@@ -1420,10 +1450,12 @@ export function bootFarmOrder(): void {
         if (reslice) { reslice.classList.toggle('btn-primary', outdated); reslice.classList.toggle('btn-secondary', !outdated); }
         // an order waiting for the choices: one button starts the computation for the colour and the settings above. A big
         // model's says how long it takes (docs/AL.md §11); a small one's that nothing is ordered or paid by it (docs/AN.md §26)
-        show($('farm-slice-box'), awaiting);
+        // priced before the slice there is nothing to ask for: the price is on the page and the order is paid (docs/AN.md §27)
+        const asking = awaiting && !s.quote;
+        show($('farm-slice-box'), asking);
         const priceBar = $('farm-price-bar');
-        if (priceBar) priceBar.hidden = !awaiting;
-        if (awaiting) {
+        if (priceBar) priceBar.hidden = !asking;
+        if (asking) {
             const start = $<HTMLButtonElement>('farm-slice-start');
             if (start && start.dataset.label === undefined) {
                 start.disabled = picked === null || noMachine() || !s.colors.length;
@@ -1432,20 +1464,21 @@ export function bootFarmOrder(): void {
             $('farm-slice-hint')!.textContent = s.big ? tr('farm.order.slice_start_hint', { n: s.slice_minutes ?? 1 }) : tr('farm.order.price_start_hint');
         }
 
-        payShown = s.status === 'sliced' || (working && payShown);
+        // … never for a paid order being prepared (sliced after its payment): it has nothing left to pay
+        payShown = priced() || (working && payShown && !s.number);
         show($('farm-pay'), payShown);
         const payForm = $('farm-pay');
-        if (payForm) { payForm.inert = payShown && s.status !== 'sliced'; payForm.classList.toggle('opacity-50', payForm.inert); }
+        if (payForm) { payForm.inert = payShown && !priced(); payForm.classList.toggle('opacity-50', payForm.inert); }
         // the bar at the bottom: while the payment box is on the page (components/action-bar, hidden by the attribute)
         const bar = $('farm-bar');
         if (bar) bar.hidden = !payShown;
         if (!payShown) say('');
-        $('farm-bar-total')?.classList.toggle('opacity-50', !!payForm?.inert || outdated);
+        $('farm-bar-total')?.classList.toggle('opacity-50', !!payForm?.inert || outdated || repricing);
         if (payForm?.inert) $('farm-pay-btn')?.setAttribute('aria-disabled', 'true');
         show($('farm-material'), !!s.choosing);
-        if (s.choosing && s.status !== 'sliced') renderColors();
+        if (s.choosing && !priced()) renderColors();
         renderEstimate(awaiting, working);   // after the colours: the picked colour's kind and machine set the rates
-        if (s.status === 'sliced') {
+        if (priced()) {
             renderColors();
             renderSummary();
             renderDelivery();
@@ -1509,7 +1542,7 @@ export function bootFarmOrder(): void {
             say(refused !== '' ? refused : again && !hinting ? '' : payBlocker()?.text ?? '', hinting || refused !== '');
             // under the button: the card takes a little more than the shortfall (rounding, or the gateway's floor), the rest stays as credit
             const payNote = $('farm-pay-note');
-            const guestFree = !!cfg.guest && s.status === 'sliced' && total() !== null && total()! <= 0.005;
+            const guestFree = !!cfg.guest && priced() && total() !== null && total()! <= 0.005;
             show($('farm-signin'), guestFree || signinNeeded);
             if (payNote) {
                 // a guest's order with nothing to pay has no card to confirm it: it needs an account (the server refuses it as well)
@@ -1584,7 +1617,7 @@ export function bootFarmOrder(): void {
         // a paid parcel: where it goes, and the link to follow it once it has left
         const dest = $('farm-destination');
         if (dest) {
-            dest.innerHTML = s.destination && s.status !== 'sliced'
+            dest.innerHTML = s.destination && !priced()
                 ? `${esc(tr('farm.delivery.to'))} ${esc(s.destination)}${s.tracking_url ? ` · <a class="font-semibold text-action-dark underline" target="_blank" rel="noopener" href="${esc(s.tracking_url)}">${esc(tr('farm.delivery.track'))}</a>` : ''}`
                 : '';
             show(dest, dest.innerHTML !== '');
@@ -1770,7 +1803,7 @@ export function bootFarmOrder(): void {
         if (!promoBox || !state.promo) return;
         const input = $<HTMLInputElement>('farm-promo-code')!;
         const code = state.promo.code;
-        const open = state.status === 'sliced' && state.promo.editable;
+        const open = priced() && state.promo.editable;
         show(promoBox, open || !!code);
         input.disabled = !open || !!code;
         if (code && document.activeElement !== input) input.value = code;

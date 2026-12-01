@@ -3194,5 +3194,14 @@
     "farm.admin.individual_todo": "La entrega se acuerda individualmente. Contacte al cliente (tel. :phone, e-mail :email), acuerde la recogida o la entrega y después inicie la impresión.",
     "figure.generating.button": "Generando…",
     "farm.order.sign_in_register": "Iniciar sesión o registrarse",
-    "farm.order.signin_needed": "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido."
+    "farm.order.signin_needed": "No ha iniciado sesión (la sesión puede haber caducado). Inicie sesión con el botón de abajo y volverá a este pedido.",
+    "farm.order.price_final": "El precio es definitivo. Tras el pago preparamos el modelo para imprimir y la impresión empieza sola.",
+    "farm.order.step_material_hint_quote": "Elija el color y los ajustes de impresión. El precio cambia al instante según su elección; todavía no paga nada.",
+    "farm.order.quote_failed_credit": "No se pudo preparar el modelo para imprimir; el dinero ha vuelto a su crédito.",
+    "farm.order.quote_failed_card": "No se pudo preparar el modelo para imprimir; devolvemos el dinero a su tarjeta.",
+    "farm.order.preparing_paid": "Pagado. Estamos preparando la impresión, suele tardar menos de un minuto y luego empieza sola.",
+    "farm.admin.quote.title": "Precio por adelantado y tras el laminado",
+    "farm.admin.quote.line": "Precio de impresión prometido y pagado :quoted, tras el laminado :sliced (:diff).",
+    "farm.admin.quote.hold": "El laminado salió más de un :percent % y :czk CZK más caro de lo que pagó el cliente. Apruébelo (se imprime por el precio pagado) o cancele el pedido (se devuelve el dinero).",
+    "farm.order.supports_auto": "donde hagan falta"
 }

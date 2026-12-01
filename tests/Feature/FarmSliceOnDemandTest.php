@@ -41,7 +41,8 @@ final class FarmSliceOnDemandTest extends TestCase
         Mail::fake();
         $this->seed(FarmSeeder::class);
         $this->user = User::factory()->create(['email' => 'customer@example.com']);
-        config(['farm.slice_on_demand' => true]);
+        // the button "Spočítat cenu" and payment after the slice: the price before the slice off (FarmQuoteFlowTest has it on)
+        config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => false]);
     }
 
     private function upload(float $size = 20.0): string

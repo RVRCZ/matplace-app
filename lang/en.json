@@ -3194,5 +3194,14 @@
     "farm.admin.individual_todo": "The delivery is arranged individually. Get in touch with the customer (phone :phone, e-mail :email), agree on a pickup or a delivery, then start the print.",
     "figure.generating.button": "Generating…",
     "farm.order.sign_in_register": "Sign in or register",
-    "farm.order.signin_needed": "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order."
+    "farm.order.signin_needed": "You are not signed in (the session may have run out). Please sign in with the button below, you will come back to this order.",
+    "farm.order.price_final": "The price is final. Once paid, we prepare the model for printing and the print starts by itself.",
+    "farm.order.step_material_hint_quote": "Pick the colour and the print settings. The price follows your choice at once; nothing to pay yet.",
+    "farm.order.quote_failed_credit": "The model could not be prepared for printing; the money is back in your credit.",
+    "farm.order.quote_failed_card": "The model could not be prepared for printing; the money goes back to your card.",
+    "farm.order.preparing_paid": "Paid. We are preparing the print, it usually takes under a minute, then the print starts by itself.",
+    "farm.admin.quote.title": "Price in advance and after the slice",
+    "farm.admin.quote.line": "Print price promised and paid :quoted, after the slice :sliced (:diff).",
+    "farm.admin.quote.hold": "The slice came out over :percent % and :czk CZK dearer than the customer paid. Approve it (it prints for the price paid) or cancel the order (the money goes back).",
+    "farm.order.supports_auto": "where needed"
 }
