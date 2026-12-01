@@ -181,11 +181,12 @@ class FarmOrder extends Model
     /**
      * A paid order stays paid (out of the queue) until the operator lets it go: every order when the farm asks for
      * approvals, and one whose delivery is to be agreed until the operator has started it. So does one whose slice after
-     * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it.
+     * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it; a giant
+     * statue always does (the material is bought for it).
      */
     public function waitsForOperator(bool $requireApproval): bool
     {
-        return $requireApproval || (($this->isIndividual() || isset($this->price['hold'])) && $this->approved_at === null);
+        return $requireApproval || (($this->isIndividual() || $this->isGiant() || isset($this->price['hold'])) && $this->approved_at === null);
     }
 
     public function getRouteKeyName(): string
