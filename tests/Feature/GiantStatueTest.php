@@ -125,6 +125,8 @@ final class GiantStatueTest extends TestCase
         foreach (['cs' => '/tools/giant', 'en' => '/en/tools/giant', 'es' => '/es/tools/giant'] as $lang => $path) {
             app()->setLocale($lang);
             $page = $this->get($path)->assertOk()->assertSee(__('tools.giant.title'))->assertSee(__('giant.lead'))->assertSee('data-module="giant"', false)->assertSee('window.MP_GIANT', false)
+                // the shared upload helper needs its routes on this page too (a file could not be uploaded without them, 1 Dec 2026)
+                ->assertSee('window.MP_ROUTES', false)->assertSee('uploads: '.json_encode(route('api.uploads.store')), false)
                 ->assertSee('giant-drop', false)->assertSee(__('giant.way.photo'))->assertSee(__('giant.way.file'))->assertSee(__('giant.way.mine'))->assertSee('giant-price-amount', false)
                 ->assertSee('data-bar-price', false);
             $this->assertDoesNotMatchRegularExpression('/>\s*(giant|tools|toolpage|param)\.[a-z_.]+\s*</', $page->getContent(), $lang);

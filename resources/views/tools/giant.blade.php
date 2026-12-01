@@ -24,6 +24,8 @@
 
 @push('head')
 <script>
+    {{-- the shared upload helper (resources/js/calc/api.ts) reads its routes from here, as on the edit tools; without it "Soubor" failed with "uploads" undefined (Roman, 1 Dec 2026) --}}
+    window.MP_ROUTES = { home: @json(route('home')), uploads: @json(route('api.uploads.store')), files: @json(url('/api/files')) };
     window.MP_GIANT = { plan: @json(route('api.giant.plan')), mine: @json(route('api.giant.mine')), cut: @json(route('api.giant.cut')), later: @json(route('api.giant.later')), quote: @json(url('/api/giant')),
         generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')), maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }},
         register: @json(auth()->guest() && \Illuminate\Support\Facades\Route::has('register') ? route('register') : null), generator: @json($generator),
