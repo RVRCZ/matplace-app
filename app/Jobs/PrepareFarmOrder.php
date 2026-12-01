@@ -9,6 +9,7 @@ use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PlateLayout;
 use App\Domain\Farm\PrintProfile;
 use App\Domain\Farm\PrintSettings;
+use App\Domain\Farm\Shipping;
 use App\Domain\Farm\TestPrintService;
 use App\Domain\Farm\TimelapseGcode;
 use App\Domain\Farm\TowerGcode;
@@ -650,9 +651,13 @@ class PrepareFarmOrder implements ShouldQueue
             // re-sliced for the chosen spool after payment, or sliced for the first time after a price paid before the
             // slice (docs/AN.md §27): the price stays what the customer paid
             $held = isset($order->price['quote']) && $clock->measure('price', fn () => $this->holdForPrice($order, $printer, $orders));
+            $letterHeld = $this->holdForLetter($order);
             $order->fill(['stage' => null])->save();
             $flow->move($order, FarmOrder::STATUS_SLICED, 'system');
             $flow->move($order, FarmOrder::STATUS_PAID, 'system');
+            if ($letterHeld) {
+                $flow->letterHeld($order);   // paid with a letter it does not fit: the operator sends it as a parcel or cancels it
+            }
             if ($held) {
                 $flow->priceHeld($order);   // much dearer than promised: the operator approves or cancels it
             } elseif (! $order->waitsForOperator((bool) $settings->get('require_approval'))) {
@@ -688,6 +693,28 @@ class PrepareFarmOrder implements ShouldQueue
             'note' => 'sliced at '.$real.' against '.$quoted.' paid'.($hold ? ': held for the operator' : '')]);
 
         return $hold;
+    }
+
+    /**
+     * Paid with a letter (Shipping::LETTER) by the estimate and the slice says the print does not fit one: the order is held
+     * for the operator (`price.hold_letter`) unless they have let it go already. A slice that fits again takes the mark off.
+     */
+    private function holdForLetter(FarmOrder $order): bool
+    {
+        if (! $order->isLetter()) {
+            return false;
+        }
+        $price = (array) $order->price;
+        unset($price['hold_letter']);
+        $shipping = app(Shipping::class);
+        $held = $order->approved_at === null && ! $shipping->letterFits($order);
+        if ($held) {
+            $price['hold_letter'] = ['grams' => $shipping->letterGrams($order)];
+            $order->events()->create(['from' => $order->status, 'to' => $order->status, 'actor' => 'system', 'note' => 'letter: does not fit any more ('.$price['hold_letter']['grams'].' g with the envelope): held for the operator']);
+        }
+        $order->price = $price;
+
+        return $held;
     }
 
     /**

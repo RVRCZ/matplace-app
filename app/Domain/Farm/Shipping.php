@@ -26,6 +26,16 @@ final class Shipping
      */
     public const INDIVIDUAL = 'individual';
 
+    /**
+     * "Dopisem do schránky" (Roman, 1 Dec 2026): an ordinary letter without tracking, only within Czechia and only for a print
+     * that fits one (letterFits: grams, sides and pieces, never the tool's name). Its price and limits are the setting `letter`.
+     * Nothing is announced to a carrier: the operator prints the address, posts it and says it was sent.
+     */
+    public const LETTER = 'letter';
+
+    /** where a letter goes */
+    public const LETTER_COUNTRY = 'CZ';
+
     /** the ways without a parcel: nothing to weigh, no country, nothing to pay for the delivery itself */
     public const LOCAL = [self::PICKUP, self::INDIVIDUAL];
 
@@ -37,7 +47,7 @@ final class Shipping
     /** @return list<string> the kinds of delivery the farm offers right now (admin's setting) */
     public function modes(): array
     {
-        return array_values(array_intersect([self::POINT, self::HOME, self::PICKUP, self::INDIVIDUAL], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
+        return array_values(array_intersect([self::POINT, self::HOME, self::LETTER, self::PICKUP, self::INDIVIDUAL], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
     }
 
     /** No parcel: picked up in person, or handed over the way agreed with the operator. */
@@ -73,6 +83,71 @@ final class Shipping
         return (int) (ceil($grams / $step) * $step);
     }
 
+    /** @return array{CZK: float, EUR: float, max_g: float, packaging_g: float, thickness_mm: float, mid_mm: float, long_mm: float, max_copies: int} the admin's numbers over the defaults of config/farm.php */
+    public function letter(): array
+    {
+        return array_merge((array) config('farm.settings.letter'), (array) $this->settings->get('letter'));
+    }
+
+    /**
+     * What a letter with this order weighs, in grams: the pieces and the envelope; 0 = not known yet. A plate of several
+     * filaments counts the purge and the tower in its grams, which stay here: the pieces never weigh more than their solid
+     * volume, so that is the cap there. (Not with one filament: a mesh with a wrong volume must not make a print lighter.)
+     */
+    public function letterGrams(FarmOrder $order): float
+    {
+        $grams = (float) ($order->actual_grams ?: $order->est_grams);
+        if ($grams <= 0) {
+            return 0.0;
+        }
+        $several = (int) ($order->slice_result['changes'] ?? 0) > 0 || count(array_filter((array) ($order->slice_result['filament_grams'] ?? []))) > 1;
+        $volume = (float) $order->modelFile?->volume_mm3 * ((float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1)) ** 3;
+        $density = (float) $order->material?->density;
+        if ($several && $volume > 0 && $density > 0) {
+            $grams = min($grams, $volume / 1000 * $density * max(1, (int) $order->copies));
+        }
+
+        return round($grams + (float) $this->letter()['packaging_g'], 1);
+    }
+
+    /**
+     * The print fits an ordinary letter: light enough with the envelope, every piece thin enough and inside the envelope, and
+     * the pieces fit beside or on one another. Judged by the numbers of the order – after the slice the sliced ones, before
+     * it the estimate and the model's box. Parts printed on plates of their own are not judged (several loose bodies of
+     * unknown sizes); parts that print together on one plate are one piece.
+     */
+    public function letterFits(FarmOrder $order): bool
+    {
+        $copies = max(1, (int) $order->copies);
+        $l = $this->letter();
+        if ($copies > (int) $l['max_copies'] || $order->isIndividual() || ($order->isByParts() && ! $order->onePlate() && ! $order->modelFile?->onePlateRequired())) {
+            return false;
+        }
+        $grams = $this->letterGrams($order);
+        if ($grams <= 0 || $grams > (float) $l['max_g']) {
+            return false;
+        }
+        $scale = (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1);
+        $box = $order->check['piece_dims'] ?? $order->check['dims'] ?? null;
+        $sides = is_array($box) ? [(float) ($box['x'] ?? 0), (float) ($box['y'] ?? 0), (float) ($box['z'] ?? 0)]
+            : array_map(fn (string $k) => (float) ($order->modelFile?->bbox[$k] ?? 0) * $scale, ['x', 'y', 'z']);
+        sort($sides);
+        [$thin, $mid, $long] = $sides;
+        if ($thin <= 0 || $thin > (float) $l['thickness_mm'] || $mid > (float) $l['mid_mm'] || $long > (float) $l['long_mm']) {
+            return false;
+        }
+        // several pieces: beside one another in the envelope, and on one another while the letter stays thin
+        $grid = fn (float $a, float $b): int => (int) floor((float) $l['mid_mm'] / $a) * (int) floor((float) $l['long_mm'] / $b);
+
+        return max($grid($mid, $long), $grid($long, $mid)) * (int) floor((float) $l['thickness_mm'] / $thin) >= $copies;
+    }
+
+    /** The letter can be chosen for this order: the farm offers it, and the print fits one. (The country is price()'s.) */
+    public function letterOffered(FarmOrder $order): bool
+    {
+        return in_array(self::LETTER, $this->modes(), true) && $this->letterFits($order);
+    }
+
     /** One piece is longer than a parcel may be: it cannot be sent (only picked up in person, when that is offered). */
     public function tooBig(FarmOrder $order): bool
     {
@@ -94,8 +169,12 @@ final class Shipping
         if (self::isLocal($delivery)) {
             return new Money(0, $currency);
         }
-        $kind = self::KINDS[$delivery] ?? null;
         $country = strtoupper((string) $country);
+        // one price, whatever it weighs: whether the print fits a letter at all is letterFits()
+        if ($delivery === self::LETTER) {
+            return $country === self::LETTER_COUNTRY && isset($this->letter()[$currency]) ? new Money((float) $this->letter()[$currency], $currency) : null;
+        }
+        $kind = self::KINDS[$delivery] ?? null;
         $zone = $this->zoneOf($country);
         if ($kind === null || $zone === null) {
             return null;
@@ -122,21 +201,23 @@ final class Shipping
      * Everything the order page needs to offer delivery: per country its name, the price of each kind (null = not
      * offered) and what the pickup point picker may show there.
      *
-     * @return array{weight_g: int, too_big: bool, modes: list<string>, countries: array<string, array{name: string, point: ?float, home: ?float, vendors: list<array<string, string>>}>}
+     * @return array{weight_g: int, too_big: bool, modes: list<string>, countries: array<string, array{name: string, point: ?float, home: ?float, letter: ?float, vendors: list<array<string, string>>}>}
      */
     public function offer(FarmOrder $order, string $currency): array
     {
         $grams = $this->parcelGrams($order);
         $tooBig = $this->tooBig($order);
         $modes = $this->modes();
+        $letterFits = $this->letterOffered($order);
         $countries = [];
         foreach (Countries::names($this->countries()) as $code => $name) {
             $point = $tooBig || ! in_array(self::POINT, $modes, true) ? null : $this->price(self::POINT, $code, $grams, $currency)?->amount;
             $home = $tooBig || ! in_array(self::HOME, $modes, true) ? null : $this->price(self::HOME, $code, $grams, $currency)?->amount;
-            if ($point === null && $home === null) {
+            $letter = $letterFits ? $this->price(self::LETTER, $code, $grams, $currency)?->amount : null;
+            if ($point === null && $home === null && $letter === null) {
                 continue;
             }
-            $countries[$code] = ['name' => $name, 'point' => $point, 'home' => $home, 'vendors' => $point !== null ? $this->vendors($code) : []];
+            $countries[$code] = ['name' => $name, 'point' => $point, 'home' => $home, 'letter' => $letter, 'vendors' => $point !== null ? $this->vendors($code) : []];
         }
 
         return ['weight_g' => $grams, 'too_big' => $tooBig, 'modes' => $modes, 'countries' => $countries];
@@ -179,7 +260,7 @@ final class Shipping
      * @param  array<string, mixed>  $input  the customer's form: name, phone, country, street, city, zip, point{id, name, country, carrier_id}
      * @return array<string, mixed>|null null for pickup in person
      *
-     * @throws FarmRefusal delivery | delivery_too_big | delivery_country | delivery_point | delivery_address | delivery_contact
+     * @throws FarmRefusal delivery | delivery_too_big | delivery_letter | delivery_country | delivery_point | delivery_address | delivery_contact
      */
     public function destination(string $delivery, array $input, FarmOrder $order, string $currency): ?array
     {
@@ -202,6 +283,9 @@ final class Shipping
         if ($this->tooBig($order)) {
             throw new FarmRefusal('delivery_too_big');
         }
+        if ($delivery === self::LETTER && ! $this->letterFits($order)) {
+            throw new FarmRefusal('delivery_letter');
+        }
         $country = strtoupper(trim((string) ($input['country'] ?? '')));
         if ($this->price($delivery, $country, $this->parcelGrams($order), $currency) === null) {
             throw new FarmRefusal('delivery_country');
@@ -212,6 +296,14 @@ final class Shipping
             throw new FarmRefusal('delivery_address');
         }
 
+        if ($delivery === self::LETTER) {
+            $address = array_map(fn ($k) => trim((string) ($input[$k] ?? '')), ['street' => 'street', 'city' => 'city', 'zip' => 'zip']);
+            if (in_array('', $address, true)) {
+                throw new FarmRefusal('delivery_address');   // nobody calls: the phone may stay empty
+            }
+
+            return ['name' => $name, 'phone' => $phone, 'country' => $country] + $address;
+        }
         if ($delivery === self::HOME) {
             $address = array_map(fn ($k) => trim((string) ($input[$k] ?? '')), ['street' => 'street', 'city' => 'city', 'zip' => 'zip']);
             // the courier calls before coming: no phone, no delivery

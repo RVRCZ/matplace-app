@@ -142,7 +142,7 @@ class FarmOrder extends Model
     /** The status in words, as the customer reads it: a finished print that leaves as a parcel is not "waiting for handover". */
     public function statusText(): string
     {
-        return __('farm.status.'.($this->status === self::STATUS_DONE && $this->isParcel() ? 'done_parcel' : $this->status));
+        return __('farm.status.'.($this->status === self::STATUS_DONE && ($this->isParcel() || $this->isLetter()) ? 'done_parcel' : $this->status));
     }
 
     /** A giant statue: its parts print as small orders of their own (pieces()), this one only says how far they are. */
@@ -174,6 +174,12 @@ class FarmOrder extends Model
         return in_array($this->delivery, ['packeta_point', 'packeta_home'], true);
     }
 
+    /** "Dopisem do schránky": an ordinary letter, no carrier and no tracking (Shipping::LETTER). */
+    public function isLetter(): bool
+    {
+        return $this->delivery === 'letter';
+    }
+
     /** "Domluvit individuálně": the operator agrees on the handover with the customer (Shipping::INDIVIDUAL). */
     public function isIndividual(): bool
     {
@@ -183,12 +189,13 @@ class FarmOrder extends Model
     /**
      * A paid order stays paid (out of the queue) until the operator lets it go: every order when the farm asks for
      * approvals, and one whose delivery is to be agreed until the operator has started it. So does one whose slice after
-     * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it; a giant
-     * statue always does (the material is bought for it).
+     * the payment came out much dearer than the price paid (`price.hold`, docs/AN.md §27) until the operator approves it,
+     * and one paid with a letter that the slice showed not to fit one (`price.hold_letter`); a giant statue always does
+     * (the material is bought for it).
      */
     public function waitsForOperator(bool $requireApproval): bool
     {
-        return $requireApproval || (($this->isIndividual() || $this->isGiant() || isset($this->price['hold'])) && $this->approved_at === null);
+        return $requireApproval || (($this->isIndividual() || $this->isGiant() || isset($this->price['hold']) || isset($this->price['hold_letter'])) && $this->approved_at === null);
     }
 
     public function getRouteKeyName(): string

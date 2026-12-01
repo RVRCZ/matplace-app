@@ -635,6 +635,12 @@ class FarmCatalogController extends Controller
             'qualities' => ['required', 'json'],
             'strengths' => ['required', 'json'],
             'statue_prices' => ['nullable', 'json', $this->pairsRule('Pevné ceny sošek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo [].')],
+            'letter_return' => ['nullable', 'string', 'max:200'],
+            'letter' => ['nullable', 'array:CZK,EUR,max_g,packaging_g,thickness_mm,mid_mm,long_mm,max_copies'],
+            'letter.CZK' => ['required_with:letter', 'numeric', 'min:0', 'max:1000'], 'letter.EUR' => ['required_with:letter', 'numeric', 'min:0', 'max:100'],
+            'letter.max_g' => ['required_with:letter', 'numeric', 'min:1', 'max:1000'], 'letter.packaging_g' => ['required_with:letter', 'numeric', 'min:0', 'max:500'],
+            'letter.thickness_mm' => ['required_with:letter', 'numeric', 'min:1', 'max:50'], 'letter.mid_mm' => ['required_with:letter', 'numeric', 'min:10', 'max:400'],
+            'letter.long_mm' => ['required_with:letter', 'numeric', 'min:10', 'max:500'], 'letter.max_copies' => ['required_with:letter', 'integer', 'min:1', 'max:50'],
             'charm_prices' => ['nullable', 'json', $this->pairsRule('Pásma klíčenek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo prázdné pole.', true)],
             // the home page's router (docs/AN.md §22): an empty date takes the Christmas line off the page
             'christmas_deadline' => ['nullable', 'date_format:Y-m-d'],
@@ -672,6 +678,17 @@ class FarmCatalogController extends Controller
         } else {
             unset($data['charm_prices']);
         }
+        // the letter: an older form without the boxes keeps the numbers and the address
+        if ($request->has('letter_return')) {
+            $data['letter_return'] = (string) ($data['letter_return'] ?? '');
+        } else {
+            unset($data['letter_return']);
+        }
+        if (isset($data['letter'])) {
+            $data['letter'] = array_map('floatval', $data['letter']);
+        } else {
+            unset($data['letter']);
+        }
         $data['require_approval'] = $request->boolean('require_approval');
         $data['auto_reprint_start'] = $request->boolean('auto_reprint_start');
         $data['marketplace'] = $request->boolean('marketplace');
@@ -704,7 +721,7 @@ class FarmCatalogController extends Controller
         foreach (OrderFlow::ADMIN_KINDS as $kind) {
             $data['notify_'.$kind] = $request->boolean('notify_'.$kind);
         }
-        $data['delivery_modes'] = array_values(array_intersect(['packeta_point', 'packeta_home', 'pickup', 'individual'], (array) $request->input('delivery_modes', []))) ?: ['packeta_point', 'packeta_home'];
+        $data['delivery_modes'] = array_values(array_intersect(['packeta_point', 'packeta_home', 'letter', 'pickup', 'individual'], (array) $request->input('delivery_modes', []))) ?: ['packeta_point', 'packeta_home'];
         foreach ($data as $key => $value) {
             $settings->set($key, $value);
         }

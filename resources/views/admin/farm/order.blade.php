@@ -265,6 +265,35 @@
             </form>
         @endif
 
+        {{-- an ordinary letter (Shipping::LETTER): no carrier, so the address to print and one button once it was posted; and the
+             way out when it does not go into an envelope: a parcel to the same address, the farm bears the difference --}}
+        @if($order->isLetter() && $order->paid_at && ! $order->shipped_at && ! in_array($order->status, ['handed_over', 'cancelled', 'failed'], true))
+            <section class="rounded-2xl border {{ isset($order->price['hold_letter']) ? 'border-amber-300 bg-amber-50' : 'border-line bg-action-soft' }} p-4 text-sm" id="farm-letter">
+                <h2 class="font-bold">{{ __('farm.admin.letter.title') }}</h2>
+                @php($to = (array) $order->shipping_address)
+                <p class="mt-1">{{ $to['name'] ?? '' }}<br>{{ $to['street'] ?? '' }}<br>{{ trim(($to['zip'] ?? '').' '.($to['city'] ?? '')) }}</p>
+                <p class="mt-1 text-xs text-slate-600">{{ __('farm.admin.letter.weight', ['grams' => app(\App\Domain\Farm\Shipping::class)->letterGrams($order)]) }}</p>
+                @if(isset($order->price['hold_letter']))
+                    <p class="mt-2 text-amber-900">{{ __('farm.admin.letter.hold', ['grams' => $order->price['hold_letter']['grams'] ?? '?', 'max' => app(\App\Domain\Farm\Shipping::class)->letter()['max_g']]) }}</p>
+                @endif
+                <a href="{{ route('admin.farm.orders.letter_label', $order) }}" target="_blank" class="btn-secondary mt-3 w-full text-sm">{{ __('farm.admin.letter.label') }}</a>
+                @if($order->status === 'done')
+                    <form method="post" action="{{ route('admin.farm.orders.ship_letter', $order) }}" class="mt-2">@csrf
+                        <button class="btn-primary w-full">{{ __('farm.admin.letter.sent') }}</button>
+                        <p class="mt-2 text-xs text-slate-600">{{ __('farm.admin.letter.sent_hint') }}</p>
+                    </form>
+                @endif
+                <form method="post" action="{{ route('admin.farm.orders.letter_parcel', $order) }}" class="mt-2" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __('farm.admin.letter.parcel_confirm') }}">@csrf
+                    <button class="btn-quiet w-full text-sm">{{ __('farm.admin.letter.parcel') }}</button>
+                </form>
+            </section>
+        @elseif($order->isLetter() && $order->shipped_at)
+            <section class="rounded-2xl border border-line bg-white p-4 text-sm" id="farm-letter">
+                <h2 class="font-bold">{{ __('farm.admin.letter.title') }}</h2>
+                <p class="mt-1">{{ __('farm.admin.letter.was_sent', ['date' => $order->shipped_at->format('j. n. Y H:i')]) }}</p>
+            </section>
+        @endif
+
         {{-- the parcel was lost, came back or a replacement print goes out: a second parcel with the order's numbers (OrderFlow::reship);
              the first one stays in the history below and the customer gets the tracking mail again --}}
         @if($order->status === 'handed_over' && $order->packeta_packet_id)

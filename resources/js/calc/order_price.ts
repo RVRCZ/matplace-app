@@ -34,5 +34,5 @@ export function shippingText(way: string, price: PriceParts | null, open: boolea
     if (way === 'pickup') return tr('farm.order.ship.pickup');
     if (way === 'individual') return tr('farm.order.ship.individual');
     if (!price) return tr('farm.order.ship.counting');
-    return price.shipping > 0 ? tr('farm.order.ship.parcel', { amount: money(price.shipping) }) : tr('farm.order.ship.free');
+    return price.shipping > 0 ? tr(way === 'letter' ? 'farm.order.ship.letter' : 'farm.order.ship.parcel', { amount: money(price.shipping) }) : tr('farm.order.ship.free');
 }
