@@ -103,6 +103,7 @@ class IntakeController extends Controller
             'generator' => $generator->name(),
             'ready' => $generations->enabled(),
             'today' => IntakeDesign::startedToday(),
+            'scadReady' => app(\App\Engines\Scad\ScadRenderer::class)->available(),
             'costCzk' => $cost,
         ]);
     }
@@ -111,13 +112,14 @@ class IntakeController extends Controller
     {
         $data = $request->validate([
             'enabled' => ['nullable', 'boolean'],
+            'param_enabled' => ['nullable', 'boolean'],
             'free_guest' => ['required', 'integer', 'min:0', 'max:1000'],
             'free_user' => ['required', 'integer', 'min:0', 'max:1000'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'per_day' => ['required', 'integer', 'min:0', 'max:5000'],
             'direct_confidence' => ['required', 'numeric', 'min:0', 'max:1'],
         ]);
-        IntakeDesign::save(['enabled' => $request->boolean('enabled')] + $data);
+        IntakeDesign::save(['enabled' => $request->boolean('enabled'), 'param_enabled' => $request->boolean('param_enabled')] + $data);
 
         return redirect()->route('admin.intake.design')->with('status', __('farm.admin.saved'));
     }

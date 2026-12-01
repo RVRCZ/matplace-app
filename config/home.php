@@ -32,7 +32,7 @@ return [
          * is told honestly that there is no further run. `per_day` caps the whole site and day (our cost).
          * `target_mm` is the size of a design whose wish names none.
          */
-        'design' => ['enabled' => false, 'free_guest' => 10, 'free_user' => 10, 'price' => null, 'per_day' => 100, 'direct_confidence' => 0.6, 'target_mm' => 80],
+        'design' => ['enabled' => false, 'param_enabled' => false, 'free_guest' => 10, 'free_user' => 10, 'price' => null, 'per_day' => 100, 'direct_confidence' => 0.6, 'target_mm' => 80],
 
         /*
          * Advertising is held before the model is asked (the model costs money). A hard rule holds on its own: the

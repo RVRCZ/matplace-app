@@ -9,6 +9,8 @@ use App\Domain\Farm\InsufficientCredit;
 use App\Domain\Farm\Wallet;
 use App\Domain\Generation\GenerationService;
 use App\Domain\Generation\QuotaExceeded;
+use App\Engines\Ai\Assistant;
+use App\Engines\Scad\ScadRenderer;
 use App\Engines\Vision\VisionDescriber;
 use App\Models\AnonymousSession;
 use App\Models\FarmSetting;
@@ -84,7 +86,7 @@ final class IntakeDesign
      * The switch, the counts, the price and the confidence a tool opens directly from: the admin's values over the config.
      * `price` is null while no price is set: nothing is sold then.
      *
-     * @return array{enabled: bool, free_guest: int, free_user: int, price: ?float, per_day: int, direct_confidence: float, target_mm: int}
+     * @return array{enabled: bool, param_enabled: bool, free_guest: int, free_user: int, price: ?float, per_day: int, direct_confidence: float, target_mm: int}
      */
     public static function settings(): array
     {
@@ -100,6 +102,8 @@ final class IntakeDesign
 
         return [
             'enabled' => (bool) ($over['enabled'] ?? $defaults['enabled'] ?? false),
+            // the AI designer of technical parts (docs/AV.md): off until the owner has OpenSCAD on the server and switches it on
+            'param_enabled' => (bool) ($over['param_enabled'] ?? $defaults['param_enabled'] ?? false),
             'free_guest' => max(0, (int) ($over['free_guest'] ?? $defaults['free_guest'] ?? 10)),
             'free_user' => max(0, (int) ($over['free_user'] ?? $defaults['free_user'] ?? 10)),
             'price' => is_numeric($price) && (float) $price > 0 ? round((float) $price, 2) : null,
@@ -109,12 +113,13 @@ final class IntakeDesign
         ];
     }
 
-    /** @param  array{enabled?: bool, free_guest?: int, free_user?: int, price?: mixed, per_day?: int, direct_confidence?: float}  $values */
+    /** @param  array{enabled?: bool, param_enabled?: bool, free_guest?: int, free_user?: int, price?: mixed, per_day?: int, direct_confidence?: float}  $values */
     public static function save(array $values): void
     {
         $price = $values['price'] ?? null;
         FarmSetting::updateOrCreate(['key' => self::SETTING], ['value' => [
             'enabled' => (bool) ($values['enabled'] ?? false),
+            'param_enabled' => (bool) ($values['param_enabled'] ?? false),
             'free_guest' => max(0, min(1000, (int) ($values['free_guest'] ?? 10))),
             'free_user' => max(0, min(1000, (int) ($values['free_user'] ?? 10))),
             'price' => is_numeric($price) && (float) $price > 0 ? round((float) $price, 2) : null,
@@ -122,6 +127,12 @@ final class IntakeDesign
             'direct_confidence' => round(max(0.0, min(1.0, (float) ($values['direct_confidence'] ?? IntakeRouter::DIRECT_CONFIDENCE))), 2),
         ]]);
         app()->forgetInstance(FarmSettings::class);
+    }
+
+    /** The AI designer of technical parts is on: the owner's switch, OpenSCAD is here and the model can be asked. */
+    public static function paramEnabled(): bool
+    {
+        return self::settings()['param_enabled'] && app(ScadRenderer::class)->available() && app(Assistant::class)->available();
     }
 
     /** The confidence from which a chosen tool opens without a card. */
@@ -139,8 +150,9 @@ final class IntakeDesign
     /** The runs that count: started by the home page (or a change in words of such a design), not a copy, not failed. */
     private static function runs()
     {
-        return GenerationRequest::whereIn('type', ['image', 'text'])->whereNotNull('description->intake')
-            ->where('engine', 'not like', '%+cache')->where('status', '!=', 'failed');
+        // a technical part (type scad) counts like a design; a render of the same part with the sliders' values does not (it asks no model)
+        return GenerationRequest::whereIn('type', ['image', 'text', 'scad'])->whereNotNull('description->intake')
+            ->where('engine', 'not like', '%+cache')->where('engine', 'not like', '%+params')->where('status', '!=', 'failed');
     }
 
     /** How many free designs the home page started today, for the whole site (paid ones too: the cap is about our cost). */
@@ -259,6 +271,80 @@ final class IntakeDesign
         $reason = self::limit($ip, $session?->id, $user);
 
         return $reason === self::PAY && $pay ? null : $reason;
+    }
+
+    /**
+     * The photo the AI designer of parts may look at: only one of a thing (the router said object or picture), never a person or
+     * an animal, and only while the file is still there (30 days). Relative path on the local disk, else null.
+     */
+    public static function paramPhoto(Intake $intake): ?string
+    {
+        if (! $intake->hasPhoto() || ! in_array($intake->answer['photo'] ?? null, ['object', 'picture'], true)) {
+            return null;
+        }
+        $path = (string) $intake->picturePath();
+
+        return Storage::disk(IntakeService::DISK)->exists($path) ? $path : null;
+    }
+
+    /** The photo for Assistant::ask(): its path on this machine, as IntakeRouter::ask passes it; empty without one. @return list<string> */
+    public static function paramPhotoPath(Intake $intake): array
+    {
+        $rel = self::paramPhoto($intake);
+
+        return $rel === null ? [] : [Storage::disk(IntakeService::DISK)->path($rel)];
+    }
+
+    /**
+     * Why a technical part cannot be designed for this intake now; null when it can. The counts are the free design's own.
+     */
+    public function paramRefusal(Intake $intake, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): ?string
+    {
+        if (! self::paramEnabled()) {
+            return self::OFF;
+        }
+        if (FarmState::isClosed() && ! FarmGate::offered($user)) {
+            return self::CLOSED;
+        }
+        if (self::prompt($intake) === null && self::paramPhoto($intake) === null) {
+            return self::WORDS;
+        }
+        $reason = self::limit($ip, $session?->id, $user);
+
+        return $reason === self::PAY && $pay ? null : $reason;
+    }
+
+    /**
+     * "Navrhnout díl": the AI designer is started by the visitor's own press and the intake becomes a design like the free
+     * one (`answer.design.by = param`). Returns null when it was started, else the reason.
+     *
+     * @param  array<int|string, string>  $answers  the answers to the questions of the router, by the number of the question
+     */
+    public function startParam(Intake $intake, array $answers, ?string $ip, ?AnonymousSession $session, ?User $user, bool $pay = false): ?string
+    {
+        if ($reason = $this->paramRefusal($intake, $ip, $session, $user, $pay)) {
+            return $reason;
+        }
+        try {
+            $generation = $this->generations->fromIntakeScad($intake->token, (string) $intake->text, $answers, (string) $intake->locale, $ip, $session, $user, $pay);
+        } catch (QuotaExceeded $e) {
+            $this->last = $e;
+
+            return $e->reason;
+        }
+        $was = ['route' => $intake->route, 'tool_key' => $intake->tool_key, 'wants_shape' => (bool) $intake->wants_shape, 'summary' => (string) $intake->summary];
+        $answer = (array) $intake->answer;
+        unset($answer['design_refused']);
+        $intake->forceFill([
+            'route' => Intake::ROUTE_DESIGN,
+            'tool_key' => null,
+            'wants_shape' => false,
+            'summary' => IntakeRouter::sentence('ai_designer.summary', $intake->locale),
+            'answer' => ['design' => ['generation' => $generation->token, 'by' => 'param', 'from' => 'text', 'answers' => $answers, 'paid' => (float) $generation->paid_credit, 'at' => now()->toIso8601String(), 'was' => $was]] + $answer,
+        ])->save();
+        Track::event('intake_designed', $intake, ['code' => 'param', 'kind' => 'scad', 'from' => (string) $was['route']]);
+
+        return null;
     }
 
     /**

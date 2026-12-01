@@ -39,6 +39,12 @@
         <input type="checkbox" name="enabled" value="1" class="mt-0.5 h-5 w-5 shrink-0 accent-action" @checked(old('enabled', $settings['enabled']))>
         <span><span class="font-semibold">Volný návrh zapnutý</span><br><span class="text-slate-500">Vypnuto: přání bez nástroje dostane větu a nabídku poptávky návrháři jako dosud; nejistý nástroj se otevře s poznámkou, že si asistent není jistý.</span></span>
     </label>
+    <label class="flex items-start gap-3 text-sm text-ink">
+        <input type="hidden" name="param_enabled" value="0">
+        <input type="checkbox" name="param_enabled" value="1" class="mt-0.5 h-5 w-5 shrink-0 accent-action" @checked(old('param_enabled', $settings['param_enabled']))>
+        <span><span class="font-semibold">Parametrický AI návrhář (OpenSCAD) zapnutý</span><br><span class="text-slate-500">Technický díl s rozměry (botka na hůl, ozubené kolo, držák) napíše model jako skript OpenSCAD a server ho vykreslí; návštěvník dostane posuvníky parametrů. Počty a denní strop jsou stejné jako u volného návrhu. Vyžaduje OpenSCAD na serveru a klíč asistenta. Vypnuto: přání s rozměry jde k návrháři e-mailem jako dosud.</span>
+            @if(! $scadReady)<br><span class="text-danger">OpenSCAD tu není nainstalovaný (nebo OPENSCAD_BIN neukazuje na program): návrhář se nenabídne, ani když je přepínač zapnutý.</span>@endif</span>
+    </label>
     <label class="{{ $lb }}">Zdarma bez účtu: návrhů a úprav slovy na návštěvníka (celkem, ne za den)
         <input type="number" name="free_guest" min="0" max="1000" value="{{ old('free_guest', $settings['free_guest']) }}" class="{{ $in }}"></label>
     <label class="{{ $lb }}">Dalších zdarma po přihlášení

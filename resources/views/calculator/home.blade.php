@@ -33,7 +33,7 @@
         'router.mic', 'router.mic.on', 'router.mic.denied',
         // one press ends on a design (docs/AN.md §24): the page that opens, the way back, the free design
         'router.opening', 'router.opening.design', 'router.opening.file', 'router.tag.again', 'router.tag.free', 'router.again.lead', 'router.act.free_design', 'router.act.open_design',
-        'router.design.starting', 'router.design.honest', 'router.act.login', 'router.act.topup', 'router.act.pay_design'])
+        'router.design.starting', 'router.design.honest', 'router.tag.param', 'router.act.param', 'router.param.starting', 'router.param.optional', 'router.param.lead', 'router.param.honest', 'router.act.login', 'router.act.topup', 'router.act.pay_design'])
         ->mapWithKeys(fn ($k) => [$k => __($k, ['hours' => ':hours', 'email' => ':email', 'tool' => ':tool'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => ':mb']), 'auth.email' => __('auth.email')];
     // the script writes this sentence back under the button: the same one the page shows

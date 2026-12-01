@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Design\ScadDesigner;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\GenerationService;
 use App\Domain\Generation\PedestalChanger;
@@ -202,13 +203,17 @@ class GenerationController extends Controller
     /** POST /api/generate/{token}/refine {instruction} → a new generation: the same subject changed in words */
     public function refine(Request $request, GenerationRequest $generation, GenerationService $service): JsonResponse
     {
-        abort_unless(in_array($generation->type, ['image', 'text'], true), 404);
-        if (! $service->enabled()) {
+        abort_unless(in_array($generation->type, ['image', 'text', 'scad'], true), 404);
+        // a technical part is changed by the AI designer (docs/AV.md), not by the model generator
+        $scad = $generation->type === 'scad';
+        if ($scad ? ! IntakeDesign::paramEnabled() : ! $service->enabled()) {
             return response()->json(['error' => 'generator_unavailable'], 503);
         }
         $data = $request->validate(['instruction' => ['required', 'string', 'min:3', 'max:300'], 'pay' => ['nullable', 'boolean']]);
         try {
-            $req = $service->refine($generation, $data['instruction'], $request->ip(), $request->attributes->get('anon_session'), $request->user(), $request->boolean('pay'));
+            $req = $scad
+                ? $service->refineScad($generation, $data['instruction'], $request->ip(), $request->attributes->get('anon_session'), $request->user(), $request->boolean('pay'))
+                : $service->refine($generation, $data['instruction'], $request->ip(), $request->attributes->get('anon_session'), $request->user(), $request->boolean('pay'));
         } catch (\InvalidArgumentException) {
             return response()->json(['error' => 'not_refinable'], 422);
         } catch (QuotaExceeded $e) {
@@ -237,9 +242,55 @@ class GenerationController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * POST /api/generate/{generation}/params {values: {key: number}}: the sliders of a technical part. The same script with
+     * other values is rendered, no model is asked and nothing is counted; the keys and the ranges are those of the script's
+     * own parameters (the token is the secret, as for refine).
+     */
+    public function params(Request $request, GenerationRequest $generation, GenerationService $service): JsonResponse
+    {
+        abort_unless($generation->type === 'scad' && $generation->status === 'done', 404);
+        $data = $request->validate(['values' => ['required', 'array', 'min:1', 'max:'.ScadDesigner::MAX_PARAMS], 'values.*' => ['required', 'numeric']]);
+        $params = collect((array) ($generation->description['params'] ?? []))->keyBy('key');
+        $values = (array) ($generation->description['values'] ?? []);
+        foreach ($data['values'] as $key => $value) {
+            $p = $params->get((string) $key);
+            if ($p === null) {
+                return response()->json(['error' => 'unknown_parameter', 'message' => __('ai_designer.params.unknown', ['key' => (string) $key])], 422);
+            }
+            // the model's min-max is only the slider's guide: the customer may type a measured value outside it (the page then stretches the
+            // slider), up to ten times beyond; whether the part still fits the printer is for the mesh check, as for any file
+            $min = (float) $p['min'];
+            $max = (float) $p['max'];
+            $low = $min > 0 ? $min / 10 : $min * 10;
+            $high = $max > 0 ? $max * 10 : $max / 10;
+            if ((float) $value < $low || (float) $value > $high || ($min > 0 && (float) $value <= 0)) {
+                return response()->json(['error' => 'out_of_range', 'message' => __('ai_designer.params.range', ['min' => round($low, 4), 'max' => round($high, 4)])], 422);
+            }
+            $values[(string) $key] = (float) $value;
+        }
+        $child = $service->paramsScad($generation, $values, $request->ip(), $request->attributes->get('anon_session'), $request->user());
+
+        return response()->json(['generation' => self::describe($child)]);
+    }
+
+    /** GET /api/generate/{generation}/source.scad: the script of a technical part, to take away. */
+    public function source(GenerationRequest $generation): \Illuminate\Http\Response
+    {
+        $script = (string) ($generation->description['script'] ?? '');
+        abort_unless($generation->type === 'scad' && $script !== '', 404);
+
+        return response($script."
+", 200, [
+            'Content-Type' => 'text/plain; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="'.(Str::slug((string) ($generation->description['name_en'] ?? 'part')) ?: 'part').'.scad"',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+    }
+
     public function show(GenerationRequest $generation): JsonResponse
     {
-        abort_unless(in_array($generation->type, ['image', 'text'], true), 404);
+        abort_unless(in_array($generation->type, ['image', 'text', 'scad'], true), 404);
         // its owner sees the generated model or the failure: measured once (docs/AJ.md)
         if ($generation->status === 'failed') {
             Track::outcome('failed', $generation, ['step' => 'generate', 'kind' => $generation->type]);
@@ -284,6 +335,23 @@ class GenerationController extends Controller
         ]);
     }
 
+    /** @return array<string, mixed> */
+    private static function scadDesign(GenerationRequest $g): array
+    {
+        $d = (array) $g->description;
+        $locale = app()->getLocale();
+
+        return [
+            'params' => array_map(fn ($p) => ['key' => $p['key'], 'label' => ScadDesigner::pick((array) $p['label'], $locale), 'value' => (float) ($d['values'][$p['key']] ?? $p['value']),
+                'min' => $p['min'], 'max' => $p['max'], 'step' => $p['step'], 'unit' => $p['unit'], 'source' => $p['source'] ?? 'default'], (array) ($d['params'] ?? [])),
+            'echoes' => array_values((array) ($d['echoes'] ?? [])),
+            'values' => (object) ($d['values'] ?? []),
+            'summary' => ScadDesigner::pick((array) ($d['summary'] ?? []), $locale),
+            'notes' => $d['notes'] ? ScadDesigner::pick((array) $d['notes'], $locale) : null,
+            'source_url' => ! empty($d['script']) ? route('api.generate.source', $g->token) : null,
+        ];
+    }
+
     public static function describe(GenerationRequest $g): array
     {
         $file = $g->result_model_file_id ? $g->resultFile : null;
@@ -296,6 +364,9 @@ class GenerationController extends Controller
             'progress' => (int) $g->progress,
             'error' => $g->status === 'failed' ? ($g->error ?: 'failed') : null,
             'target_mm' => $g->target_mm,
+            'kind' => $g->type === 'scad' ? 'scad' : null,
+            // a technical part: the sliders' parameters and values, what was made and what is not promised, the script (docs/AV.md)
+            'design' => $g->type === 'scad' ? self::scadDesign($g) : null,
             'file' => $file ? UploadController::describe($file) : null,
             // the coloured model is there before the printable file is: the page shows it while that is being made
             'preview_glb_url' => self::previewGlb($g) !== null ? route('api.generate.preview', $g->token) : null,
