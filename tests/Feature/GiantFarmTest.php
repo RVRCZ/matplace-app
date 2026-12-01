@@ -179,6 +179,79 @@ class GiantFarmTest extends TestCase
         $this->assertSame(4, $order->pieces()->count());
     }
 
+    /** The whole way: the cut file is ordered and paid on the site, the parts print, the statue is done. */
+    public function test_from_the_payment_to_the_last_part(): void
+    {
+        config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true]);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $path = sys_get_temp_dir().'/mp_giantfarm_'.uniqid().'.stl';
+        MeshFixtures::cubeStl($path, 20);
+        $uuid = $this->actingAs($this->user)->postJson('/api/uploads', ['file' => new \Illuminate\Http\UploadedFile($path, 'cube.stl', null, null, true)])->assertCreated()->json('file.uuid');
+        $file = ModelFile::where('uuid', $uuid)->firstOrFail();
+        $parts = $map = [];
+        foreach (['piece_1' => 60.0, 'piece_2' => 50.0, 'pins' => 20.0] as $name => $size) {
+            $abs = Storage::disk(ModelFile::DISK)->path(dirname($file->storage_path).'/parts/'.$name.'.stl');
+            @mkdir(dirname($abs), 0777, true);
+            MeshFixtures::cubeStl($abs, $size);
+            $parts[] = ['name' => $name, 'tris' => [0, 12], 'bbox' => [0, 0, 0, $size, $size, $size], 'volume_mm3' => $size ** 3, 'area_mm2' => 6 * $size ** 2];
+        }
+        foreach ([1, 2] as $n) {
+            $map[] = ['n' => $n, 'part' => 'piece_'.$n, 'cell' => [0, 0, $n - 1], 'lo' => [0, 0, ($n - 1) * 60], 'hi' => [60, 60, $n * 60], 'layer' => $n - 1, 'volume_mm3' => 1];
+        }
+        $file->forceFill(['origin' => 'tool', 'origin_ref' => 'life_size', 'tool_params' => ['giant' => true, 'height_cm' => 100, 'parts' => array_column($parts, 'name'),
+            'parts_bbox' => ['piece_1' => [60, 60, 60], 'piece_2' => [50, 50, 50], 'pins' => [20, 20, 20]], 'pieces' => $parts, 'report' => ['map' => $map, 'joints' => [], 'pins' => 2]]])->save();
+        app(FarmSettings::class)->set('giant_deposit_from', 10);   // every statue pays a deposit
+
+        $url = $this->actingAs($this->user)->postJson('/farm/orders', ['file' => $uuid, 'from' => 'tool'])->assertCreated()->json('url');
+        $order = FarmOrder::where('token', basename($url))->firstOrFail();
+        $this->assertTrue($order->isGiant());
+        app(Wallet::class)->adjust($this->user, 5000, 'test', $this->user->id);
+        $state = $this->getJson("/farm/orders/{$order->token}/status")->json();
+        $color = collect($state['colors'])->firstWhere('slot', $state['slot']) ?? $state['colors'][0];
+        $this->postJson("/farm/orders/{$order->token}/pay", ['slot' => $color['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $color['total']])->assertOk();
+
+        $order->refresh();
+        $this->assertSame(FarmOrder::STATUS_PAID, $order->status, (string) $order->error);
+        $pieces = $order->pieces()->get();
+        $this->assertSame(['piece_1', 'piece_2', 'pins'], $pieces->map(fn ($p) => $p->piecePart())->all());
+        $this->assertSame([FarmOrder::STATUS_QUEUED], $pieces->pluck('status')->unique()->values()->all(), (string) $pieces->pluck('error_detail')->implode('|'));
+        $this->assertEqualsWithDelta(60.0, (float) $pieces[0]->check['piece_dims']['x'], 0.1);
+        $this->assertArrayHasKey('sliced_total', (array) $order->price);          // judged against the real slice
+        $this->assertArrayHasKey('giant', (array) $order->price);
+        $paidMail = $this->alerts($order->number);
+        $this->assertCount(isset($order->price['hold']) ? 2 : 1, $paidMail);
+        $this->assertNull($this->takes('kobra-s1-01'));
+
+        $this->actingAs($this->admin)->post("/admin/farm/orders/{$order->token}/approve")->assertRedirect();
+        for ($i = 0; $i < 6 && $order->refresh()->status !== FarmOrder::STATUS_DONE; $i++) {
+            foreach (array_keys($this->auth) as $key) {
+                if ($job = $this->takes($key)) {
+                    $this->finishes($key, $job);
+                }
+            }
+        }
+        $this->assertSame(FarmOrder::STATUS_DONE, $order->status);
+        $this->assertSame(3, $order->plates_done);
+        // the deposit is paid, the rest is not: it does not leave yet
+        $this->assertGreaterThan(0, $order->restDue());
+        $this->assertFalse($order->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
+        app(OrderFlow::class)->payRest($order);
+        $this->assertTrue($order->refresh()->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
+    }
+
+    public function test_the_settings_of_the_giant_statues_are_saved(): void
+    {
+        $page = $this->actingAs($this->admin)->get('/admin/farm/settings')->assertOk()->assertSee('id="farm-giant-settings"', false);
+        $this->assertStringContainsString('kobra-3-max-01', $page->getContent());
+        $form = ['giant_bed' => 'kobra-3-max-01', 'giant_deposit_from' => 20000, 'topup_amounts' => '200, 500', 'qualities' => json_encode(config('farm.settings.qualities')), 'strengths' => json_encode(config('farm.settings.strengths')), 'shorts_publish_hour' => '18:00', 'terms_version' => '2026-10'];
+        foreach (['max_upload_mb', 'daily_slices_per_user', 'min_model_mm', 'bed_margin_mm', 'hourly_rate', 'fixed_fee', 'min_price', 'vat_percent', 'rounding', 'topup_min', 'topup_max', 'generation_price', 'changeover_minutes', 'offline_after_seconds'] as $k) {
+            $form[$k] = config('farm.settings.'.$k);
+        }
+        $this->actingAs($this->admin)->post(route('admin.farm.settings.save'), $form)->assertSessionHasNoErrors();
+        $this->assertSame('kobra-3-max-01', app(FarmSettings::class)->get('giant_bed'));
+        $this->assertEquals(20000, app(FarmSettings::class)->get('giant_deposit_from'));
+    }
+
     public function test_the_slices_go_one_after_another_on_the_slow_queue(): void
     {
         Queue::fake();

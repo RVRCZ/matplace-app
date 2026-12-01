@@ -251,6 +251,7 @@ return [
         'one_plate_needed' => 'Tento návrh má dvě barvy v jedné vrstvě: tiskne se jen vcelku na tiskárně s měničem cívek. Zvolte cívky takové tiskárny, nebo jednobarevné provedení.',
         'painted_one_plate' => 'Namalovaný model se barevně tiskne jen na tiskárně s měničem cívek. Zvolte barvy z takové tiskárny, nebo jednobarevné provedení.',
         'too_many_colors' => 'Jeden tisk může mít nejvýš tolik barev, kolik má tiskárna pozic na cívky, tady :n. Nechte některou barvu stejnou jako hlavní, nebo barvy v návrhu slučte.',
+        'giant_one' => 'Velká socha se tiskne jedna a ve velikosti, pro kterou byla rozřezána. Další kus nebo jinou výšku zadejte jako novou zakázku.',
         'too_many_triangles' => 'Model má přes :max milionů trojúhelníků, to naše tiskárny nespočítají. Zmenšete počet trojúhelníků v programu (Blender: Decimate, Meshmixer: Reduce) a nahrajte ho znovu.',
         'filament_low' => 'Na téhle cívce už není dost materiálu. Vyberte prosím jinou barvu.',
         'price_changed' => 'Cena se mezitím změnila na :total. Zkontrolujte ji prosím a potvrďte znovu.',

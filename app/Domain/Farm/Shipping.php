@@ -54,7 +54,7 @@ final class Shipping
     /** A giant statue heavier than its parcels may be (config farm.giant.parcel_max_kg). */
     public static function parcelTooHeavy(FarmOrder $order): bool
     {
-        return $order->isGiant() && (float) ($order->actual_grams ?: $order->est_grams) > 1000 * (float) config('farm.giant.parcel_max_kg', 15);
+        return $order->isGiant() && ! GiantPacking::parcelAllowed((float) ($order->actual_grams ?: $order->est_grams));
     }
 
     /** No parcel: picked up in person, or handed over the way agreed with the operator. */

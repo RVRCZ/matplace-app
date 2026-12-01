@@ -9,6 +9,7 @@ use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
+use App\Engines\DTO\Dimensions;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,6 +68,21 @@ class ModelFile extends Model
     public function absolutePath(): string
     {
         return Storage::disk(self::DISK)->path($this->storage_path);
+    }
+
+    /**
+     * The box of the biggest piece of a cut model, as it lies on the plate (the tool's parts_bbox): a giant statue's file
+     * is far bigger than any bed, what a machine has to take is its largest piece.
+     */
+    public function largestPartDims(): ?Dimensions
+    {
+        $boxes = array_values(array_filter((array) ($this->tool_params['parts_bbox'] ?? []), fn ($b) => is_array($b) && count($b) >= 3));
+        if (! $boxes) {
+            return null;
+        }
+        usort($boxes, fn ($a, $b) => max($b) <=> max($a));
+
+        return new Dimensions((float) $boxes[0][0], (float) $boxes[0][1], (float) $boxes[0][2]);
     }
 
     public function absoluteStlPath(): ?string

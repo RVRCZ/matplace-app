@@ -251,6 +251,7 @@ return [
         'one_plate_needed' => 'This design has two colours in one layer: it prints only as a whole on a printer that changes spools. Pick the spools of such a printer, or a one-colour version.',
         'painted_one_plate' => 'A painted model prints in colour only on a printer that changes spools. Pick colours from such a printer, or a one-colour version.',
         'too_many_colors' => 'One print can have at most as many colours as the printer has spool positions, here :n. Keep a colour the same as the main one, or merge colours in the design.',
+        'giant_one' => 'A giant statue is printed one at a time and in the size it was cut for. Order another one, or another height, as a new order.',
         'too_many_triangles' => 'The model has over :max million triangles, more than our printers can work out. Reduce the triangles in a program (Blender: Decimate, Meshmixer: Reduce) and upload it again.',
         'filament_low' => 'There is not enough filament left on this spool. Please pick another colour.',
         'price_changed' => 'The price has changed to :total in the meantime. Please check it and confirm again.',

@@ -66,6 +66,17 @@
         </section>
     @endforeach
 
+    <section class="rounded-2xl border border-slate-200 bg-white p-4" id="farm-giant-settings">
+        <h2 class="font-bold">Velké sochy</h2>
+        <div class="mt-2 grid gap-3 sm:grid-cols-3">
+            <label class="{{ $lb }}">Řezat podle podložky tiskárny
+                <select name="giant_bed" class="{{ $in }}"><option value="">největší podložka farmy</option>
+                    @foreach(\App\Models\FarmPrinter::where('enabled', true)->orderBy('name')->get() as $p)<option value="{{ $p->key }}" @selected(old('giant_bed', $settings['giant_bed'] ?? '') === $p->key)>{{ $p->name }} ({{ (int) $p->bed_x }} × {{ (int) $p->bed_y }} × {{ (int) $p->bed_z }})</option>@endforeach
+                </select></label>
+            <label class="{{ $lb }}">Záloha {{ round(100 * (float) config('farm.giant.deposit_share', 0.6)) }} % od ceny ({{ $czk }}, 0 = nikdy)<input type="number" step="1" min="0" name="giant_deposit_from" value="{{ old('giant_deposit_from', $settings['giant_deposit_from'] ?? 15000) }}" class="{{ $in }}"></label>
+        </div>
+    </section>
+
     <section class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
         <h2 class="font-bold">Přepínače webu</h2>
         <div class="mt-2 grid gap-3 text-sm">

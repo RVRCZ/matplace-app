@@ -166,6 +166,8 @@ $pages = function () {
     Route::get('/tools/figure', [ToolsController::class, 'figure'])->name('tools.figure');
     // a technical part from photos and a sentence, designed by the AI as an OpenSCAD script (docs/AV.md, round 2); the page says so when the designer is off
     Route::get('/tools/part', [ToolsController::class, 'part'])->name('tools.part');
+    // a giant statue of a photo, a figure or a file: up to 3 m, cut into numbered pieces, priced by its pieces (docs/AW.md)
+    Route::get('/tools/giant', [ToolsController::class, 'giant'])->name('tools.giant');
     Route::get('/tools/pet-figurine', [ToolsController::class, 'pet'])->name('tools.pet');
     Route::get('/tools/sign', [ToolsController::class, 'param'])->defaults('kind', 'sign')->name('tools.sign');
     Route::get('/tools/relief', [ToolsController::class, 'relief'])->name('tools.relief');
@@ -332,6 +334,8 @@ $pages = function () {
     Route::post('/farm/orders/{order}/promo', [OrderController::class, 'promo'])->middleware('throttle:20,1,farm_promo')->name('farm.orders.promo');
     // by card: a guest too (the e-mail goes with the payment); from credit: a signed-in account with a confirmed e-mail
     Route::post('/farm/orders/{order}/checkout', [OrderController::class, 'checkout'])->middleware('throttle:10,1,farm_checkout')->name('farm.orders.checkout');
+    // the rest of a giant statue after its deposit (docs/AW.md): from credit, or by card with `card=1`
+    Route::post('/farm/orders/{order}/rest', [OrderController::class, 'rest'])->middleware('throttle:10,1,farm_rest')->name('farm.orders.rest');
     Route::post('/farm/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('farm.orders.cancel');
     // "set a password" from the mail of a guest's order: signed, it makes a fresh reset token
     Route::get('/farm/password/{user}', [GuestController::class, 'password'])->whereNumber('user')->middleware(['signed', 'throttle:10,1,farm_password'])->name('farm.guest.password');
@@ -470,6 +474,13 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('part/{generation}/color', [\App\Http\Controllers\Api\PartController::class, 'color'])->middleware('throttle:60,1,part-color')->name('part.color');
     // the binding price of the part's waiting order before it is made (docs/AN.md §27): "Objednat za X Kč" on the page
     Route::get('part/{generation}/quote', [\App\Http\Controllers\Api\PartController::class, 'quote'])->middleware('throttle:60,1,part-quote')->name('part.quote');
+    // the giant statue page (docs/AW.md): the planes and the price range, the cut, the fixed price, the earlier designs, "write to me"
+    Route::get('giant/plan', [\App\Http\Controllers\Api\GiantController::class, 'plan'])->middleware('throttle:120,1,giant-plan')->name('giant.plan');
+    Route::get('giant/mine', [\App\Http\Controllers\Api\GiantController::class, 'mine'])->middleware('throttle:30,1,giant-mine')->name('giant.mine');
+    Route::post('giant/cut', [\App\Http\Controllers\Api\GiantController::class, 'cut'])->middleware('throttle:12,60,giant-cut')->name('giant.cut');
+    Route::post('giant/later', [\App\Http\Controllers\Api\GiantController::class, 'later'])->middleware('throttle:10,60,giant-later')->name('giant.later');
+    Route::post('giant/{modelFile}/color', [\App\Http\Controllers\Api\GiantController::class, 'color'])->middleware('throttle:60,1,giant-color')->name('giant.color');
+    Route::get('giant/{modelFile}/quote', [\App\Http\Controllers\Api\GiantController::class, 'quote'])->middleware('throttle:60,1,giant-quote')->name('giant.quote');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');

@@ -4,11 +4,13 @@ namespace App\Domain\Farm;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Calculation\RoughEstimator;
+use App\Domain\Tools\ModelEditor;
 use App\Engines\DTO\Dimensions;
 use App\Models\Calculation;
 use App\Models\FarmMaterial;
 use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
+use App\Models\ModelFile;
 
 /**
  * The minutes and grams of an order before it is sliced (docs/AN.md §27): what the binding price is made of. The grams
@@ -25,6 +27,9 @@ final class PreSliceQuote
      */
     public function estimate(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
     {
+        if ($order->isGiant()) {
+            return $this->estimateParts($order, $printer, $material);
+        }
         $file = $order->modelFile;
         $scale = (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1);
         $volume = (float) ($file?->volume_mm3 ?? 0);
@@ -54,6 +59,59 @@ final class PreSliceQuote
             'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
                 'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code],
         ];
+    }
+
+    /**
+     * A giant statue (docs/AW.md §E): its file is the sum of its pieces, each one printable on its own, so the estimate is the
+     * sum over the pieces (the cut tool measured every one: volume, surface, box as it lies). The grams of a piece are its
+     * volume × the density of the kind × `farm.giant.fill_factor`, its minutes the fitted formula of one piece. The pins and
+     * keys count too (they print as pieces of their own). `inputs.parts` lists them: {part, minutes, grams, dims}.
+     *
+     * @return array{minutes: int, grams: float, inputs: array<string, mixed>}
+     */
+    public function estimateParts(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
+    {
+        $rows = $this->partRows($order->modelFile, $printer, $material, (string) ($order->quality ?: 'standard'), (string) $order->supports ?: 'auto');
+        $minutes = array_sum(array_column($rows, 'minutes'));
+        $grams = array_sum(array_column($rows, 'grams'));
+
+        return [
+            'minutes' => max(1, (int) $minutes),
+            'grams' => round((float) $grams, 1),
+            'inputs' => ['parts' => $rows, 'family' => self::family($printer), 'quality' => (string) ($order->quality ?: 'standard'), 'printer' => $printer->key, 'material' => $material->code,
+                'fill_factor' => (float) config('farm.giant.fill_factor', 1.0)],
+        ];
+    }
+
+    /**
+     * The estimate of every piece of a cut model: {part, minutes, grams, dims: {x, y, z}} in the order the cut tool listed them.
+     *
+     * @return list<array{part: string, minutes: int, grams: float, dims: array{x: float, y: float, z: float}}>
+     */
+    public function partRows(?ModelFile $file, FarmPrinter $printer, FarmMaterial $material, string $quality = 'standard', string $supports = 'auto'): array
+    {
+        if (! $file) {
+            return [];
+        }
+        $pieces = collect((array) ($file->tool_params['pieces'] ?? []))->keyBy('name');
+        $boxes = (array) ($file->tool_params['parts_bbox'] ?? []);
+        $density = (float) $material->density > 0 ? (float) $material->density : $this->catalog->density((string) $material->code);
+        $fill = (float) config('farm.giant.fill_factor', 1.0);
+        $s = $this->supportsFor($file->id, $supports);
+        $family = self::family($printer);
+        $rows = [];
+        foreach (ModelEditor::partsOf($file) as $part) {
+            $piece = (array) ($pieces[$part] ?? []);
+            $box = (array) ($boxes[$part] ?? []);
+            $grams = max(0.1, (float) ($piece['volume_mm3'] ?? 0) / 1000 * $density * $fill);
+            $dims = ['x' => (float) ($box[0] ?? 0), 'y' => (float) ($box[1] ?? 0), 'z' => (float) ($box[2] ?? 0)];
+            $areaCm2 = isset($piece['area_mm2']) ? (float) $piece['area_mm2'] / 100 : 6 * (((float) ($piece['volume_mm3'] ?? 0)) ** (2 / 3)) / 100;
+            // the fitted formula was calibrated on parts of tens to hundreds of grams; a part of kilograms is floored by the throughput of the nozzle
+            $floor = $grams / max(1.0, (float) config('farm.giant.g_per_hour', 40)) * 60;
+            $rows[] = ['part' => $part, 'minutes' => max(1, (int) ceil(max(self::minutes($grams, $dims['z'], $areaCm2, $s, $family, $quality), $floor))), 'grams' => round($grams, 1), 'dims' => $dims];
+        }
+
+        return $rows;
     }
 
     /**
@@ -98,10 +156,15 @@ final class PreSliceQuote
      */
     private function supports(FarmOrder $order): float
     {
-        if ($order->supports === 'off') {
+        return $this->supportsFor($order->model_file_id, (string) $order->supports);
+    }
+
+    private function supportsFor(?int $fileId, string $mode): float
+    {
+        if ($mode === 'off') {
             return 0.0;
         }
-        $rough = $order->model_file_id ? Calculation::query()->where('model_file_id', $order->model_file_id)->whereNotNull('rough')->latest('id')->value('rough') : null;
+        $rough = $fileId ? Calculation::query()->where('model_file_id', $fileId)->whereNotNull('rough')->latest('id')->value('rough') : null;
         $share = is_array($rough) && isset($rough['shape']['overhang_share']) && is_numeric($rough['shape']['overhang_share']) ? (float) $rough['shape']['overhang_share'] : null;
         if ($share === null) {
             return (float) config('farm.quote.supports_unknown', 0.5);

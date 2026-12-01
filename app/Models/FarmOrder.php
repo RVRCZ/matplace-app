@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\PreSliceQuote;
+use App\Engines\DTO\Dimensions;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -531,7 +533,7 @@ class FarmOrder extends Model
         }
 
         // paid by a deposit: it leaves once the rest is paid
-        if ($status === self::STATUS_HANDED_OVER && method_exists($this, 'restDue') && $this->restDue() > 0) {
+        if ($status === self::STATUS_HANDED_OVER && $this->restDue() > 0) {
             return false;
         }
 
@@ -591,9 +593,9 @@ class FarmOrder extends Model
             return true;
         }
         $scale = (float) ($this->unit_scale ?: 1) * (float) ($this->scale ?: 1);
-        $dims = is_array($file->bbox) ? \App\Engines\DTO\Dimensions::fromArray($file->bbox)->scaled($scale) : null;
+        $dims = is_array($file->bbox) ? Dimensions::fromArray($file->bbox)->scaled($scale) : null;
 
-        return \App\Domain\Farm\PreSliceQuote::printable($dims, (float) ($file->volume_mm3 ?? 0) * $scale ** 3);
+        return PreSliceQuote::printable($dims, (float) ($file->volume_mm3 ?? 0) * $scale ** 3);
     }
 
     /** A slice is running right now for an unpaid big model: a change of the choices starts it over (OrderService::reslice). */
@@ -731,5 +733,32 @@ class FarmOrder extends Model
     public function absoluteSupportsPath(): ?string
     {
         return $this->existing($this->dir().'/supports.bin');
+    }
+
+    /**
+     * What the customer owes right now. A giant statue dearer than the deposit line (docs/AW.md) is paid in two parts: the
+     * deposit while `price.giant.deposit.rest_paid_at` is empty, then all of it; everything else is paid in one go.
+     */
+    public function dueNow(): float
+    {
+        $deposit = $this->depositOwed();
+
+        return $deposit !== null ? (float) $deposit['amount'] : (float) $this->price_total;
+    }
+
+    /** What is still to be paid before the statue leaves (the rest of a deposit order, once the deposit is paid); 0.0 for everything else. */
+    public function restDue(): float
+    {
+        $deposit = $this->depositOwed();
+
+        return $deposit !== null ? round((float) $deposit['rest'], 2) : 0.0;
+    }
+
+    /** The deposit of a giant order while its rest is unpaid: {share, amount, rest, rest_paid_at: null}; null otherwise. */
+    public function depositOwed(): ?array
+    {
+        $deposit = $this->isGiant() ? ($this->price['giant']['deposit'] ?? null) : null;
+
+        return is_array($deposit) && empty($deposit['rest_paid_at']) && (float) ($deposit['amount'] ?? 0) > 0 ? $deposit : null;
     }
 }
