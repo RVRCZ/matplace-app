@@ -5,7 +5,6 @@ namespace App\Domain\Farm;
 use App\Domain\Affiliate\Affiliates;
 use App\Domain\Affiliate\Coupons;
 use App\Domain\Files\PaintedColors;
-use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
@@ -167,7 +166,7 @@ final class OrderService
                         : ($wait ? 'the slice waits for the word of the customer' : null))]);
         }));
         // a bust or a pet from a photo: the front photo is kept with the order for its videos (SourcePhotos)
-        app(AppDomainGenerationSourcePhotos::class)->keep($order, $file);
+        app(\App\Domain\Generation\SourcePhotos::class)->keep($order, $file);
         // the partner whose link brought the customer (docs/AT.md); never lets an order down
         Affiliates::safely(fn () => app(Affiliates::class)->attributeNew($order), 'attribution');
         // after the commit: a worker that picks the job up before the row is there would find no order and give up

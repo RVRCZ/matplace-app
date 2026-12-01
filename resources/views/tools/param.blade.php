@@ -391,6 +391,14 @@
         @include('tools._section', ['step' => $step])
     @endforeach
 
+    {{-- decorations: a text, a relief from a photo or a logo on the front or the back (resources/js/calc/decor.ts draws the panel) --}}
+    @if($decorated && ! $foldMore)
+    <x-tool-section id="decor" :title="$sections['decor']">
+        <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
+        <div id="decor-panel" class="space-y-3"></div>
+    </x-tool-section>
+    @endif
+
     {{-- 2 · sizes: the main ones with a slider (and a handle in the viewer), the rest under "more" --}}
     <x-tool-section id="size" :title="$sections['size']">
         @foreach($plainChoices as $key => $options)
@@ -573,7 +581,7 @@
         <summary class="text-base font-semibold text-ink">{{ __('param.more.title') }}</summary>
         <div class="mt-3">
     @endif
-    @if($decorated)
+    @if($decorated && $foldMore)
     <x-tool-section id="decor" :title="$sections['decor']">
         <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
         <div id="decor-panel" class="space-y-3"></div>
