@@ -1455,3 +1455,23 @@ sluč je; ozdoba na tašku by si taky zasloužila z obrázku jako výchozí.“
 - Neověřeno: obrázky karet a příkladů (`public/img/tools/charm-*`) se nepřegenerovaly; stránka v prohlížeči se
   zkoušela z vykreslených stránek, ne z běžícího serveru.
 
+
+### 14b. Klíčenka podle společného vzoru: pásma cen, dlaždice, sbalené nastavení (1. 12. 2026, část 2)
+- **Pásma cen** (`CharmPrice`, nastavení `charm_prices` v administraci farmy hned pod `statue_prices`): dvojice `[do mm nejdelší
+  strany, Kč s DPH za kus]`. **Ve výchozím stavu prázdné** (žádná živá částka): bez pásma, u jiného souboru než `charm` a nad
+  posledním pásmem platí vypočtená cena přesně jako dosud (testy `CharmPriceTest` porovnávají celý rozpis). Pásmo se
+  účtuje tak, jak je zadané (i pod vypočtenou cenou), protože stránka ukazuje právě tu cenu; nad poslední pásmo žádná
+  podlaha. Tolerance 2 % jako u soch. Počítá se v `OrderService::priceFor` (`withCharmPrice`), takže kupón, měna, kusy a změna
+  velikosti po vytvoření zakázky jdou stejnou cestou; server rozhoduje, číslo ze stránky se nikdy nepřijímá. Stránka dostane
+  pásma pro 1 až 64 kusů už v měně návštěvníka (`CharmPrice::forPage`) a tlačítko ukáže „Objednat za X“ (`param.go.buy`), bez ceny
+  „Přejít k tisku“ (`param.go.print`); s cenou je pod tlačítkem pravdivá věta `param.go.hint.priced`.
+- **Dlaždice**: kroky v navigaci jsou Tvar (začátek, obrázek nebo jméno, tvar jako dlaždice), Očko (nahoře / jinde / bez očka;
+  `eye_at` a jeho třetí rádio `data-eye-none`, které param.ts drží v souladu s políčkem `eyelet`), Velikost (šířka), Barvy.
+  Vše ostatní (`ParametricGenerator::CHARM_PLACE`, zdobení, materiál, kusy) je v jednom sbaleném bloku „Další nastavení“
+  (`#tool-more`; kroky ho otevírají). Staré vstupy mají všechna `data-*`, takže undo, předvolby, předvyplnění i `?from=` jedou dál.
+- **Vstup** zůstává stávající okno pro obrázek (`imgwin`, sdílené obrázkovými nástroji). Sdílené `_figure_drop` se nepoužilo:
+  celé je řízené `figure.ts` (formulář busty, souhlas, tlačítko „Vytvořit“ spouští generování z fotek), tedy by vyžadovalo
+  úpravu jeho JS, kterou vlastní jiná session.
+- **Když to stroj odmítne**: hned se ukáže věta a odkaz na nahrání vlastního modelu (`#charm-refused`). E-mail „dáme vědět“
+  nejde přes stávající `ModelLeadController`: ten vyžaduje už vytvořený vlastní model (`generated`/`paint`) a posílá odkaz na něj;
+  bez modelu by potřeboval novou tabulku a endpoint (migraci), proto se nestavěl. Žádný slib, že se ozve člověk.

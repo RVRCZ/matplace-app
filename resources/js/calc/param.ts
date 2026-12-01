@@ -162,6 +162,7 @@ export function bootParam(stage: Stage): void {
 
     const showError = (msg: string | null): void => {
         stage.error(msg);
+        document.getElementById('charm-refused')?.classList.toggle('hidden', !msg || msg === t('param.text_required'));
         stage.go({ disabled: !!msg });
     };
 
@@ -215,6 +216,9 @@ export function bootParam(stage: Stage): void {
         const hit = bands.bands.find(([upTo]) => size <= upTo * (1 + bands.tolerance) + 1e-6);
         const text = hit && qty <= hit[1].length ? t('param.go.buy', { price: hit[1][qty - 1] }) : t('param.go.print');
         stage.go({ label: text });
+        const priced = !!hit && qty <= hit[1].length;
+        document.querySelector<HTMLElement>('[data-hint-plain]')?.toggleAttribute('hidden', priced);
+        document.querySelector<HTMLElement>('[data-hint-priced]')?.toggleAttribute('hidden', !priced);
     };
 
     const renderPrice = (): void => {

@@ -120,6 +120,11 @@
 
 @extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
 
+@if($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage())
+    {{-- with a band price the sentence under the button must be true for it: the price is the print's, shipping is added in the order
+         (param.ts shows the second one while a band prices the piece, the first one over the last band) --}}
+    @section('price-note')<span data-hint-plain>{{ \App\Support\NextStep::text('param.go.hint', [], $tool ?? $kind) }}</span><span data-hint-priced hidden>{{ __('param.go.hint.priced') }}</span>@endsection
+@endif
 @if($kind === 'charm' && \App\Support\NextStep::direct($tool ?? $kind))
     {{-- the main button: "Order for X" once a band prices the piece (param.ts), else "Go to printing" (the shared pattern's words) --}}
     @section('go-label'){{ __('param.go.print') }}@endsection
@@ -156,6 +161,13 @@
 @endpush
 
 @section('stage')
+@if($foldMore)
+    {{-- the machine refused the design (param.ts showError): said at once, with the way that costs nobody's time: our own model --}}
+    <div id="charm-refused" class="note-warn hidden text-sm" role="status">
+        <p>{{ __('param.charm.refused') }}</p>
+        <p class="mt-1"><a href="{{ route('home') }}" class="font-medium text-ink underline underline-offset-4">{{ __('param.charm.refused.upload') }}</a></p>
+    </div>
+@endif
     <div id="param-bom" class="card hidden p-4 text-sm"></div>
     <p class="text-xs text-muted">{{ \App\Support\NextStep::text($own('tip')) }}</p>
 @endsection
@@ -341,7 +353,7 @@
             @endif
             <fieldset {!! $whenOf($key) !!}>
                 <legend class="lbl">{{ $tr('c', $key) }}</legend>
-                <div @class(['mt-2', 'flex flex-wrap gap-1.5' => ! $foldMore, 'grid grid-cols-3 gap-1.5 sm:grid-cols-4' => $foldMore]) role="radiogroup">
+                <div @class(['mt-2', 'flex flex-wrap gap-1.5' => ! $foldMore, 'grid grid-cols-3 gap-1.5' => $foldMore]) role="radiogroup">
                     @foreach($options as $i => $o)
                         @include('tools._choice', ['tile' => $foldMore])
                     @endforeach
