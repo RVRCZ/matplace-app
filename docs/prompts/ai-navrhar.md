@@ -221,3 +221,12 @@ administraci. Do `docs/AN.md` §24.4 jeden odstavec s odkazem.
 - Commit(y) na `feature/ai-designer`, zpráva česky, na konci řádek `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
 - Před psaním do worktree `git status`; cizí rozpracované změny nepřepisovat.
 - Závěrečná zpráva: soubory, výsledky testů (čísla), co není ověřené, přesné kroky pro server, otevřené otázky.
+
+## Další iterace (Roman 1. 12. 2026 přes koordinační session, zatím NEstavět)
+
+- **Až tři fotky s nápovědou:** „samotný díl“, „kam patří“ (díl na svém místě, protikus), „vedle pravítka“ (měřítko).
+  Rozcestník dnes bere jednu fotku; druhá a třetí by šly do intake jako další pohledy a návrháři jako další obrázky.
+- **Krok s rozměry po první fotce:** AI si po první fotce řekne o dva až tři rozměry, které potřebuje nejvíc, každý
+  s předvyplněným odhadem (z proporcí a případně z pravítka); zákazník jen potvrdí nebo přepíše. Dnes se otázky berou
+  z rozcestníku a odpovědi jsou volný text; tohle by bylo jedno volání návrháře navíc před prvním skriptem
+  (`questions: [{key, label, estimate, unit}]`) a políčka s čísly místo textu.

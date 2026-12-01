@@ -990,7 +990,8 @@ async function showScadParams(file: FileInfo | null): Promise<void> {
         // an exact value, with decimals, even beyond the guide of the slider (the slider stretches to it; the server has its own wide limit)
         num.addEventListener('input', () => {
             const v = Number(num.value);
-            if (num.value === '' || !Number.isFinite(v) || v <= 0) return;
+            // zero is a value where the script allows it (a hub of 0 = no hub); below a positive range it is a slip
+            if (num.value === '' || !Number.isFinite(v) || (v <= 0 && Number(range.min) > 0)) return;
             if (v < Number(range.min)) range.min = String(v);
             if (v > Number(range.max)) range.max = String(v);
             range.value = String(v);

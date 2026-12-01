@@ -280,8 +280,7 @@ class GenerationController extends Controller
         $script = (string) ($generation->description['script'] ?? '');
         abort_unless($generation->type === 'scad' && $script !== '', 404);
 
-        return response($script."
-", 200, [
+        return response($script."\n", 200, [
             'Content-Type' => 'text/plain; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="'.(Str::slug((string) ($generation->description['name_en'] ?? 'part')) ?: 'part').'.scad"',
             'X-Robots-Tag' => 'noindex, nofollow',
