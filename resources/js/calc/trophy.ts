@@ -9,17 +9,20 @@
 import type { Stage } from './tool_page';
 import type { FileInfo } from './api';
 import { uploadFile } from './api';
-import { loadGeometryFromUrl } from './loaders';
+import { loadGeometryFromUrl, loadView } from './loaders';
 import { shrinkPhoto, overLimit } from './photo';
 import { price as money } from '../site/money';
 import { focusCalm } from '../site/sticky';
+import { paintGroups } from './painted';
 
 interface Cfg {
     api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; maxPieces: number;
-    fit: { name: number; dedication: number; face_mm: number }; bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
+    bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
 }
 interface Quote { count: number; total: number; tier_total: number; discount: number; inquiry: boolean; currency: string }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
+interface LineFit { width_mm: number; fits: boolean }
+interface Plan { face_mm: number; plaque_w: number; face_max_mm: number; fits: boolean; lines: { name: LineFit; dedication: LineFit }[] }
 interface Row { name: string | null; dedication: string | null }
 interface Group { name: string | null; dedication: string | null; copies: number }
 type Info = FileInfo;
@@ -52,7 +55,8 @@ export function bootTrophy(stage: Stage): void {
     let kind: 'photo' | 'figure' | 'file' = 'figure';
     let madeWith = { style: 'lowpoly', faces: 1200, size: cfg.def };     // what a figure from a photo was generated with
     let quote: Quote | null = null;
-    let fit = cfg.fit;
+    let plan: Plan | null = null;            // what the server measured of the lines in the font of the models: the width of each, the plaque it needs
+    let planFor = '';                        // the text the plan was measured for
     let pieces: { file: string; copies: number }[] = [];                 // the pieces of the series made for an inquiry
     let token = '';
     let working = false;
@@ -80,6 +84,7 @@ export function bootTrophy(stage: Stage): void {
     const options = (): Record<string, string | number> => {
         const o: Record<string, string | number> = { pedestal: radio('trophy_base') || 'plaque', style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value) };
         if (Number(heightEl.value) > 0) o.pedestal_h = Number(heightEl.value);
+        if (plan && planFor === planKey() && plan.plaque_w > plan.face_mm) o.plaque_w = plan.plaque_w;
         if (nameEl.value.trim() !== '') o.name = nameEl.value.trim();
         if (dedEl.value.trim() !== '') o.dedication = dedEl.value.trim();
         return o;
@@ -126,7 +131,9 @@ export function bootTrophy(stage: Stage): void {
         rs.forEach((r) => { const k = `${(r.name ?? '\u0000').toLowerCase()}\n${(r.dedication ?? '\u0000').toLowerCase()}`; const at = g.get(k); if (at) at.copies++; else g.set(k, { ...r, copies: 1 }); });
         return [...g.values()];
     };
-    const tooLong = (rs: Row[]): number => rs.findIndex((r) => (r.name ?? '').length > fit.name || (r.dedication ?? '').length > fit.dedication);
+    /** The first line that does not fit: at once by the characters the base takes, then by the width the server measured (the plan of the very same text). */
+    const bad = (r: Row, i: number): boolean => (r.name ?? '').length > 24 || (r.dedication ?? '').length > 40 || (planFor === planKey() && plan?.lines[i] ? !(plan.lines[i].name.fits && plan.lines[i].dedication.fits) : false);
+    const tooLong = (rs: Row[]): number => rs.findIndex((r, i) => bad(r, i));
     const renderList = (): void => {
         const list = $('trophy-list');
         const typed = namesEl.value.trim() !== '';
@@ -134,10 +141,10 @@ export function bootTrophy(stage: Stage): void {
         const rs = rows();
         if (typed) {
             rs.forEach((r, i) => {
-                const bad = (r.name ?? '').length > fit.name || (r.dedication ?? '').length > fit.dedication;
+                const isBad = bad(r, i);
                 const li = document.createElement('li');
-                li.className = bad ? 'font-medium text-danger' : 'text-ink';
-                li.innerHTML = `<span class="num text-muted">${i + 1}.</span> ${esc(r.name ?? '')}${r.dedication ? ` <span class="text-muted">/ ${esc(r.dedication)}</span>` : ''}${bad ? ` – ${esc(t('trophy.series.long', { max: fit.name }))}` : ''}`;
+                li.className = isBad ? 'font-medium text-danger' : 'text-ink';
+                li.innerHTML = `<span class="num text-muted">${i + 1}.</span> ${esc(r.name ?? '')}${r.dedication ? ` <span class="text-muted">/ ${esc(r.dedication)}</span>` : ''}${isBad ? ` – ${esc(t('trophy.series.long', { mm: Math.round(plan?.face_max_mm ?? 130) }))}` : ''}`;
                 list.appendChild(li);
             });
         }
@@ -146,10 +153,21 @@ export function bootTrophy(stage: Stage): void {
         countEl.disabled = typed;
         if (typed) countEl.value = String(Math.min(total, cfg.maxPieces));
     };
+    /** The text the server measures: the lines of the textarea, or the name and the second line of the tiles, at the size of the figure. */
+    const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value]);
     const refreshFit = async (): Promise<void> => {
-        const res = await get<{ name: number; dedication: number; face_mm: number }>(`${cfg.api}/fit?target_mm=${encodeURIComponent(sizeEl.value)}`).catch(() => null);
-        if (res?.ok) { fit = res.body; $('trophy-text-limit').textContent = t('trophy.series.ok', { n: fit.name }); renderList(); }
+        const key = planKey();
+        const q = new URLSearchParams({ target_mm: sizeEl.value, names: namesEl.value, name: nameEl.value.trim(), dedication: dedEl.value.trim(), count: countEl.value || '1' });
+        const res = await get<Plan>(`${cfg.api}/fit?${q.toString()}`).catch(() => null);
+        if (!res?.ok || key !== planKey()) return;
+        plan = res.body; planFor = key;
+        $('trophy-text-limit').textContent = t('trophy.text.limit', { mm: Math.round(plan.face_max_mm) });
+        renderList(); showPrice(); goState();
+        soonPrice();
     };
+    let fitTimer: number | undefined;
+    /** Once per edit, 300 ms after the last key: the server measures the text with the font. */
+    const soonFit = (): void => { window.clearTimeout(fitTimer); fitTimer = window.setTimeout(() => { void refreshFit(); }, 300); };
 
     // ── the price and the button ────────────────────────────────────────────────────────────────────────────────
     const goState = (): void => {
@@ -176,7 +194,7 @@ export function bootTrophy(stage: Stage): void {
         const rs = rows();
         const amount = $('trophy-price-amount'); const note = $('trophy-price-note'); const disc = $('trophy-discount'); const inq = $('trophy-inquiry-note');
         disc.classList.add('hidden'); inq.classList.add('hidden');
-        if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { max: fit.name }); return; }
+        if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); return; }
         if (!quote) { amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
         if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
         if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
@@ -192,14 +210,27 @@ export function bootTrophy(stage: Stage): void {
     };
 
     // ── the model on the stage ──────────────────────────────────────────────────────────────────────────────────
+    /** The figure in the colours it prints in (gold figure, black base, gold name): the coloured twin replaces the grey model when it is ready. */
+    const colour = async (base: FileInfo): Promise<void> => {
+        try {
+            const twin = await stage.untilReady(await stage.fetchFile(base.print_uuid as string), 60);
+            if (file?.uuid !== base.uuid || twin.status !== 'ready' || !twin.stl_url || !twin.groups?.length) return;
+            // the colour runs come with the preview of a painted file (the header of its STL), else from its description
+            const { geom, groups } = await loadView(twin.stl_url);
+            if (file?.uuid !== base.uuid) return;
+            stage.show(geom, { kind: twin.kind ?? null, flat: radio('trophy_style') === 'lowpoly' });
+            const tris = geom.index ? geom.index.count / 3 : geom.attributes.position.count / 3;
+                        if (!paintGroups(stage.viewer, groups ?? twin.groups, tris)) stage.show(await loadGeometryFromUrl(base.stl_url as string), { kind: base.kind ?? null, flat: radio('trophy_style') === 'lowpoly' });
+        } catch (e) { console.debug('trophy colours not applied, the grey model stays', e); }
+    };
     const useFile = async (info: FileInfo): Promise<boolean> => {
         const ready = await stage.untilReady(info, 120);
         if (ready.status !== 'ready' || !ready.stl_url) { stage.busy(false); say(t('trophy.upload.failed')); stage.error(t('trophy.upload.failed')); return false; }
         file = ready;
-        stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null });
+        stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null, flat: radio('trophy_style') === 'lowpoly' });
         stage.busy(false); stage.error(null); say('');
         stage.revealStage();
-        if (ready.print_uuid) void stage.fetchFile(ready.print_uuid).catch(() => undefined);
+        if (ready.print_uuid) void colour(ready);
         statusLine(); showBases(); showValues(); stale(); renderList(); goState();
         await priceNow();
         return true;
@@ -318,18 +349,18 @@ export function bootTrophy(stage: Stage): void {
     // ── the tiles ───────────────────────────────────────────────────────────────────────────────────────────────
     const changed = (needsFile: boolean): void => { showValues(); showBases(); stale(); if (needsFile) soonRemake(); };
     sizeEl.addEventListener('input', () => { showValues(); stale(); });
-    sizeEl.addEventListener('change', () => { void refreshFit(); changed(kind !== 'photo'); });
+    sizeEl.addEventListener('change', () => { soonFit(); changed(kind !== 'photo'); });
     facesEl.addEventListener('input', showValues);
     facesEl.addEventListener('change', () => changed(kind !== 'photo'));
     heightEl.addEventListener('input', showValues);
     heightEl.addEventListener('change', () => changed(true));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => changed(true)));
-    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (file) soonRemake(); }));
-    namesEl.addEventListener('input', () => { renderList(); goState(); soonPrice(); });
-    countEl.addEventListener('input', () => { renderList(); goState(); soonPrice(); });
+    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { soonFit(); if (file) soonRemake(); }));
+    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
+    countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);
-    showValues(); showBases(); renderList(); statusLine(); goState();
+    showValues(); showBases(); renderList(); statusLine(); goState(); soonFit();
 
     // ── the order ───────────────────────────────────────────────────────────────────────────────────────────────
     const work = (text: string): void => { $('trophy-work-text').textContent = text; $('trophy-work').classList.toggle('hidden', text === ''); };
@@ -341,7 +372,7 @@ export function bootTrophy(stage: Stage): void {
     async function order(): Promise<void> {
         if (!file || working) return;
         const rs = rows();
-        if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { max: fit.name })); return; }
+        if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) })); return; }
         if (rs.length === 1) {
             // one piece: the fixed price of its size, the order of the figure page; a name typed as the one line goes on its base first
             if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim())) { nameEl.value = rs[0].name; dedEl.value = rs[0].dedication ?? ''; window.clearTimeout(timer); await remake(); if (!file) return; }
@@ -354,7 +385,7 @@ export function bootTrophy(stage: Stage): void {
             pieces = [];
             for (let i = 0; i < gs.length; i++) {
                 work(t('trophy.series.piece', { n: i + 1, m: gs.length }));
-                const body: Record<string, unknown> = { file: file.uuid, token, target_mm: Number(sizeEl.value) };
+                const body: Record<string, unknown> = { file: file.uuid, token, target_mm: Number(sizeEl.value), ...(plan && plan.plaque_w > plan.face_mm ? { plaque_w: plan.plaque_w } : {}) };
                 if (gs[i].name !== null) { body.name = gs[i].name; body.dedication = gs[i].dedication; }
                 const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
                 const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };

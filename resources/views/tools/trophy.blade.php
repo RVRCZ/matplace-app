@@ -4,13 +4,12 @@
      price of its size, from two the computed price with the discount against the fixed ones). resources/js/calc/trophy.ts drives it. --}}
 @php
     $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
-        'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.ok', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
+        'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'trophy.go.price', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
-        'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
+        'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
-    $fit = \App\Domain\Tools\TrophySeries::fit(\App\Domain\Tools\TrophyMaker::DEFAULT_MM);
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::TYPES, 'pet' => ['plaque', 'oval', 'round', 'none']];
 @endphp
 
@@ -23,7 +22,7 @@
     window.MP_ROUTES = { home: @json(route('home')), uploads: @json(route('api.uploads.store')), files: @json(url('/api/files')) };
     window.MP_TROPHY = { api: @json(url('/api/trophy')), generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')),
         maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
-        def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, fit: @json($fit), bases: @json($bases),
+        def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
         go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
 </script>
 @endpush
@@ -77,7 +76,7 @@
     <label class="lbl">{{ __('trophy.text.dedication') }}
         <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
     </label>
-    <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['n' => $fit['name']]) }}</p>
+    <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['mm' => (int) \App\Domain\Tools\TrophySeries::FACE_MAX_MM]) }}</p>
     <p class="text-xs text-muted">{{ __('trophy.colors.note') }}</p>
 </x-tool-section>
 
