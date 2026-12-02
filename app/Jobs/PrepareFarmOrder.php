@@ -885,8 +885,28 @@ class PrepareFarmOrder implements ShouldQueue
     /**
      * The prime tower's room: as wide as ONE_PLATE_PROCESS makes it, the profiles' 5 mm brim, a depth that grows with
      * the changes a layer can hold (Orca 2.4: 9 mm for two filaments of the medal, 19 Oct 2026), a gap to the parts.
+     * `min_depth` [height, depth]: Orca 2.5 checks the tower before it slices with an estimate of its own that is never
+     * shallower than this for the plate's tallest object (WipeTower::min_depth_per_height, linear between the rows, the
+     * last row above them), and stops when that estimate with its brim leaves the bed ("Prime tower is partially outside
+     * the printable area", -64). The painted bear of order 616 (2 Dec 2026): 150 mm tall, two filaments, the tower placed
+     * for 12 mm at y 241 on the Kobra X; the check wanted 26.7 mm.
      */
-    public const TOWER = ['width' => 25.0, 'brim' => 5.0, 'depth_per_filament' => 12.0, 'gap' => 3.0];
+    public const TOWER = ['width' => 25.0, 'brim' => 5.0, 'depth_per_filament' => 12.0, 'gap' => 3.0, 'min_depth' => [[100.0, 20.0], [250.0, 40.0]]];
+
+    /** How deep the prime tower's room is for this many filaments on a plate whose tallest part is this tall (TOWER). */
+    public static function towerDepth(int $filaments, float $height): float
+    {
+        $rows = self::TOWER['min_depth'];
+        $least = $rows[array_key_last($rows)][1];
+        foreach ($rows as $i => [$h, $d]) {
+            if ($height <= $h) {
+                $least = $i === 0 ? $d : $rows[$i - 1][1] + ($d - $rows[$i - 1][1]) * ($height - $rows[$i - 1][0]) / ($h - $rows[$i - 1][0]);
+                break;
+            }
+        }
+
+        return round(max(self::TOWER['depth_per_filament'] * max(1, $filaments - 1), $least), 2);
+    }
 
     /**
      * Where the prime tower goes on a plate whose parts stay where the tool laid them (`size` = their bounds together,
@@ -897,13 +917,13 @@ class PrepareFarmOrder implements ShouldQueue
      * 15/220) and stops when it lands on a part (the medal, 19 Oct 2026: "gcode path conflicts between WipeTower
      * and body", -101), so a plate without room for the tower prints by parts.
      *
-     * @param  array{0: float, 1: float, 2: float}  $size
+     * @param  array{0: float, 1: float, 2: float}  $size  the parts together; the height sets how deep the tower is (towerDepth)
      * @return ?array{x: float, y: float, shift: array{0: float, 1: float}}
      */
     public static function towerSpot(array $size, Dimensions $bed, float $margin, int $filaments): ?array
     {
         $t = self::TOWER;
-        $depth = $t['depth_per_filament'] * max(1, $filaments - 1);
+        $depth = self::towerDepth($filaments, (float) ($size[2] ?? 0));
         $needY = $depth + 2 * $t['brim'] + $t['gap'];     // behind the parts: the tower's depth runs across the band
         $needX = $t['width'] + 2 * $t['brim'] + $t['gap'];   // left of the parts: its width does
         $bandY = ($bed->y - $size[1]) / 2 - $margin;     // the free room on either side once the parts are centred

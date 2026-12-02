@@ -182,7 +182,7 @@ final class PlateLayout
     public static function towerGrid(Dimensions $piece, Dimensions $bed, float $edge, int $filaments, ?int $copies = null, float $gap = self::GAP_MM, bool $tower = true): array
     {
         $t = PrepareFarmOrder::TOWER;
-        $needY = $tower ? $t['depth_per_filament'] * max(1, $filaments - 1) + 2 * $t['brim'] + $t['gap'] : 0.0;
+        $needY = $tower ? PrepareFarmOrder::towerDepth($filaments, $piece->z) + 2 * $t['brim'] + $t['gap'] : 0.0;
         $needX = $tower ? $t['width'] + 2 * $t['brim'] + $t['gap'] : 0.0;
         $best = ['max' => 0, 'cols' => 0, 'rows' => 0];
         if ($piece->x <= 0 || $piece->y <= 0 || $piece->z > $bed->z) {
