@@ -30,7 +30,10 @@ class GenerationController extends Controller
      * The looks of a pet figurine: as the generator makes it, grown and smoothed like modelled clay (our own step), or
      * made of the photo redrawn as a cartoon figure first (the generator's image model, then its model).
      */
-    public const PET_STYLES = ['realistic', 'miniature', 'cartoon'];
+    public const PET_STYLES = ['realistic', 'miniature', 'cartoon', 'lowpoly'];
+
+    /** The looks of a bust or a standing figure: as the generator made it (smooth), or faceted like cut from paper (lowpoly, docs/AF.md). */
+    public const FIGURE_STYLES = ['smooth', 'lowpoly'];
 
     /** The largest photo taken, in MB: the page says it at the field and checks it before sending (resources/js/calc/photo.ts). */
     public const PHOTO_MB = 12;
@@ -63,8 +66,12 @@ class GenerationController extends Controller
             'image_right' => ['nullable', 'image', 'max:'.(self::PHOTO_MB * 1024)],
             'kind' => ['nullable', 'in:bust,figure,pet', 'required_with:image'],
             // a pet figurine: how it is to look, and how much clay the miniature gets (see engines/python/pet_kind.py)
-            'style' => ['nullable', 'in:'.implode(',', self::PET_STYLES)],
+            // a bust or a figure: smooth | lowpoly (the faceted look); `faces` is how coarse the faceted one is
+            'style' => ['nullable', 'in:'.implode(',', array_unique([...self::PET_STYLES, ...self::FIGURE_STYLES]))],
+            'faces' => ['nullable', 'integer', 'min:'.PedestalChanger::FACES_MIN, 'max:'.PedestalChanger::FACES_MAX],
             'roughness' => ['nullable', 'integer', 'min:1', 'max:3'],
+            // the height of the base in mm (0 or nothing: the automatic one, PedestalChanger::heightRange)
+            'pedestal_h' => ['nullable', 'numeric', 'min:0', 'max:'.PedestalChanger::HEIGHT_MAX],
             'name_side' => ['nullable', Rule::in(PedestalChanger::PET_NAME_SIDES)],
             // a pet figurine together with its owner: "1" (the animal alone is the default, "0" or nothing)
             'with_person' => ['nullable', 'in:0,1'],
@@ -142,7 +149,12 @@ class GenerationController extends Controller
                     $pet = $data['kind'] === 'pet';
                     // with the owner only the realistic look: the miniature thickens everything (a face too) and the cartoon
                     // redraws the animal alone (docs/X.md, the pet with its owner)
-                    $style = $pet ? ($withPerson ? 'realistic' : ($data['style'] ?? 'realistic')) : null;
+                    $style = $pet ? ($withPerson || ! in_array($data['style'] ?? 'realistic', self::PET_STYLES, true) ? 'realistic' : ($data['style'] ?? 'realistic')) : null;
+                    // a bust or a figure names a style only when it is the faceted one; the smooth one is what was always made
+                    $figureStyle = ! $pet && ($data['style'] ?? null) === 'lowpoly' ? 'lowpoly' : null;
+                    $faces = ($pet ? $style : $figureStyle) === 'lowpoly' ? (int) (round(($data['faces'] ?? PedestalChanger::FACES_DEFAULT) / 100) * 100) : null;
+                    $faces = $faces !== null ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, $faces)) : null;
+                    $baseHeight = ($data['pedestal_h'] ?? 0) > 0 ? round((float) $data['pedestal_h'], 1) : null;
                     // a miniature stands on its disc; every base of a pet carries the name, only the plinth a dedication
                     $base = $pet ? ($style === 'miniature' ? 'round' : (in_array($data['pedestal'] ?? '', PedestalChanger::PET_TYPES, true) ? $data['pedestal'] : 'plaque')) : null;
                     // a bust that names no base gets the style the bust page starts with (the owner's choice, BustStyles);
@@ -156,7 +168,8 @@ class GenerationController extends Controller
                         'dedication' => in_array($plain, PedestalChanger::DEDICATED, true) ? ($data['pedestal_dedication'] ?? null) : null,
                     ], array_diff_key($stored, ['front' => 1]), ($pet ? ['style' => $style, 'roughness' => $style === 'miniature' ? (int) ($data['roughness'] ?? 2) : null, 'name_side' => ($data['name_side'] ?? 'auto') !== 'auto' ? $data['name_side'] : null,
                         // the consent of this request is the one for a person in the figure (what the page showed with the choice)
-                        'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null] : []) + $wish);
+                        'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
+                        : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight]) + $wish);
                 } catch (QuotaExceeded $e) {
                     $disk->delete(array_values($stored));
                     throw $e;
@@ -376,7 +389,7 @@ class GenerationController extends Controller
             'preview_turns' => ($d['kind'] ?? null) === 'bust' && str_starts_with((string) $g->engine, 'tripo') ? 3 : 0,
             // what was asked for, so the tool page can show the same choices when it is opened again by its link
             'options' => isset($d['kind']) ? array_filter([
-                'kind' => $d['kind'], 'style' => $d['style'] ?? null, 'roughness' => $d['roughness'] ?? null, 'pedestal' => $d['pedestal'] ?? null,
+                'kind' => $d['kind'], 'style' => $d['style'] ?? null, 'faces' => $d['faces'] ?? null, 'pedestal_h' => $d['pedestal_h'] ?? null, 'roughness' => $d['roughness'] ?? null, 'pedestal' => $d['pedestal'] ?? null,
                 'pedestal_name' => $d['pedestal_name'] ?? null, 'pedestal_dedication' => $d['pedestal_dedication'] ?? null, 'name_side' => $d['name_side'] ?? null,
                 'with_person' => ! empty($d['with_person']) ? '1' : null,
             ], fn ($v) => $v !== null) : null,

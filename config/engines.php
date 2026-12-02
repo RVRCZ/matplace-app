@@ -138,6 +138,8 @@ return [
         // the figure light, the base dark, the raised name gold (the farm's white, black and gold)
         'auto' => (bool) env('PAINT_AUTO', true),
         'auto_palette' => ['#f4f4f2', '#1b1b1d', '#d4a531'],
+        // the faceted look (low-poly): the figure gold, the base black, the raised name gold
+        'auto_palette_lowpoly' => ['#d4a531', '#1b1b1d', '#d4a531'],
     ],
 
     'mesh' => [

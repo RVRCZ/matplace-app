@@ -57,7 +57,80 @@ final class PedestalChanger
     /** How far the bust leans before it is cut, in degrees (+ towards the front, - back). */
     public const PITCHES = [-15, -10, -5, 0, 5, 10, 15];
 
+    /** The faceted look: how many triangles the figure gets (the slider "Hrubost"; fewer = more angular) and where it starts. */
+    public const FACES_MIN = 300;
+
+    public const FACES_MAX = 3000;
+
+    public const FACES_DEFAULT = 1200;
+
+    /** The tallest base the sliders and the server take (mm). */
+    public const HEIGHT_MAX = 60;
+
+    /**
+     * Where the base of a bust ends in the height of the bust (engines/python/mesh_tool.BUST_STYLES, measured on a
+     * 100 mm bust: the chest is about 85 % of what is asked for) - only to place the slider before there is a model.
+     */
+    private const SHAPED_SHARE = ['classic' => 0.11, 'classic_round' => 0.085, 'classic_stem' => 0.16, 'socle' => 0.35, 'antique' => 0.25];
+
     public function __construct(private readonly ModelNormalizer $normalizer) {}
+
+    /**
+     * The slider "height of the base": [min, max, auto] in mm for this base, or null for a base without a height (none,
+     * cut). `auto` is the height the base has without a say (measured on a made model, else estimated from the size
+     * asked for). The model's height is the figure's; the base comes on top of it.
+     *
+     * @return array{min: float, max: float, auto: float}|null
+     */
+    public static function heightRange(bool $pet, string $type, float $target, ?float $measuredAuto = null): ?array
+    {
+        $low = max(3.0, $target * 0.05);
+        $auto = match (true) {
+            in_array($type, ['none', 'cut'], true) => null,
+            $type === 'plaque' => $pet ? max(12.0, 0.13 * $target) : max(12.0, $low * 2.6),
+            $type === 'column' => $low * 2.2,
+            isset(self::SHAPED_SHARE[$type]) => 0.85 * $target * self::SHAPED_SHARE[$type],
+            default => $pet ? max(4.0, 0.05 * $target) : $low,
+        };
+        if ($auto === null) {
+            return null;
+        }
+        $auto = $measuredAuto !== null && $measuredAuto > 0 ? $measuredAuto : $auto;
+        // a base of a bust keeps its proportions: the foot may be 60 to 160 % of its height, else the band or the tablet would not fit
+        [$min, $max] = isset(self::SHAPED_SHARE[$type]) ? [0.6 * $auto, 1.6 * $auto] : [$type === 'plaque' ? 8.0 : 2.0, 40.0];
+
+        return ['min' => round($min, 1), 'max' => round($max, 1), 'auto' => round($auto, 1)];
+    }
+
+    /** What the sliders of a figure's page need about the height: the range, and the customer's own value (null = automatic). */
+    private function heightState(GenerationRequest $req, ModelFile $f, bool $pet, string $type): array
+    {
+        $own = is_array($f->tool_params) ? $f->tool_params : [];
+        $d = (array) $req->description;
+        $target = (float) ($req->target_mm ?: config('ai.default_target_mm', 80));
+        $measured = $own['pedestal_auto_mm'] ?? $d['pedestal_auto_mm'] ?? null;
+        $range = self::heightRange($pet, $type, $target, $measured !== null ? (float) $measured : null);
+        $asked = array_key_exists('pedestal_h', $own) ? $own['pedestal_h'] : ($d['pedestal_h'] ?? null);
+
+        return [
+            'pedestal_h' => $asked !== null && (float) $asked > 0 ? (float) $asked : null,
+            'height' => $range,
+            // the height the base has now (after the figure was scaled), when the normaliser said it
+            'height_now' => isset($own['pedestal_h_mm']) ? (float) $own['pedestal_h_mm'] : (isset($d['pedestal_h_mm']) ? (float) $d['pedestal_h_mm'] : null),
+        ];
+    }
+
+    /** The faceted look of a file: its style and how many triangles the figure has. */
+    private function lookState(GenerationRequest $req, ModelFile $f): array
+    {
+        $own = is_array($f->tool_params) ? $f->tool_params : [];
+        $lowpoly = ($req->description['style'] ?? null) === 'lowpoly';
+
+        return ['base_grown' => (bool) ($own['base_grown_for_stability'] ?? $req->description['base_grown_for_stability'] ?? false), 'lowpoly' => $lowpoly, 'faces' => $lowpoly ? (int) ($req->description['faces'] ?? self::FACES_DEFAULT) : null,
+            'faces_made' => isset($own['lowpoly_faces']) ? (int) $own['lowpoly_faces'] : (isset($req->description['lowpoly_faces']) ? (int) $req->description['lowpoly_faces'] : null),
+            // the figure could not be made faceted (a shape the collapse of edges would have torn): it stays smooth, the page says so
+            'lowpoly_error' => $lowpoly ? ($own['lowpoly_error'] ?? $req->description['lowpoly_error'] ?? null) : null];
+    }
 
     /** The base of a pet figurine and what was measured on it; null for every other file. */
     public function petState(ModelFile $f): ?array
@@ -79,13 +152,13 @@ final class PedestalChanger
             'with_person' => ! empty($req->description['with_person']),
             'thinnest_mm' => $thin !== null ? (float) $thin : null,
             'safe_mm' => self::PET_SAFE_MM,
-        ];
+        ] + $this->heightState($req, $f, true, $type) + $this->lookState($req, $f);
     }
 
     /**
      * Another base or another name under a pet figurine, from the figure kept beside the file: no new generation.
      *
-     * @param  array{type: string, name?: ?string, dedication?: ?string, name_side?: ?string}  $pedestal
+     * @param  array{type: string, name?: ?string, dedication?: ?string, name_side?: ?string, pedestal_h?: float|int|string|null}  $pedestal  pedestal_h: the height of the base in mm, nothing = the automatic one
      *
      * @throws \RuntimeException when the base cannot be joined to the figure
      */
@@ -111,9 +184,13 @@ final class PedestalChanger
         $name = mb_substr(trim((string) ($pedestal['name'] ?? '')), 0, 24);
         $dedication = $type === 'plaque' ? mb_substr(trim((string) ($pedestal['dedication'] ?? '')), 0, 40) : '';
         $side = in_array($pedestal['name_side'] ?? '', self::PET_NAME_SIDES, true) ? (string) $pedestal['name_side'] : $now['name_side'];
+        $high = $this->askedHeight($pedestal['pedestal_h'] ?? null, true, $type, (float) ($req->target_mm ?: config('ai.default_target_mm', 80)));
         try {
             $this->normalizer->toPrintableStl($source, $abs, (float) ($req->target_mm ?: config('ai.default_target_mm', 80)), false, ['pedestal', 'solid'], array_filter([
                 'pet' => true, 'pedestal' => $type, 'name' => $name ?: null, 'dedication' => $dedication ?: null, 'name_side' => $side !== 'auto' ? $side : null, 'source_out' => $newSource,
+                'ped_h' => $high,
+                // the stored figure is faceted already; the style travels so that the report says so (the painted twin is gold and black)
+                'style' => $now['lowpoly'] ? 'lowpoly' : null, 'faces' => $now['lowpoly'] ? $now['faces'] : null,
                 'person' => $now['with_person'] ? true : null,
                 'parts' => config('engines.paint.auto', true) ? true : null,
             ]));
@@ -131,7 +208,7 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $type, 'name' => $name, 'dedication' => $dedication, 'name_side' => $side] + (isset($report['thinnest_mm']) ? ['thinnest_mm' => (float) $report['thinnest_mm']] : []) + ($glbFit ? ['glb' => $glbFit] : []),
+            'tool_params' => ['pedestal' => $type, 'name' => $name, 'dedication' => $dedication, 'name_side' => $side, 'pedestal_h' => $high] + $this->measured($report) + (isset($report['thinnest_mm']) ? ['thinnest_mm' => (float) $report['thinnest_mm']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
         ]);
         ModelPainter::process($new, $report);
 
@@ -157,7 +234,7 @@ final class PedestalChanger
             'cut_controls' => ($req->description['kind'] ?? null) === 'bust' && is_file(dirname(Storage::disk(ModelFile::DISK)->path($f->storage_path)).'/source_full.stl'),
             'cut_shift' => (int) ($own['cut_shift'] ?? 0),
             'pitch' => (int) ($own['pitch'] ?? 0),
-        ];
+        ] + $this->heightState($req, $f, false, (string) ($own['pedestal'] ?? $req->description['pedestal'] ?? 'round')) + $this->lookState($req, $f);
     }
 
     /**
@@ -168,9 +245,10 @@ final class PedestalChanger
     public function change(ModelFile $f, array $pedestal, string $front = 'keep', int $sink = 0, bool $tidy = true, int $cutShift = 0, int $pitch = 0): ModelFile
     {
         $req = $this->request($f);
-        if (! $req || $this->state($f) === null) {
+        if (! $req || ($now = $this->state($f)) === null) {
             throw new \InvalidArgumentException('not a generated figure');
         }
+        $high = $this->askedHeight($pedestal['pedestal_h'] ?? null, false, (string) $pedestal['type'], (float) ($req->target_mm ?: config('ai.default_target_mm', 80)));
         $disk = Storage::disk(ModelFile::DISK);
         $uuid = (string) Str::uuid();
         $rel = 'files/'.$uuid.'/original.stl';
@@ -204,6 +282,9 @@ final class PedestalChanger
             'height' => true,
             'cut_shift' => $cutShift !== 0 ? $cutShift / 100 : null,
             'pitch' => $pitch !== 0 ? $pitch : null,
+            'ped_h' => $high,
+            // a faceted figure stays faceted when it is cut again from the whole one (a source kept without it is faceted already)
+            'style' => $now['lowpoly'] ? 'lowpoly' : null, 'faces' => $now['lowpoly'] ? $now['faces'] : null,
             'full_out' => $keepFull ? $newFull : null,
             // files made before the source was kept: take the old base away first
             'strip_pedestal' => ! $hasSource,
@@ -230,11 +311,28 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch] + ($glbFit ? ['glb' => $glbFit] : []),
+            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + $this->measured($report) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
         ]);
         ModelPainter::process($new, $report);
 
         return $new;
+    }
+
+    /** The height asked for, kept inside what this base can be; null = the automatic one. */
+    private function askedHeight(mixed $value, bool $pet, string $type, float $target): ?float
+    {
+        $range = self::heightRange($pet, $type, $target);
+        if ($range === null || ! is_numeric($value) || (float) $value <= 0) {
+            return null;
+        }
+
+        return round(min((float) self::HEIGHT_MAX, max($range['min'], (float) $value)), 1);
+    }
+
+    /** What the normaliser measured and the file's page needs later: the height of the base as made, the triangles of a faceted figure. */
+    private function measured(array $report): array
+    {
+        return array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability']));
     }
 
     /** The record of where the coloured GLB lies over this file (tool_params.glb), if it was measured. */

@@ -16,6 +16,7 @@ import { startParticles, viewerBox, type Particles } from './particles';
 import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
+import { bindLook } from './look_controls';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -91,7 +92,7 @@ export function bootFigure(stage: Stage): void {
         });
         return o;
     };
-    const BASE_KEYS = ['pedestal', 'pedestal_name', 'pedestal_dedication', 'name_side'];
+    const BASE_KEYS = ['pedestal', 'pedestal_name', 'pedestal_dedication', 'name_side', 'pedestal_h'];
     // the panel's own button and its line say the same as the card (Roman, 1 Dec 2026, figure_submit.ts)
     let panel: SubmitState = 'first';
     let doneText = '';                                   // what the line said when the model came
@@ -164,6 +165,8 @@ export function bootFigure(stage: Stage): void {
         sizeOf({ ...made!, bbox: shown });
     };
     size.oninput = sized;
+    // the facets slider and the height of the base (look_controls.ts): the page brings the elements, or none of them
+    const look = bindLook(form, form.dataset.kind === 'pet');
 
     // every photo (front and the optional sides) can be picked, replaced and taken away again
     const inputs = Array.from(form.querySelectorAll<HTMLInputElement>('input[data-view]'));
@@ -504,7 +507,9 @@ export function bootFigure(stage: Stage): void {
         if (ready.status !== 'ready') return idle(say('figure.failed', 'figure.failed'));
         // the model is downloaded and drawn under the dots (seconds for a big mesh); they fade only when it is there
         dots?.say(done, 100);
-        try { await stage.fileResult(ready, { colored: true }); } catch { return idle(t('figure.failed')); }
+        // a faceted figure is shown with a normal per triangle, never smoothed (Shown.flat)
+        const faceted = Boolean((ready.generation?.pet ?? ready.generation?.pedestal)?.lowpoly);
+        try { await stage.fileResult(ready, { colored: true, flat: faceted }); } catch { return idle(t('figure.failed')); }
         await dots?.finish(); dots = null;
         made = ready;
         madeWith = sentWith ?? snapshot();
@@ -512,6 +517,8 @@ export function bootFigure(stage: Stage): void {
         doneText = done; panel = 'same';
         stale();
         measured(ready);
+        look.fromFile(ready);
+        document.getElementById('figure-lowpoly-failed')?.classList.toggle('hidden', !(ready.generation?.pet ?? ready.generation?.pedestal)?.lowpoly_error);
         sizeOf(ready);
         // a model opened by its address or made in another size than the slider says now: shown in the slider's size
         resized();
@@ -581,6 +588,7 @@ export function bootFigure(stage: Stage): void {
         if (g.target_mm) { size.value = String(g.target_mm); sized(); }
         // a figurine brings the base it was made with, and it stays whatever the name field says
         form.dataset.pedestalOwn = '1';
+        look.fill(o);
         form.dispatchEvent(new Event('figure:filled'));
     };
 
@@ -709,7 +717,7 @@ export function bootFigure(stage: Stage): void {
             try {
                 const res = await fetch(`${cfg.files}/${made.uuid}/pedestal`, {
                     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                    body: JSON.stringify({ type: data.get('pedestal'), name: data.get('pedestal_name'), dedication: data.get('pedestal_dedication'), name_side: data.get('name_side'), ...cuts.values() }),
+                    body: JSON.stringify({ type: data.get('pedestal'), name: data.get('pedestal_name'), dedication: data.get('pedestal_dedication'), name_side: data.get('name_side'), pedestal_h: data.get('pedestal_h') || null, ...cuts.values() }),
                 });
                 if (!res.ok) throw new Error('pedestal');
                 await present((await res.json()).file as FileInfo, t('figure.done'));

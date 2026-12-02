@@ -258,3 +258,61 @@ Co není ověřené: skutečný výsledek překreslené fotky a vygenerovaného 
 - `ToolPage.secondary({label, why, run} | null)` v `tool_page.ts` je obecná druhá akce (`[data-again]` a
   `[data-again-why]` v kartě `#tool-go-card` a kopie v dolní liště telefonu); jiné nástroje ji mohou použít. „Přejít
   k tisku“ zůstává funkční. Tlačítko zmizí při generování, po změně podstavce a když se volby vrátí na původní.
+
+## 9. Hranatý styl a výška podstavce (1 Dec 2026, branch feature/lowpoly-style)
+
+The owner's picture: a gold faceted ("low-poly") bear on a black plinth with a name plate. Two additions to the pet (and to the
+bust and the figure, see docs/AF.md §10): the faceted look, and a base whose height the customer sets. A third rule came with
+them: a base must hold the weight of the figure.
+
+**The faceted look (`style = lowpoly`).**
+- Offered as the fourth style of the pet (`GenerationController::PET_STYLES`; with an owner beside the animal still the
+  realistic look only). The slider "Hrubost" (`faces`, 300–3000, step 100, default 1200; fewer = more angular) belongs to it
+  (`PedestalChanger::FACES_*`). The miniature keeps its own `roughness`.
+- The generator is called as for the realistic look, with one difference: the texture is not asked for (`GenerationOptions::$texture = false`,
+  Tripo `texture:false`; the 10 credits are saved), and `ModelFile::isLowpoly()` (`tool_params.lowpoly`) hides the coloured GLB and the
+  "colour this model" link: the faceted model has nothing to colour.
+- `mesh_tool.lowpoly()` runs after the cut (bust) and after the pet's `thicken`/`thinnest`, before `source_out` is written, so a
+  base changed later starts from the faceted figure. Quadric edge collapse (`simplify_quadric_decimation`, repeated up to four
+  times because a detailed figure does not reach a small goal in one pass: 296 000 faces ended at 5 000), `decimate_tool.cleanup`
+  and `mend`; accepted when watertight, not more bodies than before and the volume within 3 %. The goal is tried, then twice the
+  goal; otherwise the figure stays smooth and `lowpoly_error` is in the note (the page says it in grey). A figure that has
+  fewer faces than the goal ×1.15 is taken as it is (that is also how a stored faceted figure is read again).
+- The base and the name stay smooth. Note keys: `lowpoly_faces` (triangles of the figure), `lowpoly_volume_pct`,
+  `lowpoly_coarse_limit` (the doubled goal was needed), `lowpoly_error`.
+- Colours: `ModelPainter::auto` takes `engines.paint.auto_palette_lowpoly` (figure gold `#d4a531`, base black `#1b1b1d`, name gold)
+  when the report has `lowpoly_faces`.
+- Viewer: `Shown.flat` → `Viewer.setGeometry(..., flat)`: no welded vertices, no smooth normals, a normal per triangle, a gold
+  flat-shaded material. Sent from `figure.ts` when the file's state says `lowpoly`.
+- Not changed: price (`StatuePrice` tiers) and printing.
+
+**The height of the base (`pedestal_h`, mm; nothing = automatic).**
+- Request field `pedestal_h` of `POST /api/generate` and of `POST /api/files/{uuid}/pedestal`; stored in the request's `description`
+  and the new file's `tool_params`; to Python as `extras["ped_h"]`. `PedestalChanger::heightRange(pet, type, target, measuredAuto)`
+  gives `[min, max, auto]` (oval/round 2–40, plaque 8–40, column the same, a bust's socle/antique/classic 60–160 % of its own height);
+  `none` and `cut` have no height. The page mirrors it in `look_controls.ts`; after a model exists the automatic value is the
+  measured one (`pedestal_auto_mm`).
+- The model's height is the figure's: the base comes on top. When `ped_h` differs from the automatic height, `mesh_tool` scales the
+  figure as if the base had its automatic height (`ped_delta`), so the bounding box grows by the difference. Notes: `pedestal_h_mm`
+  and `pedestal_auto_mm` (in the millimetres of the file), `pedestal_height` and `pedestal_auto` (before the final scaling).
+- Plaque lettering: the dedication keeps a cap height of 3 mm (`pet_kind.MIN_CAP`), the name takes what is left of the waist; every
+  line is fitted to 86 % of the face. Notes `text_cap_mm`, `text_width_mm`, `face_width_mm`.
+- socle, antique, classic: the widths follow the figure, only the foot's height is the customer's (`sizes["foot"]` / `sizes["height"]`).
+
+**Stability (`base_grown_for_stability`).** The centre of mass of the closed figure (`center_mass`) is projected on the bed. The footprint of
+the base covers it with 15 % of the figure's height on every side (12 mm at least) and its shorter side is at least 35 % of the figure's height
+(×1.06, the figure is scaled down a little with its base). A leaning figure gets the footprint stretched towards its weight. Pet: `pet_kind.stand`
+(oval follows the stretched box, round is the disc round it, plaque is the box); bust/figure: the half width of round/square/hexagon/column/plaque
+is at least 0.195 × the height and reaches the centre of mass plus the margin, the centre moves halfway towards the weight; socle/antique/classic_stem get
+`r_foot` of at least 0.175 × the height (the profile keeps its proportions). Notes: `base_grown_for_stability`, `footprint_mm`,
+`stability_shift_mm`. The page says "Podstavec je větší kvůli stabilitě." at the height slider. A low wide animal (a lying dog) keeps today's base.
+The model's height is never grown by this rule.
+
+**Tests.** `tests/Feature/LowpolyAndBaseHeightTest.php` (real Python on meshes made in the test: `MeshFixtures::pawedCylinderStl`).
+**Open.** The classic block/disc and the bust bases take no stretch towards the weight (the chest decides their width); a bust seldom needs it.
+
+**Slivers of the union (2 Dec 2026, PetWithOwnerTest).** The union of the figure and its base leaves triangles of no area (three
+points nearly on a line) at the rounded edge of a plinth. In memory they hang on the body, but once the model is scaled and
+written as STL (float32) their corners come apart: the file counts two shells more and is not watertight. `pet_kind._without_dust`
+collapses the shortest edge of every such triangle (two corners into one) and drops the faces that vanish, only while the body
+stays closed; the bust's union with its base in `mesh_tool` (`as_manifold(m) + as_manifold(ped)`) goes through the same.

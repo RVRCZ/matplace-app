@@ -86,6 +86,8 @@ class ModelFileController extends Controller
             'front' => ['nullable', 'in:'.implode(',', PedestalChanger::FRONTS)],
             'sink' => ['nullable', 'integer', 'in:'.implode(',', PedestalChanger::SINKS)],
             'tidy' => ['nullable', 'boolean'],
+            // the height of the base in mm; nothing = the automatic one (PedestalChanger::heightRange)
+            'pedestal_h' => ['nullable', 'numeric', 'min:0', 'max:'.PedestalChanger::HEIGHT_MAX],
             // a bust only: where the chest is cut and how far it leans, both from the whole figure kept beside the file
             'cut_shift' => ['nullable', 'integer', 'in:'.implode(',', PedestalChanger::CUT_SHIFTS)],
             'pitch' => ['nullable', 'integer', 'in:'.implode(',', PedestalChanger::PITCHES)],

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Generation\ModelNormalizer;
+use App\Domain\Generation\PedestalChanger;
 use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ModelPainter;
 use App\Engines\Contracts\ImageRestyler;
@@ -141,7 +142,8 @@ class GenerateModel implements ShouldQueue
 
         try {
             $kind = $req->description['kind'] ?? null;
-            $style = $kind === 'pet' ? ($req->description['style'] ?? 'realistic') : null;
+            // a pet has its look; a bust or a figure only says "lowpoly" (the faceted one), nothing else is stored
+            $style = $kind === 'pet' ? ($req->description['style'] ?? 'realistic') : (in_array($kind, ['bust', 'figure'], true) ? ($req->description['style'] ?? null) : null);
             $restyler = $this->restyler($generator);
             // the cartoon is drawn of whatever was sent; a realistic pet or a bust is cleaned only when one photo is all there is
             // (the redrawn picture replaces the photos, and the other sides say more than a clean front)
@@ -251,7 +253,8 @@ class GenerateModel implements ShouldQueue
                 // every figure takes the geometry the generator is set up with (detailed). AI_SMOOTH_FIGURES_STANDARD=true
                 // brings back the half-price standard geometry for the figures that are smoothed anyway (miniature, cartoon)
                 $cheap = config('ai.smooth_figures_standard') && in_array($style, ['miniature', 'cartoon'], true);
-                $options = new GenerationOptions(targetSizeMm: $req->target_mm ? (float) $req->target_mm : null, geometryQuality: $cheap ? 'standard' : null);
+                // the faceted look is made of the geometry alone: no texture is asked for (and paid for) with it
+                $options = new GenerationOptions(targetSizeMm: $req->target_mm ? (float) $req->target_mm : null, geometryQuality: $cheap ? 'standard' : null, texture: $style === 'lowpoly' ? false : null);
                 $views = array_map(fn ($rel) => Storage::disk('local')->path($rel), $req->photoPaths());
                 $handle = match (true) {
                     $req->type !== 'image' => $generator->fromText((string) $req->prompt, $options),
@@ -316,6 +319,10 @@ class GenerateModel implements ShouldQueue
                 // a pet stands on four thin legs: its own bases, its thinnest place measured, the miniature grown (pet_kind.py)
                 'pet' => $kind === 'pet' ? true : null,
                 'style' => $style,
+                // the faceted look: how many triangles the figure gets (mesh_tool.lowpoly)
+                'faces' => $style === 'lowpoly' ? (int) ($req->description['faces'] ?? PedestalChanger::FACES_DEFAULT) : null,
+                // the customer's own height of the base (mm); nothing = the automatic one
+                'ped_h' => ! empty($req->description['pedestal_h']) ? (float) $req->description['pedestal_h'] : null,
                 // an animal and a person on one base: the footprint of both feet and the paws (pet_kind.stand), never the bust cut
                 'person' => $kind === 'pet' && ! empty($req->description['with_person']) ? true : null,
                 'roughness' => $style === 'miniature' ? (int) ($req->description['roughness'] ?? 2) : null,
@@ -325,7 +332,11 @@ class GenerateModel implements ShouldQueue
             ]));
             $normalized = $normalizer->report;
             // what was measured on a pet figurine stays with the request: the page warns about a thin leg or tail
-            $measured = $kind === 'pet' ? array_intersect_key($normalizer->report, array_flip(['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error'])) : [];
+            $measured = array_intersect_key($normalizer->report, array_flip(array_merge(
+                $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error'] : [],
+                // the height of the base as made and the triangles of a faceted figure: the page's sliders start from them
+                in_array($kind, ['bust', 'figure', 'pet'], true) ? ['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability'] : [],
+            )));
             // the paid result stays for a week next to the file: a better normalisation can be run again without new credits
             // where the coloured GLB lies over the STL, exactly (the browser draws it with this and clips it at the base)
             $glbFit = str_ends_with(strtolower((string) $status->meshPath), '.glb') ? $normalizer->glbFit() : null;
@@ -344,7 +355,7 @@ class GenerateModel implements ShouldQueue
                 'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
                 'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $req->token, 'status' => ModelFile::STATUS_UPLOADED,
                 // tool_params: the file's own record, no new column; the changed-base files of this generation carry the same key (PedestalChanger)
-                'tool_params' => $glbFit ? ['glb' => $glbFit] : null,
+                'tool_params' => ($glbFit || $style === 'lowpoly') ? array_filter(['glb' => $glbFit ?: null, 'lowpoly' => $style === 'lowpoly' ? true : null]) : null,
             ]);
             $req->update(['status' => 'done', 'progress' => 100, 'result_model_file_id' => $file->id] + ($measured ? ['description' => $measured + $req->description] : []));
             GenerationReady::sendFor($req);   // "send me the result": the one mail with the link, if the visitor asked for it

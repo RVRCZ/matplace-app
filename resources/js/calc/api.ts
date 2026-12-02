@@ -30,7 +30,7 @@ export interface FileInfo {
     glb_risers?: number[][] | null;
     kind?: string;
     hints?: { supports?: boolean; infill?: number; quality?: string; vase?: boolean };
-    generation?: { token: string; refinable: boolean; design?: boolean; scad?: boolean; pedestal?: { type: string; name: string; dedication: string; sink?: number; tidy?: boolean; cut_controls?: boolean; cut_shift?: number; pitch?: number } | null; pet?: { style: string; type: string; name: string; dedication: string; thinnest_mm: number | null; safe_mm: number; with_person?: boolean } | null } | null;
+    generation?: { token: string; refinable: boolean; design?: boolean; scad?: boolean; pedestal?: ({ type: string; name: string; dedication: string; sink?: number; tidy?: boolean; cut_controls?: boolean; cut_shift?: number; pitch?: number } & FigureLook) | null; pet?: ({ style: string; type: string; name: string; dedication: string; thinnest_mm: number | null; safe_mm: number; with_person?: boolean } & FigureLook) | null } | null;
     parts?: string[];
     /** a map made here (/tools/map): its notes, the regions the viewer paints by, and while it is built, the phase */
     map?: Record<string, unknown> | null;
@@ -140,4 +140,19 @@ export async function getCalculation(token: string): Promise<CalcInfo> {
 export async function getFile(uuid: string): Promise<FileInfo> {
     const res = await fetch(`${routes().files}/${uuid}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
     return (await json<{ file: FileInfo }>(res)).file;
+}
+
+/** What a generated figure's page needs to know about its look and the height of its base (PedestalChanger::heightState and lookState). */
+export interface FigureLook {
+    lowpoly?: boolean;
+    faces?: number | null;
+    faces_made?: number | null;
+    lowpoly_error?: string | null;
+    /** the height asked for in mm, null = the automatic one */
+    pedestal_h?: number | null;
+    /** the slider's range and the automatic height of the base in mm, null for a base without a height */
+    height?: { min: number; max: number; auto: number } | null;
+    height_now?: number | null;
+    /** the rule of stability made the base larger than the paws or the chest need */
+    base_grown?: boolean;
 }

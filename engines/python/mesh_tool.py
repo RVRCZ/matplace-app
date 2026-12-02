@@ -1074,6 +1074,14 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     import math
     import pet_kind
 
+    # the height the base gets without a say (final height of the base, mm), and the customer's own (extras["ped_h"], clamped)
+    auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get(kind, ped_h)
+    asked = float(extras.get("ped_h") or 0)
+    if asked > 0:
+        asked = min(60.0, max(8.0 if kind == "plaque" else 2.0, asked))
+        ped_h = {"column": asked / 2.2, "plaque": asked / 2.6}.get(kind, asked)
+    note["pedestal_auto"] = round(float(auto_final), 1)
+
     def stepped(outline):
         """
         A low base as a turned piece, not a slab: a wider foot and the tier the figure stands on, each with a bevel
@@ -1116,7 +1124,7 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         pts += [(0.0, ped_h)]
         solid = M.Manifold.revolve(M.CrossSection([np.array(pts)]), 128) + M.Manifold.cylinder(overlap + 0.01, rt, rt, 96).translate([0, 0, ped_h - 0.01])
     elif kind == "plaque":
-        ped_h = max(ped_h * 2.6, 12.0)
+        ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
         w, d = 2 * r * 1.05, 2 * r * 0.9
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
@@ -1126,14 +1134,24 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         if lines and font and os.path.isfile(font):
             try:
                 y_top = ped_h * 0.86
+                bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
+                bands = [b * ped_h for b in bands]
+                if len(bands) == 2 and bands[1] * 0.72 < pet_kind.MIN_CAP:
+                    # a low plinth: the dedication keeps a readable size and the name takes what is left of the waist
+                    bands[1] = pet_kind.MIN_CAP / 0.72
+                    bands[0] = max(pet_kind.MIN_CAP / 0.72, min(bands[0], ped_h * 0.86 - bands[1]))
+                note["text_cap_mm"] = []
                 for i, line in enumerate(lines):
                     # the name is the big line, the dedication the small one; a name alone takes the whole waist
-                    band = ped_h * (0.66 if len(lines) == 1 else 0.42 if i == 0 else 0.24)
+                    band = bands[i]
                     cs, info = S.text(M, [line], font, band * 0.72)
                     tw, th = S.size(cs)
                     if tw > w * 0.86:
                         cs = S.fit(cs, width_mm=w * 0.86)
                         tw, th = S.size(cs)
+                    note["text_cap_mm"].append(round(float(th), 1))
+                    note.setdefault("text_width_mm", []).append(round(float(tw), 1))
+                    note["face_width_mm"] = round(float(w), 1)
                     x0, y0, _, _ = cs.bounds()
                     flat = cs.translate([-x0 - tw / 2, -y0]).extrude(1.2)
                     y_top -= band
@@ -1942,6 +1960,57 @@ def pack_matrices(T, TF, TS, seat, T_seat, planes=None, risers=None):
     return pack
 
 
+def lowpoly(m, faces, note):
+    """
+    The closed figure as a faceted ("low-poly") model of about `faces` triangles: quadric edge collapse, then the same
+    cleanup and mending as decimate_tool. A result is taken only when it is watertight, one body per body it came with and
+    within 3 % of the volume; one try at twice the faces follows, else the figure stays smooth and note["lowpoly_error"]
+    says why. Writes note["lowpoly_faces"] (the triangles of the figure) on success. Returns the mesh.
+    """
+    import os
+    import trimesh
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from decimate_tool import cleanup, mend
+    faces = int(max(100, min(20000, faces)))
+    came = len(m.faces)
+    if came <= faces * 1.15:
+        # already faceted (the figure kept beside a finished model): nothing more to collapse
+        note["lowpoly_faces"] = came
+        return m
+    volume, bodies = float(m.volume), int(m.body_count)
+    reason = "no_volume"
+    if volume > 0:
+        for goal in (faces, faces * 2):
+            if goal >= came:
+                break
+            for aggression in (7, 5):
+                try:
+                    thin = m
+                    for _ in range(4):
+                        # a detailed figure does not reach a small goal in one pass (300 000 faces ended at 5 000): go on from the result
+                        step = len(thin.faces)
+                        thin, how = mend(cleanup(thin.simplify_quadric_decimation(face_count=goal, aggression=aggression)))
+                        if len(thin.faces) <= goal * 1.1 or len(thin.faces) >= step * 0.95 or not thin.is_watertight:
+                            break
+                except Exception as e:  # noqa: BLE001 - the smooth figure is better than none
+                    reason = "decimate_failed: " + str(e)[:80]
+                    continue
+                if not thin.is_watertight:
+                    reason = "not_watertight"
+                elif int(thin.body_count) > bodies:
+                    reason = "split"
+                elif abs(float(thin.volume) / volume - 1) > 0.03:
+                    reason = "volume %.1f %%" % ((float(thin.volume) / volume - 1) * 100)
+                else:
+                    note["lowpoly_faces"] = int(len(thin.faces))
+                    note["lowpoly_volume_pct"] = round((float(thin.volume) / volume - 1) * 100, 2)
+                    if goal != faces:
+                        note["lowpoly_coarse_limit"] = True
+                    return trimesh.Trimesh(thin.vertices, thin.faces, process=False)
+    note["lowpoly_error"] = reason
+    return m
+
+
 def main(argv):
     if len(argv) < 2:
         fail("usage")
@@ -1996,11 +2065,16 @@ def main(argv):
             except ValueError:
                 extras = {}
             ped_note = {}
+            ped_delta = 0.0     # how much higher the base is than it would be without the customer's say (docs/X.md): the figure keeps its size
 
             def fit(mm):
                 # a bust's size is its height (Roman, 24 Nov 2026: "110 = the height of the bust"; on a wide plate the
                 # longest side was the plate and the bust came out 93 mm tall); never wider than 1.8 times the size asked for
-                e = mm.extents
+                e = mm.extents.copy()
+                e[2] -= ped_delta                         # the base the customer asked for is added to the figure, not taken from it
+                return fit_ext(e)
+
+            def fit_ext(e):
                 if extras.get("height") and float(e[2]) > 0:
                     return min(target / float(e[2]), 1.8 * target / float(max(e)), max(target, 250.0) / float(max(e)))
                 return target / float(max(e))
@@ -2100,6 +2174,16 @@ def main(argv):
                         ped_note["thinnest_mm"] = pet_kind.thinnest(m)
                 except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
                     ped_note["pet_error"] = str(e)[:120]
+            if extras.get("style") == "lowpoly" and m.is_watertight:
+                # the faceted look (docs/X.md, "Hranatý styl"): after the cut and the pet's thinning, before the source is kept, so a
+                # base changed later stays faceted; the base and the name are built smooth below
+                try:
+                    m = lowpoly(m, float(extras.get("faces") or 1200), ped_note)
+                    T = moved(m, T, TM(-m.bounds[0]))
+                    if pet and "lowpoly_faces" in ped_note:
+                        ped_note["thinnest_mm"] = pet_kind.thinnest(m)
+                except Exception as e:  # noqa: BLE001 - the smooth figure is better than none
+                    ped_note["lowpoly_error"] = str(e)[:120]
             if extras.get("source_out"):
                 # the figure alone, closed and facing the front: a different base later costs no new generation
                 m.export(str(extras["source_out"]), file_type="stl")
@@ -2126,15 +2210,31 @@ def main(argv):
             kind = str(extras.get("pedestal", "round"))
             if pet and "pedestal" in opts and m.is_watertight:
                 try:
-                    clear_names()
-                    m, stood = pet_kind.stand(m, kind, extras, target)
-                    ped_note.update(stood)
-                    parts = safe_parts(m, float(stood.get("seat_z", 0.0))) if "solid" in opts and extras.get("parts") else None
-                    seat, T_seat = float(ped_note.pop("seat_z", 0.0)), T.copy()
-                    risers = ped_note.pop("risers", None)
-                    T = moved(m, T, TM(-m.bounds[0]))
-                    factor = target / float(max(m.extents))
+                    # the height asked for is the height in the finished file, the base is built before the figure is scaled to its size:
+                    # a second round corrects the height by the scale the first one came out with
+                    m_in, T_in, ask = m, T.copy(), dict(extras)
+                    wanted = float(extras.get("ped_h") or 0)
+                    for attempt in range(2):
+                        clear_names()
+                        m, T = m_in.copy(), T_in.copy()
+                        m, stood = pet_kind.stand(m, kind, ask, target)
+                        ped_note.update(stood)
+                        parts = safe_parts(m, float(stood.get("seat_z", 0.0))) if "solid" in opts and extras.get("parts") else None
+                        seat, T_seat = float(ped_note.pop("seat_z", 0.0)), T.copy()
+                        risers = ped_note.pop("risers", None)
+                        T = moved(m, T, TM(-m.bounds[0]))
+                        ext = m.extents.copy()
+                        ext[2] -= float(ped_note.get("pedestal_height", 0.0)) - float(ped_note.get("pedestal_auto", ped_note.get("pedestal_height", 0.0)))
+                        factor = target / float(max(ext))
+                        got = float(ped_note.get("pedestal_height", 0.0)) * factor
+                        if attempt == 0 and wanted > 0 and got > 0 and abs(got - wanted) > 0.4 and 0.5 < wanted / got < 2.0:
+                            ask["ped_h"] = float(ped_note["pedestal_height"]) * wanted / got
+                            continue
+                        break
                     T = moved(m, T, np.diag([factor] * 3 + [1.0]))
+                    if "pedestal_height" in ped_note:
+                        ped_note["pedestal_h_mm"] = round(float(ped_note["pedestal_height"]) * factor, 1)
+                        ped_note["pedestal_auto_mm"] = round(float(ped_note.get("pedestal_auto", ped_note["pedestal_height"])) * factor, 1)
                     # the figure got a little smaller to make room for its base: its thinnest place with it
                     if "thinnest_mm" in ped_note:
                         ped_note["thinnest_mm"] = round(float(ped_note["thinnest_mm"]) * factor, 1)
@@ -2157,6 +2257,27 @@ def main(argv):
                 r = min(r, float(max(m.extents[0], m.extents[1])) * 0.55)   # never much wider than the figure itself
                 ped_h = max(3.0, target * 0.05)
                 overlap = max(2.0, target * 0.035)
+                stab = {"base_grown_for_stability": False}
+                stab_min_r = 0.0
+                if m.is_watertight and kind not in ("none", "cut"):
+                    # stability (docs/X.md): the base holds the weight of the figure. Its half width is at least 17.5 % of the figure's
+                    # height (the shorter side 35 %) and reaches 15 % of that height (12 mm at least) beyond the centre of mass; a
+                    # figure that leans gets the base moved halfway towards its weight. The height of the model stays the figure's.
+                    try:
+                        fig_h = float(m.extents[2])
+                        com = np.asarray(m.center_mass[:2], dtype=float)
+                        keep = max(12.0, 0.15 * fig_h)
+                        stab_min_r = 0.175 * 1.06 * fig_h
+                        if kind not in tuple(BUST_STYLES):
+                            away = float(np.hypot(com[0] - cx, com[1] - cy))
+                            sx, sy = (0.5 * (com[0] - cx), 0.5 * (com[1] - cy)) if away > 0.25 * r else (0.0, 0.0)
+                            need = max(r + float(np.hypot(sx, sy)), 0.195 * 1.06 * fig_h, float(np.hypot(com[0] - cx - sx, com[1] - cy - sy)) + keep)
+                            if need > r + 0.5:
+                                r, cx, cy = need, cx + sx, cy + sy
+                                stab["base_grown_for_stability"] = True
+                            stab["footprint_mm"] = [round(2 * r, 1), round(2 * r, 1)]
+                    except Exception as e:  # noqa: BLE001 - the base as it was is better than none
+                        stab["stability_error"] = str(e)[:80]
                 if m.is_watertight:
                     # a torn bottom (the generator's open edge, closed by the rebuild) is cut away: the cut goes
                     # just above the lowest smooth slice, so the chest ends in a clean edge, not in torn paper
@@ -2174,6 +2295,7 @@ def main(argv):
                 squared = 0.0
                 for kind in ([kind, "round"] if kind in ("socle", "antique") or classic else [kind]):
                     m, ped, joined, geometry, squared = whole, None, None, {}, 0.0
+                    ped_delta = 0.0
                     try:
                         sizes = None
                         z_base = float(z_seat)
@@ -2198,7 +2320,37 @@ def main(argv):
                             note = {"pedestal": "cut", "pedestal_height": 0.0}
                         else:
                             at = sizes or {}
-                            ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, extras, z_base + overlap, sizes)
+                            if sizes:
+                                self_h = "height" if sizes.get("kind") == "classic" else "foot"
+                                auto_h = float(sizes[self_h])
+                                note_h = {"pedestal_auto": round(auto_h, 1)}
+                                if kind in ("socle", "antique", "classic_stem") and sizes.get("r_foot", 1e9) < stab_min_r:
+                                    # a foot narrower than the rule: only its radius grows, the proportions of the rest are the style's
+                                    sizes["r_foot"] = float(stab_min_r)
+                                    stab["base_grown_for_stability"] = True
+                                    stab["footprint_mm"] = [round(2 * stab_min_r, 1)] * 2
+                                want = float(extras.get("ped_h") or 0)
+                                if want > 0:
+                                    e = m.extents.copy()
+                                    e[2] += auto_h
+                                    want = want / fit_ext(e)
+                                if want > 0 and kind != "cut":
+                                    # a base of the bust keeps its proportions (the widths follow the figure), only its height is the customer's:
+                                    # within 60 to 160 % of what it would be, else the band or the tablet would not fit
+                                    sizes[self_h] = float(min(1.6 * auto_h, max(0.6 * auto_h, want)))
+                                    if kind == "socle":
+                                        sizes["collar_h"] = max(1.2, sizes[self_h] * 0.06)
+                            own = extras
+                            if not sizes and float(extras.get("ped_h") or 0) > 0:
+                                # the height asked for is the height in the finished file: the figure is scaled with its base, by about this
+                                auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get(kind, ped_h)
+                                e = m.extents.copy()
+                                e[2] += auto_final
+                                own = dict(extras, ped_h=float(extras["ped_h"]) / fit_ext(e))
+                            ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, own, z_base + overlap, sizes)
+                            if sizes and kind != "cut":
+                                note.update(note_h)
+                                ped_delta = float(sizes[self_h]) - float(auto_h)
                             if at.get("kind") == "classic":
                                 # for the record and the tests: where the side faces and the foot are in the file
                                 geometry = {"cut_z": float(at["cut_z"]), "side_left_x": float(at["side_left"]), "side_right_x": float(at["side_right"]),
@@ -2230,6 +2382,9 @@ def main(argv):
                             ped.apply_translation([cx, cy, z_seat + overlap - (ped_h + overlap) / 2.0])
                             note = {"pedestal": "round", "pedestal_error": str(e)[:120]}
                     ped_note.update(note)
+                    ped_note.update(stab)
+                    if kind not in shaped_kinds and "pedestal_auto" in note and "pedestal_height" in note:
+                        ped_delta = float(note["pedestal_height"]) - float(note["pedestal_auto"])
                     if ped is None:
                         joined = m
                         break
@@ -2243,7 +2398,11 @@ def main(argv):
                             pass
                     if "solid" in opts and m.is_watertight:
                         try:
-                            u = from_manifold(as_manifold(m) + as_manifold(ped))
+                            import os
+                            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                            import pet_kind
+                            # slivers of the union (a foot on the rounded edge of the base) collapsed, as a pet's base has them (pet_kind._without_dust)
+                            u = pet_kind._without_dust(from_manifold(as_manifold(m) + as_manifold(ped)))
                             joined = u if len(u.faces) and u.is_watertight else None
                         except Exception:
                             joined = None
@@ -2265,6 +2424,9 @@ def main(argv):
                 T = moved(m, T, TM(-m.bounds[0]))
                 factor = fit(m)
                 T = moved(m, T, np.diag([factor] * 3 + [1.0]))
+                if "pedestal_auto" in ped_note:
+                    ped_note["pedestal_auto_mm"] = round(float(ped_note["pedestal_auto"]) * factor, 1)
+                    ped_note["pedestal_h_mm"] = round((float(ped_note["pedestal_auto"]) + ped_delta) * factor, 1)
                 for key, value in geometry.items():
                     # into the coordinates of the file that is written
                     axis = {"x": 0, "y": 1, "z": 2}.get(key.rsplit("_", 1)[-1])

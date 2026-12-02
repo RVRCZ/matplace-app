@@ -124,6 +124,44 @@ def thicken(m, target, level=2, grow=None):
     return made, note
 
 
+# the smallest capital height a plinth's line is set in (a 3 mm letter still prints with a 0.4 mm nozzle)
+MIN_CAP = 3.0
+
+
+def _without_dust(m):
+    """
+    The union of the figure and its base may leave slivers: triangles a few hundredths of a millimetre across where a foot
+    meets the rounded edge of a plinth. In memory they still hang on the body; once the model is scaled and written as STL
+    (float32) their corners come apart and the file counts extra shells and is not watertight (a person and a dog on a
+    plaque stretched for stability, 2 Dec 2026). Vertices within 0.005 mm are merged and the faces that collapse go, when
+    that leaves the body closed; else the mesh stays as it was.
+    """
+    import trimesh
+    out = m
+    for _ in range(3):
+        bad = ~out.nondegenerate_faces(height=1e-5)
+        if not bad.any():
+            break
+        # every sliver has its shortest edge collapsed (the two corners become one); the faces that vanish with it go
+        faces = out.faces.copy()
+        v = out.vertices
+        remap = np.arange(len(v))
+        for a, b, c in faces[bad]:
+            edges = [(a, b), (b, c), (c, a)]
+            i, j = edges[int(np.argmin([np.linalg.norm(v[p] - v[q]) for p, q in edges]))]
+            ri, rj = remap[i], remap[j]
+            if ri != rj:
+                remap[remap == max(ri, rj)] = min(ri, rj)
+        faces = remap[faces]
+        keep = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
+        tidy = trimesh.Trimesh(v, faces[keep], process=False)
+        tidy.remove_unreferenced_vertices()
+        if not len(tidy.faces) or not tidy.is_watertight:
+            return out
+        out = tidy
+    return out
+
+
 def _text(M, S, extras, cap, width):
     """The pet's name as a flat outline `cap` tall and at most `width` wide, its lower-left corner at the origin; or None."""
     name = str(extras.get("name", "")).strip()[:24]
@@ -315,7 +353,10 @@ def stand(m, kind, extras, target):
     x0, y0 = float(paws[:, 0].min()), float(paws[:, 1].min())
     x1, y1 = float(paws[:, 0].max()), float(paws[:, 1].max())
     tall = kind == "plaque"
-    ped_h = max(12.0, 0.13 * target) if tall else max(4.0, 0.05 * target)
+    ped_auto = max(12.0, 0.13 * target) if tall else max(4.0, 0.05 * target)
+    # the customer's own height (extras["ped_h"], the slider): the base is added to the figure, so the model grows by the difference
+    asked = float(extras.get("ped_h") or 0)
+    ped_h = min(60.0, max(8.0 if tall else 2.0, asked)) if asked > 0 else ped_auto
     chamfer = min(1.0, 0.08 * ped_h) if tall else min(1.6, 0.4 * ped_h)     # the rounded top edge (see _profiled)
 
     # the name: where it was asked for, else beside a long animal along its flank (+X) and under a compact one in front (-Y)
@@ -339,6 +380,32 @@ def stand(m, kind, extras, target):
             y1 += strip
         else:
             y0 -= strip
+    # stability (docs/X.md): the base must hold the weight of the figure, not only its paws. Its footprint covers the centre of
+    # mass with 15 % of the figure's height on every side (12 mm at least), and its shorter side is 35 % of that height; a leaning
+    # figure gets the base stretched towards its weight. The model does not grow in height: the height is the figure's.
+    figure_h = float(m.extents[2])
+    bounds_before = (x0, y0, x1, y1)
+    keep = max(12.0, 0.15 * figure_h)
+    shorter = 0.35 * figure_h * 1.06      # the figure is scaled down a little with its base: 35 % of the finished height
+    lo_x, hi_x = min(x0 - margin, float(centre[0]) - keep), max(x1 + margin, float(centre[0]) + keep)
+    lo_y, hi_y = min(y0 - margin, float(centre[1]) - keep), max(y1 + margin, float(centre[1]) + keep)
+    for _ in range(2):
+        # a side that is still too short grows to both sides, towards the weight first when the weight is near one end
+        if hi_x - lo_x < shorter:
+            need = shorter - (hi_x - lo_x)
+            toward = float(np.clip((float(centre[0]) - lo_x) / max(hi_x - lo_x, 1e-6), 0.25, 0.75))
+            lo_x, hi_x = lo_x - need * (1 - toward), hi_x + need * toward
+        if hi_y - lo_y < shorter:
+            need = shorter - (hi_y - lo_y)
+            toward = float(np.clip((float(centre[1]) - lo_y) / max(hi_y - lo_y, 1e-6), 0.25, 0.75))
+            lo_y, hi_y = lo_y - need * (1 - toward), hi_y + need * toward
+    grown = (x0 - margin - lo_x > 0.5) or (hi_x - x1 - margin > 0.5) or (y0 - margin - lo_y > 0.5) or (hi_y - y1 - margin > 0.5)
+    note["base_grown_for_stability"] = bool(grown)
+    if grown:
+        x0, x1, y0, y1 = lo_x + margin, hi_x - margin, lo_y + margin, hi_y - margin
+        # the footprint's corners join the paws, so the oval follows the stretched box
+        paws = np.vstack([paws, [[x0, y0], [x0, y1], [x1, y0], [x1, y1]]])
+        note["stability_shift_mm"] = [round(float((x0 + x1) / 2 - (bounds_before[0] + bounds_before[2]) / 2), 1), round(float((y0 + y1) / 2 - (bounds_before[1] + bounds_before[3]) / 2), 1)]
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     w, d = (x1 - x0) + 2 * margin, (y1 - y0) + 2 * margin
     if kind == "round":
@@ -370,6 +437,7 @@ def stand(m, kind, extras, target):
     body, _, foot = _profiled(M, outline, ped_h, tall)
     names = []          # the raised names with their placement on the base, for mesh_tool.face_parts
     w, d = w + 2 * foot, d + 2 * foot
+    note["footprint_mm"] = [round(float(w), 1), round(float(d), 1)]
     face_w, face_d = w - 2 * foot, d - 2 * foot                          # the waist of the plinth, where the name stands
     if label is not None:
         tw, th = S.size(label)
@@ -388,16 +456,25 @@ def stand(m, kind, extras, target):
         if lines and font and os.path.isfile(font):
             try:
                 face, y_top = (face_d if along else face_w), ped_h * 0.87
+                bands = [0.70] if len(lines) == 1 else [0.44, 0.26]
+                bands = [b * ped_h for b in bands]
+                if len(bands) == 2 and bands[1] * 0.72 < MIN_CAP:
+                    # a low plinth: the dedication keeps a readable size and the name takes what is left of the waist
+                    bands[1] = MIN_CAP / 0.72
+                    bands[0] = max(MIN_CAP / 0.72, min(bands[0], ped_h * 0.87 - bands[1]))
+                note["text_cap_mm"] = []
                 for i, line in enumerate(lines):
                     # a name alone takes the whole waist of the plinth (Roman, 14 Nov 2026: the lettering was small);
                     # with a second line the name is the big one
-                    band = ped_h * (0.70 if len(lines) == 1 else 0.44 if i == 0 else 0.26)
+                    band = bands[i]
                     cs, info = S.text(M, [line], font, band * 0.72)
                     tw, th = S.size(cs)
                     if tw > face * 0.86:
                         cs = S.fit(cs, width_mm=face * 0.86)
                         tw, th = S.size(cs)
                     bx, by, _, _ = cs.bounds()
+                    note["text_cap_mm"].append(round(float(th), 1))
+                    note.setdefault("text_width_mm", []).append(round(float(tw), 1))
                     y_top -= band
                     flat = cs.translate([-bx - tw / 2, -by]).extrude(1.2).rotate([90, 0, 0]).translate([0, 0.2, y_top + (band - th) / 2])
                     # built on the front (-Y) face, then turned to its side
@@ -442,8 +519,9 @@ def stand(m, kind, extras, target):
     except Exception:  # noqa: BLE001 - the colours of the name are an extra, never a reason to lose the base
         pass
     figure = as_manifold(m).trim_by_plane([0, 0, 1], z_top - ped_h + 0.05)   # nothing may hang below the base
-    joined = from_manifold(figure + base)
+    joined = _without_dust(from_manifold(figure + base))
     if not len(joined.faces) or not joined.is_watertight:
         raise ValueError("stand_not_joined")
-    note.update({"pedestal_height": round(float(ped_h), 1), "base_mm": [round(float(w), 1), round(float(d), 1)], "name_side": side, "seat_z": float(z_top)})
+    note["face_width_mm"] = round(float(face_d if along else face_w), 1)
+    note.update({"pedestal_height": round(float(ped_h), 1), "pedestal_auto": round(float(ped_auto), 1), "base_mm": [round(float(w), 1), round(float(d), 1)], "name_side": side, "seat_z": float(z_top)})
     return joined, note

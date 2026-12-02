@@ -181,9 +181,18 @@ class ModelFile extends Model
         return is_file($light) ? $light : $full;
     }
 
+    /** A faceted (low-poly) figure: made without a texture, and its coloured GLB is the smooth model, so it is never shown instead of it. */
+    public function isLowpoly(): bool
+    {
+        return is_array($this->tool_params) && ! empty($this->tool_params['lowpoly']);
+    }
+
     /** The coloured preview is offered only up to this size (a phone on mobile data would not load more). */
     public function glbOffered(): bool
     {
+        if ($this->isLowpoly()) {
+            return false;
+        }
         $path = $this->previewGlbPath();
 
         return $path !== null && filesize($path) <= (int) config('ai.glb_preview_max_bytes', 15 * 1024 * 1024);
