@@ -34,26 +34,33 @@ class TrophyController extends Controller
         return response()->file($path, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
-    /** GET /api/trophy/fit?target_mm= → how many characters a line of the plaque takes (an estimate without the engine) */
-    public function fit(Request $request): JsonResponse
+    /**
+     * GET /api/trophy/fit?target_mm=&names=&name=&dedication=&count= → whether every line fits a plaque, by the real width of the text in the font
+     * of the models, and how wide the plaque has to be (`plaque_w`, to send with the piece). The lines are those of the textarea (one line one piece,
+     * "Jan Novák; Hráč sezóny"); with none, the name and the second line of the tiles stand for the pieces.
+     */
+    public function fit(Request $request, TrophySeries $series): JsonResponse
     {
-        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000']]);
+        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'names' => ['nullable', 'string', 'max:6000'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'count' => ['nullable', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES]]);
+        $rows = TrophySeries::parse((string) ($data['names'] ?? ''), (int) ($data['count'] ?? 1));
+        $rows = array_map(fn ($r) => ['name' => $r['name'] ?? ($data['name'] ?? ''), 'dedication' => $r['dedication'] ?? ($data['dedication'] ?? '')], array_slice($rows, 0, TrophySeries::MAX_PIECES));
 
-        return response()->json(TrophySeries::fit((float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM)) + ['max_pieces' => TrophySeries::MAX_PIECES]);
+        return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM)) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
     }
 
     /** POST /api/trophy/make {figure|file, pedestal?, pedestal_h?, name?, dedication?, style?, faces?, target_mm?} → 201 {file}: a ready-made figure or the customer's model with a base */
     public function make(Request $request, TrophyMaker $maker): JsonResponse
     {
         $data = $request->validate(array_merge(['figure' => ['required_without:file', 'nullable', 'in:'.implode(',', TrophyGallery::keys())], 'file' => ['required_without:figure', 'nullable', 'uuid']], $this->optionRules()));
+        // looked up before the try: a missing file is a 404, not a failed make (ModelNotFoundException is a RuntimeException)
+        $upload = empty($data['figure']) ? ModelFile::where('uuid', $data['file'])->firstOrFail() : null;
+        abort_unless($upload === null || ($upload->isReady() && $this->owns($request, $upload)), 404);
         try {
             if (! empty($data['figure'])) {
                 $session = $this->session($request);
                 abort_unless($request->user() || $session, 403);
                 $file = $maker->fromGallery($data['figure'], ['owner_user_id' => $request->user()?->id, 'anonymous_session_id' => $request->user() ? null : $session->id], $data);
             } else {
-                $upload = ModelFile::where('uuid', $data['file'])->firstOrFail();
-                abort_unless($upload->isReady() && $this->owns($request, $upload), 404);
                 $file = $maker->fromFile($upload, $data);
             }
         } catch (\RuntimeException $e) {
@@ -78,7 +85,7 @@ class TrophyController extends Controller
             } elseif (($pet = $changer->petState($modelFile)) !== null) {
                 $new = $changer->changePet($modelFile, ['type' => $data['pedestal'] ?? $pet['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'name_side' => $pet['name_side'], 'pedestal_h' => $data['pedestal_h'] ?? null]);
             } elseif (($fig = $changer->state($modelFile)) !== null) {
-                $new = $changer->change($modelFile, ['type' => $data['pedestal'] ?? $fig['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'pedestal_h' => $data['pedestal_h'] ?? null], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
+                $new = $changer->change($modelFile, ['type' => $data['pedestal'] ?? $fig['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'pedestal_h' => $data['pedestal_h'] ?? null, 'plaque_w' => $data['plaque_w'] ?? null], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
             } else {
                 abort(404);
             }
@@ -114,16 +121,17 @@ class TrophyController extends Controller
     /** POST /api/trophy/series/piece {file, token, name?, dedication?} → 201 {file}: one piece of a series (a base with this name from the closed figure) */
     public function piece(Request $request, TrophySeries $series): JsonResponse
     {
-        $data = $request->validate(['file' => ['required', 'uuid'], 'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000']]);
+        $data = $request->validate(['file' => ['required', 'uuid'], 'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM]]);
         $base = ModelFile::where('uuid', $data['file'])->firstOrFail();
         abort_unless($base->isReady() && $this->owns($request, TrophySeries::sourceOf($base)), 404);
-        $rows = [['name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null]];
+        $rows = [['name' => $data['name'] ?? '', 'dedication' => $data['dedication'] ?? '']];
         $target = (float) ($data['target_mm'] ?? TrophyMaker::state(TrophySeries::sourceOf($base))['target_mm'] ?? TrophyMaker::DEFAULT_MM);
-        if ($long = TrophySeries::tooLong($rows, $target)) {
-            return response()->json(['error' => 'name_too_long', 'which' => $long[1], 'max' => $long[2], 'message' => __('trophy.error.name_too_long', ['max' => $long[2]])], 422);
+        $plan = $series->plan($rows, $target);
+        if (! $plan['fits']) {
+            return response()->json(['error' => 'name_too_long', 'message' => __('trophy.error.name_too_long', ['max' => 24])], 422);
         }
         try {
-            $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? null);
+            $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? null, isset($data['plaque_w']) ? (float) $data['plaque_w'] : $plan['plaque_w']);
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             Log::warning('Trophy piece failed', ['error' => $e->getMessage()]);
 
@@ -207,6 +215,7 @@ class TrophyController extends Controller
             'pedestal_h' => ['nullable', 'numeric', 'min:0', 'max:'.PedestalChanger::HEIGHT_MAX], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'],
             'style' => ['nullable', 'in:smooth,lowpoly'], 'faces' => ['nullable', 'integer', 'min:'.PedestalChanger::FACES_MIN, 'max:'.PedestalChanger::FACES_MAX],
             'target_mm' => ['nullable', 'numeric', 'min:'.TrophyMaker::MIN_MM, 'max:'.TrophyMaker::MAX_MM],
+            'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM],
         ];
     }
 

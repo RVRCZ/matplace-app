@@ -1126,6 +1126,8 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     elif kind == "plaque":
         ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
         w, d = 2 * r * 1.05, 2 * r * 0.9
+        # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
+        w = max(w, float(extras.get("plaque_w") or 0))
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
         solid = solid + rounded(w, d, 2.0).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])

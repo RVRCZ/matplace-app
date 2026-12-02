@@ -5,10 +5,12 @@ namespace App\Domain\Tools;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
 use App\Domain\Generation\PedestalChanger;
+use App\Engines\Repair\PythonTool;
 use App\Models\AnonymousSession;
 use App\Models\FarmOrder;
 use App\Models\ModelFile;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * A series of trophies with names (/tools/trophy, docs/AX.md): the figure is made once, every name is a base of its own from the
@@ -24,13 +26,19 @@ final class TrophySeries
 {
     public const MAX_PIECES = 50;
 
-    /** The conservative width of one character of the name in the font (Montserrat bold, em ≈ cap height / 0.7, average advance 0.62 em). */
-    private const CHAR_PER_CAP = 0.886;
+    /** The smallest capital height a line is set in (pet_kind.MIN_CAP): under it the lettering is a smudge. */
+    public const MIN_CAP_MM = 3.0;
 
-    /** The smallest capital height the engine sets a line in (pet_kind.MIN_CAP): under it the line is a smudge. */
-    private const MIN_CAP_MM = 3.0;
+    /** The capital height a line is set in when the plaque has room: the plaque grows for it up to the widest face below. */
+    public const PREFERRED_CAP_MM = 4.0;
 
-    public function __construct(private readonly TrophyMaker $maker, private readonly PedestalChanger $changer, private readonly OrderService $orders, private readonly OrderFlow $flow) {}
+    /** The widest face of a plaque (mm): the longest side of a trophy base that still sits on the bed with its figure. */
+    public const FACE_MAX_MM = 130.0;
+
+    /** The share of the face the lettering may fill (mesh_tool: a line wider than this is scaled down to it). */
+    public const FACE_FILL = 0.86;
+
+    public function __construct(private readonly TrophyMaker $maker, private readonly PedestalChanger $changer, private readonly OrderService $orders, private readonly OrderFlow $flow, private readonly PythonTool $python) {}
 
     /**
      * The lines of the textarea as pieces. "Jan Novák; Hráč sezóny" is a name and a second line; an empty line is dropped. No
@@ -54,33 +62,69 @@ final class TrophySeries
     }
 
     /**
-     * How many characters a line of a plaque takes before it is set smaller than the engine's minimum, from the front of the plaque
-     * (mesh_tool: 2.1 × the radius of the seat, which is at least 0.18 × the height asked for) – a conservative estimate, no Python.
+     * The width in mm of every line set in the font of the models (engines/python/text_fit.py, the same outlines the base is made of) at a
+     * capital height; cached by text. Without Python an estimate by the number of characters (0.62 em, the cap is 0.7 em).
      *
-     * @return array{name: int, dedication: int, face_mm: float}
+     * @param  list<string>  $lines
+     * @return list<float>
      */
-    public static function fit(float $targetMm): array
+    public function measure(array $lines, float $cap): array
     {
-        $face = 2.1 * 0.18 * max(TrophyMaker::MIN_MM, min(TrophyMaker::MAX_MM, $targetMm));
-        $chars = (int) floor(0.86 * $face / (self::MIN_CAP_MM * self::CHAR_PER_CAP));
-
-        return ['name' => min(24, $chars), 'dedication' => min(40, $chars), 'face_mm' => round($face, 1)];
-    }
-
-    /** The first line that does not fit: [index, which, limit], or null. */
-    public static function tooLong(array $rows, float $targetMm): ?array
-    {
-        $limit = self::fit($targetMm);
-        foreach ($rows as $i => $row) {
-            if (mb_strlen((string) $row['name']) > $limit['name']) {
-                return [$i, 'name', $limit['name']];
-            }
-            if (mb_strlen((string) $row['dedication']) > $limit['dedication']) {
-                return [$i, 'dedication', $limit['dedication']];
+        $key = 'trophy:text:'.md5(json_encode([$lines, $cap]));
+        $cached = Cache::get($key);
+        if (is_array($cached) && count($cached) === count($lines)) {
+            return $cached;
+        }
+        $widths = null;
+        if ($this->python->available()) {
+            $font = base_path('engines/fonts/Montserrat-wght.ttf');
+            try {
+                $r = $this->python->runScript('text_fit.py', [is_file($font) ? $font : base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf'), (string) $cap, json_encode($lines, JSON_UNESCAPED_UNICODE)], 30);
+                $widths = ! empty($r['ok']) && count((array) $r['widths']) === count($lines) ? array_map('floatval', $r['widths']) : null;
+            } catch (\Throwable) {
+                $widths = null;
             }
         }
+        $widths ??= array_map(fn (string $l) => round(mb_strlen($l) * 0.62 * $cap / 0.7, 2), $lines);
+        Cache::put($key, $widths, 3600);
 
-        return null;
+        return $widths;
+    }
+
+    /**
+     * Whether every line fits a plaque and how wide the plaque has to be, by the real width of the text: a line is set at 4 mm capitals
+     * when the plaque can grow for it, down to 3 mm at the widest face (130 mm); a line that is wider than that even at 3 mm, or longer than
+     * the base takes at all (24 characters, 40 for the second line), does not fit. The default face is what the figure's footprint gives
+     * (an estimate from the height: at least 0.378 x); the plaque only grows from it.
+     *
+     * @param  list<array{name: ?string, dedication: ?string}>  $rows
+     * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}}>}
+     */
+    public function plan(array $rows, float $targetMm): array
+    {
+        $face = round(2.1 * 0.18 * max(TrophyMaker::MIN_MM, min(TrophyMaker::MAX_MM, $targetMm)), 1);
+        $flat = [];
+        foreach ($rows as $row) {
+            $flat[] = (string) $row['name'];
+            $flat[] = (string) $row['dedication'];
+        }
+        $at3 = $this->measure($flat, self::MIN_CAP_MM);
+        $need = 0.0;
+        $lines = [];
+        $all = true;
+        foreach ($rows as $i => $row) {
+            $one = [];
+            foreach ([['name', 24, $at3[2 * $i]], ['dedication', 40, $at3[2 * $i + 1]]] as [$k, $max, $w3]) {
+                $fits = mb_strlen((string) $row[$k]) <= $max && $w3 <= self::FACE_FILL * self::FACE_MAX_MM;
+                $all = $all && $fits;
+                // the face that would hold the line at the preferred capital height
+                $need = max($need, $fits ? $w3 * self::PREFERRED_CAP_MM / self::MIN_CAP_MM / self::FACE_FILL : 0.0);
+                $one[$k] = ['width_mm' => round($w3, 1), 'fits' => $fits];
+            }
+            $lines[] = $one;
+        }
+
+        return ['face_mm' => $face, 'plaque_w' => round(min(self::FACE_MAX_MM, max($face, $need)), 1), 'face_max_mm' => self::FACE_MAX_MM, 'fits' => $all, 'lines' => $lines];
     }
 
     /** The distinct lines with how many pieces carry each: [{name, dedication, copies}] in the order of first appearance. */
@@ -121,11 +165,11 @@ final class TrophySeries
      *
      * @throws \RuntimeException the base could not be made
      */
-    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication): ModelFile
+    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication, ?float $plaqueW = null): ModelFile
     {
         $base = self::sourceOf($base);
         $now = $this->namesOf($base);
-        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication']);
+        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW);
         $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication']);
 
         return $piece->refresh();
@@ -140,10 +184,10 @@ final class TrophySeries
         return ['name' => (string) ($state['name'] ?? $own['name'] ?? ''), 'dedication' => (string) ($state['dedication'] ?? $own['dedication'] ?? '')];
     }
 
-    private function make(ModelFile $base, string $name, string $dedication): ModelFile
+    private function make(ModelFile $base, string $name, string $dedication, ?float $plaqueW = null): ModelFile
     {
         if (TrophyMaker::isMade($base)) {
-            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication] + TrophyMaker::state($base));
+            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW] + TrophyMaker::state($base));
         }
         $own = (array) $base->tool_params;
         if (($pet = $this->changer->petState($base)) !== null) {
@@ -154,7 +198,7 @@ final class TrophySeries
             throw new \InvalidArgumentException('not a figure');
         }
 
-        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'pedestal_h' => $fig['pedestal_h']], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
+        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
     /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */

@@ -283,6 +283,8 @@ final class PedestalChanger
             'cut_shift' => $cutShift !== 0 ? $cutShift / 100 : null,
             'pitch' => $pitch !== 0 ? $pitch : null,
             'ped_h' => $high,
+            // a wider plaque for a longer name (the trophy series, docs/AX.md)
+            'plaque_w' => $plaque && is_numeric($pedestal['plaque_w'] ?? null) ? (float) $pedestal['plaque_w'] : null,
             // a faceted figure stays faceted when it is cut again from the whole one (a source kept without it is faceted already)
             'style' => $now['lowpoly'] ? 'lowpoly' : null, 'faces' => $now['lowpoly'] ? $now['faces'] : null,
             'full_out' => $keepFull ? $newFull : null,

@@ -47,6 +47,8 @@ final class TrophyMaker
             'pedestal' => $type, 'target_mm' => $target, 'pedestal_h' => $high,
             'name' => $type === 'plaque' ? mb_substr(trim((string) ($o['name'] ?? '')), 0, 24) : '',
             'dedication' => $type === 'plaque' ? mb_substr(trim((string) ($o['dedication'] ?? '')), 0, 40) : '',
+            // a wider face for a longer name or a series (TrophySeries::plan); nothing = what the figure's footprint gives
+            'plaque_w' => $type === 'plaque' && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::FACE_MAX_MM, max(30.0, (float) $o['plaque_w'])), 1) : null,
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? PedestalChanger::FACES_DEFAULT))) : null,
         ];
@@ -111,7 +113,7 @@ final class TrophyMaker
             $this->normalizer->toPrintableStl($sourceStl, $abs, $o['target_mm'], false, ['pedestal', 'solid'], array_filter([
                 'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null,
                 // the size is the height of the figure, the base comes on top of it (as for a generated figure)
-                'height' => true, 'ped_h' => $o['pedestal_h'], 'source_out' => $newSource,
+                'height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
                 'style' => $o['style'] === 'lowpoly' ? 'lowpoly' : null, 'faces' => $o['faces'],
                 'parts' => config('engines.paint.auto', true) ? true : null,
             ]));
