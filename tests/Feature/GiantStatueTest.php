@@ -478,4 +478,34 @@ final class GiantStatueTest extends TestCase
         $this->assertNotNull($order->fresh()->price['giant'] ?? null, 'the price of the statue is on the order');
         $this->assertLessThan(1_000_000, (float) $state['total'], 'a price of a statue, not of the row of pieces');
     }
+
+    /**
+     * A statue is printed in one colour: the page offers no colour per piece, and spools a page names per part anyway are not
+     * taken at the payment – every piece prints in the chosen colour (Roman, 2 Dec 2026: order 613 offered copper and red).
+     */
+    public function test_a_giant_statue_is_one_colour_whatever_a_page_names_per_part(): void
+    {
+        $f = $this->giantFile(300_000.0);
+        $this->depositFrom(10_000_000);
+        Queue::fake();
+        $order = $this->order($f)->refresh();
+        $state = $this->actingAs($this->user)->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertFalse($state['by_parts']);
+        $this->assertSame([], $state['parts']);
+
+        $color = collect($state['colors'])->firstWhere('slot', $state['slot']) ?? $state['colors'][0];
+        $main = \App\Models\FarmPrinterSlot::findOrFail($color['slot']);
+        // a second spool of another colour in the same machine, the kind of choice the page offered per part
+        $other = $main->replicate();
+        $other->forceFill(['slot' => (int) \App\Models\FarmPrinterSlot::where('farm_printer_id', $main->farm_printer_id)->max('slot') + 1,
+            'farm_color_id' => \App\Models\FarmColor::where('id', '!=', $main->farm_color_id)->where('farm_material_id', $main->color->farm_material_id)->value('id')])->save();
+        $this->assertNotNull($other->farm_color_id);
+        $parts = collect($order->partPlates())->mapWithKeys(fn ($p, $i) => [$p['part'] => $i === 1 ? $other->id : $main->id])->all();
+
+        $this->credit((float) $order->price_total + 10);
+        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/pay", ['slot' => $main->id, 'delivery' => 'pickup', 'terms' => true,
+            'expected_total' => $color['total'], 'part_slots' => $parts])->assertOk();
+        $colors = array_unique(array_map('intval', array_column($order->refresh()->partPlates(), 'color_id')));
+        $this->assertSame([(int) $main->farm_color_id], array_values($colors), 'every piece in the chosen colour');
+    }
 }

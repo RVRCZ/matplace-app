@@ -388,7 +388,9 @@ final class OrderService
         // the spools the page names come along – one machine's only (order 198, 20 Oct 2026: the first colour moved to
         // another machine, the parts kept the old machine's spools, and no machine could print that)
         if ($order->isByParts() && ($chosen || $partSlotIds !== null) && ($main = $order->slot()->first())) {
-            $order->part_plates = $this->partPlatesOn($main, $order->partPlates(), $partSlotIds ?? []);
+            // a giant statue: every piece in the chosen colour, whatever a page named per part (docs/AW.md)
+            $order->part_plates = $order->isGiant() ? $this->partPlatesOn($main, $order->partPlates(), [], false)
+                : $this->partPlatesOn($main, $order->partPlates(), $partSlotIds ?? []);
         }
         // a machine kept for fine work hands the order back when the customer asks for a coarser quality
         if ($order->printer && ! $order->printer->takesQuality($quality)) {

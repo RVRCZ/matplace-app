@@ -765,7 +765,7 @@ class OrderController extends Controller
         try {
             $quoting = OrderService::quoting($order);
             $first = $order->status === FarmOrder::STATUS_SLICED || $quoting ? FarmPrinterSlot::find((int) $data['slot']) : null;
-            $offer = $first ? $this->orders->machineFor($order, $first, array_merge(array_values((array) ($data['change_slots'] ?? [])), array_values((array) ($data['part_slots'] ?? [])))) : null;
+            $offer = $first ? $this->orders->machineFor($order, $first, array_merge(array_values((array) ($data['change_slots'] ?? [])), array_values($order->isGiant() ? [] : (array) ($data['part_slots'] ?? [])))) : null;   // a giant statue: one colour, no part spools
         } catch (FarmRefusal $e) {
             return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);   // spools of two machines, say
         }
@@ -1370,8 +1370,10 @@ class OrderController extends Controller
             'changes' => $parts ? [] : $changes, 'first_label' => $parts ? null : $firstLabel,
             // the colour the design's first layer (the plate) was made in: the order page's first choice of a set of colours looks at it
             'first_hex' => $parts ? null : (($order->modelFile?->tool_params['part_colors']['body']['hex'] ?? null) ?: ($order->modelFile?->codeColors()[0] ?? null)),
-            'by_parts' => $order->isByParts(),
-            'parts' => $parts,
+            // a giant statue is printed in one colour (docs/AW.md): its pieces are plates, not parts to colour, so the page
+            // offers no colour per part and shows the model as one (Roman, 2 Dec 2026: order 613 offered copper and red)
+            'by_parts' => $order->isByParts() && ! $order->isGiant(),
+            'parts' => $order->isGiant() ? [] : $parts,
             // the parts print together on one plate, the machine changing spools (so many times) – or one plate each
             'one_plate' => $order->onePlate(),
             'filament_changes' => (int) ($order->slice_result['changes'] ?? 0),

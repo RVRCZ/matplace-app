@@ -108,6 +108,10 @@ final class OrderFlow
         }
         // the first colour as chosen – on the machine of the second or part spools when they sit elsewhere (the first
         // colour is in several machines; the page offered the second colours of all of them)
+        // a giant statue prints in the colour chosen for it, every piece alike: spools named per part are not taken (docs/AW.md)
+        if ($order->isGiant()) {
+            $partSlotIds = null;
+        }
         $offer = $this->orders->machineFor($order, $slot, array_merge((array) $changeSlotIds, [$secondSlotId], array_values((array) $partSlotIds)));
         if (! $offer) {
             throw new FarmRefusal('color_gone');
