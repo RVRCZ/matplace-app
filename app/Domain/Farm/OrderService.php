@@ -81,8 +81,8 @@ final class OrderService
         if (! $user && ! $session?->id) {
             throw new FarmRefusal('closed');   // nobody to own the order (a robot's unsaved session)
         }
-        if (! $replace) {
-            $this->assertDailyLimit($user ?? $session);   // the order replaced was counted when it was made
+        if (! $replace && empty($carry['series'])) {
+            $this->assertDailyLimit($user ?? $session);   // the order replaced was counted when it was made; a trophy series is one request (docs/AX.md)
         }
 
         // the kind the order is sliced and first priced for: the cheapest one really loaded in a printer whose plate
@@ -280,7 +280,7 @@ final class OrderService
         $price = $this->quoteFor($order, $printer, Shipping::PICKUP, $material, null, Money::CZK);
 
         return ['total' => (float) $price['total'], 'currency' => Money::CZK, 'minutes' => (int) $price['quote']['minutes'], 'grams' => (float) $price['quote']['grams'],
-            'material' => (string) $material->code, 'printer' => (string) $printer->key] + ($giant ? ['giant' => $price['giant'] ?? null, 'parts' => $price['quote']['inputs']['parts'] ?? []] : []);
+            'material' => (string) $material->code, 'printer' => (string) $printer->key, 'series' => $price['series'] ?? null] + ($giant ? ['giant' => $price['giant'] ?? null, 'parts' => $price['quote']['inputs']['parts'] ?? []] : []);
     }
 
     /**
@@ -1052,12 +1052,31 @@ final class OrderService
         // THE one place a price is made: a usable discount code takes its share off the print price here (App\Domain\Affiliate\Coupons),
         // so the page, the quote, the stored price, the credit held and the card's amount are all this number (docs/AT.md §3)
         $breakdown = $this->coupons->applyToPrice($order, self::inCurrency($price, $currency, (float) $parcel?->amount), (float) $price['print_total']);
+        $series = $this->seriesBlock($order, $price);
 
         $giantBlock = $order->isGiant() ? ['giant' => $this->giantBlock($order, $breakdown, $minutes, $grams)] : [];
 
-        return $breakdown + $giantBlock + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
+        return $breakdown + $giantBlock + ($series ? ['series' => $series] : []) + ['delivery' => $delivery, 'country' => Shipping::isLocal($delivery) ? null : $country,
             // a plate of several filaments: how often the machine changes the spool (the purge is in the grams already; the time in the minutes)
             'changes' => (int) ($order->slice_result['changes'] ?? 0)];
+    }
+
+    /**
+     * The trophy series block of a price (docs/AX.md): the pieces, what the fixed prices of their size would come to, and the
+     * discount = that minus the computed print price (in crowns, before a code). `inquiry` when the computation is not lower:
+     * no discount to give, the series is priced by hand. Null for every order that is not a piece of a series.
+     *
+     * @param  array<string,mixed>  $price  computed in crowns
+     * @return array{pieces: int, tier_total: float, discount: float, inquiry: bool}|null
+     */
+    private function seriesBlock(FarmOrder $order, array $price): ?array
+    {
+        if (! $this->statues->isSeries($order->modelFile) || ! ($tier = $this->statues->forOrder($order, true))) {
+            return null;
+        }
+        $total = (float) $price['print_total'];
+
+        return ['pieces' => (int) $tier['copies'], 'tier_total' => (float) $tier['total'], 'discount' => round(max(0.0, (float) $tier['total'] - $total), 2), 'inquiry' => $total >= (float) $tier['total']];
     }
 
     /**

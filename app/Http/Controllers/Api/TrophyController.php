@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Domain\Farm\FarmGate;
+use App\Domain\Farm\FarmRefusal;
+use App\Domain\Generation\PedestalChanger;
+use App\Domain\Tools\TrophyGallery;
+use App\Domain\Tools\TrophyMaker;
+use App\Domain\Tools\TrophySeries;
+use App\Http\Controllers\Controller;
+use App\Models\AnonymousSession;
+use App\Models\ModelFile;
+use App\Support\Track;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/**
+ * The API of /tools/trophy (docs/AX.md): a trophy from a ready-made figure or the customer's own model (make), another base
+ * name or height (base), the price of one piece or of a series against the fixed prices of the size (quote), the pieces of a series
+ * and its orders (series*). The photo way is the figure generator's own API; its files come here only for base, quote and series.
+ * The domain is App\Domain\Tools\TrophyMaker and TrophySeries.
+ */
+class TrophyController extends Controller
+{
+    /** GET /trophy/figure/{key}.png → the picture of a ready-made figure (the tile of the window) */
+    public function figure(string $key): BinaryFileResponse
+    {
+        $path = TrophyGallery::previewPath($key);
+        abort_unless($path !== null, 404);
+
+        return response()->file($path, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** GET /api/trophy/fit?target_mm= → how many characters a line of the plaque takes (an estimate without the engine) */
+    public function fit(Request $request): JsonResponse
+    {
+        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000']]);
+
+        return response()->json(TrophySeries::fit((float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM)) + ['max_pieces' => TrophySeries::MAX_PIECES]);
+    }
+
+    /** POST /api/trophy/make {figure|file, pedestal?, pedestal_h?, name?, dedication?, style?, faces?, target_mm?} → 201 {file}: a ready-made figure or the customer's model with a base */
+    public function make(Request $request, TrophyMaker $maker): JsonResponse
+    {
+        $data = $request->validate(array_merge(['figure' => ['required_without:file', 'nullable', 'in:'.implode(',', TrophyGallery::keys())], 'file' => ['required_without:figure', 'nullable', 'uuid']], $this->optionRules()));
+        try {
+            if (! empty($data['figure'])) {
+                $session = $this->session($request);
+                abort_unless($request->user() || $session, 403);
+                $file = $maker->fromGallery($data['figure'], ['owner_user_id' => $request->user()?->id, 'anonymous_session_id' => $request->user() ? null : $session->id], $data);
+            } else {
+                $upload = ModelFile::where('uuid', $data['file'])->firstOrFail();
+                abort_unless($upload->isReady() && $this->owns($request, $upload), 404);
+                $file = $maker->fromFile($upload, $data);
+            }
+        } catch (\RuntimeException $e) {
+            Log::warning('Trophy could not be made', ['error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'trophy_failed', 'message' => __('trophy.error.failed')], 422);
+        }
+        Track::event('trophy_made', $file, ['figure' => $data['figure'] ?? 'upload']);
+
+        return response()->json(['file' => UploadController::describe($file)], 201);
+    }
+
+    /** POST /api/trophy/{file}/base {…} → 201 {file}: another base, name or height of a trophy made here or of a figure from a photo, from the closed figure kept beside it */
+    public function base(Request $request, ModelFile $modelFile, TrophyMaker $maker, PedestalChanger $changer): JsonResponse
+    {
+        $modelFile = TrophySeries::sourceOf($modelFile);
+        abort_unless($modelFile->isReady() && $this->owns($request, $modelFile), 404);
+        $data = $request->validate($this->optionRules());
+        try {
+            if (TrophyMaker::isMade($modelFile)) {
+                $new = $maker->remake($modelFile, $data + TrophyMaker::state($modelFile));
+            } elseif (($pet = $changer->petState($modelFile)) !== null) {
+                $new = $changer->changePet($modelFile, ['type' => $data['pedestal'] ?? $pet['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'name_side' => $pet['name_side'], 'pedestal_h' => $data['pedestal_h'] ?? null]);
+            } elseif (($fig = $changer->state($modelFile)) !== null) {
+                $new = $changer->change($modelFile, ['type' => $data['pedestal'] ?? $fig['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'pedestal_h' => $data['pedestal_h'] ?? null], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
+            } else {
+                abort(404);
+            }
+        } catch (\RuntimeException $e) {
+            return response()->json(['error' => 'trophy_failed', 'message' => __('trophy.error.failed')], 422);
+        }
+
+        return response()->json(['file' => UploadController::describe($new)], 201);
+    }
+
+    /**
+     * GET /api/trophy/{file}/quote?copies=1,1,2&material= → the price of the pieces (the number of pieces of each distinct line): one piece is the
+     * fixed price of its size, more are the computed price with the discount against the fixed ones; `inquiry` when there is no discount to give
+     */
+    public function quote(Request $request, ModelFile $modelFile, TrophySeries $series): JsonResponse
+    {
+        abort_unless($modelFile->isReady(), 404);
+        $data = $request->validate(['copies' => ['nullable', 'string', 'max:200', 'regex:/^[0-9]{1,2}(,[0-9]{1,2})*$/'], 'material' => ['nullable', 'string', 'max:40']]);
+        $copies = array_map('intval', explode(',', $data['copies'] ?? '1'));
+        if (min($copies) < 1 || array_sum($copies) > TrophySeries::MAX_PIECES) {
+            return response()->json(['error' => 'too_many', 'message' => __('trophy.error.too_many', ['max' => TrophySeries::MAX_PIECES])], 422);
+        }
+        try {
+            $quote = $series->quote($modelFile, $copies, $request->user(), $this->session($request), $data['material'] ?? null);
+        } catch (\Throwable $e) {
+            Log::warning('Trophy quote failed', ['error' => $e->getMessage()]);
+            $quote = null;
+        }
+
+        return response()->json(['quote' => $quote]);
+    }
+
+    /** POST /api/trophy/series/piece {file, token, name?, dedication?} → 201 {file}: one piece of a series (a base with this name from the closed figure) */
+    public function piece(Request $request, TrophySeries $series): JsonResponse
+    {
+        $data = $request->validate(['file' => ['required', 'uuid'], 'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000']]);
+        $base = ModelFile::where('uuid', $data['file'])->firstOrFail();
+        abort_unless($base->isReady() && $this->owns($request, TrophySeries::sourceOf($base)), 404);
+        $rows = [['name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null]];
+        $target = (float) ($data['target_mm'] ?? TrophyMaker::state(TrophySeries::sourceOf($base))['target_mm'] ?? TrophyMaker::DEFAULT_MM);
+        if ($long = TrophySeries::tooLong($rows, $target)) {
+            return response()->json(['error' => 'name_too_long', 'which' => $long[1], 'max' => $long[2], 'message' => __('trophy.error.name_too_long', ['max' => $long[2]])], 422);
+        }
+        try {
+            $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? null);
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            Log::warning('Trophy piece failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'trophy_failed', 'message' => __('trophy.error.failed')], 422);
+        }
+
+        return response()->json(['file' => UploadController::describe($piece)], 201);
+    }
+
+    /**
+     * POST /api/trophy/series/order {token, pieces: [{file, copies}], material?} → 201 {orders, quote}: an order for every distinct line.
+     * A series with no discount to give is refused here (`series_inquiry`): the page sends the inquiry instead.
+     */
+    public function order(Request $request, TrophySeries $series): JsonResponse
+    {
+        [$items, $copies, $token, $material] = $this->items($request);
+        if (array_sum($copies) < 2) {
+            return response()->json(['error' => 'not_series', 'message' => __('trophy.error.not_series')], 422);
+        }
+        if (! FarmGate::open($request->user())) {
+            return response()->json(['error' => 'closed', 'message' => __('farm.refuse.closed')], 403);
+        }
+        $quote = $series->quote($items[0]['file'], $copies, $request->user(), $this->session($request), $material);
+        if (! $quote || $quote['inquiry']) {
+            return response()->json(['error' => 'series_inquiry', 'message' => __('trophy.inquiry.we_send')], 422);
+        }
+        try {
+            $orders = $series->orders($items, $token, $request->user(), $request->user() ? null : $this->session($request), $material);
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
+        }
+        Track::event('trophy_series', $orders[0]->modelFile, ['pieces' => array_sum($copies), 'orders' => count($orders)]);
+
+        return response()->json(['quote' => $quote, 'orders' => array_map(fn ($o) => ['url' => route('farm.orders.show', $o), 'copies' => (int) $o->copies, 'note' => (string) $o->note], $orders)], 201);
+    }
+
+    /** POST /api/trophy/series/inquiry {token, pieces, email, phone?, consent} → 201: no discount to give, the operator prices the series by hand (mail); nothing is ordered */
+    public function inquiry(Request $request, TrophySeries $series): JsonResponse
+    {
+        $request->validate(['email' => ['required', 'email', 'max:190'], 'phone' => ['nullable', 'string', 'max:40'], 'consent' => ['accepted']],
+            ['email.required' => __('router.request.need_email'), 'email.email' => __('router.request.need_email'), 'consent.accepted' => __('router.request.need_consent')]);
+        [$items, $copies, $token, $material] = $this->items($request);
+        $quote = $series->quote($items[0]['file'], $copies, $request->user(), $this->session($request), $material)
+            ?? ['count' => array_sum($copies), 'total' => 0.0, 'tier_total' => 0.0, 'discount' => 0.0, 'inquiry' => true, 'currency' => 'CZK'];
+        $series->inquiry($items, $token, (string) $request->input('email'), $request->input('phone'), $quote);
+
+        return response()->json(['ok' => true, 'message' => __('trophy.inquiry.sent')], 201);
+    }
+
+    /**
+     * The pieces of a series order or inquiry as the request names them, every one checked: the visitor's, ready, marked with the token.
+     *
+     * @return array{0: list<array{file: ModelFile, copies: int, name: string, dedication: string}>, 1: list<int>, 2: string, 3: ?string}
+     */
+    private function items(Request $request): array
+    {
+        $data = $request->validate([
+            'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'material' => ['nullable', 'string', 'max:40'],
+            'pieces' => ['required', 'array', 'min:1', 'max:'.TrophySeries::MAX_PIECES], 'pieces.*.file' => ['required', 'uuid'], 'pieces.*.copies' => ['required', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES],
+        ]);
+        $items = [];
+        foreach ($data['pieces'] as $p) {
+            $file = ModelFile::where('uuid', $p['file'])->firstOrFail();
+            abort_unless($this->owns($request, $file) && ($file->tool_params['trophy_series'] ?? null) === $data['token'], 404);
+            abort_unless(TrophySeries::printFile($file)->isReady(), 409);
+            $items[] = ['file' => $file, 'copies' => (int) $p['copies'], 'name' => (string) ($file->tool_params['trophy_piece']['name'] ?? ''), 'dedication' => (string) ($file->tool_params['trophy_piece']['dedication'] ?? '')];
+        }
+        $copies = array_column($items, 'copies');
+        if (array_sum($copies) > TrophySeries::MAX_PIECES) {
+            abort(response()->json(['error' => 'too_many', 'message' => __('trophy.error.too_many', ['max' => TrophySeries::MAX_PIECES])], 422));
+        }
+
+        return [$items, $copies, $data['token'], $data['material'] ?? null];
+    }
+
+    /** @return array<string, mixed> */
+    private function optionRules(): array
+    {
+        return [
+            'pedestal' => ['nullable', 'in:'.implode(',', array_unique(array_merge(TrophyMaker::TYPES, PedestalChanger::PET_TYPES)))],
+            'pedestal_h' => ['nullable', 'numeric', 'min:0', 'max:'.PedestalChanger::HEIGHT_MAX], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'],
+            'style' => ['nullable', 'in:smooth,lowpoly'], 'faces' => ['nullable', 'integer', 'min:'.PedestalChanger::FACES_MIN, 'max:'.PedestalChanger::FACES_MAX],
+            'target_mm' => ['nullable', 'numeric', 'min:'.TrophyMaker::MIN_MM, 'max:'.TrophyMaker::MAX_MM],
+        ];
+    }
+
+    private function session(Request $request): ?AnonymousSession
+    {
+        $session = $request->attributes->get('anon_session');
+
+        return $session instanceof AnonymousSession && $session->exists ? $session : null;
+    }
+
+    /** The visitor's own file: their account's, or their anonymous session's. */
+    private function owns(Request $request, ModelFile $file): bool
+    {
+        $user = $request->user();
+        if ($file->owner_user_id !== null) {
+            return $user !== null && ($file->owner_user_id === $user->id || $user->isAdmin());
+        }
+
+        return ($session = $this->session($request)) !== null && $file->anonymous_session_id === $session->id;
+    }
+}

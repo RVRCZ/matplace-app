@@ -47,6 +47,10 @@ final class StatuePrice
     public function kindOf(?ModelFile $file): ?string
     {
         for ($hops = 0; $file && $hops < 5; $hops++) {
+            // a trophy of the trophy tool from a ready-made figure or the customer's own model (docs/AX.md): the price of a figure
+            if ($file->origin === 'tool' && $file->origin_ref === 'trophy') {
+                return 'figure';
+            }
             if ($file->origin === 'generated' && $file->origin_ref) {
                 $kind = GenerationRequest::where('token', $file->origin_ref)->first()?->description['kind'] ?? null;
 
@@ -61,11 +65,34 @@ final class StatuePrice
         return null;
     }
 
-    /** @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null */
-    public function forOrder(FarmOrder $order): ?array
+    /**
+     * Whether this file belongs to a series of the trophy tool (two or more pieces, docs/AX.md): such a piece costs what it
+     * computes to, never the fixed price of its size; the fixed price only measures the discount. Followed through the
+     * coloured twin to its source like kindOf.
+     */
+    public function isSeries(?ModelFile $file): bool
+    {
+        for ($hops = 0; $file && $hops < 5; $hops++) {
+            if (! empty($file->tool_params['trophy_series'])) {
+                return true;
+            }
+            if ($file->origin !== 'paint' || ! $file->origin_ref) {
+                return false;
+            }
+            $file = ModelFile::where('uuid', $file->origin_ref)->first();
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  bool  $tierOnly  the fixed price of the size even for a piece of a series (what the discount is measured from)
+     * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null
+     */
+    public function forOrder(FarmOrder $order, bool $tierOnly = false): ?array
     {
         $tiers = $this->tiers();
-        if (! $tiers || ! ($kind = $this->kindOf($order->modelFile))) {
+        if (! $tiers || ! ($kind = $this->kindOf($order->modelFile)) || (! $tierOnly && $this->isSeries($order->modelFile))) {
             return null;
         }
         $box = $order->check['piece_dims'] ?? $order->check['dims'] ?? null;

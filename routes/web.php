@@ -168,6 +168,9 @@ $pages = function () {
     Route::get('/tools/part', [ToolsController::class, 'part'])->name('tools.part');
     // a giant statue of a photo, a figure or a file: up to 3 m, cut into numbered pieces, priced by its pieces (docs/AW.md)
     Route::get('/tools/giant', [ToolsController::class, 'giant'])->name('tools.giant');
+    // a trophy: a figure (photo, ready-made or the customer's model) on a base with a name, also a series with names (docs/AX.md)
+    Route::get('/tools/trophy', [ToolsController::class, 'trophy'])->name('tools.trophy');
+    Route::get('/tools/trophy/figure/{key}.png', [\App\Http\Controllers\Api\TrophyController::class, 'figure'])->where('key', '[a-z]+')->name('trophy.figure');
     Route::get('/tools/pet-figurine', [ToolsController::class, 'pet'])->name('tools.pet');
     Route::get('/tools/sign', [ToolsController::class, 'param'])->defaults('kind', 'sign')->name('tools.sign');
     Route::get('/tools/relief', [ToolsController::class, 'relief'])->name('tools.relief');
@@ -483,6 +486,14 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('giant/later', [\App\Http\Controllers\Api\GiantController::class, 'later'])->middleware('throttle:10,60,giant-later')->name('giant.later');
     Route::post('giant/{modelFile}/color', [\App\Http\Controllers\Api\GiantController::class, 'color'])->middleware('throttle:60,1,giant-color')->name('giant.color');
     Route::get('giant/{modelFile}/quote', [\App\Http\Controllers\Api\GiantController::class, 'quote'])->middleware('throttle:60,1,giant-quote')->name('giant.quote');
+    // the trophy page (docs/AX.md): a ready-made figure or the customer's model with a base, another base/name/height, the price of a piece or a series, the series
+    Route::get('trophy/fit', [\App\Http\Controllers\Api\TrophyController::class, 'fit'])->middleware('throttle:120,1,trophy-fit')->name('trophy.fit');
+    Route::post('trophy/make', [\App\Http\Controllers\Api\TrophyController::class, 'make'])->middleware('throttle:20,60,trophy-make')->name('trophy.make');
+    Route::post('trophy/series/piece', [\App\Http\Controllers\Api\TrophyController::class, 'piece'])->middleware('throttle:120,60,trophy-piece')->name('trophy.piece');
+    Route::post('trophy/series/order', [\App\Http\Controllers\Api\TrophyController::class, 'order'])->middleware('throttle:10,60,trophy-order')->name('trophy.order');
+    Route::post('trophy/series/inquiry', [\App\Http\Controllers\Api\TrophyController::class, 'inquiry'])->middleware('throttle:10,60,trophy-inquiry')->name('trophy.inquiry');
+    Route::post('trophy/{modelFile}/base', [\App\Http\Controllers\Api\TrophyController::class, 'base'])->middleware('throttle:40,60,trophy-base')->name('trophy.base');
+    Route::get('trophy/{modelFile}/quote', [\App\Http\Controllers\Api\TrophyController::class, 'quote'])->middleware('throttle:60,1,trophy-quote')->name('trophy.quote');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');
     // "send me the result": one e-mail with the link once the model is done (docs/AN.md §12.5)
     Route::post('generate/{generation}/notify', [GenerationController::class, 'notify'])->middleware('throttle:10,1,notify')->name('generate.notify');
