@@ -3474,6 +3474,5 @@
     "go.soon": "Just a moment more.",
     "router.sending_pct": "Uploading the file :name… :n %",
     "farm.order.model_wait": "Preparing the preview of the model…",
-    "farm.order.model_mb": "Loading the model: :got of :all MB",
-    "ai_designer.coarse": "The part is drawn a little coarser (the fine render took too long); the print will not show it."
+    "farm.order.model_mb": "Loading the model: :got of :all MB"
 }
