@@ -8,6 +8,7 @@
  * of the figure with a warning under 2.5 mm, and another base under the same figure without a new generation.
  * While a model is being made the viewer shows the logo of dots (particles.ts) with the phase and the percent.
  */
+import { submitLook, submitState, type SubmitState } from './figure_submit';
 import { focusCalm, isInView } from '../site/sticky';
 import type { Stage } from './tool_page';
 import { FileInfo } from './api';
@@ -92,6 +93,30 @@ export function bootFigure(stage: Stage): void {
         return o;
     };
     const BASE_KEYS = ['pedestal', 'pedestal_name', 'pedestal_dedication', 'name_side', 'pedestal_h'];
+    // the panel's own button and its line say the same as the card (Roman, 1 Dec 2026, figure_submit.ts)
+    let panel: SubmitState = 'first';
+    let doneText = '';                                   // what the line said when the model came
+    const rebaseNow = (): void => { step('again'); document.getElementById('figure-rebase')?.click(); };
+    const panelSays = (state: SubmitState): void => {
+        const turned = state !== panel;
+        panel = state;
+        const look = submitLook(state);
+        const words = btn.lastChild;
+        if (turned && state === 'base') offer(false);
+        btn.dataset.words ??= words?.textContent ?? '';
+        btn.dataset.own ??= btn.dataset.words;
+        btn.dataset.words = look.label ? t(look.label) : btn.dataset.own;
+        if (words && !offered) words.textContent = btn.dataset.words;
+        // no submit while only the base differs: Enter in the name must not make a new model either
+        btn.type = look.generates ? 'submit' : 'button';
+        btn.classList.toggle('btn-ink', !look.quiet); btn.classList.toggle('btn-quiet', look.quiet);
+        const spark = btn.querySelector('svg'); if (spark) spark.style.display = look.generates ? '' : 'none';   // the icon's own class wins over .hidden
+        // the line keeps an error that was said about this very change; a turn of the state is what it has to follow
+        if (turned || msg.textContent === '') msg.textContent = look.note ? t(look.note) : doneText;
+        // the quiet button below would be the same one again
+        [$('figure-rebase'), $('figure-rebase')?.nextElementSibling].forEach((el) => el?.classList.toggle('hidden', state === 'base'));
+    };
+    btn.addEventListener('click', (e) => { if (panel === 'base') { e.preventDefault(); rebaseNow(); } });
     const stale = (): void => {
         if (busy || !madeWith || !cfg.i18n['figure.again']) { stage.secondary(null); return; }
         const now = snapshot();
@@ -100,10 +125,11 @@ export function bootFigure(stage: Stage): void {
             if (k === 'target_mm' || (now[k] ?? '') === (madeWith[k] ?? '')) continue;
             if (cfg.files && BASE_KEYS.includes(k)) base = true; else other = true;
         }
+        panelSays(submitState(true, base, other));
         if (!base && !other) { stage.secondary(null); return; }
         stage.secondary(other
             ? { label: t('figure.again'), why: t('figure.again.why'), run: () => { step('again'); form.requestSubmit(); } }
-            : { label: t('figure.again.rebase'), why: t('figure.again.rebase.why'), run: () => { step('again'); document.getElementById('figure-rebase')?.click(); } });
+            : { label: t('figure.again.rebase'), why: t('figure.again.rebase.why'), run: rebaseNow });
     };
     form.addEventListener('change', stale);
     form.addEventListener('input', stale);
@@ -488,6 +514,7 @@ export function bootFigure(stage: Stage): void {
         made = ready;
         madeWith = sentWith ?? snapshot();
         sentWith = null; busy = false;
+        doneText = done; panel = 'same';
         stale();
         measured(ready);
         look.fromFile(ready);
