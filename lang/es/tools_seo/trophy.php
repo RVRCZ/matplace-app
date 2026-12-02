@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'Trofeo a medida: figura sobre una base con nombre (impresión 3D)',
+    'title' => 'Trofeo a medida: figura con base y nombre (impresión 3D)',
     'description' => 'Un trofeo a partir de una foto, una figura lista (balón, copa, bicicleta, corredor) o tu propio modelo sobre una base con placa. También series con nombres, el precio se ve al instante.',
     'h1' => 'Trofeo a medida con base y nombre',
     'intro' => [
