@@ -60,7 +60,7 @@ def _stroke(points, width):
 
 
 def ball():
-    r = 50.0
+    r = 53.5
     s = trimesh.creation.icosphere(subdivisions=4, radius=r)
     s.apply_translation([0, 0, r])
     flat = trimesh.creation.box([2 * r, 2 * r, 2 * r])
@@ -89,7 +89,7 @@ def cup():
         keep = trimesh.creation.box([40, 40, 60])
         keep.apply_translation([side * 48.0, 0, 70])                                                 # the outer part only: from x = 28 outwards, inside the wall
         ears.append(_boolean("intersection", ring, keep))
-    return _union([m] + ears)
+    return _scaled_to_height(_union([m] + ears))
 
 
 def star():
@@ -159,44 +159,76 @@ def _ground(poly, width_mm, slab=5.0):
     return unary_union([poly, floor])
 
 
+def _rod(a, b, r, sections=24):
+    """A round bar (a capsule) from point a to point b, radius r: the limbs of the runner, the tubes of the bicycle. Nothing in it is thinner than 2 r."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    d = b - a
+    length = float(np.linalg.norm(d))
+    m = trimesh.creation.capsule(height=max(length, 1e-3), radius=r, count=[sections // 2, sections])
+    m.apply_translation([0, 0, length / 2])                  # from z = 0 to z = length (the caps stick out by r each side)
+    m.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], d / max(length, 1e-9)))
+    m.apply_translation(a)
+    return m
+
+
+def _ball(c, r):
+    m = trimesh.creation.icosphere(subdivisions=3, radius=r)
+    m.apply_translation(c)
+    return m
+
+
 def bicycle():
-    wr, rim = 30.0, 5.0
-    rear, front = (-42.0, wr), (42.0, wr)
-    bb = (-4.0, wr - 2.0)              # bottom bracket
-    seat = (-16.0, wr + 52.0)          # top of the seat tube
-    head = (30.0, wr + 50.0)           # top of the head tube
-    shapes = []
-    for cx, cz in (rear, front):
-        ring = Point(cx, cz).buffer(wr, resolution=48).difference(Point(cx, cz).buffer(wr - rim, resolution=48))
-        spokes = [LineString([(cx, cz), (cx + (wr - rim / 2) * math.cos(a), cz + (wr - rim / 2) * math.sin(a))]).buffer(1.8) for a in (i * math.pi / 3 for i in range(6))]
-        shapes += [ring] + spokes + [Point(cx, cz).buffer(6.0)]
-    w = 5.0
-    for a, b in ((rear, bb), (bb, front), (rear, seat), (seat, bb), (seat, head), (bb, head), (head, front)):
-        shapes.append(_stroke([a, b], w))
-    shapes.append(_stroke([seat, (seat[0] - 6, seat[1] + 5)], 6.0))                      # the saddle post
-    shapes.append(_stroke([(seat[0] - 14, seat[1] + 6), (seat[0] + 6, seat[1] + 6)], 6.5))      # the saddle
-    shapes.append(_stroke([head, (head[0] - 4, head[1] + 8), (head[0] - 14, head[1] + 8)], 5.0))   # the handlebar
-    shapes.append(_stroke([(bb[0] - 9, bb[1] - 5), (bb[0] + 9, bb[1] + 5)], 5.0))               # the crank
-    poly = unary_union(shapes)
-    poly = _ground(poly, 70.0)
-    m = _extrude(poly, 6.0)
-    return _scaled_to_height(_grounded(m))
+    """A solid little bicycle: tyres of 7 mm, round tubes of 5-6 mm, spokes of 3.2 mm, a saddle and handlebars with volume (x, z in the plane, y the width)."""
+    wr, tyre = 30.0, 3.6
+    rear, front = (-42.0, 0.0, wr), (42.0, 0.0, wr)
+    bb = (-4.0, 0.0, wr - 2.0)
+    seat = (-16.0, 0.0, wr + 50.0)
+    head = (30.0, 0.0, wr + 48.0)
+    parts = []
+    for cx, _, cz in (rear, front):
+        ring = trimesh.creation.torus(wr, tyre, major_sections=64, minor_sections=14)
+        ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+        ring.apply_translation([cx, 0, cz])
+        parts += [ring, _ball([cx, 0, cz], 6.0)]
+        for i in range(8):
+            ang = i * math.pi / 4
+            parts.append(_rod([cx, 0, cz], [cx + (wr - 1.0) * math.cos(ang), 0, cz + (wr - 1.0) * math.sin(ang)], 1.7, 12))
+    for a_, b_, r in ((rear, bb, 2.8), (bb, front, 2.6), (rear, seat, 2.8), (seat, bb, 3.0), (seat, head, 2.8), (bb, head, 3.0), (head, front, 2.6)):
+        parts.append(_rod(a_, b_, r))
+    parts.append(_rod(seat, (seat[0] - 5, 0, seat[2] + 6), 2.8))                                   # the saddle post
+    saddle = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
+    saddle.apply_scale([13.0, 5.5, 3.6])
+    saddle.apply_translation([seat[0] - 5, 0, seat[2] + 9])
+    parts.append(saddle)
+    parts.append(_rod(head, (head[0] - 4, 0, head[2] + 9), 2.6))                                   # the stem
+    parts.append(_rod((head[0] - 4, -15, head[2] + 9), (head[0] - 4, 15, head[2] + 9), 2.6))       # the handlebars
+    parts.append(_rod((bb[0] - 9, -8, bb[2] - 5), (bb[0] + 9, 8, bb[2] + 5), 2.4))                  # the crank and the pedals
+    parts.append(_rod((bb[0] - 9, -8, bb[2] - 5), (bb[0] - 9, -16, bb[2] - 5), 2.8))
+    parts.append(_rod((bb[0] + 9, 8, bb[2] + 5), (bb[0] + 9, 16, bb[2] + 5), 2.8))
+    body = _union(parts)
+    # the flat it stands on: the tyres are cut 3.5 mm up from their lowest point
+    lo = body.bounds[0][2]
+    body = _boolean("intersection", body, _slab(lo + 3.5, 400.0))
+    return _scaled_to_height(_grounded(body))
 
 
 def runner():
-    head = Point(2, 92).buffer(8.5, resolution=24)
-    limbs = [
-        _stroke([(0, 80), (-4, 52)], 13.0),                              # torso
-        _stroke([(-1, 76), (14, 66), (26, 74)], 8.0),                    # front arm
-        _stroke([(-1, 76), (-14, 68), (-24, 56)], 8.0),                  # back arm
-        _stroke([(-4, 52), (14, 38), (14, 14)], 10.0),                   # front leg, planted
-        _stroke([(-4, 52), (-20, 36), (-36, 40)], 10.0),                 # back leg, kicked up
-    ]
-    foot = _stroke([(10, 8), (26, 8)], 9.0)
-    poly = unary_union([head] + limbs + [foot])
-    poly = _ground(poly, 60.0)
-    m = _extrude(poly, 8.0)
-    return _scaled_to_height(_grounded(m))
+    """A running figure with round limbs: a chest, a head, arms and legs of 8-11 mm, one foot planted flat and the other kicked back."""
+    hip, chest, neck = (-4, 0, 52), (0, 0, 78), (2, 0, 88)
+    parts = [_rod(hip, chest, 8.5), _ball((2, 0, 94), 8.5), _rod(chest, neck, 4.5)]
+    shoulder_f, shoulder_b = (1, 7, 79), (1, -7, 79)
+    parts += [_rod(shoulder_f, (15, 8, 66), 4.6), _rod((15, 8, 66), (29, 7, 76), 4.2), _ball((30, 7, 77), 4.8)]        # the front arm, bent up
+    parts += [_rod(shoulder_b, (-13, -8, 68), 4.6), _rod((-13, -8, 68), (-26, -7, 56), 4.2), _ball((-27, -7, 55), 4.8)]  # the back arm
+    parts += [_rod((-3, 5, 52), (14, 5, 36), 6.0), _rod((14, 5, 36), (14, 5, 12), 5.2)]                                # the front leg, planted
+    parts += [_rod((-5, -5, 52), (-20, -5, 36), 6.0), _rod((-20, -5, 36), (-38, -5, 42), 5.2), _ball((-39, -5, 43), 5.6)]   # the back leg, kicked up
+    foot = trimesh.creation.box([24.0, 12.0, 8.0])
+    foot.apply_translation([19.0, 5.0, 8.0])
+    parts.append(foot)
+    body = _union(parts)
+    # the planted foot is flat on the bed: the sole is cut at its lowest point
+    lo = float(body.bounds[0][2])
+    body = _boolean("intersection", body, _slab(lo + 0.0, 400.0))
+    return _scaled_to_height(_grounded(body))
 
 
 FIGURES = {"ball": ball, "cup": cup, "star": star, "medal": medal, "bicycle": bicycle, "runner": runner}
@@ -206,6 +238,7 @@ def _finish(m):
     m.merge_vertices()
     m.update_faces(m.nondegenerate_faces())
     m.remove_unreferenced_vertices()
+    trimesh.repair.fill_holes(m)
     trimesh.repair.fix_normals(m)
     lo, hi = m.bounds
     m.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])
