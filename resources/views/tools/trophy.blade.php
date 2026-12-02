@@ -1,0 +1,125 @@
+{{-- The trophy (/tools/trophy, docs/AX.md): a figure on a base with a name, alone or as a series with names. The page of the bust (tools/figure.blade.php) and of
+     the giant statue (tools/giant.blade.php) in one: the window in the viewer takes the figure three ways (a photo, one of our ready-made figures, a model file of
+     the visitor's own); the tiles are the style, the size, the base, the text and the colours; under them the names of a series and the price (one piece = the fixed
+     price of its size, from two the computed price with the discount against the fixed ones). resources/js/calc/trophy.ts drives it. --}}
+@php
+    $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
+        'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
+        'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'trophy.go.price', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
+        'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
+    $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which'])])->all()
+        + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
+    $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
+    $bases = ['figure' => \App\Domain\Tools\TrophyMaker::TYPES, 'pet' => ['plaque', 'oval', 'round', 'none']];
+@endphp
+
+@extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'noQty' => true, 'barPrice' => 'trophy-price-amount',
+    'sections' => ['style' => __('trophy.section.style'), 'base' => __('trophy.section.base'), 'text' => __('trophy.section.text'), 'series' => __('trophy.section.series')]])
+
+@push('head')
+<script>
+    {{-- the shared upload helper (resources/js/calc/api.ts) reads its routes from here, as on the giant statue page --}}
+    window.MP_ROUTES = { home: @json(route('home')), uploads: @json(route('api.uploads.store')), files: @json(url('/api/files')) };
+    window.MP_TROPHY = { api: @json(url('/api/trophy')), generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')),
+        maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
+        def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
+        go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
+</script>
+@endpush
+
+@section('viewer-empty'){{ __('trophy.window.title') }}@endsection
+
+@section('viewer-drop')
+    @include('tools._trophy_drop', ['generator' => $generator, 'tiles' => $tiles])
+@endsection
+
+@section('panel')
+<x-tool-section id="style" :title="__('trophy.section.style')">
+    <fieldset>
+        <legend class="text-sm font-semibold text-ink">{{ __('trophy.style') }}</legend>
+        <div class="mt-1 grid grid-cols-2 gap-2" role="radiogroup">
+            @foreach(['lowpoly', 'smooth'] as $k)
+                <label class="{{ $choice }} p-2 text-sm"><input type="radio" name="trophy_style" value="{{ $k }}" @checked($k === 'lowpoly') class="sr-only"><div class="font-medium">{{ __('trophy.style.'.$k) }}</div><div class="text-xs text-muted">{{ __('trophy.style.'.$k.'.hint') }}</div></label>
+            @endforeach
+        </div>
+    </fieldset>
+    <label id="trophy-faces-row" class="lbl">{{ __('trophy.faces') }} <span id="trophy-faces-val" class="num font-normal text-muted"></span>
+        <input id="trophy-faces" type="range" min="{{ \App\Domain\Generation\PedestalChanger::FACES_MIN }}" max="{{ \App\Domain\Generation\PedestalChanger::FACES_MAX }}" step="100" value="{{ \App\Domain\Generation\PedestalChanger::FACES_DEFAULT }}" class="mt-1 w-full accent-ink">
+    </label>
+    <label class="lbl">{{ __('trophy.size') }} <span id="trophy-size-val" class="num font-normal text-muted">{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }} mm</span>
+        <input id="trophy-size" type="range" min="{{ \App\Domain\Tools\TrophyMaker::MIN_MM }}" max="{{ \App\Domain\Tools\TrophyMaker::MAX_MM }}" step="5" value="{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}" class="mt-1 w-full accent-ink">
+    </label>
+    <p class="text-xs text-muted">{{ __('trophy.size.note') }}</p>
+    <p id="trophy-regen" class="hidden rounded-lg bg-slate-50 p-2 text-xs text-ink"><span data-regen-text></span> <button type="button" id="trophy-regen-go" class="btn-secondary !min-h-8 mt-1 px-2 !py-1 text-xs">{{ __('trophy.regen.go') }}</button></p>
+</x-tool-section>
+
+<x-tool-section id="base" :title="__('trophy.section.base')">
+    <fieldset>
+        <legend class="text-sm font-semibold text-ink">{{ __('trophy.base') }}</legend>
+        <div id="trophy-bases" class="mt-1 grid grid-cols-3 gap-2" role="radiogroup">
+            @foreach($bases['figure'] as $k)
+                <label class="{{ $choice }} p-2 text-xs" data-base-for="{{ $k }}"><input type="radio" name="trophy_base" value="{{ $k }}" @checked($k === 'plaque') class="sr-only"><div class="font-medium">{{ __('trophy.base.'.$k) }}</div></label>
+            @endforeach
+            <label class="{{ $choice }} hidden p-2 text-xs" data-base-for="oval"><input type="radio" name="trophy_base" value="oval" class="sr-only"><div class="font-medium">{{ __('trophy.base.oval') }}</div></label>
+        </div>
+    </fieldset>
+    <label class="lbl">{{ __('trophy.height') }} <span id="trophy-height-val" class="num font-normal text-muted">{{ __('trophy.height.auto') }}</span>
+        <input id="trophy-height" type="range" min="0" max="40" step="1" value="0" class="mt-1 w-full accent-ink" aria-describedby="trophy-height-note">
+    </label>
+    <p id="trophy-height-note" class="text-xs text-muted">{{ __('trophy.height.note') }}</p>
+</x-tool-section>
+
+<x-tool-section id="text" :title="__('trophy.section.text')">
+    <label class="lbl">{{ __('trophy.text.name') }}
+        <input id="trophy-name" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off">
+    </label>
+    <label class="lbl">{{ __('trophy.text.dedication') }}
+        <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
+    </label>
+    <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['mm' => (int) \App\Domain\Tools\TrophySeries::FACE_MAX_MM]) }}</p>
+    <p class="text-xs text-muted">{{ __('trophy.colors.note') }}</p>
+</x-tool-section>
+
+<x-tool-section id="series" :title="__('trophy.section.series')">
+    <label class="lbl">{{ __('trophy.series.label') }}
+        <textarea id="trophy-names" rows="4" class="field mt-1 font-mono text-sm" placeholder="{{ __('trophy.series.placeholder') }}" aria-describedby="trophy-names-note"></textarea>
+    </label>
+    <p id="trophy-names-note" class="text-xs text-muted">{{ __('trophy.series.hint', ['max' => \App\Domain\Tools\TrophySeries::MAX_PIECES]) }}</p>
+    <label class="lbl">{{ __('trophy.series.pieces') }}
+        <input id="trophy-count" type="number" min="1" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}" value="1" class="field mt-1 !w-24">
+    </label>
+    <ol id="trophy-list" class="space-y-1 text-sm" aria-live="polite"></ol>
+</x-tool-section>
+
+{{-- the price right under the tiles: one piece is the fixed price of its size, a series the computed price and the discount against the fixed ones --}}
+<div id="trophy-price" class="card mt-3 p-4">
+    <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
+    <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
+    <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>
+    <p id="trophy-discount" class="num mt-1 hidden text-sm font-medium text-ok"></p>
+    <p id="trophy-inquiry-note" class="mt-1 hidden text-sm font-medium text-ink"></p>
+    <p class="mt-2 text-xs text-muted">{{ __('trophy.price.approval') }}</p>
+</div>
+@endsection
+
+@section('price-note'){{ __('trophy.go.hint') }}@endsection
+
+@section('stage')
+{{-- what the series says while its pieces are made, and the orders once they exist --}}
+<div id="trophy-work" class="card hidden p-4 text-sm" role="status" aria-live="polite"><p id="trophy-work-text" class="text-ink"></p></div>
+<div id="trophy-done" class="card hidden p-4 text-sm" role="status"><p class="font-medium text-ink">{{ __('trophy.order.done') }}</p><ul id="trophy-orders" class="mt-2 space-y-1"></ul></div>
+<div id="trophy-inquiry" class="card hidden p-4 text-sm">
+    <p class="font-medium text-ink">{{ __('trophy.inquiry.we_send') }}</p>
+    <div class="mt-2 space-y-2">
+        <label class="block text-xs font-medium text-ink">{{ __('trophy.inquiry.email') }}<input id="trophy-inq-email" type="email" maxlength="190" autocomplete="email" value="{{ auth()->user()?->email }}" class="field !mt-1 text-sm"></label>
+        <label class="block text-xs font-medium text-ink">{{ __('trophy.inquiry.phone') }}<input id="trophy-inq-phone" type="tel" maxlength="40" autocomplete="tel" class="field !mt-1 text-sm"></label>
+        <label class="flex items-start gap-2 text-xs text-ink"><input id="trophy-inq-consent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-ink"><span>{{ __('trophy.inquiry.consent') }}</span></label>
+        <button type="button" id="trophy-inq-send" class="btn-primary text-sm">{{ __('trophy.inquiry.send') }}</button>
+        <p id="trophy-inq-msg" class="text-xs" aria-live="polite"></p>
+    </div>
+</div>
+@endsection
+
+@section('more')
+<p class="text-xs text-muted">{{ __('trophy.more.note') }}</p>
+@endsection

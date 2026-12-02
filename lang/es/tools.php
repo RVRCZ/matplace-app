@@ -241,6 +241,7 @@ return [
         'cable_holder' => 'sujetacables cables cargador escritorio orden',
         'vase' => 'jarrón maceta macetero plato espiral flores',
         'figure' => 'busto figura foto retrato estatua modelo 3d desde foto regalo de una foto para un colega cumpleaños',
+        'trophy' => 'trofeo premio copa figura base placa nombre serie premio deportivo oso balón corredor bicicleta regalo para entrenador para equipo',
         'giant' => 'estatua gigante figura grande 3 metros corte piezas clavijas anticipo regalo estatua a partir de una foto',
         'relief' => 'litofanía relieve foto lámpara imagen retroiluminada regalo de una foto lámpara para mamá para la abuela',
         'gifts' => 'regalo nombre navidad cumpleaños boda llavero adorno regalo de cumpleaños para un colega para mamá para la abuela para niños regalo de navidad aniversario graduación',

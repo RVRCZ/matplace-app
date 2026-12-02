@@ -64,6 +64,7 @@ export class Viewer {
     private baseCol: Float32Array | null = null;        // colours as setGeometry painted them, null = plain material
     private baseMaterial: Material | null = null;
     private pieceColors = new Map<number, [number, number, number]>();
+    private facetLook = false;                         // the model on show is a faceted figure (flat): its pieces take their colours but keep the facets
     private pieceLooks = new Map<number, string>();     // the finish of a piece's filament, where its colour is a spool's
     private selected = -1;
     private highlight: Mesh | null = null;
@@ -137,6 +138,7 @@ export class Viewer {
         const painted = !!faces && paintByFaces(geom, faces);
         // `flat`: a faceted figure keeps its facets: no welded vertices, no smooth normals, no crease pass (a normal per triangle)
         const facets = flat && !plain && !regions?.length && !painted;
+        this.facetLook = facets;
         const sculpture = !facets && !plain && kind === 'generated' && !regions?.length && !painted;
         if (facets) {
             geom.deleteAttribute('normal');
@@ -1029,7 +1031,7 @@ export class Viewer {
         if (this.colored) return;
         const mesh = this.mesh;
         const pos = mesh?.geometry.getAttribute('position');
-        if (!mesh || !pos || mesh.geometry.index || !this.baseMaterial || this.baseMaterial === this.sculptureMaterial || this.baseMaterial === this.facetMaterial) return;
+        if (!mesh || !pos || mesh.geometry.index || !this.baseMaterial || this.baseMaterial === this.sculptureMaterial || (this.baseMaterial === this.facetMaterial && !this.pieceColors.size)) return;
         const beyond = this.bed && this.bedCheck ? this.beyondBed() : null;
         this.over = !!beyond;
         mesh.geometry.clearGroups();
@@ -1051,7 +1053,7 @@ export class Viewer {
         // a plate coloured by its height stays the plate it was (only what hangs over the bed is marked on it);
         // once its parts are given filaments of their own, it shines as they do, like everything else
         if (this.baseMaterial === this.plateMaterial && !this.pieceColors.size && !sunk) { mesh.material = this.plateMaterial; return; }
-        creaseNormals(mesh.geometry, CREASE_DEGREES);
+        if (!this.facetLook) creaseNormals(mesh.geometry, CREASE_DEGREES);
         const rest = this.baseCol ? this.look : this.plainLook;
         const looks = this.pieces.map((_, i) => (this.pieceColors.has(i) ? this.pieceLooks.get(i) ?? 'solid' : rest));
         const kinds = [...new Set(looks)];
