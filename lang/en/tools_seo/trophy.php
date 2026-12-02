@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Custom trophy: a figure on a named base (3D print)',
-    'description' => 'A trophy from a photo, a ready-made figure (ball, cup, bicycle, runner) or your own model on a base with a name plate. Series with names too, the price shows at once.',
+    'description' => 'A trophy from a photo, a ready figure (ball, cup, bicycle, runner) or your own model, on a base with a name plate. Series with names; price at once.',
     'h1' => 'Custom trophy with a base and a name',
     'intro' => [
         'The tool puts a trophy together: the figure stands on a base with a name plate. The figure comes from a photo of a person or an animal, from our ready-made figures (ball, cup, star, medal, bicycle, runner) or from your own model. The faceted style is gold on a black base with a gold inscription.',

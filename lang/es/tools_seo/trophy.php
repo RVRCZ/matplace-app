@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Trofeo a medida: figura con base y nombre (impresión 3D)',
-    'description' => 'Un trofeo a partir de una foto, una figura lista (balón, copa, bicicleta, corredor) o tu propio modelo sobre una base con placa. También series con nombres, el precio se ve al instante.',
+    'description' => 'Trofeo desde una foto, una figura lista (balón, copa, bici, corredor) o tu modelo, sobre una base con placa. Series con nombres; precio al instante.',
     'h1' => 'Trofeo a medida con base y nombre',
     'intro' => [
         'La herramienta monta un trofeo: la figura se apoya en una base con placa y nombre. La figura sale de una foto de una persona o un animal, de nuestras figuras listas (balón, copa, estrella, medalla, bicicleta, corredor) o de tu propio modelo. El estilo facetado es dorado sobre una base negra con la inscripción dorada.',
