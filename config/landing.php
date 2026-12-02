@@ -92,6 +92,8 @@ return [
         // the AI part designer came 1 Dec 2026: a replacement part is next to the tools that draw parts, and to the price from a file
         'part' => ['related' => ['holder', 'cap', 'calc'], 'blog' => ['cena-3d-tisku-z-modelu', 'pla-vs-petg-vs-asa-jaky-material-vybrat']],
         // the giant statue came 2 Dec 2026: next to the tools that make a figure and the ones that cut a model for the bed
+        // the trophy came 2 Dec 2026: next to the tools that make a figure, a pet and a plate with a name
+        'trophy' => ['related' => ['figure', 'pet', 'sign'], 'blog' => ['jak-vznika-busta-z-fotky', 'figurka-z-fotky-busta-a-mazlicek']],
         'giant' => ['related' => ['figure', 'life_size', 'split'], 'blog' => ['jak-vznika-busta-z-fotky', 'rozdeleni-a-vyduteni-3d-modelu']],
     ],
 ];

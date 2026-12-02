@@ -168,6 +168,16 @@ class ToolsController extends Controller
         ]);
     }
 
+    /** The trophy (docs/AX.md): a figure on a base with a name, alone or as a series with names; the photo way needs the generator, the ready-made figures and the model file do not. */
+    public function trophy(GenerationService $generation, MaterialCatalog $materials, ConverterChain $converters): View
+    {
+        return view('tools.trophy', [
+            'config' => ConfigController::payload($materials, $converters),
+            'generator' => $generation->enabled(),
+            'tiles' => \App\Domain\Tools\TrophyGallery::tiles(),
+        ]);
+    }
+
     /** A pet figurine from a photo: the figure tool again, with the looks and the bases of an animal. */
     public function pet(GenerationService $generation, MaterialCatalog $materials, ConverterChain $converters): View
     {

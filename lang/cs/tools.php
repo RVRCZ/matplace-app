@@ -241,6 +241,7 @@ return [
         'cable_holder' => 'držák kabelů kabely nabíječka stůl pořádek',
         'vase' => 'váza květináč obal podmiska spirála květiny',
         'figure' => 'busta figurka fotka portrét soška 3d model z fotky socha dárek z fotky pro kolegu k narozeninám',
+        'trophy' => 'trofej pohár cena ocenění figurka podstavec cedulka jméno série sportovní ocenění medvěd míč běžec jízdní kolo dárek pro trenéra pro tým',
         'giant' => 'velká socha obří postava 3 metry rozřezání díly kolíky záloha dárek velká figurka socha z fotky',
         'relief' => 'litofanie reliéf fotka lampička obrázek prosvícení dárek z fotky lampička pro mamku pro babičku',
         'gifts' => 'dárek jméno vánoce narozeniny svatba klíčenka ozdoba dárek k narozeninám pro kolegu pro mamku pro babičku pro děti vánoční dárek výročí promoce',

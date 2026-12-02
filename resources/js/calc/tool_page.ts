@@ -19,6 +19,7 @@ import { bootCheckPage } from './check';
 import { bootFigure } from './figure';
 import { bootPart } from './part';
 import { bootGiant } from './giant';
+import { bootTrophy } from './trophy';
 import { bootArt } from './art';
 import { bootEdit } from './edit';
 import { bootMap } from './map';
@@ -693,7 +694,7 @@ export function bootToolPage(): void {
     if (!cfg || !root || !canvas) return;
     fitWindow(root);   // from lg the grid fills the window under the header; the panel scrolls inside it (docs/AN.md §18)
     const stage = new Stage(cfg, canvas);
-    const modules: Record<string, (stage: Stage) => void> = { param: bootParam, relief: bootRelief, mold: bootMoldPage, repair: bootRepairPage, check: bootCheckPage, figure: bootFigure, part: bootPart, giant: bootGiant, art: bootArt, edit: bootEdit, map: bootMap, paint: bootPaint };
+    const modules: Record<string, (stage: Stage) => void> = { param: bootParam, relief: bootRelief, mold: bootMoldPage, repair: bootRepairPage, check: bootCheckPage, figure: bootFigure, part: bootPart, giant: bootGiant, trophy: bootTrophy, art: bootArt, edit: bootEdit, map: bootMap, paint: bootPaint };
     modules[cfg.module]?.(stage);
     // what the visitor handed in on the home page: the one hook for every module (intake_preload.ts)
     if (cfg.intake) { showUnderstood(cfg.intake); void preloadIntake(cfg.intake); }

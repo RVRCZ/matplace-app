@@ -116,8 +116,8 @@ final class TrophySeries
     }
 
     /**
-     * One piece of a series: the base file with this name on its base (the figure of $base is not generated again). A name that is
-     * the one $base already has is the file itself, only marked as a piece of the series.
+     * One piece of a series: the base file with this name on its base (the figure of $base is not generated again). Always a file of its
+     * own, even for the name the base has: the base is the preview of the page and must not become a piece of the series.
      *
      * @throws \RuntimeException the base could not be made
      */
@@ -125,12 +125,7 @@ final class TrophySeries
     {
         $base = self::sourceOf($base);
         $now = $this->namesOf($base);
-        $same = ($name === null && $dedication === null) || ($name === $now['name'] && ($dedication ?? '') === $now['dedication']);
-        if ($same && ! empty($base->tool_params['trophy_series'])) {
-            // the same line twice is the same piece: one file, copies on its order
-            return $base;
-        }
-        $piece = $same ? $base : $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication']);
+        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication']);
         $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication']);
 
         return $piece->refresh();
@@ -176,7 +171,7 @@ final class TrophySeries
      * (the names change the grams by a gram or two; the orders are priced on their own file).
      *
      * @param  list<int>  $copies  the pieces of each distinct line
-     * @return array{count: int, total: float, tier_total: float, discount: float, inquiry: bool, currency: string}|null  null when the farm cannot name a price
+     * @return array{count: int, total: float, tier_total: float, discount: float, inquiry: bool, currency: string}|null null when the farm cannot name a price
      */
     public function quote(ModelFile $file, array $copies, ?User $user, ?AnonymousSession $session, ?string $material = null): ?array
     {

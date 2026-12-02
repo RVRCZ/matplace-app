@@ -1,0 +1,399 @@
+/**
+ * The trophy page (/tools/trophy, docs/AX.md), as a module of the tool page. The window in the viewer takes the figure three ways at once (a photo of a
+ * person or an animal, one of our ready-made figures, a model file); the model stands on the stage on its base. Every change of the base, the height or the
+ * name makes a new file from the closed figure kept on the server (no new generation) half a second after the visitor stops; the style and the size of a figure
+ * from a photo are asked of the generator again only on the visitor's word. Under the tiles: the names of a series (one line one piece, "Jan Novák; Hráč
+ * sezóny"), checked for their length at once, and the price – one piece the fixed price of its size, two or more the computed price with the discount against
+ * the fixed ones, and when there is no discount to give an inquiry instead of a payment. Every number comes from the server.
+ */
+import type { Stage } from './tool_page';
+import type { FileInfo } from './api';
+import { uploadFile } from './api';
+import { loadGeometryFromUrl } from './loaders';
+import { shrinkPhoto, overLimit } from './photo';
+import { price as money } from '../site/money';
+import { focusCalm } from '../site/sticky';
+
+interface Cfg {
+    api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; maxPieces: number;
+    fit: { name: number; dedication: number; face_mm: number }; bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
+}
+interface Quote { count: number; total: number; tier_total: number; discount: number; inquiry: boolean; currency: string }
+interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
+interface Row { name: string | null; dedication: string | null }
+interface Group { name: string | null; dedication: string | null; copies: number }
+type Info = FileInfo;
+
+export function bootTrophy(stage: Stage): void {
+    const found = (window as unknown as { MP_TROPHY?: Cfg }).MP_TROPHY;
+    const dropEl = document.getElementById('trophy-drop');
+    if (!found || !dropEl) return;
+    const cfg: Cfg = found;
+    const drop: HTMLElement = dropEl;
+    const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+    const t = (k: string, r: Record<string, string | number> = {}): string => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[k] ?? stage.t(k));
+    const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+    const radio = (name: string): string => document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '';
+
+    const msgEl = $('trophy-msg');
+    const blockerEl = $('trophy-blocker');
+    const sizeEl = $('trophy-size') as HTMLInputElement;
+    const facesEl = $('trophy-faces') as HTMLInputElement;
+    const heightEl = $('trophy-height') as HTMLInputElement;
+    const nameEl = $('trophy-name') as HTMLInputElement;
+    const dedEl = $('trophy-ded') as HTMLInputElement;
+    const namesEl = $('trophy-names') as HTMLTextAreaElement;
+    const countEl = $('trophy-count') as HTMLInputElement;
+    const photoInput = document.getElementById('trophy-photo') as HTMLInputElement | null;
+    const photoGo = document.getElementById('trophy-photo-go') as HTMLButtonElement | null;
+    const consent = document.getElementById('trophy-consent') as HTMLInputElement | null;
+
+    let file: Info | null = null;            // the model on the stage (a figure on its base; never the coloured twin)
+    let kind: 'photo' | 'figure' | 'file' = 'figure';
+    let madeWith = { style: 'lowpoly', faces: 1200, size: cfg.def };     // what a figure from a photo was generated with
+    let quote: Quote | null = null;
+    let fit = cfg.fit;
+    let pieces: { file: string; copies: number }[] = [];                 // the pieces of the series made for an inquiry
+    let token = '';
+    let working = false;
+    let busyPhoto = false;
+    let timer: number | undefined;
+    let quoteTimer: number | undefined;
+    let seq = 0;
+    const stageGoBar = document.querySelector<HTMLElement>('[data-action-bar][data-for="tool-go"]');
+    if (stageGoBar) stageGoBar.hidden = true;
+    stage.go({ disabled: true });
+
+    const say = (s: string): void => { msgEl.textContent = s; msgEl.classList.toggle('hidden', s === ''); };
+    const post = (url: string, body: BodyInit | null, json = false): Promise<Response> => fetch(url, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '', ...(json ? { 'Content-Type': 'application/json' } : {}) }, body,
+    });
+    const get = async <T,>(url: string): Promise<{ ok: boolean; status: number; body: T }> => {
+        const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) as T };
+    };
+    const newToken = (): string => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`).slice(0, 40);
+
+    // ── what the tiles say ──────────────────────────────────────────────────────────────────────────────────────
+    const pet = (): boolean => kind === 'photo' && radio('trophy_subject') === 'pet';
+    const options = (): Record<string, string | number> => {
+        const o: Record<string, string | number> = { pedestal: radio('trophy_base') || 'plaque', style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value) };
+        if (Number(heightEl.value) > 0) o.pedestal_h = Number(heightEl.value);
+        if (nameEl.value.trim() !== '') o.name = nameEl.value.trim();
+        if (dedEl.value.trim() !== '') o.dedication = dedEl.value.trim();
+        return o;
+    };
+    const showValues = (): void => {
+        $('trophy-size-val').textContent = `${sizeEl.value} mm`;
+        $('trophy-faces-val').textContent = t('trophy.faces.value', { faces: facesEl.value });
+        $('trophy-height-val').textContent = Number(heightEl.value) > 0 ? `${heightEl.value} mm` : t('trophy.height.auto');
+        $('trophy-faces-row').classList.toggle('hidden', radio('trophy_style') !== 'lowpoly');
+    };
+    /** The bases of a person and of an animal differ; the plaque with the name is first of both. */
+    const showBases = (): void => {
+        const allowed = cfg.bases[pet() ? 'pet' : 'figure'];
+        document.querySelectorAll<HTMLElement>('[data-base-for]').forEach((el) => {
+            const on = allowed.includes(el.dataset.baseFor ?? '');
+            el.classList.toggle('hidden', !on);
+            const input = el.querySelector<HTMLInputElement>('input');
+            if (input && !on && input.checked) { const first = document.querySelector<HTMLInputElement>('[data-base-for="plaque"] input'); if (first) first.checked = true; }
+        });
+        const plaque = radio('trophy_base') === 'plaque';
+        dedEl.disabled = !plaque; nameEl.disabled = !plaque;
+    };
+    const stale = (): void => {
+        // a figure from a photo is made with its style and size: another one needs the generator again (it counts as a new generation)
+        const differs = kind === 'photo' && !!file && (radio('trophy_style') !== madeWith.style || Number(sizeEl.value) !== madeWith.size || (radio('trophy_style') === 'lowpoly' && Number(facesEl.value) !== madeWith.faces));
+        $('trophy-regen').classList.toggle('hidden', !differs);
+        if (differs) $('trophy-regen').querySelector<HTMLElement>('[data-regen-text]')!.textContent = t('trophy.regen.hint');
+    };
+
+    // ── the names of a series ───────────────────────────────────────────────────────────────────────────────────
+    const rows = (): Row[] => {
+        const out: Row[] = [];
+        namesEl.value.split(/\r?\n/).forEach((line) => {
+            const l = line.trim();
+            if (!l) return;
+            const at = l.indexOf(';');
+            out.push(at < 0 ? { name: l, dedication: '' } : { name: l.slice(0, at).trim(), dedication: l.slice(at + 1).trim() });
+        });
+        if (out.length) return out;
+        return Array.from({ length: Math.max(1, Math.min(cfg.maxPieces, Number(countEl.value) || 1)) }, () => ({ name: null, dedication: null }));
+    };
+    const groups = (rs: Row[]): Group[] => {
+        const g = new Map<string, Group>();
+        rs.forEach((r) => { const k = `${(r.name ?? '\u0000').toLowerCase()}\n${(r.dedication ?? '\u0000').toLowerCase()}`; const at = g.get(k); if (at) at.copies++; else g.set(k, { ...r, copies: 1 }); });
+        return [...g.values()];
+    };
+    const tooLong = (rs: Row[]): number => rs.findIndex((r) => (r.name ?? '').length > fit.name || (r.dedication ?? '').length > fit.dedication);
+    const renderList = (): void => {
+        const list = $('trophy-list');
+        const typed = namesEl.value.trim() !== '';
+        list.innerHTML = '';
+        const rs = rows();
+        if (typed) {
+            rs.forEach((r, i) => {
+                const bad = (r.name ?? '').length > fit.name || (r.dedication ?? '').length > fit.dedication;
+                const li = document.createElement('li');
+                li.className = bad ? 'font-medium text-danger' : 'text-ink';
+                li.innerHTML = `<span class="num text-muted">${i + 1}.</span> ${esc(r.name ?? '')}${r.dedication ? ` <span class="text-muted">/ ${esc(r.dedication)}</span>` : ''}${bad ? ` – ${esc(t('trophy.series.long', { max: fit.name }))}` : ''}`;
+                list.appendChild(li);
+            });
+        }
+        const total = rs.length;
+        $('trophy-names-note').textContent = typed ? t('trophy.series.count', { n: total }) : t('trophy.series.none', { max: cfg.maxPieces });
+        countEl.disabled = typed;
+        if (typed) countEl.value = String(Math.min(total, cfg.maxPieces));
+    };
+    const refreshFit = async (): Promise<void> => {
+        const res = await get<{ name: number; dedication: number; face_mm: number }>(`${cfg.api}/fit?target_mm=${encodeURIComponent(sizeEl.value)}`).catch(() => null);
+        if (res?.ok) { fit = res.body; $('trophy-text-limit').textContent = t('trophy.series.ok', { n: fit.name }); renderList(); }
+    };
+
+    // ── the price and the button ────────────────────────────────────────────────────────────────────────────────
+    const goState = (): void => {
+        const rs = rows();
+        const bad = tooLong(rs) >= 0 || rs.length > cfg.maxPieces;
+        const label = quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('trophy.go.price', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
+        stage.go({ disabled: !file || working || bad, label, run: order });
+        if (stageGoBar) stageGoBar.hidden = !file;
+    };
+    const priceNow = async (): Promise<void> => {
+        if (!file) return;
+        const mine = ++seq;
+        const rs = rows();
+        if (tooLong(rs) >= 0) { quote = null; showPrice(); goState(); return; }
+        $('trophy-price-note').textContent = t('trophy.price.working');
+        const copies = groups(rs).map((g) => g.copies).join(',');
+        const res = await get<{ quote: Quote | null }>(`${cfg.api}/${file.uuid}/quote?copies=${copies}&material=${encodeURIComponent(stage.material())}`).catch(() => null);
+        if (mine !== seq) return;
+        quote = res?.ok ? res.body.quote : null;
+        showPrice(); goState();
+    };
+    const soonPrice = (): void => { window.clearTimeout(quoteTimer); quoteTimer = window.setTimeout(() => { void priceNow(); }, 500); };
+    const showPrice = (): void => {
+        const rs = rows();
+        const amount = $('trophy-price-amount'); const note = $('trophy-price-note'); const disc = $('trophy-discount'); const inq = $('trophy-inquiry-note');
+        disc.classList.add('hidden'); inq.classList.add('hidden');
+        if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { max: fit.name }); return; }
+        if (!quote) { amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
+        if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
+        if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
+        amount.textContent = money(quote.total);
+        note.textContent = t('trophy.price.series', { n: rs.length });
+        disc.textContent = t('trophy.price.discount', { amount: money(quote.discount) });
+        disc.classList.remove('hidden');
+    };
+    const statusLine = (): void => {
+        const el = $('tool-status');
+        stage.viewer.checkBed(false);
+        el.innerHTML = file?.bbox ? `<span class="font-medium">${esc(t('trophy.status.size', { mm: `${Math.round(file.bbox.x)} × ${Math.round(file.bbox.y)} × ${Math.round(file.bbox.z)}` }))}</span>` : `<span class="text-muted">${esc(t('toolpage.status.empty'))}</span>`;
+    };
+
+    // ── the model on the stage ──────────────────────────────────────────────────────────────────────────────────
+    const useFile = async (info: FileInfo): Promise<boolean> => {
+        const ready = await stage.untilReady(info, 120);
+        if (ready.status !== 'ready' || !ready.stl_url) { stage.busy(false); say(t('trophy.upload.failed')); stage.error(t('trophy.upload.failed')); return false; }
+        file = ready;
+        stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null });
+        stage.busy(false); stage.error(null); say('');
+        stage.revealStage();
+        if (ready.print_uuid) void stage.fetchFile(ready.print_uuid).catch(() => undefined);
+        statusLine(); showBases(); showValues(); stale(); renderList(); goState();
+        await priceNow();
+        return true;
+    };
+    /** Another base, name or height: a new file from the closed figure, half a second after the last touch. */
+    const remake = async (): Promise<void> => {
+        if (!file) return;
+        working = true; goState(); stage.busy(true, t('trophy.making'));
+        try {
+            const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(options()), true);
+            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
+            if (!res.ok || !b.file) { say(b.message ?? t('trophy.error.failed')); stage.busy(false); return; }
+            await useFile(b.file);
+        } catch { say(t('trophy.error.failed')); stage.busy(false); } finally { working = false; goState(); }
+    };
+    const soonRemake = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { void remake(); }, 500); };
+
+    // ── the three ways in ───────────────────────────────────────────────────────────────────────────────────────
+    const makeFrom = async (body: Record<string, unknown>): Promise<void> => {
+        say(''); stage.busy(true, t('trophy.making')); stage.revealStage();
+        try {
+            const res = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), ...body }), true);
+            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
+            if (!res.ok || !b.file) { stage.busy(false); say(b.message ?? t('trophy.error.failed')); return; }
+            await useFile(b.file);
+        } catch { stage.busy(false); say(t('trophy.error.failed')); }
+    };
+    drop.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((b) => b.addEventListener('click', () => { kind = 'figure'; void makeFrom({ figure: b.dataset.figure }); }));
+    const uploadModel = async (f: File): Promise<void> => {
+        say(''); stage.busy(true, t('trophy.upload.working'));
+        try { const up = await uploadFile(f); const ready = await stage.untilReady(up, 120); if (ready.status !== 'ready') { stage.busy(false); say(t('trophy.upload.failed')); return; } kind = 'file'; await makeFrom({ file: ready.uuid }); } catch (e) { stage.busy(false); say((e as Error).message || t('trophy.upload.failed')); }
+    };
+    $('trophy-file-pick').addEventListener('click', () => $('trophy-file').click());
+    $('trophy-file').addEventListener('change', () => { const f = ($('trophy-file') as HTMLInputElement).files?.[0]; if (f) void uploadModel(f); });
+
+    // the photo: a person or an animal, made into a figure by the generator of the figure page
+    let photoFile: File | null = null;
+    const generate = async (f: File): Promise<void> => {
+        busyPhoto = true; say(''); stage.busy(true, t('trophy.photo.working')); stage.revealStage();
+        try {
+            const small = await shrinkPhoto(f);
+            if (overLimit(small, cfg.maxMb)) { say(t('photo.too_big')); return; }
+            const o = options();
+            const data = new FormData();
+            data.set('image', small); data.set('kind', radio('trophy_subject') || 'figure'); data.set('pedestal', String(o.pedestal)); data.set('target_mm', String(o.target_mm)); data.set('style', pet() ? (o.style === 'lowpoly' ? 'lowpoly' : 'realistic') : String(o.style));
+            if (o.style === 'lowpoly') data.set('faces', String(o.faces));
+            if (o.pedestal_h) data.set('pedestal_h', String(o.pedestal_h));
+            if (o.name) data.set('pedestal_name', String(o.name));
+            if (o.dedication) data.set('pedestal_dedication', String(o.dedication));
+            if (consent?.checked || drop.querySelector('[data-consent-row]:not(.hidden)')) data.set('consent', '1');
+            const res = await post(cfg.generate, data);
+            const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string };
+            if (res.status === 429) { say(b.message ?? t('figure.limit.tomorrow')); stage.error(b.message ?? t('figure.limit.tomorrow')); return; }
+            if (res.status === 422 && b.error === 'photo_rejected') { say(t('trophy.photo.rejected')); return; }
+            if (!res.ok || !b.generation) { say(b.message ?? t('trophy.photo.failed')); return; }
+            let g: Generation | null = b.generation;
+            while (g && g.status !== 'done' && g.status !== 'failed') {
+                const now: Generation = g;
+                stage.busy(true, `${t('trophy.photo.working')} ${Math.max(5, Math.round(now.progress ?? 0))} %`);
+                await new Promise((r) => setTimeout(r, 2000));
+                const next: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
+                g = next?.ok ? next.body.generation : null;
+            }
+            if (!g || g.status !== 'done' || !g.file) { say(t('trophy.photo.failed')); return; }
+            kind = 'photo';
+            madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
+            await useFile(g.file);
+        } catch { say(t('trophy.photo.failed')); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); }
+    };
+    let updatePhoto = (): void => undefined;
+    if (photoInput && photoGo && consent) {
+        const input = photoInput; const go = photoGo; const box = consent;
+        const showPhoto = (): void => {
+            const f = input.files?.[0];
+            const img = drop.querySelector<HTMLImageElement>('[data-photo-preview]')!;
+            if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+            if (f) img.src = URL.createObjectURL(f); else img.removeAttribute('src');
+            img.classList.toggle('hidden', !f);
+        };
+        const put = (f: File): void => { const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; input.dispatchEvent(new Event('change')); };
+        const rowsEl = [...drop.querySelectorAll<HTMLElement>('[data-consent-row]')];
+        const labels = [...drop.querySelectorAll<HTMLElement>('[data-consent-label]')];
+        let revealed = false;
+        const consentOk = (): boolean => (rowsEl.length > 0 && !revealed) || box.checked;
+        const syncConsent = (): void => { if (rowsEl.length) { rowsEl.forEach((r) => r.classList.toggle('hidden', revealed)); labels.forEach((l) => l.classList.toggle('hidden', !revealed)); } };
+        updatePhoto = (): void => {
+            const why = !input.files?.length ? '' : !consentOk() ? t('trophy.need_consent') : '';
+            blockerEl.textContent = why; blockerEl.classList.toggle('hidden', why === '');
+            go.disabled = busyPhoto || !input.files?.length || !consentOk();
+        };
+        drop.querySelector('[data-consent-change]')?.addEventListener('click', () => { revealed = true; box.checked = false; syncConsent(); updatePhoto(); focusCalm(box); const url = rowsEl[0]?.dataset.url; if (url) void post(url, null).catch(() => undefined); });
+        box.addEventListener('change', updatePhoto);
+        $('trophy-photo-pick').addEventListener('click', () => input.click());
+        document.getElementById('trophy-photo-shot')?.addEventListener('change', (e) => { const s = e.target as HTMLInputElement; const f = s.files?.[0]; s.value = ''; if (f) put(f); });
+        input.addEventListener('change', () => { say(''); photoFile = input.files?.[0] ?? null; showPhoto(); updatePhoto(); });
+        document.querySelectorAll<HTMLInputElement>('input[name="trophy_subject"]').forEach((r) => r.addEventListener('change', () => { showBases(); }));
+        const touch = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
+        drop.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));
+        drop.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
+        syncConsent(); updatePhoto();
+        go.addEventListener('click', () => { const f = input.files?.[0]; if (!f) { say(t('trophy.need_photo')); return; } if (!consentOk()) { say(t('trophy.need_consent')); return; } void generate(f); });
+    }
+    $('trophy-regen-go').addEventListener('click', () => { if (photoFile) { $('trophy-regen').classList.add('hidden'); void generate(photoFile); } });
+
+    // a file or a photo dropped on the empty viewer
+    const area = document.getElementById('tool-empty') ?? drop;
+    area.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('border-ink'); });
+    area.addEventListener('dragleave', () => drop.classList.remove('border-ink'));
+    area.addEventListener('drop', (e) => {
+        e.preventDefault(); drop.classList.remove('border-ink');
+        const f = e.dataTransfer?.files?.[0];
+        if (!f) return;
+        if (f.type.startsWith('image/') && photoInput) { const dt = new DataTransfer(); dt.items.add(f); photoInput.files = dt.files; photoInput.dispatchEvent(new Event('change')); } else void uploadModel(f);
+    });
+
+    // ── the tiles ───────────────────────────────────────────────────────────────────────────────────────────────
+    const changed = (needsFile: boolean): void => { showValues(); showBases(); stale(); if (needsFile) soonRemake(); };
+    sizeEl.addEventListener('input', () => { showValues(); stale(); });
+    sizeEl.addEventListener('change', () => { void refreshFit(); changed(kind !== 'photo'); });
+    facesEl.addEventListener('input', showValues);
+    facesEl.addEventListener('change', () => changed(kind !== 'photo'));
+    heightEl.addEventListener('input', showValues);
+    heightEl.addEventListener('change', () => changed(true));
+    document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
+    document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => changed(true)));
+    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (file) soonRemake(); }));
+    namesEl.addEventListener('input', () => { renderList(); goState(); soonPrice(); });
+    countEl.addEventListener('input', () => { renderList(); goState(); soonPrice(); });
+    document.getElementById('param-material')?.addEventListener('change', soonPrice);
+    showValues(); showBases(); renderList(); statusLine(); goState();
+
+    // ── the order ───────────────────────────────────────────────────────────────────────────────────────────────
+    const work = (text: string): void => { $('trophy-work-text').textContent = text; $('trophy-work').classList.toggle('hidden', text === ''); };
+    const ready = async (info: FileInfo): Promise<FileInfo> => {
+        const r = await stage.untilReady(info, 120);
+        if (r.print_uuid) await stage.untilReady(await stage.fetchFile(r.print_uuid), 120);
+        return r;
+    };
+    async function order(): Promise<void> {
+        if (!file || working) return;
+        const rs = rows();
+        if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { max: fit.name })); return; }
+        if (rs.length === 1) {
+            // one piece: the fixed price of its size, the order of the figure page; a name typed as the one line goes on its base first
+            if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim())) { nameEl.value = rs[0].name; dedEl.value = rs[0].dedication ?? ''; window.clearTimeout(timer); await remake(); if (!file) return; }
+            await stage.leave(`${cfg.home}?open=${file.print_uuid ?? file.uuid}`);
+            return;
+        }
+        working = true; goState(); say(''); token = newToken();
+        try {
+            const gs = groups(rs);
+            pieces = [];
+            for (let i = 0; i < gs.length; i++) {
+                work(t('trophy.series.piece', { n: i + 1, m: gs.length }));
+                const body: Record<string, unknown> = { file: file.uuid, token, target_mm: Number(sizeEl.value) };
+                if (gs[i].name !== null) { body.name = gs[i].name; body.dedication = gs[i].dedication; }
+                const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
+                const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
+                if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); return; }
+                const piece = await ready(b.file);
+                if (piece.status !== 'ready') { work(''); say(t('trophy.error.failed')); return; }
+                pieces.push({ file: piece.uuid, copies: gs[i].copies });
+            }
+            work(t('trophy.go.working'));
+            if (quote?.inquiry) { work(''); $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
+            const res = await post(`${cfg.api}/series/order`, JSON.stringify({ token, pieces, material: stage.material() }), true);
+            const b = await res.json().catch(() => ({})) as { orders?: { url: string; copies: number; note: string }[]; error?: string; message?: string };
+            work('');
+            if (res.status === 422 && b.error === 'series_inquiry') { $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
+            if (!res.ok || !b.orders) { say(b.message ?? t('trophy.error.failed')); return; }
+            const ul = $('trophy-orders'); ul.innerHTML = '';
+            b.orders.forEach((o) => { const li = document.createElement('li'); li.innerHTML = `<a class="underline" href="${esc(o.url)}">${esc(o.note)}</a>`; ul.appendChild(li); });
+            $('trophy-done').classList.remove('hidden');
+            if (b.orders.length === 1) { location.href = b.orders[0].url; return; }
+            $('trophy-done').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } catch { work(''); say(t('trophy.error.failed')); } finally { working = false; goState(); }
+    }
+    $('trophy-inq-send').addEventListener('click', async () => {
+        const mail = $('trophy-inq-email') as HTMLInputElement; const out = $('trophy-inq-msg');
+        if (!mail.reportValidity()) return;
+        const body = { token, pieces, material: stage.material(), email: mail.value.trim(), phone: ($('trophy-inq-phone') as HTMLInputElement).value.trim(), consent: ($('trophy-inq-consent') as HTMLInputElement).checked };
+        try {
+            const res = await post(`${cfg.api}/series/inquiry`, JSON.stringify(body), true);
+            const b = await res.json().catch(() => ({})) as { message?: string; errors?: Record<string, string[]> };
+            out.className = res.ok ? 'text-xs text-ok' : 'text-xs text-danger';
+            out.textContent = res.ok ? t('trophy.inquiry.sent') : (Object.values(b.errors ?? {})[0]?.[0] ?? t('trophy.inquiry.failed'));
+            if (res.ok) ($('trophy-inq-send') as HTMLButtonElement).disabled = true;
+        } catch { out.className = 'text-xs text-danger'; out.textContent = t('trophy.inquiry.failed'); }
+    });
+
+    // opened with a file of this visitor (?from=<uuid>): a figure made here or a trophy, straight on the stage
+    const from = new URLSearchParams(location.search).get('from');
+    if (from && /^[0-9a-f-]{36}$/.test(from)) {
+        stage.busy(true, t('trophy.upload.working'));
+        void stage.fetchFile(from).then((f) => { kind = 'figure'; return useFile(f); }).catch(() => { stage.busy(false); });
+    }
+}
