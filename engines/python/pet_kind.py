@@ -128,6 +128,40 @@ def thicken(m, target, level=2, grow=None):
 MIN_CAP = 3.0
 
 
+def _without_dust(m):
+    """
+    The union of the figure and its base may leave slivers: triangles a few hundredths of a millimetre across where a foot
+    meets the rounded edge of a plinth. In memory they still hang on the body; once the model is scaled and written as STL
+    (float32) their corners come apart and the file counts extra shells and is not watertight (a person and a dog on a
+    plaque stretched for stability, 2 Dec 2026). Vertices within 0.005 mm are merged and the faces that collapse go, when
+    that leaves the body closed; else the mesh stays as it was.
+    """
+    import trimesh
+    out = m
+    for _ in range(3):
+        bad = ~out.nondegenerate_faces(height=1e-5)
+        if not bad.any():
+            break
+        # every sliver has its shortest edge collapsed (the two corners become one); the faces that vanish with it go
+        faces = out.faces.copy()
+        v = out.vertices
+        remap = np.arange(len(v))
+        for a, b, c in faces[bad]:
+            edges = [(a, b), (b, c), (c, a)]
+            i, j = edges[int(np.argmin([np.linalg.norm(v[p] - v[q]) for p, q in edges]))]
+            ri, rj = remap[i], remap[j]
+            if ri != rj:
+                remap[remap == max(ri, rj)] = min(ri, rj)
+        faces = remap[faces]
+        keep = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
+        tidy = trimesh.Trimesh(v, faces[keep], process=False)
+        tidy.remove_unreferenced_vertices()
+        if not len(tidy.faces) or not tidy.is_watertight:
+            return out
+        out = tidy
+    return out
+
+
 def _text(M, S, extras, cap, width):
     """The pet's name as a flat outline `cap` tall and at most `width` wide, its lower-left corner at the origin; or None."""
     name = str(extras.get("name", "")).strip()[:24]
@@ -485,7 +519,7 @@ def stand(m, kind, extras, target):
     except Exception:  # noqa: BLE001 - the colours of the name are an extra, never a reason to lose the base
         pass
     figure = as_manifold(m).trim_by_plane([0, 0, 1], z_top - ped_h + 0.05)   # nothing may hang below the base
-    joined = from_manifold(figure + base)
+    joined = _without_dust(from_manifold(figure + base))
     if not len(joined.faces) or not joined.is_watertight:
         raise ValueError("stand_not_joined")
     note["face_width_mm"] = round(float(face_d if along else face_w), 1)

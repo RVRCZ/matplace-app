@@ -310,3 +310,9 @@ The model's height is never grown by this rule.
 
 **Tests.** `tests/Feature/LowpolyAndBaseHeightTest.php` (real Python on meshes made in the test: `MeshFixtures::pawedCylinderStl`).
 **Open.** The classic block/disc and the bust bases take no stretch towards the weight (the chest decides their width); a bust seldom needs it.
+
+**Slivers of the union (2 Dec 2026, PetWithOwnerTest).** The union of the figure and its base leaves triangles of no area (three
+points nearly on a line) at the rounded edge of a plinth. In memory they hang on the body, but once the model is scaled and
+written as STL (float32) their corners come apart: the file counts two shells more and is not watertight. `pet_kind._without_dust`
+collapses the shortest edge of every such triangle (two corners into one) and drops the faces that vanish, only while the body
+stays closed; the bust's union with its base in `mesh_tool` (`as_manifold(m) + as_manifold(ped)`) goes through the same.

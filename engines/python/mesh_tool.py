@@ -2398,7 +2398,11 @@ def main(argv):
                             pass
                     if "solid" in opts and m.is_watertight:
                         try:
-                            u = from_manifold(as_manifold(m) + as_manifold(ped))
+                            import os
+                            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                            import pet_kind
+                            # slivers of the union (a foot on the rounded edge of the base) collapsed, as a pet's base has them (pet_kind._without_dust)
+                            u = pet_kind._without_dust(from_manifold(as_manifold(m) + as_manifold(ped)))
                             joined = u if len(u.faces) and u.is_watertight else None
                         except Exception:
                             joined = None
