@@ -85,6 +85,22 @@ final class StatuePrice
         return false;
     }
 
+    /** A file of the trophy tool (or the coloured twin of one), followed like isSeries. */
+    public function isTrophy(?ModelFile $file): bool
+    {
+        for ($hops = 0; $file && $hops < 5; $hops++) {
+            if ($file->origin === 'tool' && $file->origin_ref === 'trophy') {
+                return true;
+            }
+            if ($file->origin !== 'paint' || ! $file->origin_ref) {
+                return false;
+            }
+            $file = ModelFile::where('uuid', $file->origin_ref)->first();
+        }
+
+        return false;
+    }
+
     /**
      * @param  bool  $tierOnly  the fixed price of the size even for a piece of a series (what the discount is measured from)
      * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null
@@ -101,7 +117,9 @@ final class StatuePrice
         if (! $dims || $dims->max() <= 0) {
             return null;
         }
-        $size = $dims->max();
+        // a trophy is sized by its height (the size the page asks for, figure and base together): its plinth is often wider than
+        // the figure is tall (a ball of 120 mm on a plaque of 134 mm would have jumped a tier, 2 Dec 2026); a bust or a pet by its longest side as ever
+        $size = $this->isTrophy($order->modelFile) && $dims->z > 0 ? $dims->z : $dims->max();
         // above the last tier the computed price applies, never under the last tier's price (a floor)
         $unit = end($tiers)[1];
         foreach ($tiers as [$upTo, $price]) {

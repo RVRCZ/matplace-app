@@ -114,6 +114,8 @@ final class TrophyMaker
                 'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null,
                 // the size is the height of the figure, the base comes on top of it (as for a generated figure)
                 'height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
+                // a trophy's plinth reaches beyond the figure's whole footprint (mesh_tool pedestal_mesh: a ball on a plaque a third its width hid it)
+                'trophy' => true,
                 'style' => $o['style'] === 'lowpoly' ? 'lowpoly' : null, 'faces' => $o['faces'],
                 'parts' => config('engines.paint.auto', true) ? true : null,
             ]));

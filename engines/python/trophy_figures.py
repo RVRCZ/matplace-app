@@ -6,7 +6,7 @@ PNG are committed to resources/trophy/ and the app only reads them. Run once aft
     python engines/python/trophy_figures.py [out_dir]
 
 Every figure is ~100 mm high, one watertight body that stands on a flat bottom at z = 0, and nothing in it is thinner than
-2.5 mm at that height (no wires: the bicycle and the runner are thick silhouettes extruded 6-8 mm, wheels with solid spokes).
+2.5 mm at that height (no wires: the bicycle and the runner are built of round limbs and tubes, the wheels are solid discs).
 """
 import math
 import os
@@ -47,7 +47,9 @@ def _scaled_to_height(m):
 
 def _extrude(poly, thickness):
     """A 2D shape in the x/z plane, thickness along y (centred): returned standing, x right, z up."""
-    poly = poly.buffer(0.2, join_style=1).buffer(-0.2, join_style=1).simplify(0.08)
+    from shapely.geometry.polygon import orient
+    # counter-clockwise, or the extrusion comes out inside out and the union leaves torn faces (the medal's star, 2 Dec 2026)
+    poly = orient(poly.buffer(0.2, join_style=1).buffer(-0.2, join_style=1).simplify(0.08), 1.0)
     m = trimesh.creation.extrude_polygon(poly, thickness, engine="manifold")       # extrudes along +z, shape in x/y
     m.apply_translation([0, 0, -thickness / 2])
     # shape y -> world z, extrusion z -> world y
@@ -133,7 +135,8 @@ def medal():
         a = math.pi / 2 + i * math.pi / 5
         rad = 24.0 if i % 2 == 0 else 11.0
         pts.append((rad * math.cos(a), rad * math.sin(a)))
-    st = _extrude(Polygon(pts), 6.5)
+    # raised 1.2 mm over the sunk field on each side and a hair under the rim: no face of it lies in a face of the disc
+    st = _extrude(Polygon(pts), 6.4)
     st.apply_translation([0, 0, r + 8.0])
     # the ribbon eye on top
     eye = trimesh.creation.torus(7.0, 3.0, major_sections=40, minor_sections=12)
@@ -178,7 +181,7 @@ def _ball(c, r):
 
 
 def bicycle():
-    """A solid little bicycle: tyres of 7 mm, round tubes of 5-6 mm, spokes of 3.2 mm, a saddle and handlebars with volume (x, z in the plane, y the width)."""
+    """A solid little bicycle: tyres of 7 mm on solid wheel discs of 4.5 mm (no spokes: at 80 mm they would be under 2 mm), round tubes of 5-6 mm, a saddle and handlebars with volume (x, z in the plane, y the width)."""
     wr, tyre = 30.0, 3.6
     rear, front = (-42.0, 0.0, wr), (42.0, 0.0, wr)
     bb = (-4.0, 0.0, wr - 2.0)
@@ -189,10 +192,11 @@ def bicycle():
         ring = trimesh.creation.torus(wr, tyre, major_sections=64, minor_sections=14)
         ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
         ring.apply_translation([cx, 0, cz])
-        parts += [ring, _ball([cx, 0, cz], 6.0)]
-        for i in range(8):
-            ang = i * math.pi / 4
-            parts.append(_rod([cx, 0, cz], [cx + (wr - 1.0) * math.cos(ang), 0, cz + (wr - 1.0) * math.sin(ang)], 1.7, 12))
+        # a solid disc fills the wheel (a disc of 4.5 mm is 3 mm at the smallest trophy; spokes would be wires)
+        disc = trimesh.creation.cylinder(radius=wr - 1.0, height=4.5, sections=96)
+        disc.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+        disc.apply_translation([cx, 0, cz])
+        parts += [ring, disc, _ball([cx, 0, cz], 6.5)]
     for a_, b_, r in ((rear, bb, 2.8), (bb, front, 2.6), (rear, seat, 2.8), (seat, bb, 3.0), (seat, head, 2.8), (bb, head, 3.0), (head, front, 2.6)):
         parts.append(_rod(a_, b_, r))
     parts.append(_rod(seat, (seat[0] - 5, 0, seat[2] + 6), 2.8))                                   # the saddle post
@@ -254,6 +258,13 @@ def preview(m, path):
     big = m
     if len(big.faces) > 12000:
         big = big.simplify_quadric_decimation(face_count=12000)
+    # matplotlib sorts whole triangles by depth: a long sliver of a flat field drawn over a small raised star tears the picture
+    # (the medal, 2 Dec 2026); short edges keep the sort honest. The model itself is untouched (the app's viewer has a depth buffer)
+    try:
+        v, f = trimesh.remesh.subdivide_to_size(big.vertices, big.faces, max_edge=5.0)
+        big = trimesh.Trimesh(v, f, process=False)
+    except Exception:  # noqa: BLE001 - the picture only
+        pass
     tri = big.vertices[big.faces]
     light = np.array([0.4, -0.7, 0.6])
     light /= np.linalg.norm(light)
@@ -279,6 +290,9 @@ def main(out):
     os.makedirs(out, exist_ok=True)
     for key, fn in FIGURES.items():
         m = _finish(fn())
+        # every face looks outwards (a boolean may leave a flipped patch, which draws as a torn field)
+        m.merge_vertices()
+        trimesh.repair.fix_normals(m)
         m.export(os.path.join(out, key + ".stl"))
         preview(m, os.path.join(out, key + ".png"))
         print(key, "watertight=%s" % m.is_watertight, "bodies=%d" % len(m.split(only_watertight=False)), "faces=%d" % len(m.faces), "extents=%s" % np.round(m.extents, 1), "z0=%.3f" % m.bounds[0][2])

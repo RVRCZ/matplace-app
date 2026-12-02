@@ -1128,6 +1128,11 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         w, d = 2 * r * 1.05, 2 * r * 0.9
         # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
         w = max(w, float(extras.get("plaque_w") or 0))
+        # a trophy (docs/AX.md): the plinth reaches beyond the figure's whole footprint, not only its contact (a ball sat on a plaque
+        # a third its width and hid it): the figure takes at most 80 % of the plinth each way
+        fig = extras.get("figure_xy")
+        if isinstance(fig, (list, tuple)) and len(fig) == 2:
+            w, d = max(w, 1.25 * float(fig[0])), max(d, 1.25 * float(fig[1]))
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
         solid = solid + rounded(w, d, 2.0).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
@@ -2349,6 +2354,9 @@ def main(argv):
                                 e = m.extents.copy()
                                 e[2] += auto_final
                                 own = dict(extras, ped_h=float(extras["ped_h"]) / fit_ext(e))
+                            if extras.get("trophy"):
+                                # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
+                                own = dict(own, figure_xy=[float(m.extents[0]), float(m.extents[1])])
                             ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, own, z_base + overlap, sizes)
                             if sizes and kind != "cut":
                                 note.update(note_h)

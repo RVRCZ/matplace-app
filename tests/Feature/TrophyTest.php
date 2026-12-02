@@ -227,6 +227,19 @@ final class TrophyTest extends TestCase
         $this->assertNotNull(FarmOrder::where('token', basename($order->json('url')))->first());
     }
 
+    /** A ball sat on a plaque a third of its width and hid it (2 Dec 2026): the plinth reaches beyond the figure, and both lines are raised on it. */
+    public function test_the_plinth_holds_the_whole_figure_and_carries_both_lines(): void
+    {
+        $this->python();
+        $file = $this->ball(['dedication' => 'Jan Novák']);
+        $p = (array) $file->tool_params;
+        $ball = (float) $file->bbox['z'] - (float) $p['pedestal_h_mm'];                       // the sphere's diameter: the height less the plinth
+        $this->assertGreaterThan(1.2 * $ball, (float) $p['face_width_mm'], 'the plinth is wider than the ball');
+        $this->assertGreaterThanOrEqual(1.2 * $ball, (float) $file->bbox['y'], 'and deeper than it');
+        $this->assertCount(2, $p['text_cap_mm'], 'the name and the second line are both raised');
+        $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
+    }
+
     // ── the price ───────────────────────────────────────────────────────────────────────────────────
 
     public function test_one_piece_costs_the_fixed_price_of_its_size_and_the_order_says_the_same(): void
@@ -235,7 +248,9 @@ final class TrophyTest extends TestCase
         $file = $this->ball([], 'runner');
         $q = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=1')->assertOk()->json('quote');
         $this->assertNotNull($q);
-        $this->assertEquals($this->tier(max($file->bbox)), $q['total']);
+        // the tier of a trophy is by its height (the size asked for), not by a plinth wider than the figure is tall
+        $this->assertEquals($this->tier((float) $file->bbox['z']), $q['total']);
+        $this->assertEqualsWithDelta(120.0, (float) $file->bbox['z'], 1.0);
         $this->assertEquals(0, $q['discount']);
         $this->assertFalse($q['inquiry']);
         $print = ModelPainter::twinOf($file) ?? $file;
