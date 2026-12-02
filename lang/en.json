@@ -3444,7 +3444,6 @@
     "farm.admin.letter.was_sent": "Sent by letter :date, without a tracking number.",
     "farm.admin.letter.done": "The letter is marked as sent and the customer got an e-mail.",
     "farm.admin.letter.now_parcel": "The order now leaves as a parcel to the same address.",
-    "ai_designer.coarse": "The part is drawn a little coarser (the fine render took too long); the print will not show it.",
     "pet.style.lowpoly": "Faceted",
     "pet.style.lowpoly.hint": "Like cut from paper: sharp facets instead of a smooth surface. A gold figurine on a black base.",
     "figure.style": "Style",
