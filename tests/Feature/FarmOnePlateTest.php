@@ -142,7 +142,7 @@ class FarmOnePlateTest extends TestCase
         // the tower has a band of its own behind the parts and every filament its spool's colour (Orca 2.4 falls over without)
         $tower = $order->slice_params['tower'];
         $this->assertEquals([0, 0], $tower['shift'], 'small parts stay centred');
-        $this->assertSame(223.0, (float) $tower['y'], 'behind the parts, at the far edge (the cameras look from the front): the bed less the margin, the brim and the depth (20 mm at least, Orca 2.5)');
+        $this->assertSame(215.0, (float) $tower['y'], 'behind the parts, at the far edge (the cameras look from the front): the bed less the margin, the depth (20 mm at least), the brim twice and the reserve (Orca 2.5)');
         $this->assertSame([(string) $tower['x']], $order->slice_params['overrides']['process']['wipe_tower_x']);
         $this->assertSame([(string) $tower['y']], $order->slice_params['overrides']['process']['wipe_tower_y']);
         $this->assertSame([$this->white->color->hex, '#C01818'], array_column($order->slice_params['filaments'], 'colour'));

@@ -25,18 +25,19 @@ final class OnePlateTowerTest extends TestCase
     {
         $spot = PrepareFarmOrder::towerSpot([60.0, 60.0, 3.0], $this->bed, 5.0, 2);
         // behind the parts, at the far edge: the cameras look from the front (Roman, 29 Nov 2026: the tower stood before the bust);
-        // 20 mm deep for two filaments, the least Orca 2.5 lets a tower be
-        $this->assertSame(['x' => 117.5, 'y' => 230.0, 'shift' => [0.0, 0.0]], $spot);
+        // 20 mm deep for two filaments (the least Orca 2.5 lets a tower be), the brim twice behind it, 3 mm in reserve
+        $this->assertSame(['x' => 117.5, 'y' => 222.0, 'shift' => [0.0, 0.0]], $spot);
     }
 
     public function test_the_medal_keeps_its_place_and_the_tower_takes_the_band_behind(): void
     {
-        // the medal of 19 Oct 2026: 195 × 176.5 mm on the Kobra X; the band behind it is 36.75 mm with a 5 mm margin
+        // the medal of 19 Oct 2026: 195 × 176.5 mm on the Kobra X; the band behind it is 36.75 mm with a 5 mm margin, the tower
+        // wants 41 (5 + 20 + 10 + 3 + the 3 mm gap): the medal moves 4.25 mm to the front
         $spot = PrepareFarmOrder::towerSpot([195.0, 176.5, 4.4], $this->bed, 5.0, 2);
-        $this->assertSame([0.0, 0.0], $spot['shift']);
-        $this->assertSame(230.0, $spot['y']);
-        $this->assertGreaterThan(130 + 176.5 / 2, $spot['y'] - 5, 'the tower with its brim stays off the medal');
-        $this->assertLessThanOrEqual(260 - 5, $spot['y'] + 20 + 5, 'and on the bed');
+        $this->assertSame([0.0, -4.25], $spot['shift']);
+        $this->assertSame(222.0, $spot['y']);
+        $this->assertGreaterThan(130 - 4.25 + 176.5 / 2, $spot['y'] - 5, 'the tower with its brim stays off the medal');
+        $this->assertLessThanOrEqual(260 - 5, $spot['y'] + 20 + 2 * 5, 'and Orca\'s estimate with its brim on the bed');
     }
 
     public function test_tall_parts_send_the_tower_to_the_left_band(): void
@@ -49,9 +50,9 @@ final class OnePlateTowerTest extends TestCase
 
     public function test_a_tight_plate_is_pushed_off_the_band_the_tower_takes(): void
     {
-        // 210 deep: 20 mm free in front and behind, the tower of two filaments needs 33 behind; the parts move 13 to the front
-        $spot = PrepareFarmOrder::towerSpot([200.0, 210.0, 10.0], $this->bed, 5.0, 2);
-        $this->assertSame(['x' => 117.5, 'y' => 230.0, 'shift' => [0.0, -13.0]], $spot);
+        // 205 deep: 22.5 mm free in front and behind, the tower of two filaments needs 41 behind; the parts move 18.5 to the front
+        $spot = PrepareFarmOrder::towerSpot([200.0, 205.0, 10.0], $this->bed, 5.0, 2);
+        $this->assertSame(['x' => 117.5, 'y' => 222.0, 'shift' => [0.0, -18.5]], $spot);
         // 230 deep: 10 mm free, 20 together is too little behind; 25 mm left and right, 50 together take the 38 the tower needs
         $spot = PrepareFarmOrder::towerSpot([200.0, 230.0, 10.0], $this->bed, 5.0, 2);
         $this->assertSame(['x' => 10.0, 'y' => 120.0, 'shift' => [13.0, 0.0]], $spot);
@@ -59,11 +60,11 @@ final class OnePlateTowerTest extends TestCase
 
     public function test_more_filaments_need_a_deeper_band(): void
     {
-        $two = PrepareFarmOrder::towerSpot([200.0, 200.0, 10.0], $this->bed, 5.0, 2);
-        $four = PrepareFarmOrder::towerSpot([200.0, 200.0, 10.0], $this->bed, 5.0, 4);
-        $this->assertSame([0.0, -8.0], $two['shift'], '20 + 13 = 33 mm needed, 25 free: pushed to the front by 8');
-        $this->assertSame([0.0, -24.0], $four['shift'], '36 + 13 = 49 mm needed, 25 free: pushed to the front by 24');
-        $this->assertSame(214.0, $four['y']);
+        $two = PrepareFarmOrder::towerSpot([200.0, 180.0, 10.0], $this->bed, 5.0, 2);
+        $four = PrepareFarmOrder::towerSpot([200.0, 180.0, 10.0], $this->bed, 5.0, 4);
+        $this->assertSame([0.0, -6.0], $two['shift'], '20 + 21 = 41 mm needed, 35 free: pushed to the front by 6');
+        $this->assertSame([0.0, -22.0], $four['shift'], '36 + 21 = 57 mm needed, 35 free: pushed to the front by 22');
+        $this->assertSame(206.0, $four['y']);
     }
 
     public function test_a_tall_plate_needs_the_deeper_tower_orca_checks_for(): void
@@ -75,18 +76,25 @@ final class OnePlateTowerTest extends TestCase
         $this->assertSame(40.0, PrepareFarmOrder::towerDepth(2, 250.0));
         $this->assertSame(40.0, PrepareFarmOrder::towerDepth(2, 300.0));
         $this->assertSame(48.0, PrepareFarmOrder::towerDepth(5, 150.0), 'more filaments than the height asks for: their own depth');
+        // what production's Orca 2.5.0 let two cubes' tower start at on the Kobra X (2 Dec 2026), the spot always below it
+        foreach ([20 => 236.0, 100 => 230.0, 150 => 223.0, 250 => 210.0] as $height => $highest) {
+            $spot = PrepareFarmOrder::towerSpot([80.0, 60.0, (float) $height], new Dimensions(260, 260, 260), 0.0, 2);
+            $this->assertLessThanOrEqual($highest, $spot['y'], "$height mm");
+        }
     }
 
-    public function test_the_painted_bear_of_order_616_gets_its_tower_on_the_bed(): void
+    public function test_the_painted_bear_of_order_616_and_the_horse_of_605_get_their_towers_where_orca_takes_them(): void
     {
-        // 2 Dec 2026: 78 × 58 mm, 150 mm tall, two filaments on the Kobra X with 2 mm to the edge. The tower went to y 241 for a
-        // 12 mm depth; Orca 2.5 estimated 26.7 mm with a 5 mm brim, 260.7 > 260, and refused the plate (it failed at 229 too)
         $bed = new Dimensions(260, 260, 260);
-        $spot = PrepareFarmOrder::towerSpot([78.0, 58.0, 150.0], $bed, 2.0, 2);
-        $this->assertSame([0.0, 0.0], $spot['shift']);
-        $this->assertLessThan(229.0, $spot['y']);
-        $this->assertLessThanOrEqual(260.0 - 2.0, $spot['y'] + 26.67 + 5.0, 'the estimate with its brim stays on the bed');
-        $this->assertGreaterThan(130 + 58 / 2, $spot['y'] - 5.0, 'and off the bear');
+        // 2 Dec 2026: the bear, 78 × 58 mm, 150 mm tall, two filaments, 2 mm to the edge. It went to y 241 for a 12 mm depth;
+        // Orca 2.5 refused everything above y 223
+        $bear = PrepareFarmOrder::towerSpot([78.0, 58.0, 150.0], $bed, 2.0, 2);
+        $this->assertSame([0.0, 0.0], $bear['shift']);
+        $this->assertSame(218.33, $bear['y']);
+        $this->assertGreaterThan(130 + 58 / 2, $bear['y'] - 5.0, 'and off the bear');
+        // the horse, two copies 67.6 × 70 mm, 43.6 mm tall, three filaments: refused at 229, sliced at 221
+        $horse = PrepareFarmOrder::towerSpot([67.6, 70.0, 43.6], $bed, 2.0, 3);
+        $this->assertSame(221.0, $horse['y']);
     }
 
     public function test_a_plate_the_parts_fill_has_no_room_for_the_tower(): void

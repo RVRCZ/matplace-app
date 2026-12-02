@@ -888,10 +888,22 @@ class PrepareFarmOrder implements ShouldQueue
      * `min_depth` [height, depth]: Orca 2.5 checks the tower before it slices with an estimate of its own that is never
      * shallower than this for the plate's tallest object (WipeTower::min_depth_per_height, linear between the rows, the
      * last row above them), and stops when that estimate with its brim leaves the bed ("Prime tower is partially outside
-     * the printable area", -64). The painted bear of order 616 (2 Dec 2026): 150 mm tall, two filaments, the tower placed
-     * for 12 mm at y 241 on the Kobra X; the check wanted 26.7 mm.
+     * the printable area", -64). Measured on production's Orca 2.5.0 (2 Dec 2026, two filaments): the room the check wants
+     * beyond wipe_tower_y is that depth and the brim twice (`2 × brim` behind the tower: 30 mm at 100 mm of height, 37 at
+     * 150, 50 at 250; 24 at 20, where this is on the safe side), and `reserve` more keeps the tower a little inside it.
+     * The painted bear of order 616: 150 mm tall, two filaments, placed for 12 mm at y 241 on the Kobra X; the check let
+     * it go up to y 223. The horse of order 605: three filaments, refused at 229, sliced at 221. Orca 2.4 checks nothing
+     * of the kind (it let the same tower stand at y 254).
      */
-    public const TOWER = ['width' => 25.0, 'brim' => 5.0, 'depth_per_filament' => 12.0, 'gap' => 3.0, 'min_depth' => [[100.0, 20.0], [250.0, 40.0]]];
+    public const TOWER = ['width' => 25.0, 'brim' => 5.0, 'depth_per_filament' => 12.0, 'gap' => 3.0, 'min_depth' => [[100.0, 20.0], [250.0, 40.0]], 'reserve' => 3.0];
+
+    /** The band the tower takes across the bed behind the parts: its brim in front, its depth, the brim twice behind and the reserve (TOWER), the gap to the parts. */
+    public static function towerBand(int $filaments, float $height): float
+    {
+        $t = self::TOWER;
+
+        return self::towerDepth($filaments, $height) + 3 * $t['brim'] + $t['reserve'] + $t['gap'];
+    }
 
     /** How deep the prime tower's room is for this many filaments on a plate whose tallest part is this tall (TOWER). */
     public static function towerDepth(int $filaments, float $height): float
@@ -924,11 +936,11 @@ class PrepareFarmOrder implements ShouldQueue
     {
         $t = self::TOWER;
         $depth = self::towerDepth($filaments, (float) ($size[2] ?? 0));
-        $needY = $depth + 2 * $t['brim'] + $t['gap'];     // behind the parts: the tower's depth runs across the band
+        $needY = self::towerBand($filaments, (float) ($size[2] ?? 0));     // behind the parts: the tower's depth runs across the band
         $needX = $t['width'] + 2 * $t['brim'] + $t['gap'];   // left of the parts: its width does
         $bandY = ($bed->y - $size[1]) / 2 - $margin;     // the free room on either side once the parts are centred
         $bandX = ($bed->x - $size[0]) / 2 - $margin;
-        $behind = ['x' => round($bed->x / 2 - $t['width'] / 2, 2), 'y' => round($bed->y - $margin - $t['brim'] - $depth, 2)];
+        $behind = ['x' => round($bed->x / 2 - $t['width'] / 2, 2), 'y' => round($bed->y - $margin - 2 * $t['brim'] - $t['reserve'] - $depth, 2)];
         $left = ['x' => round($margin + $t['brim'], 2), 'y' => round($bed->y / 2 - $depth / 2, 2)];
         if ($bandY >= $needY) {
             return $behind + ['shift' => [0.0, 0.0]];

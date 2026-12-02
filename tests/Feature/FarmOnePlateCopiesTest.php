@@ -265,7 +265,7 @@ class FarmOnePlateCopiesTest extends TestCase
         $this->assertSame('1', $order->slice_params['overrides']['process']['enable_prime_tower']);
         $this->assertSame([(string) $tower['x']], $order->slice_params['overrides']['process']['wipe_tower_x']);
         $this->assertSame([(string) $tower['y']], $order->slice_params['overrides']['process']['wipe_tower_y']);
-        $this->assertSame(223.0, (float) $tower['y'], 'behind the pieces, at the far edge: the bed less the margin, the brim and the depth (20 mm at least, Orca 2.5)');
+        $this->assertSame(215.0, (float) $tower['y'], 'behind the pieces, at the far edge: the bed less the margin, the depth (20 mm at least), the brim twice and the reserve (Orca 2.5)');
         $this->assertEquals([0, 0], $tower['shift']);
         $this->assertGreaterThan(0, $order->slice_result['changes']);
         $this->assertCount(4, $this->items(Storage::disk('farm')->path($order->dir().'/plate.3mf')));
