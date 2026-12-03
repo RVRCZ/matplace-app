@@ -351,8 +351,10 @@ final class TrophyTest extends TestCase
         $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
         // each line stays on the arc that reads from the front (120 degrees of the circumference; face_width_mm x 0.86 is that arc)
         $this->assertLessThanOrEqual(0.86 * (float) $p['face_width_mm'] + 0.2, max($p['text_width_mm']));
-        // a cylinder: as deep as wide, a quarter beyond the figure
-        $this->assertEqualsWithDelta((float) $file->bbox['x'], (float) $file->bbox['y'], 1.0);
+        // a cylinder under the skates (3 Dec 2026: no longer a quarter beyond the stick): narrower than the whole player, at least a quarter of his height
+        $this->assertEqualsWithDelta((float) $p['plinth_mm'][0], (float) $p['plinth_mm'][1], 0.1);
+        $this->assertLessThan(max((float) $file->bbox['x'], (float) $file->bbox['y']), (float) $p['plinth_mm'][0]);
+        $this->assertGreaterThanOrEqual(0.25 * 150.0, (float) $p['plinth_mm'][0]);
         $report = app(MeshRepair::class)->check($file->absoluteStlPath());
         $this->assertTrue($report->watertight);
         $this->assertSame(1, $report->shells, 'one watertight shell');
@@ -724,7 +726,7 @@ final class TrophyTest extends TestCase
         $this->assertGreaterThan(89.0, $w);
         $this->assertLessThan(100.0, $w);
         $this->assertLessThan(66.0, $d, 'no deeper than the feet and the weight need');
-        $this->assertGreaterThanOrEqual(0.35 * 120.0, $d, 'and still a base that holds the figure');
+        $this->assertGreaterThanOrEqual(0.25 * 120.0, $d, 'and still a base that holds the figure: a quarter of its height at least');
 
         // the price while the coloured twin is not ready yet
         $twin = ModelPainter::twinOf($file);

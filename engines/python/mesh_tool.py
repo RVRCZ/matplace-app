@@ -1070,7 +1070,9 @@ def safe_parts(m, top):
 # the least a trophy's plinth is against the figure's whole footprint, each way
 TROPHY_PLINTH_SHARE = 0.6
 # a square plinth stays square while its two sides are within this of each other
-TROPHY_SQUARE_WITHIN = 1.3
+TROPHY_SQUARE_WITHIN = 1.5
+# the least side of a trophy's plinth against the height of its figure
+TROPHY_MIN_SIDE = 0.25
 
 
 def trophy_plinth(kind, extras):
@@ -1159,11 +1161,14 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         # the plaque, and grows for a longer line (plaque_w = the face the line needs: the arc is as long as that face's lettering)
         ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
         arc = math.radians(ROUND_ARC_DEG)
-        R = r * 1.05
+        # a whole statuette: the reach of what stands on it from the base's centre, not a circle round the figure's middle
+        R = float(extras["contact_r"]) if float(extras.get("contact_r") or 0) > 0 else r * 1.05
         fig = extras.get("figure_xy")
         if isinstance(fig, (list, tuple)) and len(fig) == 2:
-            R = max(R, 0.5 * 1.25 * max(float(fig[0]), float(fig[1])))
+            # (3 Dec 2026: no longer a quarter beyond the whole figure; what stands on it, the stability and this floor give the size)
+            R = max(R, 0.5 * TROPHY_PLINTH_SHARE * max(float(fig[0]), float(fig[1])), 0.5 * float(extras.get("plinth_min") or 0))
         R = max(R, 0.86 * float(extras.get("plaque_w") or 0) / arc)
+        note["plinth_xy"] = [2 * float(R), 2 * float(R)]
         solid, _, _ = pet_kind._profiled(M, M.CrossSection.circle(R, 96), ped_h, True)
         solid = solid + M.Manifold.cylinder(overlap + 0.01, R, R, 96).translate([0, 0, ped_h - 0.01])
         lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
@@ -2384,7 +2389,10 @@ def main(argv):
                 # base under the figure: flat first layer, no supports under a ragged cut, stands on a shelf
                 on_bottom = str(extras.get("seat", "")) == "bottom"
                 z_seat, cx, cy, r = bottom_seat(m) if on_bottom else seat_of(m)
-                r = max(r, target * 0.18)
+                # a trophy's statuette (the owner, 3 Dec 2026: "nejmenší strana může být i 25 %, hlavně aby stály a nepřevracely se"):
+                # the least side is a quarter of the height, the base reaches an eighth of the height beyond the centre of mass
+                trophy_seat = on_bottom and bool(extras.get("trophy"))
+                r = max(r, target * (TROPHY_MIN_SIDE / 2 if trophy_seat else 0.18))
                 r = min(r, float(max(m.extents[0], m.extents[1])) * 0.55)   # never much wider than the figure itself
                 ped_h = max(3.0, target * 0.05)
                 # how far the base reaches into the figure: a statuette on its own flat bottom needs only what joins the two
@@ -2400,17 +2408,18 @@ def main(argv):
                     try:
                         fig_h = float(m.extents[2])
                         com = np.asarray(m.center_mass[:2], dtype=float)
-                        keep = max(12.0, 0.15 * fig_h)
-                        stab_min_r = 0.175 * 1.06 * fig_h
+                        keep = max(8.0, TROPHY_MIN_SIDE / 2 * fig_h) if trophy_seat else max(12.0, 0.15 * fig_h)
+                        least_r = TROPHY_MIN_SIDE / 2 * fig_h if trophy_seat else 0.195 * 1.06 * fig_h
+                        stab_min_r = least_r if trophy_seat else 0.175 * 1.06 * fig_h
                         if kind not in tuple(BUST_STYLES):
                             away = float(np.hypot(com[0] - cx, com[1] - cy))
                             sx, sy = (0.5 * (com[0] - cx), 0.5 * (com[1] - cy)) if away > 0.25 * r else (0.0, 0.0)
-                            need = max(r + float(np.hypot(sx, sy)), 0.195 * 1.06 * fig_h, float(np.hypot(com[0] - cx - sx, com[1] - cy - sy)) + keep)
+                            need = max(r + float(np.hypot(sx, sy)), least_r, float(np.hypot(com[0] - cx - sx, com[1] - cy - sy)) + keep)
                             if need > r + 0.5:
                                 r, cx, cy = need, cx + sx, cy + sy
                                 stab["base_grown_for_stability"] = True
                             # the least half side of a plinth that holds the weight, whatever stands on it (pedestal_mesh "contact_xy")
-                            stab_side = 2 * max(0.195 * 1.06 * fig_h, float(np.hypot(com[0] - cx, com[1] - cy)) + keep)
+                            stab_side = 2 * max(least_r, float(np.hypot(com[0] - cx, com[1] - cy)) + keep)
                             stab["footprint_mm"] = [round(2 * r, 1), round(2 * r, 1)]
                     except Exception as e:  # noqa: BLE001 - the base as it was is better than none
                         stab["stability_error"] = str(e)[:80]
@@ -2494,7 +2503,8 @@ def main(argv):
                                     if len(low) >= 10:
                                         px, py = float(at.get("cx", cx)), float(at.get("cy", cy))
                                         rim = max(2.5, 0.03 * float(m.extents[2]))
-                                        own = dict(own, contact_xy=[2 * (float(np.abs(low[:, 0] - px).max()) + rim), 2 * (float(np.abs(low[:, 1] - py).max()) + rim)], plinth_min=float(stab_side))
+                                        own = dict(own, contact_xy=[2 * (float(np.abs(low[:, 0] - px).max()) + rim), 2 * (float(np.abs(low[:, 1] - py).max()) + rim)], plinth_min=float(stab_side),
+                                                   contact_r=float(np.hypot(low[:, 0] - px, low[:, 1] - py).max()) + rim)
                             ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, own, z_base + overlap, sizes)
                             if sizes and kind != "cut":
                                 note.update(note_h)
