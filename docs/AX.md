@@ -107,3 +107,12 @@ The defaults in `TrophyMaker::clean` and in the page (square ticked and first, t
 
 Tests: `test_the_fixed_price_is_by_the_height_of_the_figure_not_of_the_figure_and_its_base`, `test_a_czech_description_reaches_the_generator_in_english_and_as_typed_when_the_translator_is_down`.
 
+## 10. The figure stands on the plinth, the plinth follows the feet (3 Dec 2026)
+
+The owner, a table tennis player on the default base: "vidím zabořené boty do podstavce a podstavec je na trofej velký" (113 x 113 mm under a 120 mm figure).
+
+* **Nothing of a whole statuette is cut or sunk** (`seat = bottom`): `clean_level` (the cut of a generated chest's torn end, up to 8 % of the height) is not run for it, and the base reaches only 0.8 % of the size (0.6 mm at least) into the figure, before 2 %. The soles of the shoes stay on top of the plinth.
+* **The plinth follows what stands on it**: `contact_xy` = the lowest tenth of the figure measured each way from the base's centre plus a rim of 3 % of the height, `plinth_min` = the side the stability rule asks (0.41 x height, or the reach of the centre of mass plus its margin). Width and depth are each the largest of contact, stability, `TROPHY_PLINTH_SHARE` (0.6) of the figure's footprint that way, and `plaque_w`. The old floor of 125 % of the whole footprint is gone.
+* **Square stays square while the two sides are within 30 %** (`TROPHY_SQUARE_WITHIN`); a wide stance, a bicycle or a pool player gets a rectangle (player 99 x 63, cyclist 137 x 53, before 113 x 113 and 170 x 170). The round base is unchanged.
+* `plinth_mm` [width, depth] of the waist is in the report and in `tool_params`.
+* **The price at once**: `TrophySeries::quote` prices the plain file while the coloured twin is still in the queue (the page asked seconds after the trophy was made and showed "Cenu teď nejde určit").

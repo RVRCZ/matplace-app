@@ -284,8 +284,10 @@ final class TrophyTest extends TestCase
         $p = (array) $file->tool_params;
         // the ball of the gallery is 94.4 mm wide at 100 mm of height (with its small foot): its width in this file
         $ball = 0.944 * ((float) $file->bbox['z'] - (float) $p['pedestal_h_mm']);
-        $this->assertGreaterThan(1.2 * $ball, (float) $file->bbox['x'], 'the plinth is wider than the ball');
-        $this->assertGreaterThanOrEqual(1.2 * $ball, (float) $file->bbox['y'], 'and deeper than it');
+        // (3 Dec 2026: a quarter beyond the whole figure was a table under a player; six tenths of the figure each way is the floor)
+        $this->assertGreaterThanOrEqual(0.6 * $ball - 0.5, (float) $p['plinth_mm'][0], 'the plinth is no narrow stalk under the ball');
+        $this->assertGreaterThanOrEqual(0.6 * $ball - 0.5, (float) $p['plinth_mm'][1], 'nor a shallow one');
+        $this->assertLessThan($ball, (float) $p['plinth_mm'][0], 'and it is not a table under it');
         $this->assertCount(2, $p['text_cap_mm'], 'the name and the second line are both raised');
         $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
     }
@@ -306,10 +308,11 @@ final class TrophyTest extends TestCase
         $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 1.5, 'the base is 30 mm high in the file');
         $this->assertCount(2, $p['text_cap_mm'], 'the name and the second line are both raised on the front face');
         $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
-        // a square: as deep as wide, and it reaches a quarter beyond the figure (the cup with its handles is the widest thing above it)
-        $this->assertEqualsWithDelta((float) $file->bbox['x'], (float) $file->bbox['y'], 1.0);
+        // a square: as deep as wide; it follows the cup's foot and is at least six tenths of the cup over its handles (3 Dec 2026)
+        $this->assertEqualsWithDelta((float) $p['plinth_mm'][0], (float) $p['plinth_mm'][1], 1.0);
         $figure = (float) $file->bbox['z'] - (float) $p['pedestal_h_mm'];                     // the cup is 100 high and 122.5 wide over its handles
-        $this->assertGreaterThan(1.2 * 1.225 * $figure, (float) $file->bbox['x']);
+        $this->assertGreaterThanOrEqual(0.6 * 1.225 * $figure - 0.5, (float) $p['plinth_mm'][0]);
+        $this->assertLessThan(1.225 * $figure, (float) $p['plinth_mm'][0], 'the handles reach beyond the plinth, the plinth is not a table');
         // a realistic size: the figure is 150 mm, the 30 mm of the base come under it
         $this->assertEqualsWithDelta(180.0, (float) $file->bbox['z'], 1.5);
         $report = app(MeshRepair::class)->check($file->absoluteStlPath());
@@ -697,5 +700,38 @@ final class TrophyTest extends TestCase
         $this->assertSame(0, FarmOrder::count());
         // one piece is ordered directly, a series starts at two
         $this->act()->postJson('/api/trophy/series/order', ['token' => 'series-token-fifty-one', 'pieces' => [['file' => $piece, 'copies' => 1]]])->assertStatus(422)->assertJsonPath('error', 'not_series');
+    }
+
+    /**
+     * The owner, 3 Dec 2026, a table tennis player on the default base: "vidím zabořené boty do podstavce a podstavec je na trofej velký".
+     * The figure stands on its soles (nothing of it is cut away or sunk), the plinth follows the stance: wide as the feet, no deeper
+     * than the feet and the weight need. And the price is there at once, while the coloured twin is still in the queue.
+     */
+    public function test_a_player_stands_on_the_plinth_and_the_plinth_follows_the_feet(): void
+    {
+        $this->python();
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'table_tennis', 'target_mm' => 120]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+        $p = (array) $file->tool_params;
+        $this->assertSame('square', $p['pedestal']);
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 1.5);
+        // 120 mm of figure on 30 mm of base: the soles are not below the top of the base by more than a millimetre
+        $this->assertEqualsWithDelta(150.0, (float) $file->bbox['z'], 1.5);
+        // the stance is 89 mm wide and 40 mm deep at this size: the plinth was 113 x 113 mm
+        [$w, $d] = array_map('floatval', $p['plinth_mm']);
+        $this->assertGreaterThan(89.0, $w);
+        $this->assertLessThan(100.0, $w);
+        $this->assertLessThan(66.0, $d, 'no deeper than the feet and the weight need');
+        $this->assertGreaterThanOrEqual(0.35 * 120.0, $d, 'and still a base that holds the figure');
+
+        // the price while the coloured twin is not ready yet
+        $twin = ModelPainter::twinOf($file);
+        $this->assertNotNull($twin);
+        $twin->forceFill(['status' => ModelFile::STATUS_PROCESSING])->save();
+        $quote = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=1')->assertOk()->json('quote');
+        $this->assertNotNull($quote, 'the price does not wait for the colours');
+        $this->assertEqualsWithDelta($this->tier(120.0), (float) $quote['total'], 0.01);
     }
 }

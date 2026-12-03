@@ -1067,6 +1067,12 @@ def safe_parts(m, top):
         return None
 
 
+# the least a trophy's plinth is against the figure's whole footprint, each way
+TROPHY_PLINTH_SHARE = 0.6
+# a square plinth stays square while its two sides are within this of each other
+TROPHY_SQUARE_WITHIN = 1.3
+
+
 def trophy_plinth(kind, extras):
     """
     Whether this base is a plinth with room for two lines: the plaque always; under a trophy (docs/AX.md §8) the square one (a flat
@@ -1232,13 +1238,23 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
         w = max(w, float(extras.get("plaque_w") or 0))
         # a trophy (docs/AX.md): the plinth reaches beyond the figure's whole footprint, not only its contact (a ball sat on a plaque
-        # a third its width and hid it): the figure takes at most 80 % of the plinth each way
+        # a third its width and hid it). It does not follow the arms and the bat though (the owner, 3 Dec 2026: "podstavec je na
+        # trofej velký", 113 mm under a 120 mm player): what stands on it and the stability give the size, the footprint only a floor
         fig = extras.get("figure_xy")
         if isinstance(fig, (list, tuple)) and len(fig) == 2:
-            w, d = max(w, 1.25 * float(fig[0])), max(d, 1.25 * float(fig[1]))
-        if kind == "square":
+            w, d = max(w, TROPHY_PLINTH_SHARE * float(fig[0])), max(d, TROPHY_PLINTH_SHARE * float(fig[1]))
+        contact = extras.get("contact_xy")
+        if isinstance(contact, (list, tuple)) and len(contact) == 2 and isinstance(fig, (list, tuple)) and len(fig) == 2:
+            # a whole statuette (seat "bottom"): the plinth follows what stands on it, not a circle round the figure's middle
+            least = float(extras.get("plinth_min") or 0)
+            w = max(float(contact[0]), least, TROPHY_PLINTH_SHARE * float(fig[0]), float(extras.get("plaque_w") or 0))
+            d = max(float(contact[1]), least, TROPHY_PLINTH_SHARE * float(fig[1]))
+            if kind == "square" and max(w, d) <= TROPHY_SQUARE_WITHIN * min(w, d):
+                w = d = max(w, d)       # a wide stance or a bicycle keeps a rectangle: a square that wide was a table under the figure
+        elif kind == "square":
             # the same side all round: the wider of the two, so the front face has the room the lines need
             w = d = max(w, d)
+        note["plinth_xy"] = [float(w), float(d)]      # the waist of the plinth, in the file's millimetres once it is scaled (plinth_mm)
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
         solid = solid + rounded(w, d, 2.0).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
@@ -2372,9 +2388,11 @@ def main(argv):
                 r = min(r, float(max(m.extents[0], m.extents[1])) * 0.55)   # never much wider than the figure itself
                 ped_h = max(3.0, target * 0.05)
                 # how far the base reaches into the figure: a statuette on its own flat bottom needs only what joins the two
-                overlap = max(1.5, target * 0.02) if on_bottom else max(2.0, target * 0.035)
+                # (the owner, 3 Dec 2026: "boty zabořené do podstavce": 2 % of the height hid the soles of a player's shoes)
+                overlap = max(0.6, target * 0.008) if on_bottom else max(2.0, target * 0.035)
                 stab = {"base_grown_for_stability": False}
                 stab_min_r = 0.0
+                stab_side = 0.0
                 if m.is_watertight and kind not in ("none", "cut"):
                     # stability (docs/X.md): the base holds the weight of the figure. Its half width is at least 17.5 % of the figure's
                     # height (the shorter side 35 %) and reaches 15 % of that height (12 mm at least) beyond the centre of mass; a
@@ -2391,10 +2409,12 @@ def main(argv):
                             if need > r + 0.5:
                                 r, cx, cy = need, cx + sx, cy + sy
                                 stab["base_grown_for_stability"] = True
+                            # the least half side of a plinth that holds the weight, whatever stands on it (pedestal_mesh "contact_xy")
+                            stab_side = 2 * max(0.195 * 1.06 * fig_h, float(np.hypot(com[0] - cx, com[1] - cy)) + keep)
                             stab["footprint_mm"] = [round(2 * r, 1), round(2 * r, 1)]
                     except Exception as e:  # noqa: BLE001 - the base as it was is better than none
                         stab["stability_error"] = str(e)[:80]
-                if m.is_watertight:
+                if m.is_watertight and not on_bottom:
                     # a torn bottom (the generator's open edge, closed by the rebuild) is cut away: the cut goes
                     # just above the lowest smooth slice, so the chest ends in a clean edge, not in torn paper
                     try:
@@ -2467,6 +2487,14 @@ def main(argv):
                             if extras.get("trophy"):
                                 # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
                                 own = dict(own, figure_xy=[float(m.extents[0]), float(m.extents[1])])
+                                if on_bottom:
+                                    # what stands on the plinth, each way from its centre, with a rim around it: a player in a wide stance
+                                    # gets a plinth as wide as the stance and only as deep as the feet and the weight need
+                                    low = m.vertices[m.vertices[:, 2] <= float(m.bounds[0][2]) + 0.10 * float(m.extents[2])]
+                                    if len(low) >= 10:
+                                        px, py = float(at.get("cx", cx)), float(at.get("cy", cy))
+                                        rim = max(2.5, 0.03 * float(m.extents[2]))
+                                        own = dict(own, contact_xy=[2 * (float(np.abs(low[:, 0] - px).max()) + rim), 2 * (float(np.abs(low[:, 1] - py).max()) + rim)], plinth_min=float(stab_side))
                             ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, own, z_base + overlap, sizes)
                             if sizes and kind != "cut":
                                 note.update(note_h)
@@ -2549,6 +2577,8 @@ def main(argv):
                 if "pedestal_auto" in ped_note:
                     ped_note["pedestal_auto_mm"] = round(float(ped_note["pedestal_auto"]) * factor, 1)
                     ped_note["pedestal_h_mm"] = round((float(ped_note["pedestal_auto"]) + ped_delta) * factor, 1)
+                    if "plinth_xy" in ped_note:
+                        ped_note["plinth_mm"] = [round(float(v) * factor, 1) for v in ped_note.pop("plinth_xy")]
                 for key, value in geometry.items():
                     # into the coordinates of the file that is written
                     axis = {"x": 0, "y": 1, "z": 2}.get(key.rsplit("_", 1)[-1])

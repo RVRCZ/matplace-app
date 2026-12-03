@@ -219,7 +219,7 @@ final class TrophyMaker
             throw new \RuntimeException('trophy_failed');
         }
         $name = in_array($meta['figure'] ?? 'trophy', ['upload', 'text'], true) ? 'trophy' : (string) $meta['figure'];
-        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm', 'text_wrapped']));
+        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm', 'plinth_mm', 'text_wrapped']));
         $new = ModelFile::create([
             'uuid' => $uuid, 'owner_user_id' => $owner['owner_user_id'], 'anonymous_session_id' => $owner['anonymous_session_id'],
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),

@@ -220,7 +220,10 @@ final class TrophySeries
     public function quote(ModelFile $file, array $copies, ?User $user, ?AnonymousSession $session, ?string $material = null): ?array
     {
         $count = array_sum($copies);
-        $file = self::printFile($file);
+        // the coloured twin is made in the queue: seconds after the trophy it is not ready yet and the page asked for the price at
+        // once and got none ("Cenu teď nejde určit", the owner 3 Dec 2026). The same shape without its colours gives the same price.
+        $twin = self::printFile($file);
+        $file = $twin->isReady() ? $twin : $file;
         if ($count < 1) {
             return null;
         }
