@@ -3604,5 +3604,19 @@
     "trophy.figure.find": "Hledat figuru…",
     "trophy.figure.none": "Takovou figuru nemáme. Zkuste ji popsat slovy.",
     "trophy.figure.bowling": "Kuželky",
-    "trophy.figure.pool": "Kulečník / pool"
+    "trophy.figure.pool": "Kulečník / pool",
+    "trophy.window.pick": "Vyberte si trofej",
+    "trophy.window.pick.hint": "Klikněte na sport a vyberte figuru. Hned potom se zeptáme na nápis.",
+    "trophy.ways.other": "Nebo z fotky, z vlastního modelu, podle popisu",
+    "trophy.variants.pick": "Vyberte provedení",
+    "trophy.variants.item": "Provedení :n",
+    "trophy.ask.title": "Co má být na trofeji napsáno?",
+    "trophy.ask.go": "Pokračovat",
+    "trophy.ask.skip": "Bez nápisu",
+    "trophy.ask.later": "Nápis můžete změnit i potom, kdykoli před objednáním.",
+    "trophy.ask.back": "Zpět na výběr",
+    "trophy.text.included": "Nápis je vystouplý na přední straně podstavce, zlatý, a je v ceně.",
+    "trophy.hint.here": "Sem přijde váš nápis – napište ho vlevo",
+    "trophy.hint.here.phone": "Sem přijde váš nápis – napište ho níže",
+    "trophy.hint.close": "Zavřít"
 }

@@ -3604,5 +3604,19 @@
     "trophy.figure.find": "Buscar una figura…",
     "trophy.figure.none": "No tenemos esa figura. Prueba a describirla con palabras.",
     "trophy.figure.bowling": "Bolos",
-    "trophy.figure.pool": "Billar"
+    "trophy.figure.pool": "Billar",
+    "trophy.window.pick": "Elige tu trofeo",
+    "trophy.window.pick.hint": "Haz clic en un deporte y elige una figura. Enseguida te preguntamos por la inscripción.",
+    "trophy.ways.other": "O a partir de una foto, de tu propio modelo, de una descripción",
+    "trophy.variants.pick": "Elige el diseño",
+    "trophy.variants.item": "Diseño :n",
+    "trophy.ask.title": "¿Qué debe poner en el trofeo?",
+    "trophy.ask.go": "Continuar",
+    "trophy.ask.skip": "Sin inscripción",
+    "trophy.ask.later": "Puedes cambiar la inscripción después, en cualquier momento antes de hacer el pedido.",
+    "trophy.ask.back": "Volver a la selección",
+    "trophy.text.included": "La inscripción va en relieve en el frente de la base, en dorado, y está incluida en el precio.",
+    "trophy.hint.here": "Aquí irá tu inscripción: escríbela a la izquierda",
+    "trophy.hint.here.phone": "Aquí irá tu inscripción: escríbela más abajo",
+    "trophy.hint.close": "Cerrar"
 }

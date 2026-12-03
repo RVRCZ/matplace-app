@@ -3604,5 +3604,19 @@
     "trophy.figure.find": "Find a figure…",
     "trophy.figure.none": "We have no such figure. Try describing it in words.",
     "trophy.figure.bowling": "Ninepin bowling",
-    "trophy.figure.pool": "Pool"
+    "trophy.figure.pool": "Pool",
+    "trophy.window.pick": "Choose your trophy",
+    "trophy.window.pick.hint": "Click a sport and pick a figure. We ask about the inscription right after.",
+    "trophy.ways.other": "Or from a photo, from your own model, from a description",
+    "trophy.variants.pick": "Choose the design",
+    "trophy.variants.item": "Design :n",
+    "trophy.ask.title": "What should the trophy say?",
+    "trophy.ask.go": "Continue",
+    "trophy.ask.skip": "No inscription",
+    "trophy.ask.later": "You can change the inscription later, any time before you order.",
+    "trophy.ask.back": "Back to the choice",
+    "trophy.text.included": "The inscription is raised on the front of the base, in gold, and is included in the price.",
+    "trophy.hint.here": "Your inscription goes here – type it on the left",
+    "trophy.hint.here.phone": "Your inscription goes here – type it below",
+    "trophy.hint.close": "Close"
 }
