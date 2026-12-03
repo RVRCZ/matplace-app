@@ -30,6 +30,15 @@ final class PedestalChanger
 
     public const DEDICATED = ['plaque'];
 
+    /**
+     * Whether this base carries two lines: the plaque always; the square and the round one when the figure was made for a trophy
+     * (description.trophy, docs/AX.md §8: there they are plinths like the plaque, mesh_tool.trophy_plinth).
+     */
+    public static function lined(string $type, bool $trophy = false): bool
+    {
+        return in_array($type, self::DEDICATED, true) || ($trophy && in_array($type, ['square', 'round'], true));
+    }
+
     public const FRONTS = ['keep', 'left', 'right', 'back'];
 
     /**
@@ -248,7 +257,11 @@ final class PedestalChanger
         if (! $req || ($now = $this->state($f)) === null) {
             throw new \InvalidArgumentException('not a generated figure');
         }
+        $trophy = ! empty($req->description['trophy']);
         $high = $this->askedHeight($pedestal['pedestal_h'] ?? null, false, (string) $pedestal['type'], (float) ($req->target_mm ?: config('ai.default_target_mm', 80)));
+        if ($high !== null && $trophy && in_array($pedestal['type'], ['square', 'round'], true)) {
+            $high = max(8.0, $high);        // a plinth with lines, as low as the plaque may be
+        }
         $disk = Storage::disk(ModelFile::DISK);
         $uuid = (string) Str::uuid();
         $rel = 'files/'.$uuid.'/original.stl';
@@ -267,8 +280,8 @@ final class PedestalChanger
         $newFull = dirname($abs).'/source_full.stl';
         // the whole figure stays beside every new file of a bust that has it, so the next change can move the cut again
         $keepFull = is_file($fullSource);
-        $named = in_array($pedestal['type'], self::NAMED, true);
-        $plaque = in_array($pedestal['type'], self::DEDICATED, true);
+        $plaque = self::lined((string) $pedestal['type'], $trophy);
+        $named = $plaque || in_array($pedestal['type'], self::NAMED, true);
         $extras = array_filter([
             'pedestal' => $pedestal['type'],
             'name' => $named ? ($pedestal['name'] ?? null) : null,
@@ -283,6 +296,8 @@ final class PedestalChanger
             'cut_shift' => $cutShift !== 0 ? $cutShift / 100 : null,
             'pitch' => $pitch !== 0 ? $pitch : null,
             'ped_h' => $high,
+            // a figure made for a trophy: the plinth holds its whole footprint, the square one is a plinth with the lines
+            'trophy' => $trophy ?: null,
             // a wider plaque for a longer name (the trophy series, docs/AX.md)
             'plaque_w' => $plaque && is_numeric($pedestal['plaque_w'] ?? null) ? (float) $pedestal['plaque_w'] : null,
             // a faceted figure stays faceted when it is cut again from the whole one (a source kept without it is faceted already)

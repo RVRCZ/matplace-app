@@ -820,6 +820,22 @@ def seat_of(m):
     return z_seat, cx, cy, r
 
 
+def bottom_seat(m):
+    """
+    Where a whole statuette stands (extras "seat": "bottom"; the trophy page's ready-made figures, a model of the customer's own, a
+    figure made from words: docs/AX.md §8): on its own lowest plane, nothing of it sunk into the base the way the torn end of a
+    generated chest is (seat_of). The base is centred under the whole figure, not under one foot of a runner, and its radius is
+    what the part on the ground needs. Returns (z_seat, cx, cy, r) like seat_of.
+    """
+    import numpy as np
+    z0, h = float(m.bounds[0][2]), float(m.extents[2])
+    v = m.vertices
+    cx, cy = float((m.bounds[0][0] + m.bounds[1][0]) / 2), float((m.bounds[0][1] + m.bounds[1][1]) / 2)
+    band = v[v[:, 2] <= z0 + 0.10 * h]
+    r = float(np.percentile(np.hypot(band[:, 0] - cx, band[:, 1] - cy), 92)) * 1.08 if len(band) >= 10 else 0.25 * float(max(m.extents[0], m.extents[1]))
+    return z0, cx, cy, r
+
+
 def perimeter(cs):
     """Length of all outlines of a cross-section."""
     import numpy as np
@@ -1029,7 +1045,13 @@ def face_parts(m, top):
         if len(cand):
             st[cand[inside_rings(c[cand, :2], r["rings"])]] = 1
     for n in [n for names in _name_lists() for n in names]:
-        local = c @ n["inv"][:3, :3].T + n["inv"][:3, 3]
+        if "bend" in n:
+            # a name wrapped round a cylinder: unrolled, the arc from the front is x, the height y, the way out of the wall z
+            bx, by, br, bz = n["bend"]
+            dx, dy = c[:, 0] - bx, c[:, 1] - by
+            local = np.stack([np.arctan2(dx, -dy) * br, c[:, 2] - bz, np.hypot(dx, dy) - br], 1)
+        else:
+            local = c @ n["inv"][:3, :3].T + n["inv"][:3, 3]
         cand = np.where((local[:, 2] >= n["z0"] - 0.05) & (local[:, 2] <= n["z1"] + 0.15))[0]
         if len(cand):
             hit = inside_rings(local[cand, :2], n["rings"])
@@ -1043,6 +1065,30 @@ def safe_parts(m, top):
         return face_parts(m, top)
     except Exception:  # noqa: BLE001
         return None
+
+
+def trophy_plinth(kind, extras):
+    """
+    Whether this base is a plinth with room for two lines: the plaque always; under a trophy (docs/AX.md §8) the square one (a flat
+    front face) and the round one too (the lines wrapped round the front of the cylinder).
+    """
+    return kind == "plaque" or (kind in ("square", "round") and bool((extras or {}).get("trophy")))
+
+
+# the part of a round plinth's circumference that reads from the front: the lines of a trophy are wrapped over this arc
+ROUND_ARC_DEG = 120.0
+
+
+def bent_name_outline(cs, cx, cy, r, z_base, z0, z1):
+    """
+    Notes a name wrapped round a cylinder for face_parts(): `cs` its flat outline (x along the arc from the front, y up from
+    `z_base`), the cylinder's axis at (cx, cy) and the radius `r` at which the outline's plane lies; raised from z0 to z1 outwards.
+    """
+    import numpy as np
+    import manifold3d as M
+    rings = [np.asarray(p, dtype=np.float64) for p in cs.offset(0.1, M.JoinType.Round).to_polygons() if len(p) >= 3]
+    if rings:
+        NAME_OUTLINES.append({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)})
 
 
 def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=None):
@@ -1074,12 +1120,15 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     import math
     import pet_kind
 
+    # a trophy's square base (docs/AX.md §8) is a plinth like the plaque, only square: a foot, a cap and the lines on the front of its waist
+    plinth = trophy_plinth(kind, extras)
+    tall = "plaque" if plinth else kind
     # the height the base gets without a say (final height of the base, mm), and the customer's own (extras["ped_h"], clamped)
-    auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get(kind, ped_h)
+    auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get(tall, ped_h)
     asked = float(extras.get("ped_h") or 0)
     if asked > 0:
-        asked = min(60.0, max(8.0 if kind == "plaque" else 2.0, asked))
-        ped_h = {"column": asked / 2.2, "plaque": asked / 2.6}.get(kind, asked)
+        asked = min(60.0, max(8.0 if plinth else 2.0, asked))
+        ped_h = {"column": asked / 2.2, "plaque": asked / 2.6}.get(tall, asked)
     note["pedestal_auto"] = round(float(auto_final), 1)
 
     def stepped(outline):
@@ -1098,7 +1147,61 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
             body = foot + tier.translate([0, 0, foot_h - 0.3])
         return body + outline.offset(-top, M.JoinType.Round, 2.0, 96).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
 
-    if kind == "square":
+    if kind == "round" and plinth:
+        # a trophy's round plinth: a turned cylinder with a foot and a cap, the name and the second line raised on its waist and
+        # wrapped round the front (the arc that reads from the front, ROUND_ARC_DEG). It reaches a quarter beyond the figure like
+        # the plaque, and grows for a longer line (plaque_w = the face the line needs: the arc is as long as that face's lettering)
+        ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
+        arc = math.radians(ROUND_ARC_DEG)
+        R = r * 1.05
+        fig = extras.get("figure_xy")
+        if isinstance(fig, (list, tuple)) and len(fig) == 2:
+            R = max(R, 0.5 * 1.25 * max(float(fig[0]), float(fig[1])))
+        R = max(R, 0.86 * float(extras.get("plaque_w") or 0) / arc)
+        solid, _, _ = pet_kind._profiled(M, M.CrossSection.circle(R, 96), ped_h, True)
+        solid = solid + M.Manifold.cylinder(overlap + 0.01, R, R, 96).translate([0, 0, ped_h - 0.01])
+        lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
+        font = extras.get("font")
+        if lines and font and os.path.isfile(font):
+            try:
+                y_top = ped_h * 0.86
+                bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
+                bands = [b * ped_h for b in bands]
+                if len(bands) == 2 and bands[1] * 0.72 < pet_kind.MIN_CAP:
+                    bands[1] = pet_kind.MIN_CAP / 0.72
+                    bands[0] = max(pet_kind.MIN_CAP / 0.72, min(bands[0], ped_h * 0.86 - bands[1]))
+                note["text_cap_mm"] = []
+                zt = (overlap if z_top is None else z_top) - (ped_h + overlap)
+                for i, line in enumerate(lines):
+                    band = bands[i]
+                    cs, info = S.text(M, [line], font, band * 0.72)
+                    tw, th = S.size(cs)
+                    if tw > R * arc:
+                        cs = S.fit(cs, width_mm=R * arc)
+                        tw, th = S.size(cs)
+                    note["text_cap_mm"].append(round(float(th), 1))
+                    note.setdefault("text_width_mm", []).append(round(float(tw), 1))
+                    note["face_width_mm"] = round(float(R * arc / 0.86), 1)
+                    x0, y0, _, _ = cs.bounds()
+                    y_top -= band
+                    y_at = y_top + (band - th) / 2
+                    centred = cs.translate([-x0 - tw / 2, -y0])
+                    flat = centred.extrude(1.6).refine_to_length(1.0)
+
+                    def bend(v, y_at=y_at):
+                        # x runs round the cylinder from the front (-Y), y is the height, the extrusion points out of the wall; 0.4 mm sits inside
+                        ang, rho = v[0] / R, R - 0.4 + v[2]
+                        return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
+
+                    solid = solid + flat.warp(bend)
+                    bent_name_outline(centred, cx, cy, R - 0.4, zt + y_at, 0.0, 1.6)
+                    if info.get("missing_chars"):
+                        note["missing_chars"] = info["missing_chars"]
+                note["engraved_lines"] = len(lines)
+                note["text_wrapped"] = True
+            except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
+                note["text_error"] = str(e)[:120]
+    elif kind == "square" and not plinth:
         solid = stepped(rounded(2 * r, 2 * r, r * 0.12))
     elif kind == "hexagon":
         a = np.linspace(0, 2 * np.pi, 6, endpoint=False) + np.pi / 6
@@ -1123,7 +1226,7 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         pts += [(rt + flare - edge * (1 - math.cos(t)), ped_h - edge + edge * math.sin(t)) for t in np.linspace(0, math.pi / 2, 8)[1:]]
         pts += [(0.0, ped_h)]
         solid = M.Manifold.revolve(M.CrossSection([np.array(pts)]), 128) + M.Manifold.cylinder(overlap + 0.01, rt, rt, 96).translate([0, 0, ped_h - 0.01])
-    elif kind == "plaque":
+    elif plinth:
         ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
         w, d = 2 * r * 1.05, 2 * r * 0.9
         # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
@@ -1133,6 +1236,9 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         fig = extras.get("figure_xy")
         if isinstance(fig, (list, tuple)) and len(fig) == 2:
             w, d = max(w, 1.25 * float(fig[0])), max(d, 1.25 * float(fig[1]))
+        if kind == "square":
+            # the same side all round: the wider of the two, so the front face has the room the lines need
+            w = d = max(w, d)
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
         solid = solid + rounded(w, d, 2.0).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
@@ -1171,7 +1277,7 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 note["engraved_lines"] = len(lines)
             except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
                 note["text_error"] = str(e)[:120]
-    else:
+    elif not (kind == "round" and plinth):
         kind = "round"
         solid = stepped(M.CrossSection.circle(r, 128))
     # the top of the base ends `overlap` inside the figure
@@ -2259,11 +2365,13 @@ def main(argv):
                     kind = "round"
             if "pedestal" in opts and kind != "none":
                 # base under the figure: flat first layer, no supports under a ragged cut, stands on a shelf
-                z_seat, cx, cy, r = seat_of(m)
+                on_bottom = str(extras.get("seat", "")) == "bottom"
+                z_seat, cx, cy, r = bottom_seat(m) if on_bottom else seat_of(m)
                 r = max(r, target * 0.18)
                 r = min(r, float(max(m.extents[0], m.extents[1])) * 0.55)   # never much wider than the figure itself
                 ped_h = max(3.0, target * 0.05)
-                overlap = max(2.0, target * 0.035)
+                # how far the base reaches into the figure: a statuette on its own flat bottom needs only what joins the two
+                overlap = max(1.5, target * 0.02) if on_bottom else max(2.0, target * 0.035)
                 stab = {"base_grown_for_stability": False}
                 stab_min_r = 0.0
                 if m.is_watertight and kind not in ("none", "cut"):
@@ -2350,7 +2458,7 @@ def main(argv):
                             own = extras
                             if not sizes and float(extras.get("ped_h") or 0) > 0:
                                 # the height asked for is the height in the finished file: the figure is scaled with its base, by about this
-                                auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get(kind, ped_h)
+                                auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get("plaque" if trophy_plinth(kind, extras) else kind, ped_h)
                                 e = m.extents.copy()
                                 e[2] += auto_final
                                 own = dict(extras, ped_h=float(extras["ped_h"]) / fit_ext(e))

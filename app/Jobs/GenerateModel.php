@@ -323,6 +323,8 @@ class GenerateModel implements ShouldQueue
                 'faces' => $style === 'lowpoly' ? (int) ($req->description['faces'] ?? PedestalChanger::FACES_DEFAULT) : null,
                 // the customer's own height of the base (mm); nothing = the automatic one
                 'ped_h' => ! empty($req->description['pedestal_h']) ? (float) $req->description['pedestal_h'] : null,
+                // a figure for the trophy page: the plinth holds its whole footprint and the square one carries the lines (docs/AX.md §8)
+                'trophy' => $kind === 'figure' && ! empty($req->description['trophy']) ? true : null,
                 // an animal and a person on one base: the footprint of both feet and the paws (pet_kind.stand), never the bust cut
                 'person' => $kind === 'pet' && ! empty($req->description['with_person']) ? true : null,
                 'roughness' => $style === 'miniature' ? (int) ($req->description['roughness'] ?? 2) : null,
