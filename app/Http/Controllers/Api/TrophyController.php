@@ -36,17 +36,18 @@ class TrophyController extends Controller
     }
 
     /**
-     * GET /api/trophy/fit?target_mm=&names=&name=&dedication=&count= → whether every line fits a plaque, by the real width of the text in the font
+     * GET /api/trophy/fit?target_mm=&names=&name=&dedication=&count=&pedestal= → whether every line fits a plaque, by the real width of the text in the font
      * of the models, and how wide the plaque has to be (`plaque_w`, to send with the piece). The lines are those of the textarea (one line one piece,
-     * "Jan Novák; Hráč sezóny"); with none, the name and the second line of the tiles stand for the pieces.
+     * "Jan Novák; Hráč sezóny"); with none, the name and the second line of the tiles stand for the pieces. `pedestal` is the base: the plate of
+     * the round plinth and the face of the hexagon are narrower than the square plinth's (TrophySeries::faceMax, docs/AX.md §12).
      */
     public function fit(Request $request, TrophySeries $series): JsonResponse
     {
-        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'names' => ['nullable', 'string', 'max:6000'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'count' => ['nullable', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES]]);
+        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'names' => ['nullable', 'string', 'max:6000'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'count' => ['nullable', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES], 'pedestal' => ['nullable', 'string', 'max:20']]);
         $rows = TrophySeries::parse((string) ($data['names'] ?? ''), (int) ($data['count'] ?? 1));
         $rows = array_map(fn ($r) => ['name' => $r['name'] ?? ($data['name'] ?? ''), 'dedication' => $r['dedication'] ?? ($data['dedication'] ?? '')], array_slice($rows, 0, TrophySeries::MAX_PIECES));
 
-        return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM)) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
+        return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM), $data['pedestal'] ?? null) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
     }
 
     /**
@@ -143,10 +144,12 @@ class TrophyController extends Controller
         $base = ModelFile::where('uuid', $data['file'])->firstOrFail();
         abort_unless($base->isReady() && $this->owns($request, TrophySeries::sourceOf($base)), 404);
         $rows = [['name' => $data['name'] ?? '', 'dedication' => $data['dedication'] ?? '']];
-        $target = (float) ($data['target_mm'] ?? TrophyMaker::state(TrophySeries::sourceOf($base))['target_mm'] ?? TrophyMaker::DEFAULT_MM);
-        $plan = $series->plan($rows, $target);
+        $source = TrophySeries::sourceOf($base);
+        $target = (float) ($data['target_mm'] ?? TrophyMaker::state($source)['target_mm'] ?? TrophyMaker::DEFAULT_MM);
+        // the base the piece stands on says how wide its face may be (the plate of the round plinth, the face of the hexagon)
+        $plan = $series->plan($rows, $target, TrophyMaker::state($source)['pedestal'] ?? $source->tool_params['pedestal'] ?? null);
         if (! $plan['fits']) {
-            return response()->json(['error' => 'name_too_long', 'message' => __('trophy.error.name_too_long', ['max' => 24])], 422);
+            return response()->json(['error' => 'name_too_long', 'message' => __('trophy.error.name_too_long', ['max' => 24, 'mm' => (int) $plan['face_max_mm']])], 422);
         }
         try {
             $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? null, isset($data['plaque_w']) ? (float) $data['plaque_w'] : $plan['plaque_w']);

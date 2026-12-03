@@ -3,6 +3,7 @@
 namespace App\Domain\Generation;
 
 use App\Domain\Tools\ModelPainter;
+use App\Domain\Tools\TrophyMaker;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\File;
@@ -31,13 +32,16 @@ final class PedestalChanger
     public const DEDICATED = ['plaque'];
 
     /**
-     * Whether this base carries two lines: the plaque always; the square and the round one when the figure was made for a trophy
-     * (description.trophy, docs/AX.md §8: there they are plinths like the plaque, mesh_tool.trophy_plinth).
+     * Whether this base carries two lines: the plaque always; every other base but "none" when the figure was made for a trophy
+     * (description.trophy, docs/AX.md §8 and §12: there they are plinths with the lines, mesh_tool.trophy_plinth).
      */
     public static function lined(string $type, bool $trophy = false): bool
     {
-        return in_array($type, self::DEDICATED, true) || ($trophy && in_array($type, ['square', 'round'], true));
+        return in_array($type, self::DEDICATED, true) || ($trophy && in_array($type, self::TROPHY_LINED, true));
     }
+
+    /** The bases that carry the two lines only under a trophy; `round_plate` exists only there (without `trophy` the engine makes the plain round one). */
+    public const TROPHY_LINED = ['square', 'round', 'round_plate', 'hexagon', 'column'];
 
     public const FRONTS = ['keep', 'left', 'right', 'back'];
 
@@ -259,8 +263,8 @@ final class PedestalChanger
         }
         $trophy = ! empty($req->description['trophy']);
         $high = $this->askedHeight($pedestal['pedestal_h'] ?? null, false, (string) $pedestal['type'], (float) ($req->target_mm ?: config('ai.default_target_mm', 80)));
-        if ($high !== null && $trophy && in_array($pedestal['type'], ['square', 'round'], true)) {
-            $high = max(8.0, $high);        // a plinth with lines, as low as the plaque may be
+        if ($high !== null && $trophy && in_array($pedestal['type'], self::TROPHY_LINED, true)) {
+            $high = max(TrophyMaker::minHeight((string) $pedestal['type']), $high);        // a plinth with lines, as low as it has room for them
         }
         $disk = Storage::disk(ModelFile::DISK);
         $uuid = (string) Str::uuid();

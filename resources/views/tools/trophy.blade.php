@@ -11,7 +11,7 @@
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
-    $bases = ['figure' => \App\Domain\Tools\TrophyMaker::TYPES, 'pet' => ['plaque', 'oval', 'round', 'none']];
+    $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
 @endphp
 
 @extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'noQty' => true, 'barPrice' => 'trophy-price-amount',
@@ -77,6 +77,8 @@
                 <label class="{{ $choice }} p-2 text-xs" data-base-for="{{ $k }}"><input type="radio" name="trophy_base" value="{{ $k }}" @checked($k === \App\Domain\Tools\TrophyMaker::DEFAULT_TYPE) class="sr-only"><div class="font-medium">{{ __('trophy.base.'.$k) }}</div></label>
             @endforeach
             <label class="{{ $choice }} hidden p-2 text-xs" data-base-for="oval"><input type="radio" name="trophy_base" value="oval" class="sr-only"><div class="font-medium">{{ __('trophy.base.oval') }}</div></label>
+            {{-- the plaque is a base of an animal only: under a trophy it is the square plinth (docs/AX.md §12) --}}
+            <label class="{{ $choice }} order-first hidden p-2 text-xs" data-base-for="plaque"><input type="radio" name="trophy_base" value="plaque" class="sr-only"><div class="font-medium">{{ __('trophy.base.plaque') }}</div></label>
         </div>
     </fieldset>
     {{-- 0 = the automatic height; a trophy starts at 30 mm (the owner, 3 Dec 2026) --}}

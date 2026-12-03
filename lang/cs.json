@@ -3523,8 +3523,8 @@
     "trophy.regen.go": "Vytvořit znovu z fotky",
     "trophy.base": "Typ podstavce",
     "trophy.base.plaque": "Podstavec s cedulkou",
-    "trophy.base.round": "Kulatý s nápisem",
-    "trophy.base.square": "Hranatý s nápisem",
+    "trophy.base.round": "Kulatý",
+    "trophy.base.square": "Hranatý",
     "trophy.base.hexagon": "Šestihran",
     "trophy.base.column": "Sloupek",
     "trophy.base.none": "Bez podstavce",
@@ -3618,5 +3618,6 @@
     "trophy.text.included": "Nápis je vystouplý na přední straně podstavce, zlatý, a je v ceně.",
     "trophy.hint.here": "Sem přijde váš nápis – napište ho vlevo",
     "trophy.hint.here.phone": "Sem přijde váš nápis – napište ho níže",
-    "trophy.hint.close": "Zavřít"
+    "trophy.hint.close": "Zavřít",
+    "trophy.base.round_plate": "Kulatý s plaketou"
 }

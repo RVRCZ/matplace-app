@@ -181,10 +181,10 @@ export function bootTrophy(stage: Stage): void {
         if (typed) countEl.value = String(Math.min(total, cfg.maxPieces));
     };
     /** The text the server measures: the lines of the textarea, or the name and the second line of the tiles, at the size of the figure. */
-    const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value]);
+    const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value, radio('trophy_base')]);
     const refreshFit = async (): Promise<void> => {
         const key = planKey();
-        const q = new URLSearchParams({ target_mm: sizeEl.value, names: namesEl.value, name: nameEl.value.trim(), dedication: dedEl.value.trim(), count: countEl.value || '1' });
+        const q = new URLSearchParams({ target_mm: sizeEl.value, names: namesEl.value, name: nameEl.value.trim(), dedication: dedEl.value.trim(), count: countEl.value || '1', pedestal: radio('trophy_base') || cfg.defBase });
         const res = await get<Plan>(`${cfg.api}/fit?${q.toString()}`).catch(() => null);
         if (!res?.ok || key !== planKey()) return;
         plan = res.body; planFor = key;
@@ -527,7 +527,7 @@ export function bootTrophy(stage: Stage): void {
     heightEl.addEventListener('input', showValues);
     heightEl.addEventListener('change', () => changed(true));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
-    document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => changed(true)));
+    document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => { soonFit(); changed(true); }));
     [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); if (file) soonRemake(); }));
     namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });

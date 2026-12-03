@@ -3523,8 +3523,8 @@
     "trophy.regen.go": "Make again from the photo",
     "trophy.base": "Type of base",
     "trophy.base.plaque": "Plinth with a plate",
-    "trophy.base.round": "Round with inscription",
-    "trophy.base.square": "Square with inscription",
+    "trophy.base.round": "Round",
+    "trophy.base.square": "Square",
     "trophy.base.hexagon": "Hexagon",
     "trophy.base.column": "Column",
     "trophy.base.none": "No base",
@@ -3618,5 +3618,6 @@
     "trophy.text.included": "The inscription is raised on the front of the base, in gold, and is included in the price.",
     "trophy.hint.here": "Your inscription goes here – type it on the left",
     "trophy.hint.here.phone": "Your inscription goes here – type it below",
-    "trophy.hint.close": "Close"
+    "trophy.hint.close": "Close",
+    "trophy.base.round_plate": "Round with a plate"
 }

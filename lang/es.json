@@ -3523,8 +3523,8 @@
     "trophy.regen.go": "Crear de nuevo a partir de la foto",
     "trophy.base": "Tipo de base",
     "trophy.base.plaque": "Peana con placa",
-    "trophy.base.round": "Redonda con inscripción",
-    "trophy.base.square": "Cuadrada con inscripción",
+    "trophy.base.round": "Redonda",
+    "trophy.base.square": "Cuadrada",
     "trophy.base.hexagon": "Hexágono",
     "trophy.base.column": "Columna",
     "trophy.base.none": "Sin base",
@@ -3618,5 +3618,6 @@
     "trophy.text.included": "La inscripción va en relieve en el frente de la base, en dorado, y está incluida en el precio.",
     "trophy.hint.here": "Aquí irá tu inscripción: escríbela a la izquierda",
     "trophy.hint.here.phone": "Aquí irá tu inscripción: escríbela más abajo",
-    "trophy.hint.close": "Cerrar"
+    "trophy.hint.close": "Cerrar",
+    "trophy.base.round_plate": "Redonda con placa"
 }

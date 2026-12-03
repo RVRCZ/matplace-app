@@ -24,7 +24,14 @@ final class TrophyMaker
     public const ORIGIN_REF = 'trophy';
 
     /** Bases of a figure that is not an animal; the page offers them in this order, the square plinth first (most trophies stand on one: the owner, 3 Dec 2026). */
-    public const TYPES = ['square', 'plaque', 'round', 'hexagon', 'column', 'none'];
+    public const TYPES = ['square', 'plaque', 'round', 'round_plate', 'hexagon', 'column', 'none'];
+
+    /**
+     * The bases the trophy page shows (docs/AX.md §12): under a trophy the plaque is the square plinth with the same two lines (the owner,
+     * 3 Dec 2026: "hranatý s nápisem a s cedulkou mi přijdou stejné"), so it has no button of its own. The key stays accepted everywhere
+     * (TYPES): files, links and series made with it keep their shape.
+     */
+    public const OFFERED = ['square', 'round', 'round_plate', 'hexagon', 'column', 'none'];
 
     /** The base a trophy starts with. */
     public const DEFAULT_TYPE = 'square';
@@ -33,16 +40,21 @@ final class TrophyMaker
     public const FACES_DEFAULT = PedestalChanger::FACES_DEFAULT;
 
     /**
-     * Bases that carry the two lines: under a trophy the square one is a plinth like the plaque, and the round one a cylinder with the
-     * lines wrapped round its front (mesh_tool.trophy_plinth).
+     * Bases that carry the two lines: every one but "none" (the owner, 3 Dec 2026: "nápisy by měly být možné na všech podstavcích").
+     * Under a trophy the square one is a plinth like the plaque, the round one a cylinder with the lines wrapped round its front, the
+     * round one with a plate has them on a flat plate proud of the cylinder, the hexagon on its front face and the column wrapped
+     * round its shaft (mesh_tool.trophy_plinth, lettered_plinth; docs/AX.md §12).
      */
-    public const NAMED = ['square', 'plaque', 'round'];
+    public const NAMED = ['square', 'plaque', 'round', 'round_plate', 'hexagon', 'column'];
 
     /** The height of the base a trophy starts with (mm); 0 from the page = the automatic one. */
     public const DEFAULT_PEDESTAL_MM = 30.0;
 
     /** A plinth lower than this has no room for a line. */
     public const NAMED_MIN_MM = 8.0;
+
+    /** Bases that need more height for two lines of 3 mm capitals (mesh_tool.TROPHY_MIN_H): the plate, the face of the hexagon, the shaft of the column. */
+    public const MIN_HEIGHT = ['round_plate' => 14.0, 'hexagon' => 14.0, 'column' => 22.0];
 
     /**
      * What goes before the visitor's words when a figure is made from a description (docs/AX.md §8): a statuette for a trophy,
@@ -62,6 +74,12 @@ final class TrophyMaker
 
     public function __construct(private readonly ModelNormalizer $normalizer) {}
 
+    /** The least height (mm) of this base when it carries the lines. */
+    public static function minHeight(string $type): float
+    {
+        return self::MIN_HEIGHT[$type] ?? self::NAMED_MIN_MM;
+    }
+
     /** The customer's wishes cleaned to what the engine takes. */
     public static function clean(array $o): array
     {
@@ -73,7 +91,7 @@ final class TrophyMaker
         $asked = array_key_exists('pedestal_h', $o) ? $o['pedestal_h'] : self::DEFAULT_PEDESTAL_MM;
         $high = null;
         if ($range !== null && is_numeric($asked) && (float) $asked > 0) {
-            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::NAMED_MIN_MM : $range['min'], (float) $asked)), 1);
+            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::minHeight($type) : $range['min'], (float) $asked)), 1);
         }
         $lowpoly = ($o['style'] ?? 'lowpoly') === 'lowpoly';
 
@@ -82,7 +100,7 @@ final class TrophyMaker
             'name' => $named ? mb_substr(trim((string) ($o['name'] ?? '')), 0, 24) : '',
             'dedication' => $named ? mb_substr(trim((string) ($o['dedication'] ?? '')), 0, 40) : '',
             // a wider face for a longer name or a series (TrophySeries::plan); nothing = what the figure's footprint gives
-            'plaque_w' => $named && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::FACE_MAX_MM, max(30.0, (float) $o['plaque_w'])), 1) : null,
+            'plaque_w' => $named && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::faceMax($type), max(30.0, (float) $o['plaque_w'])), 1) : null,
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? self::FACES_DEFAULT))) : null,
         ];
