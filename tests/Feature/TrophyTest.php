@@ -166,13 +166,14 @@ final class TrophyTest extends TestCase
         $this->assertNull(TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => 0])['pedestal_h']);
         $this->assertNull(TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => null])['pedestal_h']);
         $this->assertEqualsWithDelta(18.0, (float) TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => 18])['pedestal_h'], 0.01);
-        // both lines belong to the square and the round base as they do to the plaque, to no other
+        // both lines belong to every base (docs/AX.md §12: the hexagon and the column carry them too), only "none" has nowhere to put them
         $lines = ['name' => 'Jan Novák', 'dedication' => 'Hráč sezóny'];
         $this->assertSame('Hráč sezóny', TrophyMaker::clean($lines + ['pedestal' => 'round'])['dedication']);
         $this->assertEqualsWithDelta(30.0, (float) TrophyMaker::clean(['pedestal' => 'round'])['pedestal_h'], 0.01);
         $this->assertSame('Jan Novák', TrophyMaker::clean($lines)['name']);
         $this->assertSame('Hráč sezóny', TrophyMaker::clean($lines + ['pedestal' => 'plaque'])['dedication']);
-        $this->assertSame('', TrophyMaker::clean($lines + ['pedestal' => 'hexagon'])['name']);
+        $this->assertSame('Jan Novák', TrophyMaker::clean($lines + ['pedestal' => 'hexagon'])['name']);
+        $this->assertSame('', TrophyMaker::clean($lines + ['pedestal' => 'none'])['name']);
 
         $html = $this->get('/tools/trophy')->assertOk()->getContent();
         $this->assertStringContainsString('defBase: "square"', $html);

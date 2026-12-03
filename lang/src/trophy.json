@@ -240,14 +240,14 @@
         "Peana con placa"
     ],
     "trophy.base.round": [
-        "Kulatý s nápisem",
-        "Round with inscription",
-        "Redonda con inscripción"
+        "Kulatý",
+        "Round",
+        "Redonda"
     ],
     "trophy.base.square": [
-        "Hranatý s nápisem",
-        "Square with inscription",
-        "Cuadrada con inscripción"
+        "Hranatý",
+        "Square",
+        "Cuadrada"
     ],
     "trophy.base.hexagon": [
         "Šestihran",
@@ -648,5 +648,10 @@
         "Kulečník / pool",
         "Pool",
         "Billar"
+    ],
+    "trophy.base.round_plate": [
+        "Kulatý s plaketou",
+        "Round with a plate",
+        "Redonda con placa"
     ]
 }

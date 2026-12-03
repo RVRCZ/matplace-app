@@ -3523,8 +3523,8 @@
     "trophy.regen.go": "Crear de nuevo a partir de la foto",
     "trophy.base": "Tipo de base",
     "trophy.base.plaque": "Peana con placa",
-    "trophy.base.round": "Redonda con inscripción",
-    "trophy.base.square": "Cuadrada con inscripción",
+    "trophy.base.round": "Redonda",
+    "trophy.base.square": "Cuadrada",
     "trophy.base.hexagon": "Hexágono",
     "trophy.base.column": "Columna",
     "trophy.base.none": "Sin base",
@@ -3604,5 +3604,6 @@
     "trophy.figure.find": "Buscar una figura…",
     "trophy.figure.none": "No tenemos esa figura. Prueba a describirla con palabras.",
     "trophy.figure.bowling": "Bolos",
-    "trophy.figure.pool": "Billar"
+    "trophy.figure.pool": "Billar",
+    "trophy.base.round_plate": "Redonda con placa"
 }

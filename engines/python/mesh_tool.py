@@ -1055,6 +1055,16 @@ def face_parts(m, top):
         cand = np.where((local[:, 2] >= n["z0"] - 0.05) & (local[:, 2] <= n["z1"] + 0.15))[0]
         if len(cand):
             hit = inside_rings(local[cand, :2], n["rings"])
+            if "bend" in n and hit.any():
+                # long slivers of the cylinder's wall beside a letter have their centre on the letter's edge (gold streaks on the
+                # black wall, 3 Dec 2026): a triangle at the wall's own radius is a letter's only when it lies in the outline
+                # towards its corners too (the sides and the faces of the letters stand further out and go by their centre)
+                at = np.where(hit & (local[cand, 2] < 0.5 * (n["z0"] + n["z1"])))[0]
+                tri, mid = np.asarray(m.triangles)[cand[at]], c[cand[at]]
+                for k in range(3):
+                    q = 0.5 * (tri[:, k, :] + mid)
+                    qx, qy = q[:, 0] - bx, q[:, 1] - by
+                    hit[at[~inside_rings(np.stack([np.arctan2(qx, -qy) * br, q[:, 2] - bz], 1), n["rings"])]] = False
             st[cand[hit]] = 2
     return st
 
@@ -1075,12 +1085,25 @@ TROPHY_SQUARE_WITHIN = 1.5
 TROPHY_MIN_SIDE = 0.25
 
 
+# the bases that carry the two lines only under a trophy and are built by lettered_plinth() (docs/AX.md §12): a round plinth with a
+# flat plate on its front, a hexagon with a flat face to the front, a column with the lines wrapped round its shaft
+TROPHY_LETTERED = ("round_plate", "hexagon", "column")
+# the widest face (mm) the lettering of each may ask for; TrophySeries::FACE_MAX in the app says the same
+TROPHY_FACE_MAX = {"round_plate": 91.0, "hexagon": 65.0, "column": 130.0}
+# the least height (mm) at which each has room for two lines of 3 mm capitals; TrophyMaker::MIN_HEIGHT in the app says the same
+TROPHY_MIN_H = {"round_plate": 14.0, "hexagon": 14.0, "column": 22.0}
+# the flat plate of the round plinth: its width against the diameter at the most (a chord), and how far its face stands
+# out of the cylinder at its middle
+ROUND_PLATE_CHORD = 0.7
+ROUND_PLATE_PROUD = 1.8
+
+
 def trophy_plinth(kind, extras):
     """
     Whether this base is a plinth with room for two lines: the plaque always; under a trophy (docs/AX.md §8) the square one (a flat
     front face) and the round one too (the lines wrapped round the front of the cylinder).
     """
-    return kind == "plaque" or (kind in ("square", "round") and bool((extras or {}).get("trophy")))
+    return kind == "plaque" or (kind in ("square", "round") + TROPHY_LETTERED and bool((extras or {}).get("trophy")))
 
 
 # the part of a round plinth's circumference that reads from the front: the lines of a trophy are wrapped over this arc
@@ -1097,6 +1120,160 @@ def bent_name_outline(cs, cx, cy, r, z_base, z0, z1):
     rings = [np.asarray(p, dtype=np.float64) for p in cs.offset(0.1, M.JoinType.Round).to_polygons() if len(p) >= 3]
     if rings:
         NAME_OUTLINES.append({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)})
+
+
+def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
+    """
+    A trophy's base of TROPHY_LETTERED with the name and the second line on it (docs/AX.md §12); returns the solid standing on z = 0,
+    its top `overlap` inside the figure. `z_top` is where that top is in the model (for the colour parts of the letters).
+
+      round_plate  the turned round plinth with a flat plate on its front: a chord of the cylinder standing ROUND_PLATE_PROUD out of
+                   it at its middle, from the bed up to under the cap (no overhang), the lines raised on it like on the square plinth
+      hexagon      a plinth with a foot and a cap, a flat face to the front (-Y), the lines raised on that face
+      column       a turned column (plinth, mouldings, a straight shaft, a capital) with the lines wrapped round the front of the
+                   shaft over ROUND_ARC_DEG, like on the round plinth
+
+    The size follows what stands on it and the stability like the round plinth (contact_r, figure_xy, plinth_min); the face grows
+    for the lettering: for `plaque_w`, and by itself as far as every line needs at the least capital height (pet_kind.MIN_CAP),
+    up to TROPHY_FACE_MAX.
+
+    Every size here that is said in millimetres (the capitals, the faces, the plate, the raise of the letters) is a millimetre of the
+    finished file: extras "unit" is how many of them one unit of the model is (a cup wider than it is tall is scaled up by a
+    quarter after its base is made), and what the note says in `_mm` is in them too.
+    """
+    import math
+    import os
+    import numpy as np
+    import pet_kind
+
+    zt = float(z_top) - (ped_h + overlap)
+    arc = math.radians(ROUND_ARC_DEG)
+    u = float(extras.get("unit") or 1.0)
+    u = u if 0.2 <= u <= 5.0 else 1.0
+    cap_least = pet_kind.MIN_CAP / u
+    R = float(extras["contact_r"]) if float(extras.get("contact_r") or 0) > 0 else r * 1.05
+    fig = extras.get("figure_xy")
+    if isinstance(fig, (list, tuple)) and len(fig) == 2:
+        R = max(R, 0.5 * TROPHY_PLINTH_SHARE * max(float(fig[0]), float(fig[1])), 0.5 * float(extras.get("plinth_min") or 0))
+    lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
+    font = extras.get("font")
+    if not (lines and font and os.path.isfile(font)):
+        lines = []
+    need = 0.0
+    try:
+        # the face every line needs at the least capital height: the base grows for it without being asked
+        for line in lines:
+            need = max(need, float(S.size(S.text(M, [line], font, cap_least)[0])[0]) / 0.86)
+    except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
+        note["text_error"] = str(e)[:120]
+        lines = []
+    want = min(TROPHY_FACE_MAX[kind], max(float(extras.get("plaque_w") or 0), need * u)) / u
+
+    front = None                # the flat face the lines stand on: its y
+    if kind == "round_plate":
+        R = max(R, want / (2 * ROUND_PLATE_CHORD))
+        face = min(2 * ROUND_PLATE_CHORD * R, max(want, 0.6 * 2 * ROUND_PLATE_CHORD * R))
+        note["plinth_xy"] = [2 * float(R), 2 * float(R)]
+        solid, _, _ = pet_kind._profiled(M, M.CrossSection.circle(R, 128), ped_h, True)
+        solid = solid + M.Manifold.cylinder(overlap + 0.01, R, R, 128).translate([0, 0, ped_h - 0.01])
+        # the plate: a flat tablet from the bed (nothing hangs in the air) to under the cap, its upper corners rounded
+        top = 0.87 * ped_h
+        rad = min(2.0 / u, 0.12 * top)
+        proud = ROUND_PLATE_PROUD / u
+        deep = proud + R - math.sqrt(max(0.0, R * R - 0.25 * face * face)) + 1.0
+        tablet = S.rounded_rect(M, face, top + 2 * rad, rad).translate([-face / 2, -2 * rad]) ^ M.CrossSection.square([face, top]).translate([-face / 2, 0])
+        front = -(R + proud)
+        solid = solid + tablet.extrude(deep).rotate([90, 0, 0]).translate([0, front + deep, 0])
+        z_lo, z_hi = 0.12 * ped_h, 0.82 * ped_h
+        note["plate_mm"] = [round(float(face * u), 1), round(float(top * u), 1), ROUND_PLATE_PROUD]
+    elif kind == "hexagon":
+        side = max(R / math.cos(math.pi / 6), want)         # the side of a regular hexagon is its circumradius; the face is one side
+        apothem = side * math.cos(math.pi / 6)
+        a = np.linspace(0, 2 * np.pi, 6, endpoint=False)    # corners to the left and the right: flat faces look to the front and the back
+        outline = M.CrossSection([np.stack([side * np.cos(a), side * np.sin(a)], 1)]).offset(-1.5 / u, M.JoinType.Round).offset(1.5 / u, M.JoinType.Round, 2.0, 48)
+        face = side
+        note["plinth_xy"] = [2 * float(side), 2 * float(apothem)]
+        solid, _, _ = pet_kind._profiled(M, outline, ped_h, True)
+        solid = solid + outline.extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
+        front = -apothem
+        z_lo, z_hi = 0.18 * ped_h, 0.86 * ped_h
+    else:
+        # a column as it is turned on a lathe (the figure page's own, a little sturdier): a plinth, a convex moulding, a cove into a
+        # straight shaft (the lines are wrapped on it), a capital that flares at 45 degrees under a rounded slab as wide as what stands on it
+        flare = min(0.15 * ped_h, 0.14 * R, 5.0 / u)
+        rs = max(R - flare, 0.86 * want / arc)
+        rtop = rs + flare
+        Rf = rs + min(8.0 / u, max(3.0 / u, 0.2 * R))
+        face = rs * arc / 0.86
+        note["plinth_xy"] = [2 * float(Rf), 2 * float(Rf)]
+        z1, z2, z3 = 0.12 * ped_h, 0.20 * ped_h, 0.28 * ped_h
+        slab = max(1.5 / u, 0.07 * ped_h)
+        edge = min(0.8 / u, 0.45 * slab)
+        z5 = ped_h - slab
+        z4 = z5 - flare
+        cove = (Rf - rs) * 0.45
+        ovolo = (Rf - rs) - cove
+        pts = [(0.0, 0.0), (Rf - 0.4, 0.0), (Rf, 0.4), (Rf, z1)]
+        pts += [(Rf - ovolo * (1 - math.cos(t)), z1 + (z2 - z1) * math.sin(t)) for t in np.linspace(0, math.pi / 2, 14)[1:]]
+        pts += [(rs + cove * (1 - math.sin(t)), z2 + (z3 - z2) * (1 - math.cos(t))) for t in np.linspace(0, math.pi / 2, 14)[1:]]
+        pts += [(rs, z4), (rtop, z5), (rtop, ped_h - edge)]
+        pts += [(rtop - edge * (1 - math.cos(t)), ped_h - edge + edge * math.sin(t)) for t in np.linspace(0, math.pi / 2, 8)[1:]]
+        pts += [(0.0, ped_h)]
+        solid = M.Manifold.revolve(M.CrossSection([np.array(pts)]), 128) + M.Manifold.cylinder(overlap + 0.01, rs, rs, 96).translate([0, 0, ped_h - 0.01])
+        z_lo, z_hi = z3 + 0.4 / u, z4 - 0.4 / u
+        note["shaft_mm"] = [round(2 * float(rs * u), 1), round(float((z4 - z3) * u), 1)]
+    note["face_width_mm"] = round(float(face * u), 1)
+    if not lines:
+        return solid
+    try:
+        # the least band of a line: 3 mm capitals with their accents and descenders (about 1.45 of the capital) and a little air
+        least = 1.58 * cap_least
+        zone = z_hi - z_lo
+        raise_mm, sunk = 1.2 / u, 0.2 / u            # how far a letter stands out of its face, and how far it sits in it
+        if len(lines) == 1:
+            bands = [min(0.66 * ped_h, zone)]
+        else:
+            # the name is the big line, the second the small one; on a low base both keep a readable size
+            small = max(least, min(0.24 * ped_h, 0.38 * zone))
+            bands = [max(least, min(0.42 * ped_h, zone - small)), small]
+        y_top = z_hi - max(0.0, zone - sum(bands)) / 2
+        limit = 0.86 * face
+        note["text_cap_mm"] = []
+        for line, band in zip(lines, bands):
+            cs, info = S.text(M, [line], font, band * 0.72)
+            tw, th = S.size(cs)
+            if tw > limit:
+                cs = S.fit(cs, width_mm=limit)
+                tw, th = S.size(cs)
+            if th > 0.9 * band:
+                # accents above and tails below: the line stays inside its band, the lines never touch
+                cs = S.fit(cs, height_mm=0.9 * band)
+                tw, th = S.size(cs)
+            note["text_cap_mm"].append(round(float(th * u), 1))
+            note.setdefault("text_width_mm", []).append(round(float(tw * u), 1))
+            x0, y0, _, _ = cs.bounds()
+            y_top -= band
+            y_at = y_top + (band - th) / 2
+            centred = cs.translate([-x0 - tw / 2, -y0])
+            if front is not None:
+                # up stays up, the extrusion points at the viewer (-Y); 0.2 mm sits inside the face so the union is clean
+                solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, front + sunk, y_at])
+                name_outline(centred, _mx(("t", [cx, cy + front + sunk, zt + y_at]), ("x", 90)), 0.0, raise_mm + sunk)
+            else:
+                def bend(v, y_at=y_at):
+                    # x runs round the shaft from the front (-Y), y is the height, the extrusion points out of the wall; 0.4 mm sits inside
+                    ang, rho = v[0] / rs, rs - 2 * sunk + v[2]
+                    return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
+
+                solid = solid + centred.extrude(raise_mm + 2 * sunk).refine_to_length(1.0).warp(bend)
+                bent_name_outline(centred, cx, cy, rs - 2 * sunk, zt + y_at, 0.0, raise_mm + 2 * sunk)
+                note["text_wrapped"] = True
+            if info.get("missing_chars"):
+                note["missing_chars"] = info["missing_chars"]
+        note["engraved_lines"] = len(lines)
+    except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
+        note["text_error"] = str(e)[:120]
+    return solid
 
 
 def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=None):
@@ -1212,6 +1389,11 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 note["text_wrapped"] = True
             except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
                 note["text_error"] = str(e)[:120]
+    elif plinth and kind in TROPHY_LETTERED:
+        # under a trophy every base carries the lines (docs/AX.md §12); without `trophy` the hexagon and the column below are what they were
+        unit = float(extras.get("unit") or 1.0)
+        ped_h = max(TROPHY_MIN_H[kind] / (unit if 0.2 <= unit <= 5.0 else 1.0), ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0))
+        solid = lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, overlap if z_top is None else z_top, note)
     elif kind == "square" and not plinth:
         solid = stepped(rounded(2 * r, 2 * r, r * 0.12))
     elif kind == "hexagon":
@@ -2496,6 +2678,13 @@ def main(argv):
                             if extras.get("trophy"):
                                 # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
                                 own = dict(own, figure_xy=[float(m.extents[0]), float(m.extents[1])])
+                                if kind in TROPHY_LETTERED:
+                                    # how many millimetres of the finished file one unit of the model is here: the lettered bases
+                                    # say their capitals, faces and least heights in real millimetres (lettered_plinth)
+                                    e = m.extents.copy()
+                                    if not extras.get("figure_height"):
+                                        e[2] += float(own.get("ped_h") or 0) or max(ped_h * 2.6, 12.0)
+                                    own = dict(own, unit=float(fit_ext(e)))
                                 if on_bottom:
                                     # what stands on the plinth, each way from its centre, with a rim around it: a player in a wide stance
                                     # gets a plinth as wide as the stance and only as deep as the feet and the weight need

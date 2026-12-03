@@ -35,6 +35,27 @@ final class TrophySeries
     /** The widest face of a plaque (mm): the longest side of a trophy base that still sits on the bed with its figure. */
     public const FACE_MAX_MM = 130.0;
 
+    /**
+     * Bases whose face cannot be that wide (docs/AX.md §12; mesh_tool.TROPHY_FACE_MAX says the same): the flat plate is a chord of a round
+     * plinth (0.7 of a diameter of 130 mm), the face of a hexagon is one of its sides (half of 130 mm across the corners).
+     */
+    public const FACE_MAX = ['round_plate' => 91.0, 'hexagon' => 65.0];
+
+    /** The face a base has by itself, as a share of the figure's height (an estimate: the least side is a quarter of the height). */
+    private const FACE_SHARE = ['round_plate' => 0.175, 'hexagon' => 0.144];
+
+    /**
+     * Bases that grow only as far as the least capital height needs: a hexagon is twice as wide as its face, 4 mm capitals of a
+     * long line would make it a table under the figure.
+     */
+    private const GROWS_FOR_LEAST = ['hexagon'];
+
+    /** The widest face of this base (mm). */
+    public static function faceMax(?string $type): float
+    {
+        return self::FACE_MAX[$type] ?? self::FACE_MAX_MM;
+    }
+
     /** The share of the face the lettering may fill (mesh_tool: a line wider than this is scaled down to it). */
     public const FACE_FILL = 0.86;
 
@@ -95,14 +116,17 @@ final class TrophySeries
      * Whether every line fits a plaque and how wide the plaque has to be, by the real width of the text: a line is set at 4 mm capitals
      * when the plaque can grow for it, down to 3 mm at the widest face (130 mm); a line that is wider than that even at 3 mm, or longer than
      * the base takes at all (24 characters, 40 for the second line), does not fit. The default face is what the figure's footprint gives
-     * (an estimate from the height: at least 0.378 x); the plaque only grows from it.
+     * (an estimate from the height: at least 0.378 x); the plaque only grows from it. `$type` is the base: the plate of the round plinth
+     * and the face of the hexagon are narrower (faceMax), the hexagon grows only for 3 mm capitals.
      *
      * @param  list<array{name: ?string, dedication: ?string}>  $rows
      * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}}>}
      */
-    public function plan(array $rows, float $targetMm): array
+    public function plan(array $rows, float $targetMm, ?string $type = null): array
     {
-        $face = round(2.1 * 0.18 * max(TrophyMaker::MIN_MM, min(TrophyMaker::MAX_MM, $targetMm)), 1);
+        $face = round((self::FACE_SHARE[$type] ?? 2.1 * 0.18) * max(TrophyMaker::MIN_MM, min(TrophyMaker::MAX_MM, $targetMm)), 1);
+        $faceMax = self::faceMax($type);
+        $prefer = in_array($type, self::GROWS_FOR_LEAST, true) ? self::MIN_CAP_MM : self::PREFERRED_CAP_MM;
         $flat = [];
         foreach ($rows as $row) {
             $flat[] = (string) $row['name'];
@@ -115,16 +139,16 @@ final class TrophySeries
         foreach ($rows as $i => $row) {
             $one = [];
             foreach ([['name', 24, $at3[2 * $i]], ['dedication', 40, $at3[2 * $i + 1]]] as [$k, $max, $w3]) {
-                $fits = mb_strlen((string) $row[$k]) <= $max && $w3 <= self::FACE_FILL * self::FACE_MAX_MM;
+                $fits = mb_strlen((string) $row[$k]) <= $max && $w3 <= self::FACE_FILL * $faceMax;
                 $all = $all && $fits;
                 // the face that would hold the line at the preferred capital height
-                $need = max($need, $fits ? $w3 * self::PREFERRED_CAP_MM / self::MIN_CAP_MM / self::FACE_FILL : 0.0);
+                $need = max($need, $fits ? $w3 * $prefer / self::MIN_CAP_MM / self::FACE_FILL : 0.0);
                 $one[$k] = ['width_mm' => round($w3, 1), 'fits' => $fits];
             }
             $lines[] = $one;
         }
 
-        return ['face_mm' => $face, 'plaque_w' => round(min(self::FACE_MAX_MM, max($face, $need)), 1), 'face_max_mm' => self::FACE_MAX_MM, 'fits' => $all, 'lines' => $lines];
+        return ['face_mm' => $face, 'plaque_w' => round(min($faceMax, max($face, $need)), 1), 'face_max_mm' => $faceMax, 'fits' => $all, 'lines' => $lines];
     }
 
     /** The distinct lines with how many pieces carry each: [{name, dedication, copies}] in the order of first appearance. */

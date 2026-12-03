@@ -3523,8 +3523,8 @@
     "trophy.regen.go": "Make again from the photo",
     "trophy.base": "Type of base",
     "trophy.base.plaque": "Plinth with a plate",
-    "trophy.base.round": "Round with inscription",
-    "trophy.base.square": "Square with inscription",
+    "trophy.base.round": "Round",
+    "trophy.base.square": "Square",
     "trophy.base.hexagon": "Hexagon",
     "trophy.base.column": "Column",
     "trophy.base.none": "No base",
@@ -3604,5 +3604,6 @@
     "trophy.figure.find": "Find a figure…",
     "trophy.figure.none": "We have no such figure. Try describing it in words.",
     "trophy.figure.bowling": "Ninepin bowling",
-    "trophy.figure.pool": "Pool"
+    "trophy.figure.pool": "Pool",
+    "trophy.base.round_plate": "Round with a plate"
 }

@@ -78,7 +78,7 @@ class GenerationController extends Controller
             // a pet figurine together with its owner: "1" (the animal alone is the default, "0" or nothing)
             'with_person' => ['nullable', 'in:0,1'],
             // a bust style the owner has hidden (BustStyles, /admin/ai) is not made anew
-            'pedestal' => ['nullable', Rule::in([...app(BustStyles::class)->allowed(), ...PedestalChanger::PET_TYPES])],
+            'pedestal' => ['nullable', Rule::in([...app(BustStyles::class)->allowed(), ...PedestalChanger::PET_TYPES, 'round_plate'])],
             'pedestal_name' => ['nullable', 'string', 'max:24'],
             'pedestal_dedication' => ['nullable', 'string', 'max:40'],
             'target_mm' => ['nullable', 'integer', 'min:5', 'max:1000'],
@@ -165,8 +165,10 @@ class GenerationController extends Controller
                     // a bust that names no base gets the style the bust page starts with (the owner's choice, BustStyles);
                     // a standing figure the plain round base
                     $plain = in_array($data['pedestal'] ?? '', PedestalChanger::TYPES, true) ? $data['pedestal'] : ($data['kind'] === 'bust' ? app(BustStyles::class)->default() : 'round');
-                    // a figure for a trophy: its plinth holds the whole figure and the square one carries the lines too (PedestalChanger::lined)
+                    // a figure for a trophy: its plinth holds the whole figure and every base carries the lines too (PedestalChanger::lined)
                     $trophy = ! $pet && $data['kind'] === 'figure' && ($data['tool'] ?? null) === 'trophy';
+                    // the round plinth with a flat plate is a base of the trophy page only (docs/AX.md §12); anywhere else it is the plain round one
+                    $plain = $trophy && ($data['pedestal'] ?? '') === 'round_plate' ? 'round_plate' : $plain;
                     $req = $service->fromPhoto($stored['front'], $data['kind'], (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user, $pet ? [
                         'type' => $base, 'name' => $data['pedestal_name'] ?? null, 'dedication' => $base === 'plaque' ? ($data['pedestal_dedication'] ?? null) : null,
                     ] : [
