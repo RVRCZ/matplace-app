@@ -170,7 +170,7 @@ $pages = function () {
     Route::get('/tools/giant', [ToolsController::class, 'giant'])->name('tools.giant');
     // a trophy: a figure (photo, ready-made or the customer's model) on a base with a name, also a series with names (docs/AX.md)
     Route::get('/tools/trophy', [ToolsController::class, 'trophy'])->name('tools.trophy');
-    Route::get('/tools/trophy/figure/{key}.png', [\App\Http\Controllers\Api\TrophyController::class, 'figure'])->where('key', '[a-z]+')->name('trophy.figure');
+    Route::get('/tools/trophy/figure/{key}.png', [\App\Http\Controllers\Api\TrophyController::class, 'figure'])->where('key', '[a-z_]+')->name('trophy.figure');
     Route::get('/tools/pet-figurine', [ToolsController::class, 'pet'])->name('tools.pet');
     Route::get('/tools/sign', [ToolsController::class, 'param'])->defaults('kind', 'sign')->name('tools.sign');
     Route::get('/tools/relief', [ToolsController::class, 'relief'])->name('tools.relief');
