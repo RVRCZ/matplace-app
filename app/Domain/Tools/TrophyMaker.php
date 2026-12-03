@@ -29,8 +29,8 @@ final class TrophyMaker
     /** The base a trophy starts with. */
     public const DEFAULT_TYPE = 'square';
 
-    /** Triangles of the faceted style a trophy starts with (the owner, 3 Dec 2026: 2500; the pet and figure pages keep PedestalChanger's 1200). */
-    public const FACES_DEFAULT = 2500;
+    /** Triangles of the faceted style a trophy starts with: the same as on the pet and figure pages (the owner, 3 Dec 2026: 2500 everywhere). */
+    public const FACES_DEFAULT = PedestalChanger::FACES_DEFAULT;
 
     /**
      * Bases that carry the two lines: under a trophy the square one is a plinth like the plaque, and the round one a cylinder with the

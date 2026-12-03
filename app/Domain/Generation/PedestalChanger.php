@@ -71,7 +71,7 @@ final class PedestalChanger
 
     public const FACES_MAX = 3000;
 
-    public const FACES_DEFAULT = 1200;
+    public const FACES_DEFAULT = 2500;
 
     /** The tallest base the sliders and the server take (mm). */
     public const HEIGHT_MAX = 60;
