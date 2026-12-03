@@ -102,6 +102,38 @@ final class StatuePrice
     }
 
     /**
+     * The height in mm of the figure of a trophy without its base, as the file was made (before the order's own scale), or null when
+     * the file is no trophy. A trophy of the trophy tool says it itself (`tool_params.trophy.target_mm`: the height the customer set,
+     * which the engine makes the figure, docs/AX.md §9); one without that word, and a person from a photo made on the trophy page
+     * (`description.trophy`), is measured: its height less the height of its base. Followed through the coloured twin like isTrophy.
+     */
+    public function trophyFigure(?ModelFile $file): ?float
+    {
+        for ($hops = 0; $file && $hops < 5; $hops++) {
+            $own = (array) $file->tool_params;
+            $made = $file->origin === 'tool' && $file->origin_ref === 'trophy';
+            $photo = ! $made && $file->origin === 'generated' && $file->origin_ref
+                ? GenerationRequest::where('token', $file->origin_ref)->first() : null;
+            if ($made || ($photo && ! empty($photo->description['trophy']) && ($photo->description['kind'] ?? null) === 'figure')) {
+                $said = $made ? ($own['trophy']['target_mm'] ?? null) : null;
+                if (is_numeric($said) && (float) $said > 0) {
+                    return (float) $said;
+                }
+                $z = (float) ($file->bbox['z'] ?? 0);
+                $base = (float) ($own['pedestal_h_mm'] ?? $photo?->description['pedestal_h_mm'] ?? 0);
+
+                return $z > 0 ? max(1.0, $z - max(0.0, $base)) : null;
+            }
+            if ($file->origin !== 'paint' || ! $file->origin_ref) {
+                return null;
+            }
+            $file = ModelFile::where('uuid', $file->origin_ref)->first();
+        }
+
+        return null;
+    }
+
+    /**
      * @param  bool  $tierOnly  the fixed price of the size even for a piece of a series (what the discount is measured from)
      * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null
      */
@@ -117,9 +149,11 @@ final class StatuePrice
         if (! $dims || $dims->max() <= 0) {
             return null;
         }
-        // a trophy is sized by its height (the size the page asks for, figure and base together): its plinth is often wider than
-        // the figure is tall (a ball of 120 mm on a plaque of 134 mm would have jumped a tier, 2 Dec 2026); a bust or a pet by its longest side as ever
-        $size = $this->isTrophy($order->modelFile) && $dims->z > 0 ? $dims->z : $dims->max();
+        // a trophy is sized by the height of its figure alone (the "Výška figury" the customer set, the owner 3 Dec 2026): neither the
+        // plinth's width (a ball of 120 mm on a plaque of 134 mm would have jumped a tier, 2 Dec 2026) nor its height (the 30 mm the
+        // trophies start with) moves it a tier up; a bust, a figure or a pet by its longest side as ever
+        $figure = $this->trophyFigure($order->modelFile);
+        $size = $figure !== null ? $figure * (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1) : $dims->max();
         // above the last tier the computed price applies, never under the last tier's price (a floor)
         $unit = end($tiers)[1];
         foreach ($tiers as [$upTo, $price]) {

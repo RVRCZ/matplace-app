@@ -2179,12 +2179,13 @@ def main(argv):
                 extras = {}
             ped_note = {}
             ped_delta = 0.0     # how much higher the base is than it would be without the customer's say (docs/X.md): the figure keeps its size
+            under = [0.0]       # extras "figure_height" (a trophy, docs/AX.md §9): all that the base adds below the figure; the size asked for is the figure's own height
 
             def fit(mm):
                 # a bust's size is its height (Roman, 24 Nov 2026: "110 = the height of the bust"; on a wide plate the
                 # longest side was the plate and the bust came out 93 mm tall); never wider than 1.8 times the size asked for
                 e = mm.extents.copy()
-                e[2] -= ped_delta                         # the base the customer asked for is added to the figure, not taken from it
+                e[2] -= under[0] if under[0] > 0 else ped_delta      # the base the customer asked for is added to the figure, not taken from it
                 return fit_ext(e)
 
             def fit_ext(e):
@@ -2460,7 +2461,8 @@ def main(argv):
                                 # the height asked for is the height in the finished file: the figure is scaled with its base, by about this
                                 auto_final = {"column": ped_h * 2.2, "plaque": max(ped_h * 2.6, 12.0)}.get("plaque" if trophy_plinth(kind, extras) else kind, ped_h)
                                 e = m.extents.copy()
-                                e[2] += auto_final
+                                if not extras.get("figure_height"):
+                                    e[2] += auto_final
                                 own = dict(extras, ped_h=float(extras["ped_h"]) / fit_ext(e))
                             if extras.get("trophy"):
                                 # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
@@ -2503,6 +2505,8 @@ def main(argv):
                     ped_note.update(stab)
                     if kind not in shaped_kinds and "pedestal_auto" in note and "pedestal_height" in note:
                         ped_delta = float(note["pedestal_height"]) - float(note["pedestal_auto"])
+                        if extras.get("figure_height") and ped is not None:
+                            under[0] = max(0.0, float(m.bounds[0][2]) - float(ped.bounds[0][2]))
                     if ped is None:
                         joined = m
                         break
