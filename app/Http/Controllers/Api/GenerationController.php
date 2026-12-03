@@ -9,6 +9,7 @@ use App\Domain\Generation\PedestalChanger;
 use App\Domain\Generation\QuotaExceeded;
 use App\Domain\Generation\WishReader;
 use App\Domain\Intake\IntakeDesign;
+use App\Domain\Tools\TrophyMaker;
 use App\Engines\Exceptions\EngineException;
 use App\Engines\Vision\VisionDescriber;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use App\Support\Money;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -80,6 +82,9 @@ class GenerationController extends Controller
             'pedestal_name' => ['nullable', 'string', 'max:24'],
             'pedestal_dedication' => ['nullable', 'string', 'max:40'],
             'target_mm' => ['nullable', 'integer', 'min:5', 'max:1000'],
+            // the page that asks, when it changes what is made: the trophy page (docs/AX.md §8) gets a statuette from the words
+            // (TrophyMaker::textPrompt) and, from a photo of a person, its square plinth with the two lines
+            'tool' => ['nullable', 'in:trophy'],
             // what the customer wants changed on the photo (docs/AU.md §9): read by the assistant before anything is stored
             'wish' => ['nullable', 'string', 'max:'.WishReader::MAX],
             // the box must be ticked; a signed-in customer who ticked it before (users.photo_consent_at) needs no tick again, except for a
@@ -160,16 +165,18 @@ class GenerationController extends Controller
                     // a bust that names no base gets the style the bust page starts with (the owner's choice, BustStyles);
                     // a standing figure the plain round base
                     $plain = in_array($data['pedestal'] ?? '', PedestalChanger::TYPES, true) ? $data['pedestal'] : ($data['kind'] === 'bust' ? app(BustStyles::class)->default() : 'round');
+                    // a figure for a trophy: its plinth holds the whole figure and the square one carries the lines too (PedestalChanger::lined)
+                    $trophy = ! $pet && $data['kind'] === 'figure' && ($data['tool'] ?? null) === 'trophy';
                     $req = $service->fromPhoto($stored['front'], $data['kind'], (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user, $pet ? [
                         'type' => $base, 'name' => $data['pedestal_name'] ?? null, 'dedication' => $base === 'plaque' ? ($data['pedestal_dedication'] ?? null) : null,
                     ] : [
                         'type' => $plain,
-                        'name' => in_array($plain, PedestalChanger::NAMED, true) ? ($data['pedestal_name'] ?? null) : null,
-                        'dedication' => in_array($plain, PedestalChanger::DEDICATED, true) ? ($data['pedestal_dedication'] ?? null) : null,
+                        'name' => in_array($plain, PedestalChanger::NAMED, true) || PedestalChanger::lined($plain, $trophy) ? ($data['pedestal_name'] ?? null) : null,
+                        'dedication' => PedestalChanger::lined($plain, $trophy) ? ($data['pedestal_dedication'] ?? null) : null,
                     ], array_diff_key($stored, ['front' => 1]), ($pet ? ['style' => $style, 'roughness' => $style === 'miniature' ? (int) ($data['roughness'] ?? 2) : null, 'name_side' => ($data['name_side'] ?? 'auto') !== 'auto' ? $data['name_side'] : null,
                         // the consent of this request is the one for a person in the figure (what the page showed with the choice)
                         'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
-                        : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight]) + $wish);
+                        : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish);
                 } catch (QuotaExceeded $e) {
                     $disk->delete(array_values($stored));
                     throw $e;
@@ -180,7 +187,9 @@ class GenerationController extends Controller
                 $target = (int) ($data['target_mm'] ?? ($bbox ? max($bbox['x'], $bbox['y'], $bbox['z']) : config('ai.default_target_mm', 80)));
                 $req = $service->fromDescribe($describe, max(5, $target), $request->ip(), $session, $user);
             } else {
-                $req = $service->fromText($data['prompt'], (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user);
+                // the trophy page's "describe the figure": the same text generation, the words led by the trophy statuette
+                $words = ($data['tool'] ?? null) === 'trophy' ? TrophyMaker::textPrompt($data['prompt']) : $data['prompt'];
+                $req = $service->fromText($words, (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user);
             }
         } catch (QuotaExceeded $e) {
             return response()->json(self::quotaAnswer($e, $request), 429);
@@ -288,7 +297,7 @@ class GenerationController extends Controller
     }
 
     /** GET /api/generate/{generation}/source.scad: the script of a technical part, to take away. */
-    public function source(GenerationRequest $generation): \Illuminate\Http\Response
+    public function source(GenerationRequest $generation): Response
     {
         $script = (string) ($generation->description['script'] ?? '');
         abort_unless($generation->type === 'scad' && $script !== '', 404);

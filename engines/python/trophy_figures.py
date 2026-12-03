@@ -1,4 +1,8 @@
 """
+SUPERSEDED (3 Dec 2026, docs/AX.md §8.2): the figures in resources/trophy/ are now detailed models made by the 3D generator and
+scripts/trophy_gallery.py. This file is kept for its preview renderer (preview(), which that script uses) and as the record of round 1;
+running it would overwrite six of the new figures with the old ones built of primitives.
+
 The ready-made figures of the trophy tool (/tools/trophy, docs/AX.md): a ball, a cup, a star, a medal, a bicycle and a runner.
 Made here from primitives (trimesh + manifold3d) because the PC that builds the repo has no OpenSCAD; the STL and the preview
 PNG are committed to resources/trophy/ and the app only reads them. Run once after a change:

@@ -1,6 +1,7 @@
 /**
- * The trophy page (/tools/trophy, docs/AX.md), as a module of the tool page. The window in the viewer takes the figure three ways at once (a photo of a
- * person or an animal, one of our ready-made figures, a model file); the model stands on the stage on its base. Every change of the base, the height or the
+ * The trophy page (/tools/trophy, docs/AX.md), as a module of the tool page. The window in the viewer takes the figure four ways at once (a photo of a
+ * person or an animal, one of our ready-made figures, a model file, a description in words); while the generator makes a figure (photo, words) the viewer
+ * shows the logo of dots with the phase and the percent (particles.ts). The model stands on the stage on its base. Every change of the base, the height or the
  * name makes a new file from the closed figure kept on the server (no new generation) half a second after the visitor stops; the style and the size of a figure
  * from a photo are asked of the generator again only on the visitor's word. Under the tiles: the names of a series (one line one piece, "Jan Novák; Hráč
  * sezóny"), checked for their length at once, and the price – one piece the fixed price of its size, two or more the computed price with the discount against
@@ -14,9 +15,10 @@ import { shrinkPhoto, overLimit } from './photo';
 import { price as money } from '../site/money';
 import { focusCalm } from '../site/sticky';
 import { paintGroups } from './painted';
+import { startParticles, viewerBox, type Particles } from './particles';
 
 interface Cfg {
-    api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; maxPieces: number;
+    api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; textMin: number; textMax: number; maxPieces: number;
     bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
 }
 interface Quote { count: number; total: number; tier_total: number; discount: number; inquiry: boolean; currency: string }
@@ -52,7 +54,7 @@ export function bootTrophy(stage: Stage): void {
     const consent = document.getElementById('trophy-consent') as HTMLInputElement | null;
 
     let file: Info | null = null;            // the model on the stage (a figure on its base; never the coloured twin)
-    let kind: 'photo' | 'figure' | 'file' = 'figure';
+    let kind: 'photo' | 'figure' | 'file' = 'figure';      // a figure from words is a 'file' once made: its style and size need no generator
     let madeWith = { style: 'lowpoly', faces: 1200, size: cfg.def };     // what a figure from a photo was generated with
     let quote: Quote | null = null;
     let plan: Plan | null = null;            // what the server measured of the lines in the font of the models: the width of each, the plaque it needs
@@ -82,8 +84,8 @@ export function bootTrophy(stage: Stage): void {
     // ── what the tiles say ──────────────────────────────────────────────────────────────────────────────────────
     const pet = (): boolean => kind === 'photo' && radio('trophy_subject') === 'pet';
     const options = (): Record<string, string | number> => {
-        const o: Record<string, string | number> = { pedestal: radio('trophy_base') || 'plaque', style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value) };
-        if (Number(heightEl.value) > 0) o.pedestal_h = Number(heightEl.value);
+        // the height always goes with the rest: 0 is the automatic one (no word at all would be the trophy's own 30 mm, TrophyMaker::clean)
+        const o: Record<string, string | number> = { pedestal: radio('trophy_base') || cfg.defBase, style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value), pedestal_h: Math.max(0, Number(heightEl.value) || 0) };
         if (plan && planFor === planKey() && plan.plaque_w > plan.face_mm) o.plaque_w = plan.plaque_w;
         if (nameEl.value.trim() !== '') o.name = nameEl.value.trim();
         if (dedEl.value.trim() !== '') o.dedication = dedEl.value.trim();
@@ -95,17 +97,18 @@ export function bootTrophy(stage: Stage): void {
         $('trophy-height-val').textContent = Number(heightEl.value) > 0 ? `${heightEl.value} mm` : t('trophy.height.auto');
         $('trophy-faces-row').classList.toggle('hidden', radio('trophy_style') !== 'lowpoly');
     };
-    /** The bases of a person and of an animal differ; the plaque with the name is first of both. */
+    /** The bases of a person and of an animal differ: the square plinth is first for a figure, the plaque for an animal; both carry the two lines. */
     const showBases = (): void => {
         const allowed = cfg.bases[pet() ? 'pet' : 'figure'];
         document.querySelectorAll<HTMLElement>('[data-base-for]').forEach((el) => {
             const on = allowed.includes(el.dataset.baseFor ?? '');
             el.classList.toggle('hidden', !on);
             const input = el.querySelector<HTMLInputElement>('input');
-            if (input && !on && input.checked) { const first = document.querySelector<HTMLInputElement>('[data-base-for="plaque"] input'); if (first) first.checked = true; }
+            if (input && !on && input.checked) { const first = document.querySelector<HTMLInputElement>(`[data-base-for="${allowed[0]}"] input`); if (first) first.checked = true; }
         });
-        const plaque = radio('trophy_base') === 'plaque';
-        dedEl.disabled = !plaque; nameEl.disabled = !plaque;
+        // an animal's bases are the generator's own: only its plaque takes both lines here
+        const lined = pet() ? radio('trophy_base') === 'plaque' : cfg.named.includes(radio('trophy_base'));
+        dedEl.disabled = !lined; nameEl.disabled = !lined;
     };
     const stale = (): void => {
         // a figure from a photo is made with its style and size: another one needs the generator again (it counts as a new generation)
@@ -259,6 +262,15 @@ export function bootTrophy(stage: Stage): void {
         } catch { stage.busy(false); say(t('trophy.error.failed')); }
     };
     drop.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((b) => b.addEventListener('click', () => { kind = 'figure'; void makeFrom({ figure: b.dataset.figure }); }));
+    // the search over the figures: by the name as it reads, accents or not ("hokej", "sachy")
+    const plain = (x: string): string => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const findEl = document.getElementById('trophy-figure-find') as HTMLInputElement | null;
+    findEl?.addEventListener('input', () => {
+        const q = plain(findEl.value);
+        let shown = 0;
+        drop.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((el) => { const on = q === '' || plain(el.dataset.name ?? '').includes(q) || (el.dataset.figure ?? '').includes(q); el.classList.toggle('hidden', !on); if (on) shown++; });
+        document.getElementById('trophy-figure-none')?.classList.toggle('hidden', shown > 0);
+    });
     const uploadModel = async (f: File): Promise<void> => {
         say(''); stage.busy(true, t('trophy.upload.working'));
         try { const up = await uploadFile(f); const ready = await stage.untilReady(up, 120); if (ready.status !== 'ready') { stage.busy(false); say(t('trophy.upload.failed')); return; } kind = 'file'; await makeFrom({ file: ready.uuid }); } catch (e) { stage.busy(false); say((e as Error).message || t('trophy.upload.failed')); }
@@ -266,15 +278,49 @@ export function bootTrophy(stage: Stage): void {
     $('trophy-file-pick').addEventListener('click', () => $('trophy-file').click());
     $('trophy-file').addEventListener('change', () => { const f = ($('trophy-file') as HTMLInputElement).files?.[0]; if (f) void uploadModel(f); });
 
+    // ── the generator at work (a photo, a description): the logo of dots over the viewer with the phase and the percent ──
+    let dots: Particles | null = null;
+    /** The dots come (once) and say what is going on; the window of the ways is under them and comes back if the work fails. */
+    const showWork = (text: string, percent = 0): void => {
+        const box = viewerBox();
+        if (box && !dots) { dots = startParticles(box); stage.revealStage(); }
+        if (dots) dots.say(text, percent); else stage.busy(true, text);
+    };
+    /** The work failed: the dots scatter, the window is back and says why. */
+    const failWork = (text: string, loud = false): void => {
+        void dots?.fail(); dots = null; stage.busy(false);
+        say(text);
+        // with a model already on the stage the window (and its line) is gone: the reason goes over the viewer
+        if (loud || !!file) stage.error(text);
+    };
+    /** Waits for a generation to end, telling its percent; null when it did not end with a model. */
+    const follow = async (first: Generation, text: string): Promise<Generation | null> => {
+        let g: Generation | null = first;
+        while (g && g.status !== 'done' && g.status !== 'failed') {
+            const now: Generation = g;
+            showWork(text, Math.max(5, Math.round(now.progress ?? 0)));
+            await new Promise((r) => setTimeout(r, 2000));
+            const next: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
+            g = next?.ok ? next.body.generation : null;
+        }
+        return g && g.status === 'done' && g.file ? g : null;
+    };
+    /** The model is here: it is drawn under the dots, which fade only when it stands on the stage. */
+    const endWork = async (shown: boolean): Promise<void> => {
+        if (shown) { dots?.say(t('trophy.done'), 100); await dots?.finish(); } else void dots?.fail();
+        dots = null;
+    };
+
     // the photo: a person or an animal, made into a figure by the generator of the figure page
     let photoFile: File | null = null;
     const generate = async (f: File): Promise<void> => {
-        busyPhoto = true; say(''); stage.busy(true, t('trophy.photo.working')); stage.revealStage();
+        busyPhoto = true; say(''); stage.error(null); showWork(t('trophy.photo.working')); updateDescribe();
         try {
             const small = await shrinkPhoto(f);
-            if (overLimit(small, cfg.maxMb)) { say(t('photo.too_big')); return; }
+            if (overLimit(small, cfg.maxMb)) { failWork(t('photo.too_big')); return; }
             const o = options();
             const data = new FormData();
+            data.set('tool', 'trophy');
             data.set('image', small); data.set('kind', radio('trophy_subject') || 'figure'); data.set('pedestal', String(o.pedestal)); data.set('target_mm', String(o.target_mm)); data.set('style', pet() ? (o.style === 'lowpoly' ? 'lowpoly' : 'realistic') : String(o.style));
             if (o.style === 'lowpoly') data.set('faces', String(o.faces));
             if (o.pedestal_h) data.set('pedestal_h', String(o.pedestal_h));
@@ -283,23 +329,49 @@ export function bootTrophy(stage: Stage): void {
             if (consent?.checked || drop.querySelector('[data-consent-row]:not(.hidden)')) data.set('consent', '1');
             const res = await post(cfg.generate, data);
             const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string };
-            if (res.status === 429) { say(b.message ?? t('figure.limit.tomorrow')); stage.error(b.message ?? t('figure.limit.tomorrow')); return; }
-            if (res.status === 422 && b.error === 'photo_rejected') { say(t('trophy.photo.rejected')); return; }
-            if (!res.ok || !b.generation) { say(b.message ?? t('trophy.photo.failed')); return; }
-            let g: Generation | null = b.generation;
-            while (g && g.status !== 'done' && g.status !== 'failed') {
-                const now: Generation = g;
-                stage.busy(true, `${t('trophy.photo.working')} ${Math.max(5, Math.round(now.progress ?? 0))} %`);
-                await new Promise((r) => setTimeout(r, 2000));
-                const next: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
-                g = next?.ok ? next.body.generation : null;
-            }
-            if (!g || g.status !== 'done' || !g.file) { say(t('trophy.photo.failed')); return; }
+            if (res.status === 429) { failWork(b.message ?? t('figure.limit.tomorrow'), true); return; }
+            if (res.status === 422 && b.error === 'photo_rejected') { failWork(t('trophy.photo.rejected')); return; }
+            if (!res.ok || !b.generation) { failWork(b.message ?? t('trophy.photo.failed')); return; }
+            const g = await follow(b.generation, t('trophy.photo.working'));
+            if (!g?.file) { failWork(t('trophy.photo.failed')); return; }
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
-            await useFile(g.file);
-        } catch { say(t('trophy.photo.failed')); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); }
+            const shown = await useFile(g.file);
+            await endWork(shown);
+        } catch { failWork(t('trophy.photo.failed')); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); updateDescribe(); }
     };
+
+    // the description: the generator makes a statuette from the words (the server leads them with "a trophy statuette"), then it gets its
+    // base like a model of the visitor's own, so the style, the size, the base and the lines need no generator afterwards
+    const describeEl = document.getElementById('trophy-describe') as HTMLTextAreaElement | null;
+    const describeGo = document.getElementById('trophy-describe-go') as HTMLButtonElement | null;
+    const words = (): string => (describeEl?.value ?? '').trim().replace(/\s+/g, ' ');
+    function updateDescribe(): void { if (describeGo) describeGo.disabled = busyPhoto || words().length < cfg.textMin; }
+    const describe = async (): Promise<void> => {
+        const text = words();
+        if (text.length < cfg.textMin || text.length > cfg.textMax) { say(t('trophy.describe.need', { min: cfg.textMin, max: cfg.textMax })); return; }
+        if (busyPhoto) return;
+        busyPhoto = true; say(''); stage.error(null); showWork(t('trophy.describe.working')); updateDescribe(); updatePhoto();
+        try {
+            const res = await post(cfg.generate, JSON.stringify({ prompt: text, tool: 'trophy', target_mm: Number(sizeEl.value) }), true);
+            const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string };
+            if (res.status === 429) { failWork(b.message ?? t('figure.limit.tomorrow'), true); return; }
+            if (!res.ok || !b.generation) { failWork(b.message ?? t('trophy.describe.failed')); return; }
+            const g = await follow(b.generation, t('trophy.describe.working'));
+            if (!g) { failWork(t('trophy.describe.failed')); return; }
+            showWork(t('trophy.making'), 100);
+            const made = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), generation: g.token }), true);
+            const m = await made.json().catch(() => ({})) as { file?: FileInfo; message?: string };
+            if (!made.ok || !m.file) { failWork(m.message ?? t('trophy.describe.failed')); return; }
+            kind = 'file';
+            const shown = await useFile(m.file);
+            await endWork(shown);
+        } catch { failWork(t('trophy.describe.failed')); } finally { busyPhoto = false; stage.busy(false); updateDescribe(); updatePhoto(); }
+    };
+    describeEl?.addEventListener('input', () => { say(''); updateDescribe(); });
+    describeEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void describe(); } });
+    describeGo?.addEventListener('click', () => { void describe(); });
+    updateDescribe();
     let updatePhoto = (): void => undefined;
     if (photoInput && photoGo && consent) {
         const input = photoInput; const go = photoGo; const box = consent;

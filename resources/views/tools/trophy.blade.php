@@ -6,6 +6,7 @@
     $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
         'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'trophy.go.price', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
+        'trophy.describe.working', 'trophy.describe.failed', 'trophy.describe.need', 'trophy.done',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
@@ -22,7 +23,8 @@
     window.MP_ROUTES = { home: @json(route('home')), uploads: @json(route('api.uploads.store')), files: @json(url('/api/files')) };
     window.MP_TROPHY = { api: @json(url('/api/trophy')), generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')),
         maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
-        def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
+        def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, defBase: @json(\App\Domain\Tools\TrophyMaker::DEFAULT_TYPE), defHeight: {{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }},
+        named: @json(\App\Domain\Tools\TrophyMaker::NAMED), textMin: {{ \App\Domain\Tools\TrophyMaker::TEXT_MIN }}, textMax: {{ \App\Domain\Tools\TrophyMaker::TEXT_MAX }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
         go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
 </script>
 @endpush
@@ -58,13 +60,14 @@
         <legend class="text-sm font-semibold text-ink">{{ __('trophy.base') }}</legend>
         <div id="trophy-bases" class="mt-1 grid grid-cols-3 gap-2" role="radiogroup">
             @foreach($bases['figure'] as $k)
-                <label class="{{ $choice }} p-2 text-xs" data-base-for="{{ $k }}"><input type="radio" name="trophy_base" value="{{ $k }}" @checked($k === 'plaque') class="sr-only"><div class="font-medium">{{ __('trophy.base.'.$k) }}</div></label>
+                <label class="{{ $choice }} p-2 text-xs" data-base-for="{{ $k }}"><input type="radio" name="trophy_base" value="{{ $k }}" @checked($k === \App\Domain\Tools\TrophyMaker::DEFAULT_TYPE) class="sr-only"><div class="font-medium">{{ __('trophy.base.'.$k) }}</div></label>
             @endforeach
             <label class="{{ $choice }} hidden p-2 text-xs" data-base-for="oval"><input type="radio" name="trophy_base" value="oval" class="sr-only"><div class="font-medium">{{ __('trophy.base.oval') }}</div></label>
         </div>
     </fieldset>
-    <label class="lbl">{{ __('trophy.height') }} <span id="trophy-height-val" class="num font-normal text-muted">{{ __('trophy.height.auto') }}</span>
-        <input id="trophy-height" type="range" min="0" max="40" step="1" value="0" class="mt-1 w-full accent-ink" aria-describedby="trophy-height-note">
+    {{-- 0 = the automatic height; a trophy starts at 30 mm (the owner, 3 Dec 2026) --}}
+    <label class="lbl">{{ __('trophy.height') }} <span id="trophy-height-val" class="num font-normal text-muted">{{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }} mm</span>
+        <input id="trophy-height" type="range" min="0" max="40" step="1" value="{{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }}" class="mt-1 w-full accent-ink" aria-describedby="trophy-height-note">
     </label>
     <p id="trophy-height-note" class="text-xs text-muted">{{ __('trophy.height.note') }}</p>
 </x-tool-section>

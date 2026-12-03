@@ -1,4 +1,4 @@
-# AX: Trophy (`/tools/trophy`), round 1 (2 Dec 2026)
+# AX: Trophy (`/tools/trophy`), round 1 (2 Dec 2026) and round 2 (3 Dec 2026, §8)
 
 A figure on a base with a name plate, alone or as a series with names. Brief: `docs/prompts/trofej.md` (owner), `docs/prompts/trofej-kolo1.md` (build).
 No new engine: it assembles the figure generator (photo), the pedestal and stability (docs/X.md, docs/AF.md §10), the faceted style and the automatic colours
@@ -15,7 +15,7 @@ For a figure from a photo, style and size are made with the generator again only
 
 Colours: only the automatic ones (gold figure, black base, gold name). `ModelPainter::auto` has no per-file palette choice, so the colour tile is a note, not a picker. Not built: name side for a figure from a photo that is a person (animals keep the generator's `name_side` default), wrapping of a long name onto two lines.
 
-## 2. Ready-made figures
+## 2. Ready-made figures (round 1; superseded by §8.2)
 
 `engines/python/trophy_figures.py` (trimesh + manifold3d; no OpenSCAD on the PC) makes `resources/trophy/{ball,cup,star,medal,bicycle,runner}.stl` + `.png`; `App\Domain\Tools\TrophyGallery` lists them. All are ~100 mm tall, one watertight
 body on a flat bottom at z = 0, under 1 MB. The runner is built of round limbs (radius 4-6 mm, a chest of 17 mm, a flat foot), the bicycle of tyres (7 mm), tubes of 5-6 mm and spokes of 3.4 mm: nothing is a wire. Run the script again after a change.
@@ -60,3 +60,35 @@ Stepped plinth, column variants, two-colour marble, a club logo as a relief on t
 
 `tests/Feature/TrophyTest.php`: the page in three languages without bare keys; the six figures closed, one body, on z = 0; a ball becomes a gold/black/gold trophy without the generator; the customer's model goes to an order; 1 piece = the fixed price (= the order); 3 pieces = the computed price and
 `discount = fixed x 3 - computed` (= the order); no discount -> inquiry, no order, a mail; 3 names from one generation (one `GenerationRequest`, three pieces, three orders, the daily limit counted once); the text fit by real widths; a too-wide line and 51 pieces are refused.
+
+## 8. Round 2 (3 Dec 2026)
+
+The owner: "trophy bases are mostly square and 30 mm high by default; the ready-made trophies must be more elaborate, generate them with Tripo or Meshy; add a text field to generate from words and an animation while generating", then "about twenty figures for more sports".
+
+### 8.1 The square base, 30 mm
+
+* `TrophyMaker::TYPES` starts with `square` (`DEFAULT_TYPE`), the page ticks it and lists it first; `DEFAULT_PEDESTAL_MM = 30`. `TrophyMaker::clean`: **no** `pedestal_h` in the options = 30 mm; `pedestal_h` 0 or null = the automatic height (the slider at its far left, "automaticky"; the page now always sends the value). A trophy made earlier keeps what it was made with (its state has the key).
+* Under a trophy (`extras.trophy`) the square base is a **plinth like the plaque** (`mesh_tool.trophy_plinth`, the plaque's own branch of `pedestal_mesh`: foot, cap, the name and the second line raised on the front of the waist, `plaque_w`, the text fit of §3), only with the same side all round (the wider of the two the plaque would have). `TrophyMaker::NAMED = [square, plaque, round]`; a plinth with lines is at least 8 mm high. Without `trophy` the square base is the low stepped one it always was (figure and bust pages untouched).
+* The **round base** of a trophy carries both lines too (the owner, 3 Dec 2026, later the same day): a turned cylinder with the plinth's foot and cap, the lines raised 1.2 mm on its waist and **truly wrapped** round the front (`Manifold.warp`, not a flat plate) over the arc that reads from the front (`ROUND_ARC_DEG` = 120 degrees). The same fit check by the real width of the text: the arc is as long as the lettering of a face `plaque_w` wide (`R >= 0.86 x plaque_w / arc`), so `TrophySeries::plan` holds unchanged (4 mm capitals when the cylinder can grow, down to 3 mm at the widest, 53 mm of radius, then refused). The colours: `bent_name_outline` + `face_parts` find the wrapped letters triangle by triangle (unrolled round the axis), so the base is black and the lines gold like on the square one. `text_wrapped` in the report and in `tool_params`.
+* A person from a photo made on this page: the page sends `tool=trophy` with the photo, the generation keeps `description.trophy`, `GenerateModel` and `PedestalChanger::change` pass `trophy` to the engine and take both lines for the square and the round base (`PedestalChanger::lined`). An animal keeps its own bases (plaque first).
+* **A whole statuette stands on its own bottom** (`extras.seat = "bottom"`, `mesh_tool.bottom_seat`, sent by `TrophyMaker` for a ready-made figure, a model of the customer's own and a figure from words). Before, the seat of a generated chest (`seat_of`: the level where the section reaches half of its widest in the lowest 35 %) was used for these too and sank a ball by a fifth and a runner to the knees into the base. Now the base starts at the lowest plane (it reaches 2 % of the size into the figure to join), is centred under the whole figure, and the height asked for is the height made (30.0 mm, before 32-36). The stability rule and "the plinth reaches 25 % beyond the figure" are as they were.
+
+### 8.2 Ready-made figures: generated once
+
+`scripts/trophy_gallery.py` (`generate`, `build`, `check`, `sheet`; the head of the file is the manual). `generate` sends the text-to-model request the app itself sends (`TripoGenerator::fromText`: geometry only, detailed; 30 credits a figure; the key is read from `.env`) and keeps the raw GLB in `storage/app/trophy_gallery/` (not in git). `build` runs it through the app's own mesh pipeline: `mesh_tool.py normalize` (clean, solid: one closed body, mm, Z up), three quarter turns (Tripo's models look to +X, the front of ours is -Y), the lowest 2 % cut flat, the thinnest carrying place measured at 80 mm of height (`pet_kind.thinnest`) and, under 2.5 mm, the figure grown (`pet_kind.thicken`), thinned to 60 000 triangles by `decimate_tool.py` (deviation p99 about 0.01-0.03 mm), set 100 mm high on z = 0, and the gold 300 px picture drawn by the renderer of round 1. `engines/python/trophy_figures.py` (the figures of primitives) is superseded and kept for that renderer.
+
+Made on 3 Dec 2026: 24 figures from 27 generator tasks (one each; tennis and pool two: a racket of thin strings, a rack lying flat; one more for the bicycle alone of the first six, replaced by the cyclist). Grown for the 2.5 mm rule: cup, medal, hockey, hockey_goalie (`--grow 0.7`), golf (`--grow 0.4`), minigolf, floorball, cyclist, skier, fishing. `python scripts/trophy_gallery.py check` prints the state of every file.
+
+`TrophyGallery::KEYS` is the list (cup, star, medal, ball and the sports); a key whose files are missing is not offered; `ALIASES` keeps `bicycle` (round 1) working as `cyclist`. The prompts ask for an award statuette in one solid piece, thick parts, no base; the generator still gives a cup, a star, a medal and a ball a small foot of their own, which stands on our base. The window lists the figures in a grid that scrolls on its own, with a search field (by the name, accents or not).
+
+### 8.3 The figure described in words
+
+The fourth way of the window ("Popište figuru", 3-200 characters): `POST api/generate {prompt, tool: "trophy", target_mm}` is the ordinary text generation (`GenerationService::fromText`: the daily free limits, their answers, the reuse of the same words) with the words led by `TrophyMaker::TEXT_PREFIX` (`textPrompt`). When it is done the page asks `POST api/trophy/make {generation: token, …options}`: `TrophyMaker::fromGeneration` puts the base under the generated model like under a model of the customer's own (`tool_params.trophy.figure = text`, `generation = token`); the trophy belongs to the asking visitor whoever the (shared) generated file belongs to. From then on it is a made trophy: style (faceted too), size, base, lines, series and price need no generator.
+
+### 8.4 The animation
+
+While the generator works (a photo or words) the viewer shows the logo of dots (`particles.ts`, as on the figure and part pages) with the phase and the percent of the generation; the model is drawn under the dots and they fade when it stands there. On a failure the dots scatter (`fail()`), the window of the ways comes back with the reason in its line (over the viewer when a model is already on the stage).
+
+### 8.5 Tests (added to `tests/Feature/TrophyTest.php`)
+
+The defaults in `TrophyMaker::clean` and in the page (square ticked and first, the slider at 30, 0 reachable); a cup on the default base: square, 30 mm, both lines, a quarter beyond the figure, closed, three colours, the automatic height still there; every key of the gallery has its STL and picture, is closed, one body, on z = 0, 100 mm, at most 150 000 triangles; the old key `bicycle`; a hockey player on the round base: 30 mm, both lines wrapped, one closed body, the letters a colour part of their own; words -> a text generation with the prefix -> a faceted trophy of the asking visitor, the daily limit (429) and the length; a person from a photo with `tool=trophy` on the square plinth with both lines.

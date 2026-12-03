@@ -5,9 +5,9 @@
         "Trofeo"
     ],
     "tools.trophy.hint": [
-        "Figura z fotky, hotová figura (míč, pohár, kolo, běžec…) nebo váš model na podstavci s cedulkou a jménem. Hranatá, zlatá na černém. Najednou i série se jmény.",
-        "A figure from a photo, a ready-made figure (ball, cup, bicycle, runner…) or your own model on a base with a name plate. Faceted, gold on black. A series with names in one go.",
-        "Una figura a partir de una foto, una figura lista (balón, copa, bicicleta, corredor…) o tu propio modelo sobre una base con placa y nombre. Facetada, dorada sobre negro. También series con nombres de una vez."
+        "Figura z fotky, hotová figura (míč, pohár, hokejista, běžec…) nebo váš model na podstavci s cedulkou a jménem. Hranatá, zlatá na černém. Najednou i série se jmény.",
+        "A figure from a photo, a ready-made figure (ball, cup, hockey player, runner…) or your own model on a base with a name plate. Faceted, gold on black. A series with names in one go.",
+        "Una figura a partir de una foto, una figura lista (balón, copa, jugador de hockey, corredor…) o tu propio modelo sobre una base con placa y nombre. Facetada, dorada sobre negro. También series con nombres de una vez."
     ],
     "tools.trophy.action": [
         "Vytvořit trofej",
@@ -30,9 +30,9 @@
         "De qué será el trofeo"
     ],
     "trophy.window.hint": [
-        "Tři cesty vedle sebe, vyberte jednu.",
-        "Three ways side by side, pick one.",
-        "Tres caminos lado a lado, elige uno."
+        "Čtyři cesty, vyberte jednu.",
+        "Four ways, pick one.",
+        "Cuatro caminos, elige uno."
     ],
     "trophy.way.photo": [
         "Fotka",
@@ -65,9 +65,9 @@
         "Figura lista"
     ],
     "trophy.way.figure.hint": [
-        "Naše modely, bez čekání a bez generování.",
-        "Our own models, no waiting and no generating.",
-        "Nuestros modelos, sin esperas y sin generar."
+        "Naše propracované modely, bez čekání.",
+        "Our own detailed models, no waiting.",
+        "Nuestros modelos detallados, sin esperas."
     ],
     "trophy.way.file": [
         "Vlastní model",
@@ -108,11 +108,6 @@
         "Medaile",
         "Medal",
         "Medalla"
-    ],
-    "trophy.figure.bicycle": [
-        "Jízdní kolo",
-        "Bicycle",
-        "Bicicleta"
     ],
     "trophy.figure.runner": [
         "Běžec",
@@ -245,14 +240,14 @@
         "Peana con placa"
     ],
     "trophy.base.round": [
-        "Kulatý",
-        "Round",
-        "Redonda"
+        "Kulatý s nápisem",
+        "Round with inscription",
+        "Redonda con inscripción"
     ],
     "trophy.base.square": [
-        "Hranatý",
-        "Square",
-        "Cuadrada"
+        "Hranatý s nápisem",
+        "Square with inscription",
+        "Cuadrada con inscripción"
     ],
     "trophy.base.hexagon": [
         "Šestihran",
@@ -285,9 +280,9 @@
         "automática"
     ],
     "trophy.height.note": [
-        "Nižší podstavec vypadá lehčeji, vyšší stojí pevněji. Při nízkém podstavci hlídáme, aby figura nespadla.",
-        "A lower base looks lighter, a higher one stands firmer. With a low base we make sure the figure does not tip.",
-        "Una base baja se ve más ligera, una alta se sostiene mejor. Con una base baja cuidamos que la figura no se caiga."
+        "Trofej začíná na podstavci 30 mm; posuvník úplně vlevo je automatická výška. Při nízkém podstavci hlídáme, aby figura nespadla.",
+        "A trophy starts on a 30 mm base; the slider at the far left is the automatic height. With a low base we make sure the figure does not tip.",
+        "El trofeo empieza con una base de 30 mm; el control del todo a la izquierda es la altura automática. Con una base baja cuidamos que la figura no se caiga."
     ],
     "trophy.text.name": [
         "Nápis, první řádek",
@@ -508,5 +503,150 @@
         "Materiál a počet kusů: počet kusů zadejte v části Série se jmény.",
         "Material and number of pieces: set the number of pieces in the Series with names section.",
         "Material y cantidad: indica la cantidad de piezas en la sección Serie con nombres."
+    ],
+    "trophy.way.describe": [
+        "Popište figuru",
+        "Describe the figure",
+        "Describe la figura"
+    ],
+    "trophy.way.describe.hint": [
+        "Napište, co má na trofeji stát. Model vytvoříme za 2 až 4 minuty.",
+        "Write what is to stand on the trophy. We make the model in 2 to 4 minutes.",
+        "Escribe qué debe ir sobre el trofeo. Creamos el modelo en 2 a 4 minutos."
+    ],
+    "trophy.describe.ph": [
+        "např. šachový kůň, rybář s kaprem",
+        "e.g. a chess knight, an angler with a carp",
+        "p. ej. un caballo de ajedrez, un pescador"
+    ],
+    "trophy.describe.go": [
+        "Vytvořit podle popisu",
+        "Make from the description",
+        "Crear según la descripción"
+    ],
+    "trophy.describe.working": [
+        "Vytvářím figuru podle popisu…",
+        "Making the figure from the description…",
+        "Creando la figura según la descripción…"
+    ],
+    "trophy.describe.failed": [
+        "Figuru se nepodařilo vytvořit. Zkuste ji popsat jinak.",
+        "The figure could not be made. Try describing it another way.",
+        "No se pudo crear la figura. Prueba a describirla de otra forma."
+    ],
+    "trophy.describe.need": [
+        "Popište figuru, stačí pár slov (:min až :max znaků).",
+        "Describe the figure, a few words are enough (:min to :max characters).",
+        "Describe la figura, bastan unas palabras (de :min a :max caracteres)."
+    ],
+    "trophy.done": [
+        "Hotovo, trofej je v náhledu.",
+        "Done, the trophy is in the preview.",
+        "Listo, el trofeo está en la vista previa."
+    ],
+    "trophy.figure.football": [
+        "Fotbalista",
+        "Footballer",
+        "Futbolista"
+    ],
+    "trophy.figure.hockey": [
+        "Hokejista",
+        "Hockey player",
+        "Jugador de hockey"
+    ],
+    "trophy.figure.hockey_goalie": [
+        "Hokejový brankář",
+        "Hockey goalie",
+        "Portero de hockey"
+    ],
+    "trophy.figure.golf": [
+        "Golfista",
+        "Golfer",
+        "Golfista"
+    ],
+    "trophy.figure.minigolf": [
+        "Minigolf",
+        "Minigolf",
+        "Minigolf"
+    ],
+    "trophy.figure.tennis": [
+        "Tenista",
+        "Tennis player",
+        "Tenista"
+    ],
+    "trophy.figure.floorball": [
+        "Florbalista",
+        "Floorball player",
+        "Jugador de floorball"
+    ],
+    "trophy.figure.basketball": [
+        "Basketbalista",
+        "Basketball player",
+        "Baloncestista"
+    ],
+    "trophy.figure.volleyball": [
+        "Volejbalista",
+        "Volleyball player",
+        "Voleibolista"
+    ],
+    "trophy.figure.handball": [
+        "Házenkář",
+        "Handball player",
+        "Balonmanista"
+    ],
+    "trophy.figure.cyclist": [
+        "Cyklista",
+        "Cyclist",
+        "Ciclista"
+    ],
+    "trophy.figure.swimmer": [
+        "Plavec",
+        "Swimmer",
+        "Nadador"
+    ],
+    "trophy.figure.skier": [
+        "Lyžař",
+        "Skier",
+        "Esquiador"
+    ],
+    "trophy.figure.table_tennis": [
+        "Stolní tenis",
+        "Table tennis",
+        "Tenis de mesa"
+    ],
+    "trophy.figure.darts": [
+        "Šipky",
+        "Darts",
+        "Dardos"
+    ],
+    "trophy.figure.chess": [
+        "Šachy",
+        "Chess",
+        "Ajedrez"
+    ],
+    "trophy.figure.fishing": [
+        "Rybář",
+        "Angler",
+        "Pescador"
+    ],
+    "trophy.figure.find": [
+        "Hledat figuru…",
+        "Find a figure…",
+        "Buscar una figura…"
+    ],
+    "trophy.figure.none": [
+        "Takovou figuru nemáme. Zkuste ji popsat slovy.",
+        "We have no such figure. Try describing it in words.",
+        "No tenemos esa figura. Prueba a describirla con palabras."
+    ],
+    "trophy.figure.bowling": [
+        "Kuželky",
+        "Ninepin bowling",
+        "Bolos"
+    ],
+    "trophy.figure.pool": [
+        "Kulečník / pool",
+        "Pool",
+        "Billar"
     ]
 }

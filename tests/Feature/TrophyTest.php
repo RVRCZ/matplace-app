@@ -6,6 +6,7 @@ use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\TrophyGallery;
+use App\Domain\Tools\TrophyMaker;
 use App\Domain\Tools\TrophySeries;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Repair\PythonTool;
@@ -75,10 +76,10 @@ final class TrophyTest extends TestCase
         return $this->actingAs($this->user);
     }
 
-    /** A trophy of a ready-made figure with a named plaque (the realistic default: 120 mm tall in all, base included). */
+    /** A trophy of a ready-made figure with a named plaque of the automatic height (120 mm tall in all, base included: a realistic size). */
     private function ball(array $more = [], string $figure = 'ball'): ModelFile
     {
-        $r = $this->act()->postJson('/api/trophy/make', ['figure' => $figure, 'pedestal' => 'plaque', 'name' => 'Hráč sezóny', 'target_mm' => 120] + $more);
+        $r = $this->act()->postJson('/api/trophy/make', $more + ['figure' => $figure, 'pedestal' => 'plaque', 'pedestal_h' => 0, 'name' => 'Hráč sezóny', 'target_mm' => 120]);
         $this->assertSame(201, $r->status(), $r->getContent());
         $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
         $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
@@ -126,6 +127,7 @@ final class TrophyTest extends TestCase
             app()->setLocale($lang);
             $page = $this->get($path)->assertOk()->assertSee(__('tools.trophy.title'))->assertSee(__('trophy.lead'))->assertSee('data-module="trophy"', false)->assertSee('window.MP_TROPHY', false)
                 ->assertSee('window.MP_ROUTES', false)->assertSee('trophy-drop', false)->assertSee(__('trophy.way.photo'))->assertSee(__('trophy.way.figure'))->assertSee(__('trophy.way.file'))
+                ->assertSee(__('trophy.way.describe'))->assertSee(__('trophy.describe.go'))->assertSee('id="trophy-describe"', false)->assertSee('id="trophy-figure-find"', false)
                 ->assertSee(__('trophy.series.label'))->assertSee(__('trophy.section.base'))->assertSee('trophy-price-amount', false)->assertSee('data-bar-price', false);
             foreach (TrophyGallery::keys() as $key) {
                 $page->assertSee(__('trophy.figure.'.$key))->assertSee('/tools/trophy/figure/'.$key.'.png', false);
@@ -142,18 +144,58 @@ final class TrophyTest extends TestCase
         $this->assertSame(['figure', 'pet', 'sign'], config('landing.next.trophy.related'));
         $this->get('/tools/trophy/figure/ball.png')->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get('/tools/trophy/figure/nope.png')->assertNotFound();
+        // a figure with an underscore in its key, and the old name of the cyclist
+        $this->get('/tools/trophy/figure/table_tennis.png')->assertOk();
+        $this->get('/tools/trophy/figure/bicycle.png')->assertOk();
+    }
+
+    /** Round 2 (the owner, 3 Dec 2026): most trophies stand on a square base 30 mm high; the page and the maker start there. */
+    public function test_the_page_and_the_maker_start_with_a_square_base_thirty_millimetres_high(): void
+    {
+        $this->assertSame('square', TrophyMaker::TYPES[0]);
+        $this->assertSame('square', TrophyMaker::DEFAULT_TYPE);
+        $clean = TrophyMaker::clean(['target_mm' => 120]);
+        $this->assertSame('square', $clean['pedestal']);
+        $this->assertEqualsWithDelta(30.0, (float) $clean['pedestal_h'], 0.01);
+        // the slider at "auto" (0) and a trophy made so (nothing stored) keep the automatic height; a number is the number
+        $this->assertNull(TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => 0])['pedestal_h']);
+        $this->assertNull(TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => null])['pedestal_h']);
+        $this->assertEqualsWithDelta(18.0, (float) TrophyMaker::clean(['target_mm' => 120, 'pedestal_h' => 18])['pedestal_h'], 0.01);
+        // both lines belong to the square and the round base as they do to the plaque, to no other
+        $lines = ['name' => 'Jan Novák', 'dedication' => 'Hráč sezóny'];
+        $this->assertSame('Hráč sezóny', TrophyMaker::clean($lines + ['pedestal' => 'round'])['dedication']);
+        $this->assertEqualsWithDelta(30.0, (float) TrophyMaker::clean(['pedestal' => 'round'])['pedestal_h'], 0.01);
+        $this->assertSame('Jan Novák', TrophyMaker::clean($lines)['name']);
+        $this->assertSame('Hráč sezóny', TrophyMaker::clean($lines + ['pedestal' => 'plaque'])['dedication']);
+        $this->assertSame('', TrophyMaker::clean($lines + ['pedestal' => 'hexagon'])['name']);
+
+        $html = $this->get('/tools/trophy')->assertOk()->getContent();
+        $this->assertStringContainsString('defBase: "square"', $html);
+        $this->assertStringContainsString('defHeight: 30', $html);
+        $this->assertMatchesRegularExpression('/name="trophy_base" value="square"\s+checked/', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="trophy_base" value="plaque"\s+checked/', $html);
+        // the square tile is the first of the bases
+        $this->assertLessThan(strpos($html, 'data-base-for="plaque"'), strpos($html, 'data-base-for="square"'));
+        $this->assertMatchesRegularExpression('/id="trophy-height"[^>]*value="30"/', $html);
+        $this->assertMatchesRegularExpression('/id="trophy-height"[^>]*min="0"/', $html, 'the automatic height stays reachable');
     }
 
     public function test_the_ready_made_figures_are_closed_one_body_and_stand_on_the_bed(): void
     {
         $this->python();
         $check = app(MeshRepair::class);
-        $this->assertCount(6, TrophyGallery::keys());
+        // round 2: about twenty generated statuettes (scripts/trophy_gallery.py); every key of the list has its files
+        $this->assertSame(TrophyGallery::KEYS, TrophyGallery::keys(), 'every listed figure has its STL and its picture');
+        $this->assertGreaterThanOrEqual(20, count(TrophyGallery::keys()));
+        $this->assertSame('cyclist', TrophyGallery::resolve('bicycle'), 'the old name of the cyclist still works');
         foreach (TrophyGallery::keys() as $key) {
             $stl = TrophyGallery::stlPath($key);
             $this->assertNotNull($stl, $key);
             $this->assertFileExists((string) TrophyGallery::previewPath($key));
-            $this->assertLessThan(1_000_000, filesize($stl), $key.' stays under about 1 MB');
+            $this->assertSame([300, 300], array_slice((array) getimagesize((string) TrophyGallery::previewPath($key)), 0, 2), $key.' has the picture of the tile');
+            $triangles = unpack('V', (string) file_get_contents($stl, false, null, 80, 4))[1];
+            $this->assertLessThanOrEqual(150_000, $triangles, $key.' has at most 150 000 triangles');
+            $this->assertGreaterThan(20_000, $triangles, $key.' is a detailed model, not one of primitives');
             $report = $check->check($stl);
             $this->assertTrue($report->watertight, $key);
             $this->assertSame(1, $report->shells, $key.' is one body');
@@ -174,6 +216,7 @@ final class TrophyTest extends TestCase
         $this->assertSame('trophy', $file->origin_ref);
         $this->assertSame('ball', $file->tool_params['trophy']['figure']);
         $this->assertSame('plaque', $file->tool_params['pedestal']);
+        $this->assertNull($file->tool_params['pedestal_h'], 'the automatic height was asked for');
         $this->assertSame('Hráč sezóny', $file->tool_params['name']);
         // 120 mm in all (the figure and its base): a realistic size, far from a 20 mm cube
         $this->assertEqualsWithDelta(120.0, $file->bbox['z'], 3.0);
@@ -213,7 +256,7 @@ final class TrophyTest extends TestCase
         $this->python();
         MeshFixtures::pawedCylinderStl($this->dir.'/own.stl', 0.0, 60, 30.0);
         $uuid = $this->act()->postJson('/api/uploads', ['file' => new UploadedFile($this->dir.'/own.stl', 'own.stl', null, null, true)])->assertCreated()->json('file.uuid');
-        $r = $this->act()->postJson('/api/trophy/make', ['file' => $uuid, 'pedestal' => 'round', 'target_mm' => 150])->assertCreated();
+        $r = $this->act()->postJson('/api/trophy/make', ['file' => $uuid, 'pedestal' => 'round', 'pedestal_h' => 0, 'target_mm' => 150])->assertCreated();
         $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
         $this->assertTrue($file->refresh()->isReady());
         $this->assertSame('upload', $file->tool_params['trophy']['figure']);
@@ -240,6 +283,141 @@ final class TrophyTest extends TestCase
         $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
     }
 
+    /** Round 2: the square base is a plinth too. With no word about the base a trophy stands on it, 30 mm high, and carries the name and the second line. */
+    public function test_a_trophy_on_the_default_square_base_is_thirty_millimetres_high_and_carries_both_lines(): void
+    {
+        $this->python();
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'cup', 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny 2026', 'style' => 'smooth', 'target_mm' => 150]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+        $p = (array) $file->tool_params;
+        $this->assertSame('square', $p['pedestal']);
+        $this->assertSame('Jan Novák', $p['name']);
+        $this->assertSame('Hráč sezóny 2026', $p['dedication']);
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h'], 0.01);
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 1.5, 'the base is 30 mm high in the file');
+        $this->assertCount(2, $p['text_cap_mm'], 'the name and the second line are both raised on the front face');
+        $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
+        // a square: as deep as wide, and it reaches a quarter beyond the figure (the cup with its handles is the widest thing above it)
+        $this->assertEqualsWithDelta((float) $file->bbox['x'], (float) $file->bbox['y'], 1.0);
+        $figure = (float) $file->bbox['z'] - (float) $p['pedestal_h_mm'];                     // the cup is 100 high and 122.5 wide over its handles
+        $this->assertGreaterThan(1.2 * 1.225 * $figure, (float) $file->bbox['x']);
+        // a realistic size: the figure and the automatic base are 150 mm, the 30 mm asked for come instead of that base
+        $this->assertGreaterThan(150.0, (float) $file->bbox['z']);
+        $this->assertLessThan(175.0, (float) $file->bbox['z']);
+        $report = app(MeshRepair::class)->check($file->absoluteStlPath());
+        $this->assertTrue($report->watertight);
+        $this->assertSame(1, $report->shells);
+        // the three colours: figure, base, lines
+        $twin = ModelPainter::twinOf($file);
+        $this->assertNotNull($twin);
+        $this->assertTrue($twin->refresh()->isReady(), $twin->status.' '.$twin->error);
+        $this->assertCount(3, $twin->tool_params['paint']['palette']);
+
+        // the automatic height is still there, and a round base takes no line
+        $auto = $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 0, 'name' => 'Jan Novák', 'dedication' => ''])->assertCreated();
+        $low = ModelFile::where('uuid', $auto->json('file.uuid'))->firstOrFail();
+        $this->assertNull($low->tool_params['pedestal_h']);
+        $this->assertLessThan(25.0, (float) $low->tool_params['pedestal_h_mm']);
+        $this->assertCount(1, $low->tool_params['text_cap_mm']);
+    }
+
+    /** The round base of a trophy is a cylinder 30 mm high with both lines wrapped round its front (the owner, 3 Dec 2026). */
+    public function test_a_trophy_on_the_round_base_is_thirty_millimetres_high_and_carries_both_lines_round_its_front(): void
+    {
+        $this->python();
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'hockey', 'pedestal' => 'round', 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny 2026', 'style' => 'smooth', 'target_mm' => 150]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+        $p = (array) $file->tool_params;
+        $this->assertSame('round', $p['pedestal']);
+        $this->assertSame('Jan Novák', $p['name']);
+        $this->assertSame('Hráč sezóny 2026', $p['dedication']);
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h'], 0.01, 'the default height');
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 1.5);
+        $this->assertTrue((bool) ($p['text_wrapped'] ?? false), 'the lines are wrapped round the cylinder, not on a flat plate');
+        $this->assertCount(2, $p['text_cap_mm']);
+        $this->assertGreaterThanOrEqual(3.0, min($p['text_cap_mm']));
+        // each line stays on the arc that reads from the front (120 degrees of the circumference; face_width_mm x 0.86 is that arc)
+        $this->assertLessThanOrEqual(0.86 * (float) $p['face_width_mm'] + 0.2, max($p['text_width_mm']));
+        // a cylinder: as deep as wide, a quarter beyond the figure
+        $this->assertEqualsWithDelta((float) $file->bbox['x'], (float) $file->bbox['y'], 1.0);
+        $report = app(MeshRepair::class)->check($file->absoluteStlPath());
+        $this->assertTrue($report->watertight);
+        $this->assertSame(1, $report->shells, 'one watertight shell');
+        // the colours as on the square one: gold figure, black base, gold lines; the wrapped lines are found triangle by triangle
+        $twin = ModelPainter::twinOf($file);
+        $this->assertNotNull($twin);
+        $parts = (string) Storage::disk('models')->get('files/'.$twin->uuid.'/paint/states.bin');
+        $this->assertGreaterThan(500, substr_count($parts, chr(2)), 'the wrapped lines are a part of their own');
+        $this->assertGreaterThan(500, substr_count($parts, chr(1)));
+        $this->assertGreaterThan(substr_count($parts, chr(2)), substr_count($parts, chr(0)), 'and the figure is not taken for lettering');
+        $this->assertTrue($twin->refresh()->isReady(), $twin->status.' '.$twin->error);
+        $this->assertSame(array_map('strtolower', (array) config('engines.paint.auto_palette')), $twin->tool_params['paint']['palette']);
+
+        // a long name grows the cylinder (the page's plan), a name too long even at 3 mm capitals is refused as on the plaque
+        $plan = $this->act()->getJson('/api/trophy/fit?target_mm=150&name='.urlencode('Maximilián Hohenlohe').'&dedication=')->assertOk()->json();
+        $this->assertTrue($plan['fits']);
+        $long = $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['pedestal' => 'round', 'name' => 'Maximilián Hohenlohe', 'dedication' => '', 'plaque_w' => $plan['plaque_w']])->assertCreated();
+        $grown = ModelFile::where('uuid', $long->json('file.uuid'))->firstOrFail();
+        $this->assertGreaterThanOrEqual(3.0, min($grown->tool_params['text_cap_mm']));
+    }
+
+    /** The old name of a renamed figure (bicycle, round 1) still makes its trophy. */
+    public function test_the_old_key_of_a_renamed_figure_still_makes_a_trophy(): void
+    {
+        $this->python();
+        $file = $this->ball([], 'bicycle');
+        $this->assertSame('cyclist', $file->tool_params['trophy']['figure']);
+    }
+
+    // ── the figure described in words ───────────────────────────────────────────────────────────────
+
+    public function test_a_description_becomes_a_text_generation_with_the_trophy_prefix_and_its_model_a_trophy(): void
+    {
+        $this->python();
+        $r = $this->act()->postJson('/api/generate', ['prompt' => 'šachový kůň', 'tool' => 'trophy', 'target_mm' => 120]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $r->assertJsonPath('generation.status', 'done');
+        $gen = GenerationRequest::where('token', $r->json('generation.token'))->firstOrFail();
+        $this->assertSame('text', $gen->type);
+        $this->assertSame(TrophyMaker::TEXT_PREFIX.'šachový kůň', $gen->prompt);
+        $this->assertStringContainsString('trophy statuette', $gen->prompt);
+        $this->assertStringContainsString('no base', $gen->prompt);
+        $this->assertTrue(TrophyMaker::isTextFigure($gen));
+        // without the word of the trophy page the same words are an ordinary text generation
+        $plain = $this->act()->postJson('/api/generate', ['prompt' => 'šachový kůň', 'target_mm' => 120])->assertCreated();
+        $this->assertSame('šachový kůň', GenerationRequest::where('token', $plain->json('generation.token'))->value('prompt'));
+        $this->act()->postJson('/api/trophy/make', ['generation' => $plain->json('generation.token')])->assertNotFound();
+
+        // its model gets the base, the lines, the faceted look and the colours like any trophy
+        $made = $this->act()->postJson('/api/trophy/make', ['generation' => $gen->token, 'name' => 'Jan Novák', 'dedication' => 'Šachový turnaj', 'style' => 'lowpoly', 'faces' => 1200, 'target_mm' => 120]);
+        $this->assertSame(201, $made->status(), $made->getContent());
+        $file = ModelFile::where('uuid', $made->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+        $this->assertSame('text', $file->tool_params['trophy']['figure']);
+        $this->assertSame($gen->token, $file->tool_params['trophy']['generation']);
+        $this->assertSame('square', $file->tool_params['pedestal']);
+        $this->assertSame($this->user->id, $file->owner_user_id);
+        $this->assertTrue((bool) ($file->tool_params['lowpoly'] ?? false), 'the faceted style works on a figure from words');
+        $this->assertCount(2, $file->tool_params['text_cap_mm']);
+        $this->assertGreaterThan(100.0, (float) $file->bbox['z']);
+        $this->assertNotNull(ModelPainter::twinOf($file));
+        // another base without the generator, and the price of its size
+        $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['pedestal' => 'round', 'pedestal_h' => 0])->assertCreated();
+        $this->assertSame(2, GenerationRequest::count());
+        $quote = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=1')->assertOk()->json('quote');
+        $this->assertGreaterThan(0, (float) $quote['total']);
+
+        // the daily limit of free generations holds for the words as for a photo
+        config(['ai.daily_limits.generate_user' => 0]);
+        $this->act()->postJson('/api/generate', ['prompt' => 'hokejista s holí', 'tool' => 'trophy'])->assertStatus(429);        // (an account is offered the paid one: "credit")
+        // and the words have their length
+        $this->act()->postJson('/api/generate', ['prompt' => 'ab', 'tool' => 'trophy'])->assertStatus(422);
+    }
+
     // ── the price ───────────────────────────────────────────────────────────────────────────────────
 
     public function test_one_piece_costs_the_fixed_price_of_its_size_and_the_order_says_the_same(): void
@@ -263,7 +441,7 @@ final class TrophyTest extends TestCase
     {
         $this->python();
         $file = $this->ball([], 'runner');
-        $tier = $this->tier(max($file->bbox));
+        $tier = $this->tier((float) $file->bbox['z']);
         $q = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=3')->assertOk()->json('quote');
         $this->assertSame(3, $q['count']);
         $this->assertFalse($q['inquiry']);
@@ -352,6 +530,29 @@ final class TrophyTest extends TestCase
         }
         // a piece that is not of this series (another token) is not taken
         $this->act()->postJson('/api/trophy/series/order', ['token' => 'other-token-'.uniqid(), 'pieces' => $pieces])->assertNotFound();
+    }
+
+    /** A person from a photo made on the trophy page stands on the square plinth with both lines, and keeps them when the base is made again. */
+    public function test_a_figure_from_a_photo_made_for_a_trophy_has_the_square_plinth_with_both_lines(): void
+    {
+        $this->python();
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => true, 'subject' => 'person', 'reason' => ''])]]])]);
+        $gen = $this->act()->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'figure', 'tool' => 'trophy', 'consent' => 1, 'pedestal' => 'square', 'pedestal_h' => 30,
+            'pedestal_name' => 'Jan Novák', 'pedestal_dedication' => 'Hráč sezóny', 'style' => 'lowpoly', 'target_mm' => 120], ['Accept' => 'application/json']);
+        $gen->assertCreated()->assertJsonPath('generation.status', 'done');
+        $req = GenerationRequest::where('token', $gen->json('generation.token'))->firstOrFail();
+        $this->assertTrue((bool) ($req->description['trophy'] ?? false));
+        $this->assertSame('Jan Novák', $req->description['pedestal_name']);
+        $this->assertSame('Hráč sezóny', $req->description['pedestal_dedication']);
+        $base = ModelFile::where('uuid', $gen->json('generation.file.uuid'))->firstOrFail();
+        $this->assertTrue($base->refresh()->isReady());
+        // another name on the same base: both lines stay with the square plinth of a trophy (without the page's word a square base has none)
+        $r = $this->act()->postJson('/api/trophy/'.$base->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 30, 'name' => 'Petr Svoboda', 'dedication' => 'Nejlepší střelec'])->assertCreated();
+        $next = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame('Petr Svoboda', $next->tool_params['name']);
+        $this->assertSame('Nejlepší střelec', $next->tool_params['dedication']);
+        $this->assertEqualsWithDelta(30.0, (float) $next->tool_params['pedestal_h_mm'], 2.5);
+        $this->assertTrue(app(MeshRepair::class)->check($next->absoluteStlPath())->watertight);
     }
 
     // ── the names and their length ──────────────────────────────────────────────────────────────────

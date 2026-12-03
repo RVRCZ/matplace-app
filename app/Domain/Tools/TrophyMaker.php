@@ -4,6 +4,7 @@ namespace App\Domain\Tools;
 
 use App\Domain\Generation\ModelNormalizer;
 use App\Domain\Generation\PedestalChanger;
+use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -20,8 +21,33 @@ final class TrophyMaker
 {
     public const ORIGIN_REF = 'trophy';
 
-    /** Bases of a figure that is not an animal; the page offers them in this order, the plaque with the name first. */
-    public const TYPES = ['plaque', 'round', 'square', 'hexagon', 'column', 'none'];
+    /** Bases of a figure that is not an animal; the page offers them in this order, the square plinth first (most trophies stand on one: the owner, 3 Dec 2026). */
+    public const TYPES = ['square', 'plaque', 'round', 'hexagon', 'column', 'none'];
+
+    /** The base a trophy starts with. */
+    public const DEFAULT_TYPE = 'square';
+
+    /**
+     * Bases that carry the two lines: under a trophy the square one is a plinth like the plaque, and the round one a cylinder with the
+     * lines wrapped round its front (mesh_tool.trophy_plinth).
+     */
+    public const NAMED = ['square', 'plaque', 'round'];
+
+    /** The height of the base a trophy starts with (mm); 0 from the page = the automatic one. */
+    public const DEFAULT_PEDESTAL_MM = 30.0;
+
+    /** A plinth lower than this has no room for a line. */
+    public const NAMED_MIN_MM = 8.0;
+
+    /**
+     * What goes before the visitor's words when a figure is made from a description (docs/AX.md §8): a statuette for a trophy,
+     * sculptural, in one solid piece, standing, with no base of its own (ours comes under it).
+     */
+    public const TEXT_PREFIX = 'Award trophy statuette, sculptural, cast in one solid piece, sturdy with thick parts, standing upright, no base, no plinth, no text: ';
+
+    public const TEXT_MIN = 3;
+
+    public const TEXT_MAX = 200;
 
     public const MIN_MM = 80;
 
@@ -34,21 +60,24 @@ final class TrophyMaker
     /** The customer's wishes cleaned to what the engine takes. */
     public static function clean(array $o): array
     {
-        $type = in_array($o['pedestal'] ?? null, self::TYPES, true) ? (string) $o['pedestal'] : 'plaque';
+        $type = in_array($o['pedestal'] ?? null, self::TYPES, true) ? (string) $o['pedestal'] : self::DEFAULT_TYPE;
+        $named = in_array($type, self::NAMED, true);
         $target = (float) max(self::MIN_MM, min(self::MAX_MM, is_numeric($o['target_mm'] ?? null) ? (float) $o['target_mm'] : self::DEFAULT_MM));
         $range = PedestalChanger::heightRange(false, $type, $target);
+        // no word about the height = the trophy's own 30 mm; a word that is nothing or 0 (the slider at "auto", a trophy made so) = the automatic one
+        $asked = array_key_exists('pedestal_h', $o) ? $o['pedestal_h'] : self::DEFAULT_PEDESTAL_MM;
         $high = null;
-        if ($range !== null && is_numeric($o['pedestal_h'] ?? null) && (float) $o['pedestal_h'] > 0) {
-            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($range['min'], (float) $o['pedestal_h'])), 1);
+        if ($range !== null && is_numeric($asked) && (float) $asked > 0) {
+            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::NAMED_MIN_MM : $range['min'], (float) $asked)), 1);
         }
         $lowpoly = ($o['style'] ?? 'lowpoly') === 'lowpoly';
 
         return [
             'pedestal' => $type, 'target_mm' => $target, 'pedestal_h' => $high,
-            'name' => $type === 'plaque' ? mb_substr(trim((string) ($o['name'] ?? '')), 0, 24) : '',
-            'dedication' => $type === 'plaque' ? mb_substr(trim((string) ($o['dedication'] ?? '')), 0, 40) : '',
+            'name' => $named ? mb_substr(trim((string) ($o['name'] ?? '')), 0, 24) : '',
+            'dedication' => $named ? mb_substr(trim((string) ($o['dedication'] ?? '')), 0, 40) : '',
             // a wider face for a longer name or a series (TrophySeries::plan); nothing = what the figure's footprint gives
-            'plaque_w' => $type === 'plaque' && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::FACE_MAX_MM, max(30.0, (float) $o['plaque_w'])), 1) : null,
+            'plaque_w' => $named && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::FACE_MAX_MM, max(30.0, (float) $o['plaque_w'])), 1) : null,
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? PedestalChanger::FACES_DEFAULT))) : null,
         ];
@@ -71,6 +100,36 @@ final class TrophyMaker
         }
 
         return $this->build($stl, ['owner_user_id' => $upload->owner_user_id, 'anonymous_session_id' => $upload->anonymous_session_id], $options, ['figure' => 'upload', 'upload' => $upload->uuid]);
+    }
+
+    /** The visitor's words as the generator gets them: the trophy statuette first, then what it is to be. */
+    public static function textPrompt(string $words): string
+    {
+        return self::TEXT_PREFIX.mb_substr(trim((string) preg_replace('/\s+/u', ' ', $words)), 0, self::TEXT_MAX);
+    }
+
+    /** Whether this generation is a figure made from a description on the trophy page. */
+    public static function isTextFigure(GenerationRequest $g): bool
+    {
+        return $g->type === 'text' && str_starts_with((string) $g->prompt, self::TEXT_PREFIX);
+    }
+
+    /**
+     * A figure made from a description (a text generation with the trophy prefix): its model gets a base like the customer's own model.
+     * The same words give the same model to everyone (GenerationService::reuseOrDispatch), so the trophy is the asking visitor's, whoever
+     * the generated file belongs to.
+     *
+     * @param  array{owner_user_id: ?int, anonymous_session_id: ?int}  $owner
+     */
+    public function fromGeneration(GenerationRequest $g, array $owner, array $options): ModelFile
+    {
+        $model = $g->status === 'done' ? $g->resultFile : null;
+        $stl = $model?->absoluteStlPath();
+        if (! self::isTextFigure($g) || ! $stl || ! is_file($stl)) {
+            throw new \RuntimeException('trophy_failed');
+        }
+
+        return $this->build($stl, $owner, $options, ['figure' => 'text', 'generation' => $g->token]);
     }
 
     /** Whether this file is a trophy made here (it has its closed figure beside it). */
@@ -97,7 +156,7 @@ final class TrophyMaker
         }
         $was = self::state($f);
 
-        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload'])));
+        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload', 'generation'])));
     }
 
     private function build(string $sourceStl, array $owner, array $options, array $meta): ModelFile
@@ -116,6 +175,9 @@ final class TrophyMaker
                 'height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
                 // a trophy's plinth reaches beyond the figure's whole footprint (mesh_tool pedestal_mesh: a ball on a plaque a third its width hid it)
                 'trophy' => true,
+                // a whole statuette stands on its own bottom: nothing of it is sunk into the base (mesh_tool.bottom_seat; the round-2 figures
+                // have feet and wheels that the seat of a generated chest swallowed)
+                'seat' => 'bottom',
                 'style' => $o['style'] === 'lowpoly' ? 'lowpoly' : null, 'faces' => $o['faces'],
                 'parts' => config('engines.paint.auto', true) ? true : null,
             ]));
@@ -128,8 +190,8 @@ final class TrophyMaker
             File::deleteDirectory(dirname($abs));
             throw new \RuntimeException('trophy_failed');
         }
-        $name = ($meta['figure'] ?? 'trophy') === 'upload' ? 'trophy' : (string) $meta['figure'];
-        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm']));
+        $name = in_array($meta['figure'] ?? 'trophy', ['upload', 'text'], true) ? 'trophy' : (string) $meta['figure'];
+        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm', 'text_wrapped']));
         $new = ModelFile::create([
             'uuid' => $uuid, 'owner_user_id' => $owner['owner_user_id'], 'anonymous_session_id' => $owner['anonymous_session_id'],
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),

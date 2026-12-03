@@ -10,6 +10,7 @@ use App\Domain\Tools\TrophyMaker;
 use App\Domain\Tools\TrophySeries;
 use App\Http\Controllers\Controller;
 use App\Models\AnonymousSession;
+use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
@@ -48,18 +49,26 @@ class TrophyController extends Controller
         return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM)) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
     }
 
-    /** POST /api/trophy/make {figure|file, pedestal?, pedestal_h?, name?, dedication?, style?, faces?, target_mm?} → 201 {file}: a ready-made figure or the customer's model with a base */
+    /**
+     * POST /api/trophy/make {figure|file|generation, pedestal?, pedestal_h?, name?, dedication?, style?, faces?, target_mm?} → 201 {file}: a ready-made figure,
+     * the customer's model, or a figure made from a description (the token of its finished text generation) with a base
+     */
     public function make(Request $request, TrophyMaker $maker): JsonResponse
     {
-        $data = $request->validate(array_merge(['figure' => ['required_without:file', 'nullable', 'in:'.implode(',', TrophyGallery::keys())], 'file' => ['required_without:figure', 'nullable', 'uuid']], $this->optionRules()));
+        $data = $request->validate(array_merge(['figure' => ['required_without_all:file,generation', 'nullable', 'in:'.implode(',', TrophyGallery::accepted())], 'file' => ['required_without_all:figure,generation', 'nullable', 'uuid'],
+            'generation' => ['required_without_all:figure,file', 'nullable', 'string', 'max:16']], $this->optionRules()));
         // looked up before the try: a missing file is a 404, not a failed make (ModelNotFoundException is a RuntimeException)
-        $upload = empty($data['figure']) ? ModelFile::where('uuid', $data['file'])->firstOrFail() : null;
+        $described = empty($data['figure']) && empty($data['file']) ? GenerationRequest::where('token', $data['generation'])->where('status', 'done')->firstOrFail() : null;
+        abort_unless($described === null || (TrophyMaker::isTextFigure($described) && $described->resultFile?->isReady()), 404);
+        $upload = empty($data['figure']) && $described === null ? ModelFile::where('uuid', $data['file'])->firstOrFail() : null;
         abort_unless($upload === null || ($upload->isReady() && $this->owns($request, $upload)), 404);
         try {
-            if (! empty($data['figure'])) {
+            if (! empty($data['figure']) || $described !== null) {
                 $session = $this->session($request);
                 abort_unless($request->user() || $session, 403);
-                $file = $maker->fromGallery($data['figure'], ['owner_user_id' => $request->user()?->id, 'anonymous_session_id' => $request->user() ? null : $session->id], $data);
+                $owner = ['owner_user_id' => $request->user()?->id, 'anonymous_session_id' => $request->user() ? null : $session->id];
+                // the token of a generation is its secret (as for its state and its result): whoever has it may make a trophy of the figure
+                $file = $described !== null ? $maker->fromGeneration($described, $owner, $data) : $maker->fromGallery((string) TrophyGallery::resolve($data['figure']), $owner, $data);
             } else {
                 $file = $maker->fromFile($upload, $data);
             }
@@ -68,7 +77,7 @@ class TrophyController extends Controller
 
             return response()->json(['error' => 'trophy_failed', 'message' => __('trophy.error.failed')], 422);
         }
-        Track::event('trophy_made', $file, ['figure' => $data['figure'] ?? 'upload']);
+        Track::event('trophy_made', $file, ['figure' => $data['figure'] ?? ($described !== null ? 'text' : 'upload')]);
 
         return response()->json(['file' => UploadController::describe($file)], 201);
     }
