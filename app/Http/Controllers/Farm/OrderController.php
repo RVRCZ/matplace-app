@@ -1278,9 +1278,12 @@ class OrderController extends Controller
                 $places = $r['spools']->map($place)->unique()->values()->all();
 
                 return [
-                    'slot' => $r['slot']->id, 'name' => $r['color']->displayName(), 'kind' => $r['color']->material->label(), 'hex' => $r['color']->hex, 'finish' => $r['color']->material->finish, 'photo' => $r['color']->customerPhoto(),
+                    'slot' => $r['slot']->id, 'name' => $r['color']->displayName(), 'kind' => $r['color']->kindLabel(), ...$r['color']->look(), 'hex' => $r['color']->hex,
+                    // a dual, a triple, a rainbow is a group of its own beside its kind of plastic ("PLA Silk dvoubarevné", docs/AL.md §27):
+                    // `family` names that kind, so the page keeps the groups of one kind together
+                    ...($r['color']->isPatterned() ? ['family' => $r['color']->material->label()] : []), 'finish' => $r['color']->material->finish, 'photo' => $r['color']->customerPhoto(),
                     // the page shows one tile per colour, its kinds of plastic as a switch inside: the colours of one tile share this key
-                    'group' => Str::lower($r['color']->displayName()).'|'.(string) $r['color']->material->finish,
+                    'group' => Str::lower($r['color']->displayName()).'|'.(string) $r['color']->material->finish.($r['color']->isPatterned() ? '|'.$r['color']->patternKind() : ''),
                     'enough' => $r['enough'],
                     // the price for this colour's machine and kind once sliced, or before the slice from the estimate (binding,
                     // docs/AN.md §27); without either the page estimates a big model's from these rates
@@ -1293,7 +1296,7 @@ class OrderController extends Controller
                     // machine that holds this colour (the order goes where both spools are, machineFor); every colour once
                     'second' => ($multi ? $this->orders->secondSpoolsAcross($r['slot'], $order) : collect())
                         ->filter(fn ($s) => ! $required || $s->printer->changesSpools())->values()
-                        ->map(fn ($s) => ['slot' => $s->id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(), 'main' => $s->main_slot_id] + $where($s))->values()->all(),
+                        ->map(fn ($s) => ['slot' => $s->id, 'name' => $s->color->displayName(), 'kind' => $s->color->kindLabel(), ...$s->color->look(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(), 'main' => $s->main_slot_id] + $where($s))->values()->all(),
                     'color_id' => $r['color']->id,
                     // more colours than one: every machine that holds this colour, with its first-colour slot and its other spools –
                     // the page offers each change or part the colours one machine holds together with the first colour and the other
@@ -1305,7 +1308,7 @@ class OrderController extends Controller
                             // empty and the unfit ones too, each with its reason), for the chooser's machine card (docs/AL.md §19)
                             'limit' => $f->printer->colorLimit(), 'changer' => $f->printer->changesSpools(), 'positions' => $positions($f),
                             'colors' => $this->orders->secondSpools($f)
-                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->material->label(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(),
+                                ->map(fn ($s) => ['slot' => $s->id, 'color_id' => $s->farm_color_id, 'name' => $s->color->displayName(), 'kind' => $s->color->kindLabel(), ...$s->color->look(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(),
                                     'short_for' => $needs->filter(fn (float $g) => $s->availableGrams() < $g)->keys()->values()->all()] + $where($s))->values()->all()]
                             + ($admin ? ['code' => $place($f), 'printer_code' => $f->printer->shortCode()] : []))
                         ->values()->all() : [],
@@ -1366,7 +1369,7 @@ class OrderController extends Controller
             // the admin's page says where the spools sit; the customer's never names a spool (docs/AL.md §20)
             'admin' => $admin,
             // the kind the order was made with (the calculator's choice): the kind a tile of several kinds opens on
-            'material_kind' => $order->material?->label(),
+            'material_kind' => $order->color?->isPatterned() ? $order->color->kindLabel() : $order->material?->label(),
             'changes' => $parts ? [] : $changes, 'first_label' => $parts ? null : $firstLabel,
             // the colour the design's first layer (the plate) was made in: the order page's first choice of a set of colours looks at it
             'first_hex' => $parts ? null : (($order->modelFile?->tool_params['part_colors']['body']['hex'] ?? null) ?: ($order->modelFile?->codeColors()[0] ?? null)),
@@ -1479,7 +1482,7 @@ class OrderController extends Controller
             'colors' => $colors,
             // the last card payment made for this order from this page: the page waits for the bank, or says the money stayed as credit
             'card' => ($card = Payment::where('farm_order_id', $order->id)->where('purpose', Payment::PURPOSE_ORDER)->latest('id')->first()) ? ['status' => $card->status, 'result' => $card->context['result'] ?? null] : null,
-            'color' => $order->color ? ['name' => $order->color->material->label().' '.$order->color->displayName(), 'hex' => $order->color->hex, 'finish' => $order->color->material->finish, 'code' => $admin ? $order->slot?->placeLabel() : null] : null,
+            'color' => $order->color ? ['name' => $order->color->kindLabel().' '.$order->color->displayName(), ...$order->color->look(), 'hex' => $order->color->hex, 'finish' => $order->color->material->finish, 'code' => $admin ? $order->slot?->placeLabel() : null] : null,
             // every spool of the order as chosen so far: the line under the number; the admin reads where each one sits
             'spools' => array_map(function (array $l) use ($admin): array {
                 $l['code'] = $admin ? $l['place'] : null;

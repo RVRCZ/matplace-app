@@ -9,6 +9,10 @@
 @section('content')
 @include('admin.farm.nav')
 <datalist id="farm-makers">@foreach($makers as $mk)<option value="{{ $mk }}">@endforeach</datalist>
+{{-- a patterned colour saved with the wrong number of colours (docs/AL.md §27) --}}
+@error('hexes')
+    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ $message }}</p>
+@enderror
 
 <p class="mt-4 text-sm text-slate-600">Druh materiálu nese teploty a slicer profil; barva je jeden filament toho druhu. Zákazník vidí barvy, které jsou <strong>zapnuté</strong> a založené v některém slotu tiskárny. Vypnutý druh (bez ověřeného profilu) se nenabízí, i když má barvy.</p>
 
@@ -91,7 +95,7 @@
                             <form method="post" enctype="multipart/form-data" action="{{ $c->exists ? route('admin.farm.colors.update', $c) : route('admin.farm.colors.create') }}" class="grid items-end gap-2 rounded-xl bg-slate-50 p-2 sm:grid-cols-[3rem_1fr_1fr_5rem_1fr_5rem_5rem_5rem]">
                                 @csrf
                                 @if(! $c->exists)<input type="hidden" name="farm_material_id" value="{{ $m->id }}">@endif
-                                @if($c->photoUrl())<img src="{{ $c->photoUrl() }}" alt="{{ $c->name }} · {{ $m->label() }}" data-zoom="{{ $c->photoUrl() }}" title="{{ __('farm.order.photo') }}" class="h-10 w-10 cursor-zoom-in rounded-lg object-cover">@else<span class="h-10 w-10 rounded-lg border border-slate-300" style="background: {{ $c->hex }}"></span>@endif
+                                @if($c->photoUrl())<img src="{{ $c->photoUrl() }}" alt="{{ $c->name }} · {{ $m->label() }}" data-zoom="{{ $c->photoUrl() }}" title="{{ __('farm.order.photo') }}" class="h-10 w-10 cursor-zoom-in rounded-lg object-cover">@else<x-color-dot :color="$c" class="h-10 w-10 rounded-lg border border-slate-300" />@endif
                                 <label class="{{ $lb }}">{{ $c->exists ? 'Název' : '+ Nová barva' }}<input name="name" required value="{{ $c->name }}" class="{{ $in }}"></label>
                                 {{-- neither is required: what is missing is marked and "Doplnit hex a anglické názvy" fills it --}}
                                 <label class="{{ $lb }}">Anglicky<input name="name_en" value="{{ $c->name_en }}" placeholder="{{ $c->exists ? 'doplní se' : '' }}" class="{{ $in }} {{ $c->exists && trim((string) $c->name_en) === '' ? 'border-amber-500 bg-amber-50' : '' }}"></label>
@@ -110,7 +114,9 @@
                                     </div>
                                 @endif
                                 <details class="sm:col-span-8 text-xs">
-                                    <summary class="cursor-pointer text-slate-500">{{ $c->code ?? 'nastavení' }}@if($c->exists && $c->manufacturer) · {{ $c->manufacturer }}@endif {{ '' }}@if($c->drive_folder) · <a class="underline" target="_blank" href="https://drive.google.com/drive/folders/{{ $c->drive_folder }}">fotky na Drive</a>@endif · vlastní nastavení tisku {{ $c->print_overrides ? '✓' : '–' }}@if($c->photo_source) · {{ __('farm.admin.shop.photo_source.'.$c->photo_source) }}@endif {{ '' }}@if($c->exists) · přeřadit / fotka @endif</summary>
+                                    <summary class="cursor-pointer text-slate-500">@if($c->isPatterned())<x-color-dot :color="$c" class="mr-1 inline-block h-3.5 w-3.5 rounded-full border border-slate-300 align-middle" /><span class="font-semibold text-slate-700">{{ __('farm.pattern_admin.kind.'.$c->patternKind()) }}</span> · @endif{{ $c->code ?? 'nastavení' }}@if($c->exists && $c->manufacturer) · {{ $c->manufacturer }}@endif {{ '' }}@if($c->drive_folder) · <a class="underline" target="_blank" href="https://drive.google.com/drive/folders/{{ $c->drive_folder }}">fotky na Drive</a>@endif · vlastní nastavení tisku {{ $c->print_overrides ? '✓' : '–' }}@if($c->photo_source) · {{ __('farm.admin.shop.photo_source.'.$c->photo_source) }}@endif {{ '' }}@if($c->exists) · přeřadit / fotka @endif</summary>
+                                    {{-- plain, dual, triple or rainbow with the spool's real colours (docs/AL.md §27) --}}
+                                    <div class="mt-1">@include('admin.farm.partials.color_pattern', ['color' => $c])</div>
                                     <div class="mt-1 grid gap-2 sm:grid-cols-3">
                                         @if($c->exists)
                                             <label class="{{ $lb }}">Druh materiálu (přeřazení špatně zařazené barvy)

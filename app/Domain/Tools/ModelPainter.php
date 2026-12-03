@@ -89,6 +89,10 @@ final class ModelPainter
         $out = [];
         if ($palette->fromFarm()) {
             foreach ($palette->all() as $c) {
+                // a dual, a triple or a rainbow is no colour a face can be painted in (docs/AL.md §27)
+                if (isset($c['pattern'])) {
+                    continue;
+                }
                 $key = mb_strtolower($c['name']).'|'.$c['finish'];
                 $hex = strtolower((string) $c['hex']);
                 // one tile per colour: the spool that is loaded stands for it; the same hex twice is one tile too

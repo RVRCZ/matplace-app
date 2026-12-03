@@ -745,7 +745,8 @@ final class OrderService
             if (! is_string($hex) || $hex === '') {
                 continue;
             }
-            $near = $spools->sortBy(fn (FarmPrinterSlot $s) => Palette::distance((string) $s->color?->hex, $hex))->first();
+            // a dual or a triple carries its first colour as `hex` (docs/AL.md §27): where a plain spool is as near, the plain one is taken
+            $near = $spools->sortBy(fn (FarmPrinterSlot $s) => Palette::distance((string) $s->color?->hex, $hex) + ($s->color?->isPatterned() ? 0.01 : 0))->first();
             $id = (int) ($near?->farm_color_id ?? 0);
             if (! $id || $id === (int) $main->farm_color_id || (! in_array($id, $used, true) && count($used) >= $limit)) {
                 continue;
@@ -882,7 +883,7 @@ final class OrderService
 
             // `place` = the position in the operator's words with the machine ("Farm U #3 · ACE 3"): the admin's view (docs/AL.md §20)
             return ['slot' => $s->id, 'n' => (int) $s->slot, 'label' => $label,
-                'color_id' => $color?->id, 'name' => $color?->displayName(), 'kind' => $color?->material?->label(), 'hex' => $color?->hex, 'finish' => $color?->material?->finish, 'photo' => $color?->customerPhoto(),
+                'color_id' => $color?->id, 'name' => $color?->displayName(), 'kind' => $color?->kindLabel(), ...($color?->look() ?? []), 'hex' => $color?->hex, 'finish' => $color?->material?->finish, 'photo' => $color?->customerPhoto(),
                 'code' => $s->code(), 'place' => $printer->name.' · '.$label, 'main' => (int) $s->id === (int) $first->id, 'offer' => $reason === null, 'reason' => $reason];
         })->filter()->values()->all();
     }
@@ -923,7 +924,7 @@ final class OrderService
     public static function colorOrder(FarmColor $color): array
     {
         $hex = preg_match('/^#?[0-9a-f]{6}$/i', (string) $color->hex) ? '#'.ltrim((string) $color->hex, '#') : '#808080';
-        $hue = Palette::hue($hex, (string) $color->material?->finish, (string) $color->name);
+        $hue = $color->isPatterned() ? 'special' : Palette::hue($hex, (string) $color->material?->finish, (string) $color->name);
 
         return [(int) array_search($hue, self::HUE_ORDER, true), -round(Palette::lab($hex)[0], 3), Str::lower((string) $color->displayName())];
     }

@@ -78,7 +78,9 @@ final class Palette
                     'code' => (string) $c->code, 'name' => $c->displayName(), 'hex' => strtolower($c->hex),
                     'material' => (string) $c->material->code, 'finish' => $finish, 'photo' => $c->customerPhoto(), 'in_stock' => (bool) $c->in_stock,
                     'loaded' => isset($loaded[$c->id]),
-                    'hue' => self::hue($c->hex, $finish, $c->name.' '.$c->name_en), 'light' => round(self::lab($c->hex)[0], 1),
+                    // a dual, a triple, a rainbow: its real colours for the dot (docs/AL.md §27); it has no hue of its own
+                    ...$c->look(),
+                    'hue' => $c->isPatterned() ? 'special' : self::hue($c->hex, $finish, $c->name.' '.$c->name_en), 'light' => round(self::lab($c->hex)[0], 1),
                     // what the search of the colour window looks through: both names and the code, without accents
                     'search' => self::plain($c->name.' '.$c->name_en.' '.$c->code),
                 ];
@@ -178,7 +180,7 @@ final class Palette
         }
         foreach ($this->all() as $row) {
             if ($row['code'] === $code) {
-                return array_intersect_key($row, array_flip(['code', 'name', 'hex', 'material', 'finish', 'photo', 'in_stock', 'loaded']));
+                return array_intersect_key($row, array_flip(['code', 'name', 'hex', 'pattern', 'hexes', 'material', 'finish', 'photo', 'in_stock', 'loaded']));
             }
         }
 

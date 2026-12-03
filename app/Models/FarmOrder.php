@@ -314,7 +314,7 @@ class FarmOrder extends Model
         $line = function (?FarmPrinterSlot $slot, ?FarmColor $color, string $role, ?int $n = null, ?string $part = null): array {
             $color ??= $slot?->color;
 
-            return ['role' => $role, 'n' => $n, 'part' => $part, 'name' => (string) $color?->displayName(), 'kind' => (string) $color?->material?->label(), 'hex' => $color?->hex, 'code' => $slot?->code(), 'place' => $slot?->placeLabel()];
+            return ['role' => $role, 'n' => $n, 'part' => $part, 'name' => (string) $color?->displayName(), 'kind' => (string) $color?->kindLabel(), ...($color?->look() ?? []), 'hex' => $color?->hex, 'code' => $slot?->code(), 'place' => $slot?->placeLabel()];
         };
         if (! $this->color && ! $slots->get((int) $this->farm_printer_slot_id)) {
             return [];

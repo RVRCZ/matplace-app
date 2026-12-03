@@ -9,7 +9,7 @@
  */
 import { setPalette } from './viewer';
 
-export interface PaletteColor { code: string; name: string; hex: string; material: string; finish: string; photo: string | null; in_stock: boolean; hue: string; light: number; search: string }
+export interface PaletteColor { code: string; name: string; hex: string; pattern?: string; hexes?: string[]; material: string; finish: string; photo: string | null; in_stock: boolean; hue: string; light: number; search: string }
 export interface BasicColor { key: string; hex: string; name: string }
 export interface PalettePayload { items: PaletteColor[]; legacy: Record<string, string>; farm: boolean; hues: string[]; basic?: BasicColor[]; named?: Record<string, string> }
 type Words = (key: string, replace?: Record<string, string | number>) => string;

@@ -137,7 +137,7 @@
                         <select name="slots[{{ $i }}][color]" data-slot-color="{{ $i }}" class="{{ $in }}"><option value="">— prázdný —</option>
                             <option value="new" @selected($isNew)>{{ __('farm.admin.new_color') }}</option>
                             {{-- a kind that breaks in the changer says so in its group: it goes only into a manual printer --}}
-                            @foreach($colors->groupBy(fn ($c) => $c->material->label().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : '')) as $kind => $group)<optgroup label="{{ $kind }}">@foreach($group as $c)<option value="{{ $c->id }}" @selected(! $isNew && (int) old("slots.$i.color", $s?->farm_color_id) === $c->id)>{{ $c->fullLabel() }}</option>@endforeach</optgroup>@endforeach
+                            @foreach($colors->groupBy(fn ($c) => $c->kindLabel().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : '')) as $kind => $group)<optgroup label="{{ $kind }}">@foreach($group as $c)<option value="{{ $c->id }}" @selected(! $isNew && (int) old("slots.$i.color", $s?->farm_color_id) === $c->id)>{{ $c->fullLabel() }}</option>@endforeach</optgroup>@endforeach
                         </select>
                     </label>
                     <label class="{{ $lb }}">Zbývá (g)<input type="number" step="1" min="0" name="slots[{{ $i }}][remaining_g]" value="{{ old("slots.$i.remaining_g", $s ? round($s->remaining_g) : 0) }}" class="{{ $in }}"></label>

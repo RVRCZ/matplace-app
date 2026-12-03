@@ -16,6 +16,7 @@ import { renderCheck } from './check';
 import { price as priceText } from '../site/money';
 import { renderAdvice } from './advice';
 import { bindCutControls } from './cut_controls';
+import { dotAttrs, isPatterned } from './color_dot';
 import { startParticles } from './particles';
 import { bootDownload, setDownload, refresh as refreshDownload, openWhenReady as openDownloadWhenReady } from './download';
 
@@ -1141,7 +1142,7 @@ function showNearest(file: FileInfo | null): void {
     el.classList.toggle('hidden', spools.length === 0); el.classList.toggle('flex', spools.length > 0);
     if (!spools.length) { el.innerHTML = ''; return; }
     const dot = 'inline-block h-5 w-5 shrink-0 rounded-full border border-slate-300 object-cover';
-    const list = spools.map((s) => `<span class="inline-flex items-center gap-1.5">${s.photo ? `<img src="${safe(s.photo)}" alt="" class="${dot}">` : `<span class="${dot}" style="background-color:${/^#[0-9a-f]{6}$/i.test(s.hex) ? s.hex : '#ffffff'}"></span>`}<span>${safe(s.name)} ${safe(s.material)}${s.in_stock ? '' : ` <span class="text-warn">${safe(t('farm.calc_nearest_out'))}</span>`}</span></span>`).join('');
+    const list = spools.map((s) => `<span class="inline-flex items-center gap-1.5">${s.photo ? `<img src="${safe(s.photo)}" alt="" class="${dot}">` : isPatterned(s) ? `<span class="${dot}" ${dotAttrs(s, s.name, safe)}></span>` : `<span class="${dot}" style="background-color:${/^#[0-9a-f]{6}$/i.test(s.hex) ? s.hex : '#ffffff'}"></span>`}<span>${safe(s.name)} ${safe(s.material)}${s.in_stock ? '' : ` <span class="text-warn">${safe(t('farm.calc_nearest_out'))}</span>`}</span></span>`).join('');
     const [before, after] = t('farm.calc_nearest', { list: ' ' }).split(' ');
     el.innerHTML = `<span class="font-medium">${safe(before.trim())}</span>${list}${after?.trim() ? `<span>${safe(after.trim())}</span>` : ''}`;
 }

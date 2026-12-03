@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Farm\ColorPatterns;
 use App\Domain\Farm\ProfileLibrary;
 use App\Models\FarmColor;
 use App\Models\FarmMaterial;
@@ -61,6 +62,14 @@ class FarmSeeder extends Seeder
                 'hex' => $f['hex'], 'enabled' => (bool) $kind->enabled, 'in_stock' => true, 'sort' => $i,
             ]);
         }
+
+        // filaments of more colours than one (docs/AL.md §27): the black / blue dual that came after the Drive catalogue,
+        // then the duals, triples and rainbows of the catalogue get their pattern and real colours, as on production
+        FarmColor::firstOrCreate(['code' => 'PLA_Silk_PLA_Silk_Dual_Blue_Black'], [
+            'farm_material_id' => $kinds['PLA|silk']->id, 'name' => 'černá/modrá', 'name_en' => 'black / blue',
+            'hex' => '#1b1b1d', 'enabled' => (bool) $kinds['PLA|silk']->enabled, 'in_stock' => true, 'sort' => count($catalogue),
+        ]);
+        ColorPatterns::fill();
 
         $plaPlus = $kinds['PLA+|solid'];
         $printer = FarmPrinter::firstOrCreate(['key' => 'kobra-s1-01'], [
