@@ -1,0 +1,72 @@
+{
+    "trophy.window.pick": [
+        "Vyberte si trofej",
+        "Choose your trophy",
+        "Elige tu trofeo"
+    ],
+    "trophy.window.pick.hint": [
+        "Klikněte na sport a vyberte figuru. Hned potom se zeptáme na nápis.",
+        "Click a sport and pick a figure. We ask about the inscription right after.",
+        "Haz clic en un deporte y elige una figura. Enseguida te preguntamos por la inscripción."
+    ],
+    "trophy.ways.other": [
+        "Nebo z fotky, z vlastního modelu, podle popisu",
+        "Or from a photo, from your own model, from a description",
+        "O a partir de una foto, de tu propio modelo, de una descripción"
+    ],
+    "trophy.variants.pick": [
+        "Vyberte provedení",
+        "Choose the design",
+        "Elige el diseño"
+    ],
+    "trophy.variants.item": [
+        "Provedení :n",
+        "Design :n",
+        "Diseño :n"
+    ],
+    "trophy.ask.title": [
+        "Co má být na trofeji napsáno?",
+        "What should the trophy say?",
+        "¿Qué debe poner en el trofeo?"
+    ],
+    "trophy.ask.go": [
+        "Pokračovat",
+        "Continue",
+        "Continuar"
+    ],
+    "trophy.ask.skip": [
+        "Bez nápisu",
+        "No inscription",
+        "Sin inscripción"
+    ],
+    "trophy.ask.later": [
+        "Nápis můžete změnit i potom, kdykoli před objednáním.",
+        "You can change the inscription later, any time before you order.",
+        "Puedes cambiar la inscripción después, en cualquier momento antes de hacer el pedido."
+    ],
+    "trophy.ask.back": [
+        "Zpět na výběr",
+        "Back to the choice",
+        "Volver a la selección"
+    ],
+    "trophy.text.included": [
+        "Nápis je vystouplý na přední straně podstavce, zlatý, a je v ceně.",
+        "The inscription is raised on the front of the base, in gold, and is included in the price.",
+        "La inscripción va en relieve en el frente de la base, en dorado, y está incluida en el precio."
+    ],
+    "trophy.hint.here": [
+        "Sem přijde váš nápis – napište ho vlevo",
+        "Your inscription goes here – type it on the left",
+        "Aquí irá tu inscripción: escríbela a la izquierda"
+    ],
+    "trophy.hint.here.phone": [
+        "Sem přijde váš nápis – napište ho níže",
+        "Your inscription goes here – type it below",
+        "Aquí irá tu inscripción: escríbela más abajo"
+    ],
+    "trophy.hint.close": [
+        "Zavřít",
+        "Close",
+        "Cerrar"
+    ]
+}

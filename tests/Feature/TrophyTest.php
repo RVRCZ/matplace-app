@@ -210,6 +210,140 @@ final class TrophyTest extends TestCase
         }
     }
 
+    /**
+     * The variants (the owner, 3 Dec 2026: "nech vygenerovat pro každý sport aspoň 5 variant", docs/AX.md §11): every sport has at least five
+     * figures, `<key>` first and `<key>_2` … after it, and each of them is a printable statuette like the first. One run of Python reads them all.
+     */
+    public function test_every_sport_has_at_least_five_figures_and_each_is_a_closed_statuette_on_the_bed(): void
+    {
+        $this->python();
+        $figures = TrophyGallery::figures();
+        foreach (TrophyGallery::KEYS as $key) {
+            $variants = TrophyGallery::variants($key);
+            $this->assertGreaterThanOrEqual(5, count($variants), $key.' has at least five figures');
+            $this->assertSame($key, $variants[0], 'the first figure of a sport is the sport\'s own key');
+            foreach (array_slice($variants, 1) as $v) {
+                $this->assertMatchesRegularExpression('/^'.$key.'_\d+$/', $v);
+                $this->assertSame($key, TrophyGallery::sport($v));
+                $this->assertSame($v, TrophyGallery::resolve($v));
+            }
+        }
+        $this->assertSame($figures, array_values(array_unique($figures)));
+        $this->assertSame('cyclist', TrophyGallery::sport('bicycle'));
+        // what is not there is not offered: a number beyond the files, the first figure under a number, a sport that is none
+        foreach (['football_99', 'football_1', 'football_0', 'football_02', 'nope_2', 'football_', '_2', 'hockey_goalie_x'] as $bad) {
+            $this->assertNull(TrophyGallery::resolve($bad), $bad);
+            $this->assertNull(TrophyGallery::stlPath($bad), $bad);
+            $this->assertNotContains($bad, TrophyGallery::accepted());
+        }
+        $this->assertContains('hockey_goalie_2', TrophyGallery::accepted());
+        $this->assertContains('bicycle', TrophyGallery::accepted());
+
+        $rows = app(PythonTool::class)->runScript('../../scripts/trophy_variants.py', ['closed'], 600);
+        $this->assertEqualsCanonicalizing($figures, array_keys($rows), 'the script and the page list the same figures');
+        foreach ($figures as $name) {
+            $r = $rows[$name];
+            $this->assertTrue($r['watertight'], $name.' is closed');
+            $this->assertSame(1, $r['bodies'], $name.' is one body');
+            $this->assertLessThanOrEqual(150_000, $r['faces'], $name.' has at most 150 000 triangles');
+            $this->assertGreaterThan(20_000, $r['faces'], $name.' is a detailed model');
+            $this->assertEqualsWithDelta(0.0, $r['z0'], 0.01, $name.' stands on z = 0');
+            $this->assertEqualsWithDelta(100.0, $r['height'], 1.0, $name.' is about 100 mm tall');
+            $this->assertSame([300, 300], array_slice((array) getimagesize((string) TrophyGallery::previewPath($name)), 0, 2), $name.' has the picture of its tile');
+        }
+    }
+
+    /** A variant makes a trophy and its own key is kept with it; the lines typed in the window's question come with the first request. */
+    public function test_a_variant_makes_a_trophy_with_the_lines_typed_in_the_window_and_keeps_its_key(): void
+    {
+        $this->python();
+        Http::fake();
+        // "Pokračovat": the two lines of the question go with the make request (the default base: square, 30 mm), 120 mm of figure
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'football_3', 'name' => 'Hráč sezóny', 'dedication' => 'FK Slavoj 2026', 'target_mm' => 120]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+        $this->assertSame('football_3', $file->tool_params['trophy']['figure'], 'the exact variant is kept');
+        $this->assertSame('square', $file->tool_params['pedestal']);
+        $this->assertSame('Hráč sezóny', $file->tool_params['name']);
+        $this->assertSame('FK Slavoj 2026', $file->tool_params['dedication']);
+        $this->assertEqualsWithDelta(150.0, $file->bbox['z'], 1.0, '120 mm of figure on 30 mm of base');
+        $this->assertTrue(app(MeshRepair::class)->check($file->absoluteStlPath())->watertight);
+
+        // "Bez nápisu": the same request without a line is a trophy too, with nothing written on it (never a sample text)
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'cup_2', 'target_mm' => 100]);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $plain = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($plain->refresh()->isReady(), $plain->status.' '.$plain->error);
+        $this->assertSame('cup_2', $plain->tool_params['trophy']['figure']);
+        $this->assertSame('', (string) ($plain->tool_params['name'] ?? ''));
+        $this->assertSame('', (string) ($plain->tool_params['dedication'] ?? ''));
+        $this->assertNotNull($this->act()->getJson('/api/trophy/'.$plain->uuid.'/quote?copies=1')->assertOk()->json('quote'), 'a trophy without a line has its price and can be ordered');
+
+        // a variant that is not there is refused before anything is made
+        foreach (['football_99', 'football_1', 'nope_2'] as $bad) {
+            $this->act()->postJson('/api/trophy/make', ['figure' => $bad, 'target_mm' => 120])->assertStatus(422)->assertJsonValidationErrors('figure');
+        }
+        $this->assertSame(0, GenerationRequest::count());
+        Http::assertNothingSent();
+    }
+
+    /**
+     * The window (the owner, 3 Dec 2026): the ready-made trophies come first and take most of it, one tile a sport with its figures; the three
+     * other ways are under them; then the question about the lettering; and the lettering is the first step of the panel.
+     */
+    public function test_the_window_puts_the_gallery_first_offers_the_variants_and_asks_for_the_lettering(): void
+    {
+        foreach (['cs' => '/tools/trophy', 'en' => '/en/tools/trophy', 'es' => '/es/tools/trophy'] as $lang => $path) {
+            app()->setLocale($lang);
+            $page = $this->get($path)->assertOk();
+            $html = $page->getContent();
+            $at = fn (string $what): int => strpos($html, $what) !== false ? (int) strpos($html, $what) : $this->fail($lang.': '.$what.' is not in the page');
+            // the gallery before the other ways, each of which is still there
+            $this->assertLessThan($at('data-other-ways'), $at('id="trophy-figures"'), $lang);
+            foreach (['photo', 'file', 'describe'] as $way) {
+                $this->assertLessThan($at('data-way="'.$way.'"'), $at('data-other-ways'), $lang.': '.$way.' comes under the gallery');
+            }
+            $this->assertLessThan($at('data-other-ways'), $at('data-way="figure"'), $lang);
+            $page->assertSee(__('trophy.window.pick'))->assertSee(__('trophy.ways.other'))->assertSee('id="trophy-photo-go"', false)->assertSee('id="trophy-file-pick"', false)->assertSee('id="trophy-describe-go"', false);
+            $this->assertStringNotContainsString(__('trophy.window.hint'), $html, 'no "four equal ways" any more');
+            // one tile a sport, and with it the figures to choose from (the first is the sport's own key)
+            $this->assertSame(count(TrophyGallery::keys()), substr_count($html, 'data-sport="'), $lang);
+            foreach (TrophyGallery::keys() as $key) {
+                $this->assertSame(1, preg_match('/data-sport="'.$key.'"[^>]*data-variants="([^"]*)"/', $html, $m), $key);
+                $variants = json_decode(html_entity_decode($m[1]), true);
+                $this->assertSame(TrophyGallery::variants($key), array_column($variants, 'key'), $key);
+                foreach ($variants as $v) {
+                    $this->assertStringContainsString('/tools/trophy/figure/'.$v['key'].'.png', $v['image']);
+                }
+            }
+            // the question every way ends with: two lines, go on, without lettering, "it can be changed later" (never after the order)
+            $this->assertLessThan($at('id="trophy-ask"'), $at('id="trophy-pick"'), $lang);
+            $page->assertSee('id="trophy-ask-name"', false)->assertSee('id="trophy-ask-ded"', false)->assertSee('id="trophy-ask-go"', false)->assertSee('id="trophy-ask-skip"', false)
+                ->assertSee('id="trophy-variants"', false)->assertSee(__('trophy.ask.title'))->assertSee(__('trophy.ask.go'))->assertSee(__('trophy.ask.skip'))->assertSee(__('trophy.ask.later'))
+                ->assertSee(__('trophy.variants.pick'))->assertSee(__('trophy.text.included'));
+            $this->assertMatchesRegularExpression('/id="trophy-ask-name"[^>]*maxlength="24"/', $html);
+            $this->assertMatchesRegularExpression('/id="trophy-ask-ded"[^>]*maxlength="40"/', $html);
+            // the examples are placeholders only: no field of the page starts with a text
+            $this->assertDoesNotMatchRegularExpression('/id="trophy-(ask-)?(name|ded)"[^>]*\svalue="[^"]/', $html);
+            // the lettering is step 1 of the panel, before the style and the base, and the hint over the stage is in the page
+            $this->assertLessThan($at('id="sec-style"'), $at('id="sec-text"'), $lang);
+            $this->assertLessThan($at('id="sec-base"'), $at('id="sec-style"'), $lang);
+            $this->assertLessThan($at('id="sec-series"'), $at('id="sec-base"'), $lang);
+            $page->assertSee('id="trophy-hint"', false)->assertSee(__('trophy.hint.here'))->assertSee(__('trophy.hint.here.phone'));
+            foreach (['trophy.window.pick', 'trophy.window.pick.hint', 'trophy.ways.other', 'trophy.variants.pick', 'trophy.variants.item', 'trophy.ask.title', 'trophy.ask.go', 'trophy.ask.skip',
+                'trophy.ask.later', 'trophy.ask.back', 'trophy.text.included', 'trophy.hint.here', 'trophy.hint.here.phone', 'trophy.hint.close'] as $k) {
+                $this->assertNotSame($k, __($k), $lang.' '.$k);
+            }
+            $this->assertDoesNotMatchRegularExpression('/>\s*trophy\.[a-z_.]+\s*</', $html, $lang);
+        }
+        app()->setLocale('cs');
+        $this->get('/tools/trophy/figure/football_2.png')->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get('/tools/trophy/figure/hockey_goalie_3.png')->assertOk();
+        $this->get('/tools/trophy/figure/football_99.png')->assertNotFound();
+        $this->get('/tools/trophy/figure/football_1.png')->assertNotFound();
+    }
+
     // ── the trophy from a figure of ours and from the customer's model, no generator ──────────
 
     public function test_a_ready_made_ball_becomes_a_gold_black_gold_trophy_without_the_generator(): void

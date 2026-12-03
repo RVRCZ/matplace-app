@@ -1,7 +1,8 @@
 /**
- * The trophy page (/tools/trophy, docs/AX.md), as a module of the tool page. The window in the viewer takes the figure four ways at once (a photo of a
- * person or an animal, one of our ready-made figures, a model file, a description in words); while the generator makes a figure (photo, words) the viewer
- * shows the logo of dots with the phase and the percent (particles.ts). The model stands on the stage on its base. Every change of the base, the height or the
+ * The trophy page (/tools/trophy, docs/AX.md), as a module of the tool page. The window in the viewer offers our ready-made figures first (one tile a
+ * sport, each with several figures to choose from) and, smaller under them, three more ways (a photo of a person or an animal, a model file, a description
+ * in words). Whatever the way, the window asks once what is to be written on the trophy before it is made (docs/AX.md §11). While the generator makes a
+ * figure (photo, words) the viewer shows the logo of dots with the phase and the percent (particles.ts). The model stands on the stage on its base. Every change of the base, the height or the
  * name makes a new file from the closed figure kept on the server (no new generation) half a second after the visitor stops; the style and the size of a figure
  * from a photo are asked of the generator again only on the visitor's word. Under the tiles: the names of a series (one line one piece, "Jan Novák; Hráč
  * sezóny"), checked for their length at once, and the price – one piece the fixed price of its size, two or more the computed price with the discount against
@@ -35,6 +36,21 @@ export function bootTrophy(stage: Stage): void {
     if (!found || !dropEl) return;
     const cfg: Cfg = found;
     const drop: HTMLElement = dropEl;
+    // on a phone the viewer is 46 % of the screen high: too low for the gallery. Until the first model stands there the empty viewer gives way to the
+    // window, which is then as tall as its tiles need (the page scrolls, no small box that scrolls inside); the canvas comes back with the model
+    const emptyBox = document.getElementById('tool-empty');
+    const canvasEl = document.getElementById('tool-viewer');
+    if (emptyBox && canvasEl) {
+        emptyBox.classList.add('max-lg:relative');
+        drop.parentElement?.classList.add('max-lg:relative', 'max-lg:!p-2', 'max-lg:!pt-14');
+        document.getElementById('tool-sample')?.classList.add('max-lg:absolute', 'max-lg:inset-0');
+        canvasEl.classList.add('max-lg:hidden');
+        new MutationObserver(() => {
+            if (!emptyBox.classList.contains('hidden') || !canvasEl.classList.contains('max-lg:hidden')) return;
+            canvasEl.classList.remove('max-lg:hidden');
+            window.dispatchEvent(new Event('resize'));
+        }).observe(emptyBox, { attributes: true, attributeFilter: ['class'] });
+    }
     const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
     const t = (k: string, r: Record<string, string | number> = {}): string => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[k] ?? stage.t(k));
     const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -66,6 +82,14 @@ export function bootTrophy(stage: Stage): void {
     let timer: number | undefined;
     let quoteTimer: number | undefined;
     let seq = 0;
+    const coarse = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
+    let fresh = false;                       // the next model on the stage is the first of its trophy: the hint about the lettering may come
+    // the hint over the stage, at the base: "your lettering comes here". Only for a trophy made without a line; gone once one is typed or it is closed.
+    const hintEl = document.getElementById('trophy-hint');
+    let hintOff = false;
+    if (hintEl) (document.getElementById('tool-viewer')?.parentElement ?? viewerBox())?.appendChild(hintEl);
+    const hint = (on: boolean): void => { const show = on && !hintOff; hintEl?.classList.toggle('hidden', !show); hintEl?.classList.toggle('flex', show); };
+    hintEl?.querySelector('button')?.addEventListener('click', () => { hintOff = true; hint(false); });
     const stageGoBar = document.querySelector<HTMLElement>('[data-action-bar][data-for="tool-go"]');
     if (stageGoBar) stageGoBar.hidden = true;
     stage.go({ disabled: true });
@@ -233,6 +257,12 @@ export function bootTrophy(stage: Stage): void {
         stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null, flat: radio('trophy_style') === 'lowpoly' });
         stage.busy(false); stage.error(null); say('');
         stage.revealStage();
+        if (fresh) {
+            fresh = false;
+            const empty = nameEl.value.trim() === '' && dedEl.value.trim() === '' && !nameEl.disabled;
+            hint(empty);
+            if (empty && !coarse) focusCalm(nameEl);
+        }
         if (ready.print_uuid) void colour(ready);
         statusLine(); showBases(); showValues(); stale(); renderList(); goState();
         await priceNow();
@@ -261,14 +291,79 @@ export function bootTrophy(stage: Stage): void {
             await useFile(b.file);
         } catch { stage.busy(false); say(t('trophy.error.failed')); }
     };
-    drop.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((b) => b.addEventListener('click', () => { kind = 'figure'; void makeFrom({ figure: b.dataset.figure }); }));
+
+    // ── the question every way ends with: what is to be written on the trophy (the owner, 3 Dec 2026: "vybere trofej a hned se ho to zeptá na nápis
+    //    na podstavec a vysvětlení, že to lze později změnit"). What is typed goes with the first make request: the trophy comes with its lettering. ──
+    const pickEl = $('trophy-pick');
+    const askEl = $('trophy-ask');
+    const askName = $('trophy-ask-name') as HTMLInputElement;
+    const askDed = $('trophy-ask-ded') as HTMLInputElement;
+    const askMsg = $('trophy-ask-msg');
+    const variantsEl = $('trophy-variants');
+    let askRun: (() => void) | null = null;       // what goes on once the question is answered
+    let chosen = '';                              // the ready-made figure chosen: the sport's first one, or the variant clicked
+    const showStep = (asking: boolean): void => { pickEl.classList.toggle('hidden', asking); askEl.classList.toggle('hidden', !asking); askEl.classList.toggle('flex', asking); drop.scrollTop = 0; if (drop.getBoundingClientRect().top < 0) drop.scrollIntoView({ block: 'start' }); };
+    const pickVariant = (key: string): void => {
+        chosen = key;
+        variantsEl.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((b) => {
+            const on = b.dataset.figure === key;
+            b.setAttribute('aria-checked', String(on));
+            ['border-ink', 'ring-2', 'ring-ink'].forEach((c) => b.classList.toggle(c, on));
+            b.classList.toggle('border-line', !on);
+        });
+    };
+    /** Shows the question; `sport` is the tile of a ready-made figure, whose figures are then offered beside it (the first one chosen). */
+    const ask = (run: () => void, sport?: HTMLElement): void => {
+        askRun = run; say(''); askMsg.classList.add('hidden');
+        askName.value = nameEl.value; askDed.value = dedEl.value;
+        $('trophy-ask-figure').classList.toggle('hidden', !sport);
+        if (sport) {
+            $('trophy-ask-sport').textContent = sport.dataset.label ?? '';
+            let list: { key: string; image: string }[] = [];
+            try { list = JSON.parse(sport.dataset.variants ?? '[]') as { key: string; image: string }[]; } catch { list = []; }
+            variantsEl.innerHTML = '';
+            list.forEach((v, i) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.dataset.figure = v.key; b.setAttribute('role', 'radio');
+                b.setAttribute('aria-label', (variantsEl.dataset.item ?? ':n').replace(':n', String(i + 1)));
+                b.className = 'overflow-hidden rounded-lg border border-line bg-white p-1 hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-action';
+                const img = document.createElement('img');
+                img.src = v.image; img.alt = ''; img.width = 150; img.height = 150; img.className = 'mx-auto block aspect-square w-full object-contain';
+                b.appendChild(img);
+                b.addEventListener('click', () => pickVariant(v.key));
+                variantsEl.appendChild(b);
+            });
+            pickVariant(list[0]?.key ?? sport.dataset.sport ?? '');
+        }
+        showStep(true);
+        if (!coarse) focusCalm(askName);          // no keyboard popping up on a phone
+    };
+    /** "Pokračovat" (with the lines typed) or "Bez nápisu": the lines go to the fields of the panel, are measured like there, and the way goes on. */
+    const askDone = async (withText: boolean): Promise<void> => {
+        if (!askRun) return;
+        nameEl.value = withText ? askName.value.trim() : '';
+        dedEl.value = withText ? askDed.value.trim() : '';
+        if (nameEl.value !== '' || dedEl.value !== '') {
+            await refreshFit();
+            if (tooLong(rows()) >= 0) { askMsg.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); askMsg.classList.remove('hidden'); return; }
+        }
+        const run = askRun;
+        askRun = null; fresh = true; showStep(false);
+        run();
+    };
+    $('trophy-ask-go').addEventListener('click', () => { void askDone(true); });
+    $('trophy-ask-skip').addEventListener('click', () => { void askDone(false); });
+    $('trophy-ask-back').addEventListener('click', () => { askRun = null; showStep(false); });
+    askName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askDed.focus(); } });
+    askDed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void askDone(true); } });
+    drop.querySelectorAll<HTMLButtonElement>('[data-sport]').forEach((b) => b.addEventListener('click', () => ask(() => { kind = 'figure'; void makeFrom({ figure: chosen }); }, b)));
     // the search over the figures: by the name as it reads, accents or not ("hokej", "sachy")
     const plain = (x: string): string => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     const findEl = document.getElementById('trophy-figure-find') as HTMLInputElement | null;
     findEl?.addEventListener('input', () => {
         const q = plain(findEl.value);
         let shown = 0;
-        drop.querySelectorAll<HTMLButtonElement>('[data-figure]').forEach((el) => { const on = q === '' || plain(el.dataset.name ?? '').includes(q) || (el.dataset.figure ?? '').includes(q); el.classList.toggle('hidden', !on); if (on) shown++; });
+        drop.querySelectorAll<HTMLButtonElement>('[data-sport]').forEach((el) => { const on = q === '' || plain(el.dataset.name ?? '').includes(q) || (el.dataset.sport ?? '').includes(q); el.classList.toggle('hidden', !on); if (on) shown++; });
         document.getElementById('trophy-figure-none')?.classList.toggle('hidden', shown > 0);
     });
     const uploadModel = async (f: File): Promise<void> => {
@@ -276,7 +371,7 @@ export function bootTrophy(stage: Stage): void {
         try { const up = await uploadFile(f); const ready = await stage.untilReady(up, 120); if (ready.status !== 'ready') { stage.busy(false); say(t('trophy.upload.failed')); return; } kind = 'file'; await makeFrom({ file: ready.uuid }); } catch (e) { stage.busy(false); say((e as Error).message || t('trophy.upload.failed')); }
     };
     $('trophy-file-pick').addEventListener('click', () => $('trophy-file').click());
-    $('trophy-file').addEventListener('change', () => { const f = ($('trophy-file') as HTMLInputElement).files?.[0]; if (f) void uploadModel(f); });
+    $('trophy-file').addEventListener('change', () => { const el = $('trophy-file') as HTMLInputElement; const f = el.files?.[0]; el.value = ''; if (f) ask(() => { void uploadModel(f); }); });
 
     // ── the generator at work (a photo, a description): the logo of dots over the viewer with the phase and the percent ──
     let dots: Particles | null = null;
@@ -369,8 +464,13 @@ export function bootTrophy(stage: Stage): void {
         } catch { failWork(t('trophy.describe.failed')); } finally { busyPhoto = false; stage.busy(false); updateDescribe(); updatePhoto(); }
     };
     describeEl?.addEventListener('input', () => { say(''); updateDescribe(); });
-    describeEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void describe(); } });
-    describeGo?.addEventListener('click', () => { void describe(); });
+    const askDescribe = (): void => {
+        const text = words();
+        if (text.length < cfg.textMin || text.length > cfg.textMax) { say(t('trophy.describe.need', { min: cfg.textMin, max: cfg.textMax })); return; }
+        if (!busyPhoto) ask(() => { void describe(); });
+    };
+    describeEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askDescribe(); } });
+    describeGo?.addEventListener('click', askDescribe);
     updateDescribe();
     let updatePhoto = (): void => undefined;
     if (photoInput && photoGo && consent) {
@@ -399,11 +499,11 @@ export function bootTrophy(stage: Stage): void {
         document.getElementById('trophy-photo-shot')?.addEventListener('change', (e) => { const s = e.target as HTMLInputElement; const f = s.files?.[0]; s.value = ''; if (f) put(f); });
         input.addEventListener('change', () => { say(''); photoFile = input.files?.[0] ?? null; showPhoto(); updatePhoto(); });
         document.querySelectorAll<HTMLInputElement>('input[name="trophy_subject"]').forEach((r) => r.addEventListener('change', () => { showBases(); }));
-        const touch = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
+        const touch = coarse;
         drop.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));
         drop.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
         syncConsent(); updatePhoto();
-        go.addEventListener('click', () => { const f = input.files?.[0]; if (!f) { say(t('trophy.need_photo')); return; } if (!consentOk()) { say(t('trophy.need_consent')); return; } void generate(f); });
+        go.addEventListener('click', () => { const f = input.files?.[0]; if (!f) { say(t('trophy.need_photo')); return; } if (!consentOk()) { say(t('trophy.need_consent')); return; } ask(() => { void generate(f); }); });
     }
     $('trophy-regen-go').addEventListener('click', () => { if (photoFile) { $('trophy-regen').classList.add('hidden'); void generate(photoFile); } });
 
@@ -415,7 +515,7 @@ export function bootTrophy(stage: Stage): void {
         e.preventDefault(); drop.classList.remove('border-ink');
         const f = e.dataTransfer?.files?.[0];
         if (!f) return;
-        if (f.type.startsWith('image/') && photoInput) { const dt = new DataTransfer(); dt.items.add(f); photoInput.files = dt.files; photoInput.dispatchEvent(new Event('change')); } else void uploadModel(f);
+        if (f.type.startsWith('image/') && photoInput) { const dt = new DataTransfer(); dt.items.add(f); photoInput.files = dt.files; photoInput.dispatchEvent(new Event('change')); drop.querySelector<HTMLDetailsElement>('details[data-way="photo"]')?.setAttribute('open', ''); } else ask(() => { void uploadModel(f); });
     });
 
     // ── the tiles ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -428,7 +528,7 @@ export function bootTrophy(stage: Stage): void {
     heightEl.addEventListener('change', () => changed(true));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => changed(true)));
-    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { soonFit(); if (file) soonRemake(); }));
+    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); if (file) soonRemake(); }));
     namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);

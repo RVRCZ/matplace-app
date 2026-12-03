@@ -1,6 +1,6 @@
 {{-- The trophy (/tools/trophy, docs/AX.md): a figure on a base with a name, alone or as a series with names. The page of the bust (tools/figure.blade.php) and of
-     the giant statue (tools/giant.blade.php) in one: the window in the viewer takes the figure three ways (a photo, one of our ready-made figures, a model file of
-     the visitor's own); the tiles are the style, the size, the base, the text and the colours; under them the names of a series and the price (one piece = the fixed
+     the giant statue (tools/giant.blade.php) in one: the window in the viewer offers our ready-made figures first and, smaller, three more ways (a photo, a model file of
+     the visitor's own, a description), then asks for the lettering; the tiles are the lettering, the style, the size and the base; under them the names of a series and the price (one piece = the fixed
      price of its size, from two the computed price with the discount against the fixed ones). resources/js/calc/trophy.ts drives it. --}}
 @php
     $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
@@ -15,7 +15,7 @@
 @endphp
 
 @extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'noQty' => true, 'barPrice' => 'trophy-price-amount',
-    'sections' => ['style' => __('trophy.section.style'), 'base' => __('trophy.section.base'), 'text' => __('trophy.section.text'), 'series' => __('trophy.section.series')]])
+    'sections' => ['text' => __('trophy.section.text'), 'style' => __('trophy.section.style'), 'base' => __('trophy.section.base'), 'series' => __('trophy.section.series')]])
 
 @push('head')
 <script>
@@ -36,6 +36,20 @@
 @endsection
 
 @section('panel')
+{{-- step 1 (the owner, 3 Dec 2026: "až si zákazník vybere trofej, ještě neví, že si na ni může nechat něco napsat"): the lettering comes first; the window asks
+     for it before the trophy is made and here it is changed afterwards. The examples are placeholders only: nothing is ever put on the model for the visitor. --}}
+<x-tool-section id="text" :title="__('trophy.ask.title')">
+    <p class="text-xs text-muted">{{ __('trophy.text.included') }}</p>
+    <label class="lbl">{{ __('trophy.text.name') }}
+        <input id="trophy-name" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off">
+    </label>
+    <label class="lbl">{{ __('trophy.text.dedication') }}
+        <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
+    </label>
+    <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['mm' => (int) \App\Domain\Tools\TrophySeries::FACE_MAX_MM]) }}</p>
+    <p class="text-xs text-muted">{{ __('trophy.colors.note') }}</p>
+</x-tool-section>
+
 <x-tool-section id="style" :title="__('trophy.section.style')">
     <fieldset>
         <legend class="text-sm font-semibold text-ink">{{ __('trophy.style') }}</legend>
@@ -72,17 +86,6 @@
     <p id="trophy-height-note" class="text-xs text-muted">{{ __('trophy.height.note') }}</p>
 </x-tool-section>
 
-<x-tool-section id="text" :title="__('trophy.section.text')">
-    <label class="lbl">{{ __('trophy.text.name') }}
-        <input id="trophy-name" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off">
-    </label>
-    <label class="lbl">{{ __('trophy.text.dedication') }}
-        <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
-    </label>
-    <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['mm' => (int) \App\Domain\Tools\TrophySeries::FACE_MAX_MM]) }}</p>
-    <p class="text-xs text-muted">{{ __('trophy.colors.note') }}</p>
-</x-tool-section>
-
 <x-tool-section id="series" :title="__('trophy.section.series')">
     <label class="lbl">{{ __('trophy.series.label') }}
         <textarea id="trophy-names" rows="4" class="field mt-1 font-mono text-sm" placeholder="{{ __('trophy.series.placeholder') }}" aria-describedby="trophy-names-note"></textarea>
@@ -108,6 +111,11 @@
 @section('price-note'){{ __('trophy.go.hint') }}@endsection
 
 @section('stage')
+{{-- the hint at the base of a trophy made without a line (trophy.ts moves it over the viewer): gone once a line is typed or it is closed --}}
+<div id="trophy-hint" class="absolute bottom-3 left-1/2 z-10 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
+    <x-icon name="arrow-up" class="h-4 w-4 text-action-dark" /><span class="max-lg:hidden">{{ __('trophy.hint.here') }}</span><span class="lg:hidden">{{ __('trophy.hint.here.phone') }}</span>
+    <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="{{ __('trophy.hint.close') }}"><x-icon name="x" class="h-4 w-4" /></button>
+</div>
 {{-- what the series says while its pieces are made, and the orders once they exist --}}
 <div id="trophy-work" class="card hidden p-4 text-sm" role="status" aria-live="polite"><p id="trophy-work-text" class="text-ink"></p></div>
 <div id="trophy-done" class="card hidden p-4 text-sm" role="status"><p class="font-medium text-ink">{{ __('trophy.order.done') }}</p><ul id="trophy-orders" class="mt-2 space-y-1"></ul></div>
