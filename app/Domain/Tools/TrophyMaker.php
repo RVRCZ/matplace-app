@@ -29,6 +29,9 @@ final class TrophyMaker
     /** The base a trophy starts with. */
     public const DEFAULT_TYPE = 'square';
 
+    /** Triangles of the faceted style a trophy starts with (the owner, 3 Dec 2026: 2500; the pet and figure pages keep PedestalChanger's 1200). */
+    public const FACES_DEFAULT = 2500;
+
     /**
      * Bases that carry the two lines: under a trophy the square one is a plinth like the plaque, and the round one a cylinder with the
      * lines wrapped round its front (mesh_tool.trophy_plinth).
@@ -81,7 +84,7 @@ final class TrophyMaker
             // a wider face for a longer name or a series (TrophySeries::plan); nothing = what the figure's footprint gives
             'plaque_w' => $named && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::FACE_MAX_MM, max(30.0, (float) $o['plaque_w'])), 1) : null,
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
-            'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? PedestalChanger::FACES_DEFAULT))) : null,
+            'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? self::FACES_DEFAULT))) : null,
         ];
     }
 

@@ -46,7 +46,7 @@
         </div>
     </fieldset>
     <label id="trophy-faces-row" class="lbl">{{ __('trophy.faces') }} <span id="trophy-faces-val" class="num font-normal text-muted"></span>
-        <input id="trophy-faces" type="range" min="{{ \App\Domain\Generation\PedestalChanger::FACES_MIN }}" max="{{ \App\Domain\Generation\PedestalChanger::FACES_MAX }}" step="100" value="{{ \App\Domain\Generation\PedestalChanger::FACES_DEFAULT }}" class="mt-1 w-full accent-ink">
+        <input id="trophy-faces" type="range" min="{{ \App\Domain\Generation\PedestalChanger::FACES_MIN }}" max="{{ \App\Domain\Generation\PedestalChanger::FACES_MAX }}" step="100" value="{{ \App\Domain\Tools\TrophyMaker::FACES_DEFAULT }}" class="mt-1 w-full accent-ink">
     </label>
     <label class="lbl">{{ __('trophy.size') }} <span id="trophy-size-val" class="num font-normal text-muted">{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }} mm</span>
         <input id="trophy-size" type="range" min="{{ \App\Domain\Tools\TrophyMaker::MIN_MM }}" max="{{ \App\Domain\Tools\TrophyMaker::MAX_MM }}" step="5" value="{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}" class="mt-1 w-full accent-ink">

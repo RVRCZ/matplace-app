@@ -55,7 +55,7 @@ export function bootTrophy(stage: Stage): void {
 
     let file: Info | null = null;            // the model on the stage (a figure on its base; never the coloured twin)
     let kind: 'photo' | 'figure' | 'file' = 'figure';      // a figure from words is a 'file' once made: its style and size need no generator
-    let madeWith = { style: 'lowpoly', faces: 1200, size: cfg.def };     // what a figure from a photo was generated with
+    let madeWith = { style: 'lowpoly', faces: Number(facesEl.value), size: cfg.def };     // what a figure from a photo was generated with
     let quote: Quote | null = null;
     let plan: Plan | null = null;            // what the server measured of the lines in the font of the models: the width of each, the plaque it needs
     let planFor = '';                        // the text the plan was measured for
