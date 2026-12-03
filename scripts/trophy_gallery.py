@@ -162,7 +162,7 @@ def thin_at(m, pet_kind, at=CHECK_AT):
     return float(pet_kind.thinnest(c))
 
 
-def build(key, raw, out, turns=0, cut=0.02, grow=None, faces=FACES, tilt=None):
+def build(key, raw, out, turns=0, cut=0.02, grow=None, faces=FACES, tilt=None, local=None):
     import numpy as np
     import trimesh
     mesh_tool, pet_kind, figures = _engine()
@@ -192,7 +192,7 @@ def build(key, raw, out, turns=0, cut=0.02, grow=None, faces=FACES, tilt=None):
         note["dropped_bodies"] = len(parts) - 1
     thin = thin_at(m, pet_kind)
     note["thinnest_raw_mm_at_80"] = round(thin, 2)
-    if grow is None and thin < SAFE_MM:
+    if grow is None and thin < SAFE_MM and local is None:
         # half the missing diameter all round, at the 100 mm the figure is worked at, and a little over
         grow = (SAFE_MM - thin) / 2 * (float(m.extents[2]) / CHECK_AT) + 0.25
     if grow:
@@ -231,6 +231,26 @@ def build(key, raw, out, turns=0, cut=0.02, grow=None, faces=FACES, tilt=None):
         if not thinned.is_watertight:
             raise SystemExit("not watertight after thinning")
         m = thinned
+    if local is not None and grow is None:
+        # only the thin parts are made up (trophy_variants.thin_parts, docs/AX.md §13): the rest keeps its detail. Done last,
+        # on the mesh that is written, so that what is measured is what is delivered; a sleeve may reach under the bottom
+        # (the measure fills its grid from random points and finds a part at the limit one time and not the next: three rounds)
+        for _ in range(3):
+            made, made_up = local(m)
+            if not made_up.get("parts"):
+                if thin_at(m, pet_kind) >= SAFE_MM:
+                    break
+                continue
+            flat = mesh_tool.from_manifold(mesh_tool.as_manifold(made).trim_by_plane([0, 0, 1], float(m.bounds[0][2])))
+            if not (len(flat.faces) and flat.is_watertight and len(flat.split(only_watertight=False)) == 1):
+                note["thin_parts_failed"] = "not one closed body after the sleeves"
+                break
+            m = flat
+            note.setdefault("thin_parts", []).append(made_up)
+            if min(thin_at(m, pet_kind), thin_at(m, pet_kind)) >= SAFE_MM:
+                break
+    if len(m.faces) > 150000:
+        raise SystemExit("more than 150 000 triangles after the sleeves: build again (the measure differs a little each time) or use --grow")
     m.apply_scale(HEIGHT / float(m.extents[2]))
     lo, hi = m.bounds
     m.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])

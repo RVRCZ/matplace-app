@@ -5,7 +5,8 @@ resources/trophy/<key>_<n>.stl + .png and are made here, by another route than r
 
     words -> a concept PICTURE of one bronze statuette (Gemini, looked at and thrown away when the pose, the hands or the
     equipment are wrong; it costs next to nothing) -> Tripo image-to-model (40 credits, geometry only, detailed)
-    -> the same build as round 2 (trophy_gallery.build: one closed body, flat bottom, 2.5 mm at 80 mm, 60 000 triangles, 100 mm).
+    -> the build of round 2 (trophy_gallery.build: one closed body, flat bottom, 60 000 triangles, 100 mm), with the thin parts alone
+    made up to 2.5 mm at 80 mm (thin_parts, docs/AX.md §13).
 
 The picture fixes what plain text-to-model leaves to chance: which way the figure looks (the camera of the picture is the
 front of the model), a racket head as a solid plate, one hand on the handle, a sturdy sculptural body.
@@ -14,7 +15,8 @@ front of the model), a racket head as a solid plate, one hand on the handle, a s
     python scripts/trophy_variants.py csheet <out.png> <name,...|key>         the concept pictures side by side, to look at
     python scripts/trophy_variants.py model <name,...|key> [--again]          image-to-model for the concepts, raw GLB v_<name>.glb
     python scripts/trophy_variants.py review <out.png> <name,...>             raw models from the front and from the side (depth-correct)
-    python scripts/trophy_variants.py build <name> [--raw GLB] [--turns 3] [--cut 0.02] [--grow MM] [--faces 60000] [--out DIR]
+    python scripts/trophy_variants.py build <name> [--raw GLB] [--turns 3] [--cut 0.02] [--grow MM | --whole] [--faces 60000] [--out DIR]
+        (a figure under 2.5 mm gets sleeves on its thin parts alone, thin_parts below; --whole or --grow MM grow the whole body as round 2 did)
     python scripts/trophy_variants.py join <name>                             a ball left beside the figure as a loose body is moved to touch it and united (then build again)
     python scripts/trophy_variants.py stand [--out DIR]                       how each file stands: footprint, centre of mass, thinnest place
     python scripts/trophy_variants.py closed [--out DIR]                      one JSON object for the test: closed, bodies, triangles, z0, height of every file
@@ -53,6 +55,9 @@ BIKE = " both wheels are solid thick discs without spokes, very thick frame tube
 
 # name -> the words of the concept picture
 CONCEPTS = {
+    # first figures made again by the picture route (4 Dec 2026, docs/AX.md §13): built with `build <key> --raw v_<key>_1.glb`
+    "cyclist_1": "Product photo of a single polished bronze award statuette of a racing cyclist in a helmet and a jersey riding a road bicycle to the right. STRICT SIDE PROFILE VIEW: the camera looks at the bicycle exactly at a right angle from its side, so both wheels are seen as two full circles next to each other and the frame as a flat triangle; the rider is bent low over the handlebars, hands on the bars, feet on the pedals;" + BIKE + ". Stylised sculpture, the rider fully dressed, a calm face with simple clear features, satin bronze (not mirror chrome). One solid cast piece, chunky, no thin parts. The whole statuette inside the frame with a margin, at eye level. NO base, NO plinth, NO stand, no ground plate, no text. Plain uniform light grey background, soft even studio light.",
+    "medal_1": T + "a big round winner's medal standing upright on its edge on a small round foot, hanging from a wide thick folded ribbon above it: on the face of the medal a large raised numeral 1 inside a raised laurel wreath, a thick raised rim round the edge; the back of the medal is flat." + THING,
     # football
     "football_2": P + "a woman football (soccer) player with a ponytail dribbling: running pose with one foot flat on the ground, the ball on the ground touching her other foot." + PERSON,
     "football_3": P + "a football (soccer) goalkeeper in gloves standing with feet wide apart and knees bent, holding the ball in both hands in front of the chest." + PERSON,
@@ -506,6 +511,98 @@ def join(name, least=0.002):
     print(json.dumps({"name": name, "joined": moved, "bodies": len(joined.split(only_watertight=False))}))
 
 
+def thin_parts(m):
+    """
+    Only the thin parts of a figure are made up (the owner, 3 Dec 2026: "zesilování jen tenkých částí"; docs/AX.md §13).
+    pet_kind.thicken grows the whole body and melts the face, the hands and the folds of every figure that holds a stick.
+
+    The parts are found the way pet_kind.thinnest measures them, on the figure at the 80 mm it is checked at: the body is
+    opened with balls of growing size up to the safe diameter, and every long rod a ball cannot enter (a stick, a club, a cue,
+    a ski pole, a racket's neck, a tube of a bicycle, the blade of a skate) is kept with the diameter it was found at. Each
+    is wrapped in a sleeve as much thicker as it lacks; the sleeve is a level of a smoothed distance field, so its ends are
+    round and run out on the body beside the rod. The sleeves are united with the untouched mesh: nothing else moves.
+    The grid is the one pet_kind.thinnest measures on, so what it would object to is what is found.
+    Returns (mesh, note); the mesh is one closed body and measures at least the safe diameter, or the note says what it does.
+    """
+    import numpy as np
+    import trimesh
+    from scipy import ndimage
+    from skimage import measure
+    mesh_tool, pet_kind, _ = tg._engine()
+    scale = tg.CHECK_AT / float(m.extents[2])
+    c = m.copy()
+    c.apply_scale(scale)
+    size = float(max(c.extents))
+    pitch = max(0.3, size / 230.0)
+    full = np.ones((3, 3, 3), dtype=bool)
+    long_enough = max(6.0, 0.1 * size)
+    note = {"parts": []}
+    out = m
+    for aim in (tg.SAFE_MM + 0.5, tg.SAFE_MM + 0.9, tg.SAFE_MM + 1.3):
+        pad = int(np.ceil((aim / 2.0 + 2.0) / pitch)) + 3
+        solid, origin = pet_kind._grid(c, pitch, pad)
+        inside = ndimage.distance_transform_edt(solid).astype(np.float32) * pitch
+        grow = np.zeros(solid.shape, dtype=np.float32)
+        parts = []
+        step = max(0.25, pitch * 0.6)
+        radius = max(0.5, pitch)
+        while 2 * radius <= aim + 1e-6:
+            core = inside > radius
+            lost = solid & (ndimage.distance_transform_edt(~core).astype(np.float32) * pitch > radius + 0.6 * pitch)
+            labels, count = ndimage.label(lost, structure=full)
+            del lost
+            for k, box in enumerate(ndimage.find_objects(labels), start=1):
+                if max((q.stop - q.start) for q in box) * pitch < long_enough:
+                    continue
+                here = labels[box] == k
+                pts = np.argwhere(here) * pitch
+                spans = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov((pts - pts.mean(0)).T)), 0.0)) * 3.46
+                # the test of pet_kind.thinnest, a little wider: its grid is filled from random points and differs a little each time
+                if not (spans[2] >= 0.9 * long_enough and spans[0] >= 0.85 * radius and spans[1] <= 4.8 * radius):
+                    continue
+                g = aim / 2.0 - (radius - step) + 0.1
+                view = grow[box]
+                fresh = here & (view < g)
+                if fresh.any():
+                    if not (here & (view > 0)).any():
+                        parts.append({"long_mm": round(float(spans[2]), 1), "was_mm": round(2 * radius, 1), "added_mm": round(g, 2)})
+                    view[fresh] = g
+            del labels
+            radius += step
+        if not parts:
+            return m, note
+        # one rod is found in pieces of different diameters (a cue tapers): the sleeve takes the most of what lies within
+        # 3 mm and runs smoothly from one piece to the next, or it would be a row of beads
+        kept = grow > 0
+        near = int(round(3.0 / pitch)) | 1
+        most = ndimage.maximum_filter(grow, size=near)
+        even = ndimage.gaussian_filter(np.where(kept, most, 0.0).astype(np.float32), 1.5 / pitch) / np.maximum(ndimage.gaussian_filter(kept.astype(np.float32), 1.5 / pitch), 1e-6)
+        grow = np.where(kept, np.maximum(grow, even), 0.0).astype(np.float32)
+        del most, even
+        dist, idx = ndimage.distance_transform_edt(~kept, return_indices=True)
+        field = dist.astype(np.float32) * pitch - grow[idx[0], idx[1], idx[2]]
+        del dist, idx
+        field = ndimage.gaussian_filter(field, 1.0)
+        verts, faces, _, _ = measure.marching_cubes(field, level=0.0)
+        sleeve = trimesh.Trimesh((verts * pitch + origin) / scale, faces, process=True)
+        if sleeve.volume < 0:
+            sleeve.invert()
+        whole = mesh_tool.as_manifold(m)
+        for piece in sleeve.split(only_watertight=True):
+            whole = whole + mesh_tool.as_manifold(piece)
+        out = mesh_tool.from_manifold(whole)
+        bodies = out.split(only_watertight=False)
+        if len(bodies) > 1:
+            out = max(bodies, key=lambda q: abs(float(q.volume)))
+        if not out.is_watertight:
+            raise SystemExit("the sleeves did not close with the body")
+        # measured twice: the grid of the measure is filled from random points, a part at the limit passes one time and not the next
+        note.update({"parts": parts, "aim_mm": aim, "thinnest_mm_at_80": min(tg.thin_at(out, pet_kind), tg.thin_at(out, pet_kind))})
+        if note["thinnest_mm_at_80"] >= tg.SAFE_MM:
+            break
+    return out, note
+
+
 def main(argv):
     def opt(name, default=None, cast=str):
         return cast(argv[argv.index(name) + 1]) if name in argv else default
@@ -522,7 +619,7 @@ def main(argv):
     elif len(argv) >= 2 and argv[0] == "build":
         tilt = opt("--tilt")
         tg.build(argv[1], opt("--raw", raw_path(argv[1])), out, opt("--turns", 3, int), opt("--cut", 0.02, float), opt("--grow", None, float), opt("--faces", tg.FACES, int),
-                 [float(v) for v in tilt.split(",")] if tilt else None)
+                 [float(v) for v in tilt.split(",")] if tilt else None, None if "--whole" in argv else thin_parts)
         import trimesh
         thumb(trimesh.load(os.path.join(out, argv[1] + ".stl"), force="mesh"), os.path.join(out, argv[1] + ".png"))
     elif len(argv) >= 2 and argv[0] == "join":
