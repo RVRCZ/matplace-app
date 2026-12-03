@@ -215,9 +215,9 @@
         "Altura de la figura"
     ],
     "trophy.size.note": [
-        "Podstavec se přidá nahoře na to; je to výška samotné figury.",
-        "The base comes on top of this; it is the height of the figure alone.",
-        "La base se añade aparte; es la altura de la figura sola."
+        "Výška samotné figury; podstavec přijde pod ni. Cena se řídí výškou figury, výška podstavce ji nemění.",
+        "The height of the figure alone; the base comes under it. The price goes by the height of the figure, the height of the base does not change it.",
+        "La altura de la figura sola; la base va debajo. El precio depende de la altura de la figura, la altura de la base no lo cambia."
     ],
     "trophy.regen.hint": [
         "U figury z fotky se styl a velikost mění novým vytvořením. Počítá se jako další vytvoření.",
@@ -360,9 +360,9 @@
         "Precio"
     ],
     "trophy.price.one": [
-        "Pevná cena podle velikosti figury.",
-        "Fixed price by the size of the figure.",
-        "Precio fijo según el tamaño de la figura."
+        "Pevná cena podle výšky figury.",
+        "A fixed price by the height of the figure.",
+        "Precio fijo según la altura de la figura."
     ],
     "trophy.price.series": [
         "Cena za :n kusů, spočítaná z tisku.",

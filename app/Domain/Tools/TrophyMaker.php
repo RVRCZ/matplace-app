@@ -4,9 +4,11 @@ namespace App\Domain\Tools;
 
 use App\Domain\Generation\ModelNormalizer;
 use App\Domain\Generation\PedestalChanger;
+use App\Engines\Translate\Translator;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -108,6 +110,30 @@ final class TrophyMaker
         return self::TEXT_PREFIX.mb_substr(trim((string) preg_replace('/\s+/u', ' ', $words)), 0, self::TEXT_MAX);
     }
 
+    /**
+     * The visitor's words in English for the generator (the owner, 3 Dec 2026: "hokejista s holí" went to it as it was typed): the
+     * app's own translator (App\Engines\Translate\Translator, the one of the catalogue and the colours) says what language they
+     * are in and gives them in English; words already in English come back as they are. Without the translator, or when it
+     * fails, the words go on as typed: a figure is still made.
+     */
+    public static function english(string $words): string
+    {
+        $words = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $words)), 0, self::TEXT_MAX);
+        try {
+            $translator = app(Translator::class);
+            if ($words === '' || ! $translator->available()) {
+                return $words;
+            }
+            $english = trim((string) ($translator->translate($words, ['en'], null, Translator::STYLE_FAITHFUL, ['kind' => 'trophy_prompt'])->texts['en'] ?? ''));
+
+            return $english !== '' ? mb_substr((string) preg_replace('/\s+/u', ' ', $english), 0, self::TEXT_MAX) : $words;
+        } catch (\Throwable $e) {
+            Log::warning('The description of a trophy figure was not translated, it goes to the generator as typed', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+
+            return $words;
+        }
+    }
+
     /** Whether this generation is a figure made from a description on the trophy page. */
     public static function isTextFigure(GenerationRequest $g): bool
     {
@@ -129,7 +155,8 @@ final class TrophyMaker
             throw new \RuntimeException('trophy_failed');
         }
 
-        return $this->build($stl, $owner, $options, ['figure' => 'text', 'generation' => $g->token]);
+        // the words as the visitor typed them stay with the trophy (the generator got them in English)
+        return $this->build($stl, $owner, $options, ['figure' => 'text', 'generation' => $g->token] + array_filter(['words' => $g->description['trophy_words'] ?? null]));
     }
 
     /** Whether this file is a trophy made here (it has its closed figure beside it). */
@@ -156,7 +183,7 @@ final class TrophyMaker
         }
         $was = self::state($f);
 
-        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload', 'generation'])));
+        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload', 'generation', 'words'])));
     }
 
     private function build(string $sourceStl, array $owner, array $options, array $meta): ModelFile
@@ -171,8 +198,9 @@ final class TrophyMaker
         try {
             $this->normalizer->toPrintableStl($sourceStl, $abs, $o['target_mm'], false, ['pedestal', 'solid'], array_filter([
                 'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null,
-                // the size is the height of the figure, the base comes on top of it (as for a generated figure)
-                'height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
+                // the size is the height of the figure alone ("Výška figury"), the whole base comes under it: 120 mm on a 30 mm base is about
+                // 150 mm in all, and the fixed price is the one of 120 mm (StatuePrice::trophyFigure, docs/AX.md §9)
+                'height' => true, 'figure_height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
                 // a trophy's plinth reaches beyond the figure's whole footprint (mesh_tool pedestal_mesh: a ball on a plaque a third its width hid it)
                 'trophy' => true,
                 // a whole statuette stands on its own bottom: nothing of it is sunk into the base (mesh_tool.bottom_seat; the round-2 figures

@@ -92,3 +92,18 @@ While the generator works (a photo or words) the viewer shows the logo of dots (
 ### 8.5 Tests (added to `tests/Feature/TrophyTest.php`)
 
 The defaults in `TrophyMaker::clean` and in the page (square ticked and first, the slider at 30, 0 reachable); a cup on the default base: square, 30 mm, both lines, a quarter beyond the figure, closed, three colours, the automatic height still there; every key of the gallery has its STL and picture, is closed, one body, on z = 0, 100 mm, at most 150 000 triangles; the old key `bicycle`; a hockey player on the round base: 30 mm, both lines wrapped, one closed body, the letters a colour part of their own; words -> a text generation with the prefix -> a faceted trophy of the asking visitor, the daily limit (429) and the length; a person from a photo with `tool=trophy` on the square plinth with both lines.
+
+## 9. Round 2, the owner's two follow-ups (3 Dec 2026)
+
+### 9.1 The fixed price goes by the height of the figure
+
+* **The size is the figure's own height.** `TrophyMaker` sends `figure_height` to the engine: the model is scaled so that the figure above its base is `target_mm` high ("Výška figury") and the whole base comes under it (`mesh_tool` normalize, `under`). 120 mm on the 30 mm base is 150.0 mm in all. Before, the figure **and its automatic base** together were the size (a "120 mm" figure was about 104 mm), and §1's "the figure and its base together" described that; the page's note already said "the height of the figure alone".
+* `StatuePrice::trophyFigure($file)`: the height of a trophy's figure without its base. A trophy of the trophy tool says it (`tool_params.trophy.target_mm`, authoritative); one without that word, and a person from a photo made on the trophy page (`description.trophy`), is measured: `bbox.z - pedestal_h_mm`. `forOrder` takes that (times the order's scale) as the size of a trophy; the 30 mm base no longer moves a trophy a tier up. A series measures its discount against the same tier (`forOrder(..., true)`). A bust, a figure and a pet of the other pages are priced by their longest side as before.
+* A trophy made before this (round 1, on production) keeps its stored `target_mm`, which was its total height then: its price does not change.
+
+### 9.2 The description goes to the generator in English
+
+`GenerationController::store` with `tool=trophy`: `TrophyMaker::english($words)` asks the app's translator (`App\Engines\Translate\Translator`, the service of the catalogue and the colour names; `ai_calls.kind = trophy_prompt`) for the words in English, the language found out by it; English words come back as typed. The generator's prompt is `TEXT_PREFIX` + the English words; the words as typed stay in `description.trophy_words` of the request and in `tool_params.trophy.words` of the trophy. The translator not set up or failing (an exception): the words go on as typed, as before. The translation runs inside the request that starts the generation (one short call).
+
+Tests: `test_the_fixed_price_is_by_the_height_of_the_figure_not_of_the_figure_and_its_base`, `test_a_czech_description_reaches_the_generator_in_english_and_as_typed_when_the_translator_is_down`.
+

@@ -188,8 +188,11 @@ class GenerationController extends Controller
                 $req = $service->fromDescribe($describe, max(5, $target), $request->ip(), $session, $user);
             } else {
                 // the trophy page's "describe the figure": the same text generation, the words led by the trophy statuette
-                $words = ($data['tool'] ?? null) === 'trophy' ? TrophyMaker::textPrompt($data['prompt']) : $data['prompt'];
-                $req = $service->fromText($words, (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user);
+                // (in English: the description is translated first by the app's translator, TrophyMaker::english; the words as typed stay with the request)
+                $trophy = ($data['tool'] ?? null) === 'trophy';
+                $words = $trophy ? TrophyMaker::textPrompt(TrophyMaker::english($data['prompt'])) : $data['prompt'];
+                $req = $service->fromText($words, (int) ($data['target_mm'] ?? config('ai.default_target_mm', 80)), $request->ip(), $session, $user, null,
+                    $trophy ? ['trophy_words' => mb_substr(trim($data['prompt']), 0, TrophyMaker::TEXT_MAX)] : []);
             }
         } catch (QuotaExceeded $e) {
             return response()->json(self::quotaAnswer($e, $request), 429);

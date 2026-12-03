@@ -95,10 +95,12 @@ final class GenerationService
         return $this->reuseOrDispatch($req, fn ($q) => $q->whereRaw('1 = 0'));
     }
 
-    public function fromText(string $prompt, int $targetMm, ?string $ip, ?AnonymousSession $session, ?User $user, ?int $sourceRequestId = null): GenerationRequest
+    /** @param  array<string, mixed>  $about  what else is kept with the request (the trophy page: the words as the visitor typed them, `trophy_words`) */
+    public function fromText(string $prompt, int $targetMm, ?string $ip, ?AnonymousSession $session, ?User $user, ?int $sourceRequestId = null, array $about = []): GenerationRequest
     {
         $prompt = trim($prompt);
-        $req = $this->make('text', $ip, $session, $user, ['prompt' => $prompt, 'image_sha256' => hash('sha256', 'text:'.mb_strtolower($prompt)), 'target_mm' => $targetMm, 'source_request_id' => $sourceRequestId]);
+        $req = $this->make('text', $ip, $session, $user, ['prompt' => $prompt, 'image_sha256' => hash('sha256', 'text:'.mb_strtolower($prompt)), 'target_mm' => $targetMm, 'source_request_id' => $sourceRequestId]
+            + ($about ? ['description' => $about] : []));
 
         return $this->reuseOrDispatch($req, fn ($q) => $q->where('type', 'text')->where('image_sha256', $req->image_sha256));
     }
