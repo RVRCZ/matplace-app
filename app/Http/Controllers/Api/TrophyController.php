@@ -59,6 +59,15 @@ class TrophyController extends Controller
             'generation' => ['required_without_all:figure,file', 'nullable', 'string', 'max:16']], $this->optionRules()));
         // looked up before the try: a missing file is a 404, not a failed make (ModelNotFoundException is a RuntimeException)
         $described = empty($data['figure']) && empty($data['file']) ? GenerationRequest::where('token', $data['generation'])->where('status', 'done')->firstOrFail() : null;
+        // the generation says "done" a second or two before its model is measured and ready: the page asks at once and got a 404
+        // ("spadlo to", the owner 3 Dec 2026, twice: only a second try with the same words worked). Wait for the model here.
+        for ($i = 0; $described !== null && TrophyMaker::isTextFigure($described) && $i < 2 * (int) config('tools.trophy_ready_wait_s', 30); $i++) {
+            $model = $described->resultFile?->refresh();
+            if (! $model || $model->isReady() || $model->status === ModelFile::STATUS_FAILED) {
+                break;
+            }
+            usleep(500_000);
+        }
         abort_unless($described === null || (TrophyMaker::isTextFigure($described) && $described->resultFile?->isReady()), 404);
         $upload = empty($data['figure']) && $described === null ? ModelFile::where('uuid', $data['file'])->firstOrFail() : null;
         abort_unless($upload === null || ($upload->isReady() && $this->owns($request, $upload)), 404);
