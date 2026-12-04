@@ -2276,11 +2276,37 @@ def pack_matrices(T, TF, TS, seat, T_seat, planes=None, risers=None):
     return pack
 
 
+# how far a part of the figure may be from the faceted surface, as a share of the figure's largest size: facets stay under 1 %,
+# a wheel cut to a chord, a stick or a dart that the collapse took away were 5-25 % (the owner, 4 Dec 2026: "seseknuté zadní kolo")
+LOWPOLY_SHAPE_SHARE = 0.02
+
+
+def shape_lost(m, thin):
+    """
+    The farthest a point of the figure lies from the faceted one, in the figure's units, when that is more than facets make
+    (LOWPOLY_SHAPE_SHARE of the largest size); None when the shape is kept, or when it cannot be measured (no scipy).
+    """
+    try:
+        import numpy as np
+        import trimesh
+        from scipy.spatial import cKDTree
+        try:
+            pts, _ = trimesh.sample.sample_surface(thin, 150000, seed=1)
+        except TypeError:
+            pts, _ = trimesh.sample.sample_surface(thin, 150000)
+        v = np.asarray(m.vertices)
+        far = float(cKDTree(np.asarray(pts)).query(v[:: max(1, len(v) // 40000)])[0].max())
+    except Exception:  # noqa: BLE001 - the other checks still stand
+        return None
+    return far if far > LOWPOLY_SHAPE_SHARE * float(max(m.extents)) else None
+
+
 def lowpoly(m, faces, note):
     """
     The closed figure as a faceted ("low-poly") model of about `faces` triangles: quadric edge collapse, then the same
     cleanup and mending as decimate_tool. A result is taken only when it is watertight, one body per body it came with and
-    within 3 % of the volume; one try at twice the faces follows, else the figure stays smooth and note["lowpoly_error"]
+    within 3 % of the volume and no part of the figure is lost or cut (shape_lost); tries at twice and four times the faces follow,
+    else the figure stays smooth and note["lowpoly_error"]
     says why. Writes note["lowpoly_faces"] (the triangles of the figure) on success. Returns the mesh.
     """
     import os
@@ -2296,7 +2322,7 @@ def lowpoly(m, faces, note):
     volume, bodies = float(m.volume), int(m.body_count)
     reason = "no_volume"
     if volume > 0:
-        for goal in (faces, faces * 2):
+        for goal in (faces, faces * 2, faces * 4):
             if goal >= came:
                 break
             for aggression in (7, 5):
@@ -2317,6 +2343,8 @@ def lowpoly(m, faces, note):
                     reason = "split"
                 elif abs(float(thin.volume) / volume - 1) > 0.03:
                     reason = "volume %.1f %%" % ((float(thin.volume) / volume - 1) * 100)
+                elif (moved := shape_lost(m, thin)) is not None:
+                    reason = "shape %.1f mm" % moved
                 else:
                     note["lowpoly_faces"] = int(len(thin.faces))
                     note["lowpoly_volume_pct"] = round((float(thin.volume) / volume - 1) * 100, 2)
