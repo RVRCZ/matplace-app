@@ -1,5 +1,5 @@
 @php
-    $i18n = collect(['figure.generating', 'figure.generating.button', 'figure.done', 'figure.failed', 'figure.rejected', 'figure.skipped_view', 'figure.view.left', 'figure.view.back', 'figure.view.right', 'figure.limit', 'figure.limit.account', 'figure.limit.tomorrow', 'figure.global_limit', 'figure.need_photo', 'figure.need_consent', 'figure.agree_create', 'figure.limit.register', 'figure.remove', 'figure.again', 'figure.again.why', 'figure.notify.sent', 'figure.notify.failed', 'figure.made.height', 'figure.made.rest', 'figure.made.note', 'figure.again.rebase', 'figure.again.rebase.why', 'figure.rebase.working', 'figure.rebase.failed', 'figure.rejected.cropped', 'figure.preparing', 'figure.preparing.badge'])
+    $i18n = collect(['figure.generating', 'figure.generating.button', 'figure.done', 'figure.failed', 'figure.unfit', 'figure.rejected', 'figure.skipped_view', 'figure.view.left', 'figure.view.back', 'figure.view.right', 'figure.limit', 'figure.limit.account', 'figure.limit.tomorrow', 'figure.global_limit', 'figure.need_photo', 'figure.need_consent', 'figure.agree_create', 'figure.limit.register', 'figure.remove', 'figure.again', 'figure.again.why', 'figure.notify.sent', 'figure.notify.failed', 'figure.made.height', 'figure.made.rest', 'figure.made.note', 'figure.again.rebase', 'figure.again.rebase.why', 'figure.rebase.working', 'figure.rebase.failed', 'figure.rejected.cropped', 'figure.preparing', 'figure.preparing.badge'])
         ->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'mm' => ':mm', 'w' => ':w', 'd' => ':d'])])->all() + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]), 'photo.add' => __('photo.add'), 'photo.add.more' => __('photo.add.more'), 'figure.view.front' => __('figure.view.front')];
     $bust = app(\App\Domain\Generation\BustStyles::class);
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
@@ -21,6 +21,8 @@
 
 @section('panel')
 <form id="figure-form" novalidate>
+    {{-- who is to be on the statuette: "ask" lets the server put the question when the photo holds more than one (tools/_figure_subjects) --}}
+    @if(\App\Domain\Generation\PhotoPrep::enabled())<input type="hidden" name="subjects" value="ask">@endif
     <x-tool-section id="photo" :title="__('toolpage.section.photo')">
         <fieldset>
             <legend class="sr-only">{{ __('figure.kind.bust') }} / {{ __('figure.kind.figure') }}</legend>
@@ -172,4 +174,5 @@
         </div>
     </x-tool-section>
 </form>
+@include('tools._figure_subjects', ['p' => 'figure'])
 @endsection

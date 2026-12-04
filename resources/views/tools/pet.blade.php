@@ -4,7 +4,7 @@
     pet's own, handed to it under the keys it already asks for.
 --}}
 @php
-    $say = ['generating' => 'pet.generating', 'generating.button' => 'figure.generating.button', 'done' => 'pet.done', 'failed' => 'pet.failed', 'rejected' => 'pet.rejected', 'skipped_view' => 'figure.skipped_view',
+    $say = ['generating' => 'pet.generating', 'generating.button' => 'figure.generating.button', 'done' => 'pet.done', 'failed' => 'pet.failed', 'unfit' => 'pet.unfit', 'rejected' => 'pet.rejected', 'skipped_view' => 'figure.skipped_view',
         'view.left' => 'figure.view.left', 'view.back' => 'figure.view.back', 'view.right' => 'figure.view.right', 'limit' => 'figure.limit', 'limit.account' => 'figure.limit.account', 'limit.tomorrow' => 'figure.limit.tomorrow', 'global_limit' => 'figure.global_limit',
         'need_photo' => 'figure.need_photo', 'need_consent' => 'figure.need_consent', 'agree_create' => 'figure.agree_create', 'limit.register' => 'figure.limit.register', 'remove' => 'figure.remove', 'back' => 'pet.back', 'gone' => 'pet.gone', 'thin' => 'pet.thin', 'thin.ok' => 'pet.thin.ok',
         'rebase.working' => 'pet.rebase.working', 'rebase.failed' => 'pet.rebase.failed', 'notify.sent' => 'figure.notify.sent', 'notify.failed' => 'figure.notify.failed',
@@ -33,6 +33,8 @@
 @section('panel')
 <form id="figure-form" data-kind="pet" novalidate>
     <input type="hidden" name="kind" value="pet">
+    {{-- who is to be on the statuette: "ask" lets the server put the question when the photo holds more than one (tools/_figure_subjects) --}}
+    @if(\App\Domain\Generation\PhotoPrep::enabled())<input type="hidden" name="subjects" value="ask">@endif
 
     <x-tool-section id="photo" :title="__('toolpage.section.photo')">
         {{-- what a photo of an animal needs: the legs and the tail in the picture, and nobody holding it --}}
@@ -232,4 +234,5 @@
         </div>
     </x-tool-section>
 </form>
+@include('tools._figure_subjects', ['p' => 'pet', 'consentOwner' => __('pet.consent.owner')])
 @endsection

@@ -19,7 +19,7 @@ import { exitStage, exitDone, exitBusy } from './exit_survey';
 import { bindLook } from './look_controls';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
-interface Generation { token: string; status: string; progress: number; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
+interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
 
 export function bootFigure(stage: Stage): void {
     const form = document.getElementById('figure-form') as HTMLFormElement | null;
@@ -569,6 +569,8 @@ export function bootFigure(stage: Stage): void {
         stage.busy(false);
         notifyBox(null);
         // a failed model leaves the address: a reload starts from the form (kept), not from the failure
+        // a model that did not come out like the photo, twice: said plainly, with what to do (docs/X.md §10)
+        if (g && g.status === 'failed' && g.error === 'photo_unfit') { step('unfit'); address(null); clear('front'); mark('front', true); return idle(say('figure.unfit', 'figure.failed')); }
         if (!g || g.status === 'failed' || !g.file) { address(null); return idle(say('figure.failed', 'figure.failed')); }
         await present(g.file, note ? `${note} ${t('figure.done')}` : t('figure.done'));
     };
@@ -632,6 +634,65 @@ export function bootFigure(stage: Stage): void {
     ['pointerdown', 'wheel'].forEach((ev) => document.getElementById('tool-viewer')?.parentElement?.addEventListener(ev, () => { if (made) step('model_touch'); }, { passive: true, capture: true }));
     ['tool-download', 'tool-download-menu'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => step('dl_click')));
 
+    // ── who is to be on the statuette (docs/X.md §10): the server counts the subjects of the photo and, with more than one,
+    // answers 409 ask_subjects; one question with the first choice preselected, then the same submit with the answer ──
+    const subjectsField = form.querySelector<HTMLInputElement>('input[name="subjects"]');
+    const subjectsBox = document.getElementById('figure-subjects') as HTMLDialogElement | null;
+    let ownerByAnswer = false;
+    const pickOwner = (value: '0' | '1'): void => {
+        const radio = form.querySelector<HTMLInputElement>(`input[name="with_person"][value="${value}"]`);
+        if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    // another photo is another question
+    const forgetSubjects = (): void => {
+        if (subjectsField) subjectsField.value = 'ask';
+        if (ownerByAnswer) { ownerByAnswer = false; pickOwner('0'); }
+    };
+    photo.addEventListener('change', forgetSubjects);
+    const askSubjects = (q: { people?: number; animals?: number }): void => {
+        if (!subjectsBox || !subjectsField) return;
+        const isPet = form.dataset.kind === 'pet';
+        const people = Number(q.people) || 0;
+        const radios = [...subjectsBox.querySelectorAll<HTMLInputElement>('input[name="figure_subjects"]')];
+        radios.forEach((r) => { r.checked = r.value === 'one'; });
+        // several animals and nobody else: "only the pet" would not say which one
+        const several = isPet && people === 0;
+        subjectsBox.querySelector('[data-subjects-one]')?.classList.toggle('hidden', several && !!subjectsBox.querySelector('[data-subjects-one-of]'));
+        subjectsBox.querySelector('[data-subjects-one-of]')?.classList.toggle('hidden', !several);
+        subjectsBox.querySelector('[data-subjects-one-of]')?.classList.toggle('block', several);
+        const consentRow = subjectsBox.querySelector<HTMLElement>('[data-subjects-consent]');
+        const consentBox = consentRow?.querySelector<HTMLInputElement>('input') ?? null;
+        const warn = subjectsBox.querySelector<HTMLElement>('[data-subjects-msg]');
+        const needsConsent = (): boolean => isPet && people > 0 && radios.find((r) => r.checked)?.value === 'all' && !!consentBox;
+        const show = (): void => {
+            consentRow?.classList.toggle('hidden', !needsConsent());
+            consentRow?.classList.toggle('flex', needsConsent());
+            warn?.classList.add('hidden');
+        };
+        if (consentBox) { consentBox.checked = false; consentBox.onchange = () => warn?.classList.add('hidden'); }
+        radios.forEach((r) => { r.onchange = show; });
+        show();
+        const close = (): void => { subjectsBox.close(); };
+        (subjectsBox.querySelector('[data-subjects-cancel]') as HTMLButtonElement).onclick = () => { close(); idle(''); };
+        subjectsBox.oncancel = () => { idle(''); };
+        (subjectsBox.querySelector('[data-subjects-go]') as HTMLButtonElement).onclick = () => {
+            const all = radios.find((r) => r.checked)?.value === 'all';
+            if (needsConsent() && !consentBox!.checked) { warn?.classList.remove('hidden'); return; }
+            step(all ? 'subjects_all' : 'subjects_one');
+            if (all && isPet && people > 0) {
+                // a person beside the pet: the figurine with its owner (the realistic look, the consent of the person just given)
+                ownerByAnswer = true;
+                pickOwner('1');
+                mine.checked = true;
+                if (theirs) theirs.checked = true;
+            }
+            subjectsField.value = all ? 'all' : (isPet ? 'pet' : 'main');
+            close();
+            form.requestSubmit();
+        };
+        subjectsBox.showModal();
+    };
+
     form.onsubmit = async (e) => {
         e.preventDefault();
         sync();
@@ -675,6 +736,8 @@ export function bootFigure(stage: Stage): void {
                 }
                 return;
             }
+            // more than one person or animal on the photo: the question, then the same submit with the answer
+            if (res.status === 409 && body.error === 'ask_subjects' && subjectsBox && subjectsField) { step('ask_subjects'); askSubjects(body.question ?? {}); return; }
             // the server's own refusal of a field (a photo too big, not a picture) is a sentence in the page's language
             if (res.status === 422 && body.error !== 'photo_rejected' && typeof body.message === 'string') return idle(body.message);
             if (res.status === 422 && body.error === 'photo_rejected') {
