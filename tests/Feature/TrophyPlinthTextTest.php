@@ -290,7 +290,8 @@ final class TrophyPlinthTextTest extends TestCase
 
     /**
      * The figure and bust pages (no `trophy`): the hexagon and the column are what they were, to the triangle. The numbers are those of
-     * origin/main (055337e6) for the hockey player at 120 mm; the engine's output for them is byte for byte the same.
+     * origin/main (055337e6) taken again on 4 Dec 2026 for the hockey player rebuilt with thin parts only (aff3d6ba) at 120 mm; the old
+     * figure through today's engine still gives the old numbers (218215.6 mm3, 62206 triangles).
      */
     public function test_a_hexagon_and_a_column_without_the_trophy_are_what_they_were(): void
     {
@@ -299,7 +300,7 @@ final class TrophyPlinthTextTest extends TestCase
         $dir = sys_get_temp_dir().'/mp_plinth_'.uniqid();
         mkdir($dir, 0777, true);
         try {
-            foreach (['hexagon' => [218215.6, 62206, 5.9, 128.24, 146.85], 'column' => [232015.8, 64828, 12.3, 134.65, 134.65]] as $type => [$volume, $triangles, $high, $x, $y]) {
+            foreach (['hexagon' => [203337.0, 92132, 5.9, 127.79, 146.34], 'column' => [219137.3, 94754, 12.3, 134.15, 134.15]] as $type => [$volume, $triangles, $high, $x, $y]) {
                 $out = $dir.'/'.$type.'.stl';
                 $normalizer->toPrintableStl((string) TrophyGallery::stlPath('hockey'), $out, 120.0, false, ['pedestal', 'solid'], ['pedestal' => $type, 'height' => true, 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny 2026']);
                 $report = $normalizer->report;
