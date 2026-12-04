@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Generation\ModelNormalizer;
 use App\Domain\Generation\PedestalChanger;
+use App\Domain\Generation\PhotoPrep;
 use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ModelPainter;
 use App\Engines\Contracts\ImageRestyler;
@@ -166,6 +167,15 @@ class GenerateModel implements ShouldQueue
                 $redraw .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';
             }
             $sides = $redraw !== null && $wish !== '' && $photos > 1 && $style !== 'cartoon';
+            // the photo of a pet or of a whole figure before and after the generator (PhotoPrep, docs/X.md §10; AI_PHOTO_PREP)
+            $prep = $req->type === 'image' && PhotoPrep::applies($kind);
+            if ($prep && PhotoPrep::cleaner() === 'gemini' && $redraw !== null && $style !== 'cartoon' && ! $sides && ! $req->external_id
+                && empty($req->description['stage']) && empty($req->description['prep']['clean'])) {
+                // the clean picture: the subject(s) alone and whole on white. Not drawn (a refusal, a timeout): the request says so
+                // and goes on below exactly as before (the generator's own cleaning, then the photo as it is)
+                app(PhotoPrep::class)->clean($req, $wish);
+                $req->refresh();
+            }
             if ($sides && ! $req->external_id && $restyler && empty($req->description['stage'])) {
                 // every side redrawn with the same words, all at once; the model waits for all of them
                 $tasks = [];
@@ -291,11 +301,39 @@ class GenerateModel implements ShouldQueue
             // the coloured model is on disk before the slow repair starts: the page shows it while the printable file is made,
             // in its light copy for the browser (GlbLight: a phone waited a minute for 57 MB, Roman 28 Nov 2026)
             $light = null;
-            if (is_file((string) $status->meshPath) && str_ends_with(strtolower((string) $status->meshPath), '.glb')) {
+            $glb = is_file((string) $status->meshPath) && str_ends_with(strtolower((string) $status->meshPath), '.glb');
+            if ($glb) {
                 $light = $status->meshPath.'.light.glb';
                 if (! app(GlbLight::class)->make((string) $status->meshPath, $light)) {
                     $light = null;
                 }
+            }
+            // before anything of the model is shown: which side is its front, and is it what the picture shows (PhotoPrep)
+            $turn = null;
+            if ($prep) {
+                $judged = app(PhotoPrep::class)->judge($req, (string) $status->meshPath, $light);
+                $req->refresh();
+                if ($judged['verdict'] !== 'ok') {
+                    @unlink((string) $status->meshPath);
+                    if ($light !== null) {
+                        @unlink($light);
+                    }
+                    if ($judged['verdict'] === 'retry') {
+                        // one more model of the same picture, never more: each one costs the credits of a model (the cost adds up
+                        // at `stage = model`)
+                        $req->update(['external_id' => null, 'status' => 'running', 'progress' => 30, 'description' => ['stage' => 'model'] + (array) $req->description]);
+                        $this->release(1);
+
+                        return;
+                    }
+                    app(PhotoPrep::class)->reject($req, (string) $judged['code']);
+                    $this->forgetPhoto($req);
+
+                    return;
+                }
+                $turn = $judged['turn_deg'];
+            }
+            if ($glb) {
                 $req->update(['description' => ['preview_glb' => $light ?? (string) $status->meshPath] + (array) $req->description]);
             }
             $normalizer->toPrintableStl((string) $status->meshPath, $abs, (float) ($req->target_mm ?: config('ai.default_target_mm', 80)), str_ends_with(strtolower((string) $status->meshPath), '.glb'), $options, array_filter([
@@ -304,6 +342,8 @@ class GenerateModel implements ShouldQueue
                 'dedication' => $req->description['pedestal_dedication'] ?? null,
                 // busts do not always arrive facing the front; the name belongs under the face
                 'front' => $kind === 'bust' ? 'auto' : null,
+                // a pet or a whole figure: the turn that brings the side the picture shows to the front (PhotoPrep::judge)
+                'turn_deg' => $turn ?: null,
                 // where the generator's own models look when the shape of the bust does not say (mesh_tool.face_front):
                 // Tripo hands them over facing +X, three quarter turns from the front (eight busts of eight, Nov 2026)
                 'front_prior' => $kind === 'bust' && str_starts_with((string) $req->engine, 'tripo') ? 3 : null,

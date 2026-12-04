@@ -150,9 +150,14 @@ class ActivityStream
         'no_person' => 'na fotce chybí člověk',
         'several' => 'víc zvířat najednou',
         'several_people' => 'víc lidí najednou',
+        // the finished model compared with its picture (PhotoPrep, docs/X.md §10): what was wrong with the second one too
+        'extra_parts' => 'model má část těla navíc (druhá hlava, končetina)',
+        'foreign_objects' => 'v modelu jsou cizí věci z pozadí fotky',
+        'missing_subject' => 'v modelu chybí postava nebo zvíře z fotky',
+        'incomplete' => 'postava nebo zvíře v modelu není celé (useknuté tělo, díra)',
     ];
 
-    private const VIEWS = ['left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu', 'part' => 'fotka dílu', 'place' => 'fotka místa, kam díl patří', 'ruler' => 'fotka dílu u pravítka'];
+    private const VIEWS = ['check' => 'model nevyšel podle fotky ani napodruhé, objednat nejde', 'left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu', 'part' => 'fotka dílu', 'place' => 'fotka místa, kam díl patří', 'ruler' => 'fotka dílu u pravítka'];
 
     private const ACTORS = ['agent' => 'tiskárna', 'system' => 'systém', 'admin' => 'admin', 'user' => 'zákazník'];
 

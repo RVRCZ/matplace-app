@@ -6,6 +6,7 @@ use App\Domain\Design\ScadDesigner;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\GenerationService;
 use App\Domain\Generation\PedestalChanger;
+use App\Domain\Generation\PhotoPrep;
 use App\Domain\Generation\QuotaExceeded;
 use App\Domain\Generation\WishReader;
 use App\Domain\Intake\IntakeDesign;
@@ -77,6 +78,9 @@ class GenerationController extends Controller
             'name_side' => ['nullable', Rule::in(PedestalChanger::PET_NAME_SIDES)],
             // a pet figurine together with its owner: "1" (the animal alone is the default, "0" or nothing)
             'with_person' => ['nullable', 'in:0,1'],
+            // who of the photo is to be on the statuette (PhotoPrep, docs/X.md §10): "ask" from a page that can show the question,
+            // then its answer (pet | main = the one subject, all = everybody on the photo); nothing = never asked, the one subject
+            'subjects' => ['nullable', Rule::in(PhotoPrep::ANSWERS)],
             // a bust style the owner has hidden (BustStyles, /admin/ai) is not made anew
             'pedestal' => ['nullable', Rule::in([...app(BustStyles::class)->allowed(), ...PedestalChanger::PET_TYPES, 'round_plate'])],
             'pedestal_name' => ['nullable', 'string', 'max:24'],
@@ -120,6 +124,9 @@ class GenerationController extends Controller
         try {
             if ($request->hasFile('image')) {
                 $withPerson = ($data['kind'] ?? null) === 'pet' && ($data['with_person'] ?? '0') === '1';
+                // a page that asks who is to be on the statuette may send a photo with several people or animals: the photo check
+                // does not refuse it for that (the clean picture keeps who was chosen)
+                $subjects = PhotoPrep::applies($data['kind'] ?? null) ? ($data['subjects'] ?? null) : null;
                 // every photo is stored and moderated; a refused front photo stops the request,
                 // a refused side is left out and the model is made from the rest
                 $disk = Storage::disk('local');
@@ -132,7 +139,7 @@ class GenerationController extends Controller
                     $rel = 'photos/figures/'.Str::uuid().'.'.(strtolower($request->file($field)->getClientOriginalExtension()) ?: 'jpg');
                     $disk->put($rel, file_get_contents($request->file($field)->getRealPath()));
                     $check = app(VisionDescriber::class)->moderate($disk->path($rel), $view, match ($data['kind'] ?? null) {
-                        'pet' => $withPerson ? 'pet_owner' : 'pet', 'figure' => 'figure', default => null
+                        'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', default => null
                     });
                     if ($check['ok']) {
                         $stored[$view] = $rel;
@@ -149,6 +156,17 @@ class GenerationController extends Controller
                         return response()->json(['error' => 'photo_rejected', 'reason' => $check['reason'], 'view' => $view], 422);
                     }
                     $skipped[] = $view;
+                }
+                if ($subjects === 'ask') {
+                    // one cheap look at the front photo: more than one subject = the page asks who is to be on the statuette and
+                    // sends the photo again with the answer. Nothing is kept and nothing is counted until then
+                    $question = PhotoPrep::question((string) $data['kind'], app(PhotoPrep::class)->subjects($disk->path($stored['front'])));
+                    if ($question !== null) {
+                        $disk->delete(array_values($stored));
+
+                        return response()->json(['error' => 'ask_subjects', 'question' => $question], 409);
+                    }
+                    $subjects = null;
                 }
                 try {
                     $pet = $data['kind'] === 'pet';
@@ -178,7 +196,9 @@ class GenerationController extends Controller
                     ], array_diff_key($stored, ['front' => 1]), ($pet ? ['style' => $style, 'roughness' => $style === 'miniature' ? (int) ($data['roughness'] ?? 2) : null, 'name_side' => ($data['name_side'] ?? 'auto') !== 'auto' ? $data['name_side'] : null,
                         // the consent of this request is the one for a person in the figure (what the page showed with the choice)
                         'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
-                        : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish);
+                        : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish
+                        // the answer to "who is to be on the statuette": only "all" changes what the clean picture keeps
+                        + ['subjects' => $subjects === 'all' ? 'all' : null]);
                 } catch (QuotaExceeded $e) {
                     $disk->delete(array_values($stored));
                     throw $e;
@@ -400,7 +420,9 @@ class GenerationController extends Controller
             'preview_glb_url' => self::previewGlb($g) !== null ? route('api.generate.preview', $g->token) : null,
             // quarter turns about the upright axis that bring the face of the temporary colour preview to the front: Tripo hands a bust
             // over facing +X (the same 3 as front_prior in GenerateModel); the finished model is turned by the server
-            'preview_turns' => ($d['kind'] ?? null) === 'bust' && str_starts_with((string) $g->engine, 'tripo') ? 3 : 0,
+            // a pet or a figure whose front was found (PhotoPrep::judge): the same turn as the finished model gets, in quarter turns (a fraction)
+            'preview_turns' => ($d['kind'] ?? null) === 'bust' && str_starts_with((string) $g->engine, 'tripo') ? 3
+                : (is_numeric($d['prep']['front']['turn_deg'] ?? null) ? round((float) $d['prep']['front']['turn_deg'] / 90, 4) : 0),
             // what was asked for, so the tool page can show the same choices when it is opened again by its link
             'options' => isset($d['kind']) ? array_filter([
                 'kind' => $d['kind'], 'style' => $d['style'] ?? null, 'faces' => $d['faces'] ?? null, 'pedestal_h' => $d['pedestal_h'] ?? null, 'roughness' => $d['roughness'] ?? null, 'pedestal' => $d['pedestal'] ?? null,
