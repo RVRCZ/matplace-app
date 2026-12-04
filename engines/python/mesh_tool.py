@@ -9,7 +9,7 @@ Mesh utility for matplace engines (trimesh, optional pymeshfix, optional cadquer
   mesh_tool.py convert <in> <out.stl>                 -> any trimesh-readable mesh format to binary STL (scene merged)
   mesh_tool.py normalize <in> <out.stl> <max_mm> <yup 0|1> [clean,pedestal,solid] [extras-json]
                                                           extras: {"pedestal": classic|classic_round|classic_stem|socle|antique|cut|round|square|hexagon|column|plaque|none, "name": "…", "dedication": "…", "font": path,
-                                                                   "front": auto|keep|left|right|back, "cut": "bust", "tidy": true (cut off loose strands), "sink": 0-0.4, "source_out": path of the figure without a base,
+                                                                   "front": auto|keep|left|right|back, "turn_deg": 0-360 (a pet or a figure: the turn about Z that brings its front to -Y), "cut": "bust", "tidy": true (cut off loose strands), "sink": 0-0.4, "source_out": path of the figure without a base,
                                                                    "strip_pedestal": true, "cut_shift": -0.2..0.2 (moves the bust cut, + keeps more), "pitch": -15..15 degrees (+ leans the head to the front, needs a fixed front),
                                                                    "full_out": path of the whole figure before the cut (kept for cut_shift/pitch later)}
                                                        -> millimetres (largest side = max_mm), Z-up, on the bed;
@@ -2470,6 +2470,12 @@ def main(argv):
                 ped_note["turned"] = turns * 90
                 if full is not None:
                     TF = moved(full, TF, RT(turns * np.pi / 2, [0, 0, 1]))
+            # a pet or a whole figure made of a picture (docs/X.md §10): front_tool.py found the side the picture shows, and
+            # that side comes to -Y by this turn (any angle; a bust keeps its own `front`)
+            turn_deg = float(extras.get("turn_deg") or 0) % 360.0
+            if turn_deg and not turns and pre_turns is None and front != "auto":
+                T = moved(m, T, RT(np.radians(turn_deg), [0, 0, 1]))
+                ped_note["turned"] = round(turn_deg, 1)
             if full is not None:
                 # the whole figure before the cut and the tilt, facing the front: the cut can be moved down again later
                 TF = moved(full, TF, TM(-full.bounds[0]))
