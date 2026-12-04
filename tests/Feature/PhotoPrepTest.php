@@ -315,8 +315,12 @@ class PhotoPrepTest extends TestCase
         $this->assertSame(4 * 420, getimagesize($dir.'/sheet.png')[0]);
         // a photo as it was sent (no plain background): nothing to match, the generator's usual front decides
         $noise = imagecreatetruecolor(200, 200);
-        for ($i = 0; $i < 4000; $i++) {
-            imagesetpixel($noise, random_int(0, 199), random_int(0, 199), imagecolorallocate($noise, random_int(0, 255), random_int(0, 255), random_int(0, 255)));
+        // stripes and bands of very different colours: no edge of it is one plain colour (random dots sometimes were)
+        for ($i = 0; $i < 20; $i++) {
+            imagefilledrectangle($noise, $i * 10, 0, $i * 10 + 9, 199, imagecolorallocate($noise, ($i * 97) % 256, ($i * 53 + 80) % 256, ($i * 151 + 30) % 256));
+        }
+        for ($i = 0; $i < 20; $i += 2) {
+            imagefilledrectangle($noise, 0, $i * 10, 199, $i * 10 + 9, imagecolorallocate($noise, ($i * 61 + 200) % 256, ($i * 131) % 256, ($i * 17 + 120) % 256));
         }
         imagepng($noise, $dir.'/noise.png');
         $prior = app(PythonTool::class)->runScript('front_tool.py', ['front', $dir.'/pair.stl', $dir.'/noise.png', '-', json_encode(['yup' => false, 'prior' => 0])]);

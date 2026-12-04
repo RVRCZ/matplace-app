@@ -395,4 +395,5 @@ out of the trials); its positive cases are the cut puppy (real) and the faked an
 
 **Not verified.** The Anthropic side (`pet_any` / `figure_any` wording, the `anthropic` vision driver) against the real API (no key
 locally); the colour part of the front match inside the app (no gltfpack locally, so no light copy; verified by hand with the limit
-raised); the dialog in a real browser; a real retry and a real refusal end to end; anything on production.
+raised); the dialog against the real server (walked in headless Chromium on a static copy of the pages with `/api/generate` faked:
+the question, both answers, the person's consent); a real retry and a real refusal end to end; anything on production.
