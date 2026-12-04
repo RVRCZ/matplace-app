@@ -556,4 +556,15 @@ return [
         ],
     ],
     'timelapse' => ['thanks' => 'Thank you for printing with us'],
+    // filaments of more colours than one (docs/AL.md §27): the word after the kind of plastic, "PLA Silk two-colour"
+    'pattern' => ['solid' => '', 'dual' => 'two-colour', 'triple' => 'three-colour', 'rainbow' => 'rainbow'],
+    'pattern_admin' => [
+        'title' => 'Kind of colour',
+        'kind' => ['solid' => 'one colour', 'dual' => 'two-colour (dual)', 'triple' => 'three-colour', 'rainbow' => 'rainbow'],
+        'colors' => 'Colours of the spool',
+        'count' => 'Colours in the rainbow',
+        'preview' => 'The dot the customer sees',
+        'hint' => 'A two-colour spool has exactly 2 colours, a three-colour one 3, a rainbow 3 to 8 in the order they follow on the spool. The Hex field stays the one stand-in colour for the 3D preview.',
+        'bad' => ['dual' => 'A two-colour filament needs exactly 2 colours.', 'triple' => 'A three-colour filament needs exactly 3 colours.', 'rainbow' => 'A rainbow filament needs 3 to 8 colours.'],
+    ],
 ];

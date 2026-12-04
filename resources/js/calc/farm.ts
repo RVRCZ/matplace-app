@@ -6,6 +6,7 @@
  *   bootFarmDashboard  /admin/farm: buttons post over fetch, the answer is a short toast, cards redraw in place
  */
 import { presetColours } from './colour_preset';
+import { dotAttrs, dotLabel, look, isPatterned, type DotLook } from './color_dot';
 import { icon } from '../site/icon';
 import { flash, revealIfHidden } from '../site/sticky';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
@@ -22,24 +23,24 @@ import { exitStage, exitDone, exitBusy } from './exit_survey';
 
 interface Price { time: number; material: number; fixed: number; min_price_applied: boolean; net: number; vat: number; shipping: number; total: number; print_total: number; royalty?: number; discount?: number; print_before_discount?: number; coupon?: { code: string }; inputs: { vat_percent: number } }
 /** A colour on offer: one per colour and kind (`group` joins the kinds of one colour into one tile, docs/AL.md §20). The admin's state names where its spools sit (`codes`, "Farm U #3 · ACE 3"), the customer's names no spool. Its price once sliced; before that the rates the page estimates with. */
-interface Color { slot: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; codes?: string[]; group?: string; enough: boolean; price: Price | null; total: number | null; rates?: Rates; starts_now: boolean; sliced: boolean; second?: Second[]; color_id?: number; machines?: Machine[] }
+interface Color { slot: number; name: string; kind?: string; /** the kind of plastic a patterned colour's group belongs to ("PLA Silk" for "PLA Silk dvoubarevné") */ family?: string; hex: string; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; codes?: string[]; group?: string; enough: boolean; price: Price | null; total: number | null; rates?: Rates; starts_now: boolean; sliced: boolean; second?: Second[]; color_id?: number; machines?: Machine[] }
 /** What the price of a colour is made of on its machine: the kind's price per gram and density, the machine's rate and factors (PriceCalculator). */
 interface Rates { price_per_gram: number; density: number; hourly_rate: number; time_factor: number; weight_factor: number }
 /** A big model before its slice (docs/AL.md §11): what the rough price is computed from, the way the calculator's first page does it. */
 interface EstimateCfg { volume_mm3: number; area_mm2: number | null; overhang_share: number | null; triangles?: number | null; rough: RoughConfig; strengths: Record<string, number>; rates: { fixed_fee: number; min_price: number; vat_percent: number; rounding: number }; royalty_czk: number; royalty_cap: number; eur_rate: number }
 /** A spool for a second colour or a part; `main` names the first colour's slot on its machine when it sits in another machine than the chosen spool. */
-interface Second { slot: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; main?: number | null }
+interface Second { slot: number; name: string; kind?: string; hex: string; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; main?: number | null }
 /** One spool of a machine that holds the first colour (by parts): the colour it is, and its slot there. */
 /** `short_for`: the parts (their keys) this spool has not enough filament for, once they are sliced (a purge line and a reserve counted). */
-interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; finish?: string | null; photo: string | null; code?: string | null; short_for?: string[] }
+interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; short_for?: string[] }
 /** One spool position of a machine in the operator's order (docs/AL.md §19): what sits in it, whether it may print a part next to the first colour (`offer`) and, when not, why (`reason`). */
-interface Position { slot: number; n: number; label: string; color_id: number | null; name: string | null; kind: string | null; hex: string | null; finish?: string | null; photo: string | null; code?: string | null; main: boolean; offer: boolean; reason: string | null }
+interface Position { slot: number; n: number; label: string; color_id: number | null; name: string | null; kind: string | null; hex: string | null; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; main: boolean; offer: boolean; reason: string | null }
 /** What a tile of the colour chooser shows (docs/AL.md §20): the name, the kind, a part's position (`where`), the admin's codes, why it cannot be chosen (`reason`), a badge ("preselected"), the small mark of the start. */
-interface Tile { on: boolean; name: string; kind?: string; hex?: string | null; photo?: string | null; where?: string | null; code?: (string | null | undefined)[]; reason?: string | null; badge?: string; mark?: { text: string; now: boolean } | null; attrs: string; foot?: string }
+interface Tile { on: boolean; name: string; kind?: string; hex?: string | null; /** a patterned spool's colours for the swatch (docs/AL.md §27) */ look?: DotLook | null; photo?: string | null; where?: string | null; code?: (string | null | undefined)[]; reason?: string | null; badge?: string; mark?: { text: string; now: boolean } | null; attrs: string; foot?: string }
 /** A machine holding the first colour: its slot of it (`main`, with its code), how many colours it takes (`limit`), its positions and its other spools; the parts' colours must all be here. */
 interface Machine { main: number; name: string; code?: string | null; key?: string; printer_code?: string | null; limit?: number; changer?: boolean; positions?: Position[]; colors: Spool[] }
 /** One spool of the order as chosen so far (FarmOrder::spoolLines). */
-interface SpoolLine { role: string; n: number | null; part: string | null; name: string; kind: string; hex: string | null; code: string | null }
+interface SpoolLine { role: string; n: number | null; part: string | null; name: string; kind: string; hex: string | null; pattern?: string | null; hexes?: string[] | null; code: string | null }
 const UNIT_MM: Record<string, number> = { mm: 1, cm: 10, in: 25.4, m: 1000 };
 /** Czech "z" or "ze" before a number ("3 ze 7 barev", "3 z 8 barev"); the other languages carry the word in their text. */
 const czOf = (n: number): string => ([2, 3, 4, 6, 7, 12, 13, 14, 16, 17].includes(n) ? 'ze' : 'z');
@@ -653,9 +654,10 @@ export function bootFarmOrder(): void {
     // The customer's state carries no spool codes at all (docs/AL.md §20), so his tiles never show this line
     const codeTag = (codes: (string | null | undefined)[]): string => { const list = codes.filter(Boolean) as string[]; return list.length ? `<span class="text-[11px] text-slate-500" title="${esc(tr('farm.order.where_hint'))}">${esc(list.join(', '))}</span>` : ''; };
     /** The square of a tile: the spool's photo (zoomable when it has a title), its colour, or a dashed square for an empty position. */
-    const swatchOf = (hex: string | null | undefined, photo: string | null | undefined, zoom = ''): string => (photo
-        ? `<img src="${esc(photo)}" alt=""${zoom ? ` data-zoom="${esc(photo)}" data-zoom-title="${esc(zoom)}"` : ''} class="h-10 w-10 shrink-0 ${zoom ? 'cursor-zoom-in ' : ''}rounded-lg object-cover">`
-        : hex ? `<span class="h-10 w-10 shrink-0 rounded-lg border border-slate-200" style="background:${esc(hex)}"></span>` : '<span class="h-10 w-10 shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50"></span>');
+    const swatchOf = (c: DotLook | null | undefined, photo: string | null | undefined, zoom = ''): string => (photo
+        // a dual, a triple, a rainbow with a photo: the photo stays, its dot sits on the corner so the colours are said too (docs/AL.md §27)
+        ? `${isPatterned(c) ? '<span class="relative shrink-0">' : ''}<img src="${esc(photo)}" alt=""${zoom ? ` data-zoom="${esc(photo)}" data-zoom-title="${esc(zoom)}"` : ''} class="h-10 w-10 shrink-0 ${zoom ? 'cursor-zoom-in ' : ''}rounded-lg object-cover">${isPatterned(c) ? `<span class="absolute -bottom-1 -right-1 h-4 w-4 rounded-full border border-white ring-1 ring-slate-300" ${dotAttrs(c, zoom, esc)}></span></span>` : ''}`
+        : c?.hex ? `<span class="h-10 w-10 shrink-0 rounded-lg border border-slate-200" ${dotAttrs(c, zoom, esc)}></span>` : '<span class="h-10 w-10 shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50"></span>');
     /**
      * One look for every choice of a colour on the page (docs/AL.md §20): the main colour, a change of a plate with a text, a
      * part. A frame with the swatch, the name, the kind, for a part its position, greyed with the reason when it cannot be
@@ -663,8 +665,8 @@ export function bootFarmOrder(): void {
      */
     const tile = (t: Tile): string => `<div class="flex flex-col rounded-xl border bg-white text-sm ${t.on ? 'border-action ring-2 ring-action' : 'border-slate-300'}${t.reason ? ' opacity-60' : ''}" data-tile>
             <button type="button" role="radio" aria-checked="${t.on}" ${t.attrs}${t.reason ? ` disabled title="${esc(t.reason)}"` : ''} class="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-2 text-left">
-                ${swatchOf(t.hex, t.photo, `${t.name}${t.kind ? ` · ${t.kind}` : ''}`)}<span class="min-w-0">
-                    <span class="font-semibold">${esc(t.name)}</span>${t.badge ? ` <span class="rounded-full bg-action-soft px-1.5 text-[10px] font-semibold text-action-dark">${esc(t.badge)}</span>` : ''}${t.kind ? `<br><span class="text-xs text-slate-500">${esc(t.kind)}</span>` : ''}${t.where ? `<br><span class="text-[11px] text-slate-500">${esc(t.where)}</span>` : ''}${(t.code ?? []).length ? `<br>${codeTag(t.code ?? [])}` : ''}${t.reason ? `<br><span class="text-[11px] text-amber-700">${esc(t.reason)}</span>` : ''}${t.mark ? `<br><span class="text-[10px] font-semibold ${t.mark.now ? 'text-emerald-700' : 'text-slate-500'}">${esc(t.mark.text)}</span>` : ''}
+                ${swatchOf({ hex: t.hex, ...look(t.look) }, t.photo, `${t.name}${t.kind ? ` · ${t.kind}` : ''}`)}<span class="min-w-0 [overflow-wrap:anywhere]">
+                    <span class="font-semibold">${esc(t.name).replace(/\//g, '/<wbr>')}</span>${t.badge ? ` <span class="rounded-full bg-action-soft px-1.5 text-[10px] font-semibold text-action-dark">${esc(t.badge)}</span>` : ''}${t.kind ? `<br><span class="text-xs text-slate-500">${esc(t.kind)}</span>` : ''}${t.where ? `<br><span class="text-[11px] text-slate-500">${esc(t.where)}</span>` : ''}${(t.code ?? []).length ? `<br>${codeTag(t.code ?? [])}` : ''}${t.reason ? `<br><span class="text-[11px] text-amber-700">${esc(t.reason)}</span>` : ''}${t.mark ? `<br><span class="text-[10px] font-semibold ${t.mark.now ? 'text-emerald-700' : 'text-slate-500'}">${esc(t.mark.text)}</span>` : ''}
                 </span>
             </button>${t.foot ?? ''}
         </div>`;
@@ -681,7 +683,12 @@ export function bootFarmOrder(): void {
         // (Roman, 17 Oct 2026: the customer picks a colour first, the kind of plastic is a filter)
         const count: Record<string, number> = {};
         state.colors.forEach((c) => { const k = c.kind ?? ''; count[k] = (count[k] ?? 0) + 1; });
-        const kinds = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b));
+        // a kind's patterned groups (two-colour, three-colour, rainbow; docs/AL.md §27) stand right after it, in that order
+        const familyOf: Record<string, string> = {}; const rank: Record<string, number> = {};
+        state.colors.forEach((c) => { const k = c.kind ?? ''; familyOf[k] = c.family ?? k; rank[k] = c.family ? 1 + ['dual', 'triple', 'rainbow'].indexOf(c.pattern ?? '') : 0; });
+        const inFamily: Record<string, number> = {};
+        Object.keys(count).forEach((k) => { inFamily[familyOf[k]] = (inFamily[familyOf[k]] ?? 0) + count[k]; });
+        const kinds = Object.keys(count).sort((a, b) => inFamily[familyOf[b]] - inFamily[familyOf[a]] || familyOf[a].localeCompare(familyOf[b]) || rank[a] - rank[b] || a.localeCompare(b));
         if (kindShown === null || (kindShown !== '*' && !kinds.includes(kindShown))) kindShown = '*';
         const groups = new Set(state.colors.map(groupOf));
         if (kindsBox) {
@@ -713,7 +720,7 @@ export function bootFarmOrder(): void {
             const many = entries.length > 1;
             const foot = many ? `<span class="flex flex-wrap gap-1 px-2 pb-2" aria-label="${esc(tr('farm.order.kind_switch'))}">${entries.map((e) => `<button type="button" aria-pressed="${e.slot === active.slot}" data-slot="${e.slot}"${e.enough ? '' : ` disabled title="${esc(tr('farm.order.low_filament'))}"`} class="rounded-md border px-1.5 py-0.5 text-[11px] leading-4 disabled:opacity-50 ${e.slot === active.slot ? 'border-action bg-action-soft font-semibold text-action-dark' : 'border-slate-200 text-slate-600'}">${esc(e.kind ?? '')}</button>`).join('')}</span>` : '';
             const enough = entries.some((c) => c.enough);
-            return tile({ on: active.slot === picked, name: active.name, kind: many ? '' : (active.kind ?? ''), hex: active.hex, photo: active.photo, code: active.codes ?? [],
+            return tile({ on: active.slot === picked, name: active.name, kind: many ? '' : (active.kind ?? ''), hex: active.hex, look: active, photo: active.photo, code: active.codes ?? [],
                 reason: enough ? null : tr('farm.order.low_filament'),
                 // the small mark of the start: the machine is free, or the order waits its turn (the sentence under the list says it for the chosen one)
                 mark: enough ? { text: tr(active.starts_now ? 'farm.order.tile_now' : 'farm.order.tile_queue'), now: active.starts_now } : null,
@@ -758,7 +765,9 @@ export function bootFarmOrder(): void {
         const machines = c?.machines ?? [];
         parts.forEach((p) => { if (partColours[p.part] === c?.color_id) partColours[p.part] = null; });
         const far = (a: string, b: string): number => { const x = rgbOf(a); const y = rgbOf(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
-        const nearestOn = (m: Machine, hex: string | null | undefined): Spool | null => (hex ? [...m.colors].sort((a, b) => far(a.hex, hex) - far(b.hex, hex))[0] ?? null : null);
+        // a dual or a triple carries its first colour as `hex` (docs/AL.md §27): where a plain spool is as near, the plain one is taken
+        const farOf = (a: DotLook & { hex: string }, hex: string): number => far(a.hex, hex) + (isPatterned(a) ? 1e-3 : 0);
+        const nearestOn = (m: Machine, hex: string | null | undefined): Spool | null => (hex ? [...m.colors].sort((a, b) => farOf(a, hex) - farOf(b, hex))[0] ?? null : null);
         // which machine: the card chosen; before that the machine of the spools the order holds; before that the one where
         // the design meets most of its colours (a spool near the design's colour counts), then the one nearer in all of them
         const designHexes = byParts ? parts.map((p) => p.hex).filter((h): h is string => !!h) : wanted.map((w) => w.hex);
@@ -820,7 +829,7 @@ export function bootFarmOrder(): void {
         const any = machines.some((m) => m.colors.length > 0);
         show(box, any);
         // the spools of the changes on this machine: the first colour's own slot here counts (a print may go back to it)
-        const pool: Second[] = machine && c ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, finish: c.finish, photo: c.photo, code: machine.code ?? c.code ?? null }, ...machine.colors] : [];
+        const pool: Second[] = machine && c ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, ...look(c), finish: c.finish, photo: c.photo, code: machine.code ?? c.code ?? null }, ...machine.colors] : [];
         const lostChanges: number[] = [];
         if (!byParts) {
             // the same colours on the machine chosen now (its own slots); a colour it does not hold is picked again below
@@ -830,7 +839,7 @@ export function bootFarmOrder(): void {
             wanted.forEach((w, i) => {
                 if (changes[i] !== null || byHand.has(i) || !pool.length) return;
                 const cand = i === 0 ? pool.filter((o) => o.slot !== machine?.main) : pool;
-                changes[i] = [...cand].sort((a, b) => far(a.hex, w.hex) - far(b.hex, w.hex))[0]?.slot ?? null;
+                changes[i] = [...cand].sort((a, b) => farOf(a, w.hex) - farOf(b, w.hex))[0]?.slot ?? null;
             });
         }
         // the colours chosen so far, the first one among them: what the card counts against the machine's positions
@@ -847,7 +856,7 @@ export function bootFarmOrder(): void {
             const card = (m: Machine): string => {
                 const on = machine?.main === m.main;
                 const pos = (m.positions ?? []).map((x) => `<span class="flex w-12 flex-col items-center gap-0.5" title="${esc([x.label, x.name ?? tr('farm.order.pos_reason.empty'), x.kind ?? ''].filter(Boolean).join(' · '))}">
-                        <span class="h-6 w-6 rounded-md border ${x.color_id === null ? 'border-dashed border-slate-300 bg-slate-50' : 'border-slate-200'} ${x.main ? 'ring-2 ring-action ring-offset-1' : ''}" style="${x.hex ? `background:${esc(x.hex)}` : ''}"></span>
+                        <span class="h-6 w-6 rounded-md border ${x.color_id === null ? 'border-dashed border-slate-300 bg-slate-50' : 'border-slate-200'} ${x.main ? 'ring-2 ring-action ring-offset-1' : ''}" ${x.hex ? dotAttrs(x, '', esc) : 'style=""'}></span>
                         <span class="w-12 truncate text-center text-[10px] leading-tight text-slate-500">${esc(x.label)}</span></span>`).join('');
                 const n = m.limit ?? (m.positions ?? []).length;
                 return `<button type="button" role="radio" aria-checked="${on}" data-machine="${m.main}" class="rounded-xl border bg-white p-2 text-left text-sm ${on ? 'border-action ring-2 ring-action' : 'border-slate-300'}">
@@ -868,13 +877,13 @@ export function bootFarmOrder(): void {
          */
         if (free && c && c.color_id !== undefined && machine && any) {
             const mainId = c.color_id;
-            interface Member { id: number; name: string; kind: string; hex: string; photo: string | null; shortFor: string[] }
+            interface Member { id: number; name: string; kind: string; hex: string; pattern?: string | null; hexes?: string[] | null; photo: string | null; shortFor: string[] }
             interface ColourSet { key: string; printers: string[]; members: Member[] }
             const keyOf = (m: Machine): string => m.key ?? String(m.main);
             const sets: ColourSet[] = [];
             state.colors.forEach((x) => (x.machines ?? []).forEach((m) => {
                 if (x.color_id === undefined || !m.colors.length) return;
-                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, photo: x.photo, shortFor: [] }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo, shortFor: o.short_for ?? [] }))]
+                const members: Member[] = [{ id: x.color_id, name: x.name, kind: x.kind ?? '', hex: x.hex, ...look(x), photo: x.photo, shortFor: [] }, ...m.colors.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, ...look(o), photo: o.photo, shortFor: o.short_for ?? [] }))]
                     .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i).sort((a, b) => a.id - b.id);
                 const key = members.map((a) => a.id).join(',');
                 const known = sets.find((t) => t.key === key);
@@ -915,7 +924,7 @@ export function bootFarmOrder(): void {
                 }
                 render();
             };
-            const nearestIn = (members: Member[], hex: string | null | undefined, fallback: number): number => (hex ? [...members].sort((a, b) => far(a.hex, hex) - far(b.hex, hex))[0]?.id ?? fallback : fallback);
+            const nearestIn = (members: Member[], hex: string | null | undefined, fallback: number): number => (hex ? [...members].sort((a, b) => farOf(a, hex) - farOf(b, hex))[0]?.id ?? fallback : fallback);
             // the sets, the one nearest to the design's colours first; the chosen one is marked
             const wantHexes = [byParts ? first?.hex ?? null : null, ...rows.map((r) => r.hex)].filter((h): h is string => !!h);
             const gap = (t: ColourSet): number => wantHexes.reduce((sum, h) => sum + Math.min(...t.members.map((a) => far(a.hex, h))), 0);
@@ -940,7 +949,7 @@ export function bootFarmOrder(): void {
                     }
                 }
             }
-            const dot = (a: Member, size: string): string => `<span class="${size} shrink-0 rounded-full border border-slate-300" style="background:${esc(a.hex)}"></span>`;
+            const dot = (a: Member, size: string): string => `<span class="${size} shrink-0 rounded-full border border-slate-300" ${dotAttrs(a, dotLabel(a.name, a.kind), esc)}></span>`;
             const setsBox = $('farm-sets');
             if (setsBox) {
                 setsBox.innerHTML = ordered.map((t) => {
@@ -1052,7 +1061,7 @@ export function bootFarmOrder(): void {
                 // print the part stays visible, greyed, with its reason; a preselected colour says so
                 const partTile = (part: string, x: Position | null, on: boolean, disabled: string | null, auto: boolean): string => tile({
                     on, name: x ? (x.name ?? reasonText('empty')) : tr('farm.order.part_main'), kind: x ? (x.kind ?? '') : (c?.name ?? ''),
-                    hex: x ? x.hex : (c?.hex ?? '#ffffff'), photo: x ? x.photo : (c?.photo ?? null),
+                    hex: x ? x.hex : (c?.hex ?? '#ffffff'), look: x ?? c, photo: x ? x.photo : (c?.photo ?? null),
                     where: free ? '' : x ? x.label : (mainPos?.label ?? ''), code: [x ? x.code : (machine?.code ?? c?.code ?? null)],
                     reason: disabled, badge: auto && on ? tr('farm.order.preselected') : undefined,
                     attrs: `data-part="${esc(part)}" data-colour="${x?.color_id ?? ''}"`,
@@ -1069,7 +1078,7 @@ export function bootFarmOrder(): void {
                             const on = cur === o.color_id;
                             const a = on ? null : aim(o.color_id, others.filter((k) => k !== o.color_id));
                             const lost = [...new Set(a?.lost ?? [])].map(nameOf).filter(Boolean);
-                            return tile({ on, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo, where: lost.length ? tr('farm.order.free.clash', { names: lost.join(', ') }) : '',
+                            return tile({ on, name: o.name, kind: o.kind ?? '', hex: o.hex, look: o, photo: o.photo, where: lost.length ? tr('farm.order.free.clash', { names: lost.join(', ') }) : '',
                                 badge: partAuto.has(p.part) && on ? tr('farm.order.preselected') : undefined, attrs: `data-part="${esc(p.part)}" data-colour="${o.color_id}"` });
                         }).join('');
                     }
@@ -1117,17 +1126,17 @@ export function bootFarmOrder(): void {
         if (list0 && any && free) {
             // every colour that goes with the first one on some machine (the first colour itself too: a print may go back to it)
             const now = wanted.map((_, i) => colourOfSlot(changes[i] ?? null));
-            const all: { id: number; name: string; kind: string; hex: string; photo: string | null; first: boolean }[] = [
-                ...(c && c.color_id !== undefined ? [{ id: c.color_id, name: c.name, kind: c.kind ?? '', hex: c.hex, photo: c.photo, first: true }] : []),
-                ...partners.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, photo: o.photo, first: false }))];
+            const all: { id: number; name: string; kind: string; hex: string; pattern?: string | null; hexes?: string[] | null; photo: string | null; first: boolean }[] = [
+                ...(c && c.color_id !== undefined ? [{ id: c.color_id, name: c.name, kind: c.kind ?? '', hex: c.hex, ...look(c), photo: c.photo, first: true }] : []),
+                ...partners.map((o) => ({ id: o.color_id, name: o.name, kind: o.kind ?? '', hex: o.hex, ...look(o), photo: o.photo, first: false }))];
             const othersOf = (i: number, k: number | null): number[] => now.filter((x, j): x is number => j !== i && x !== null && x !== c?.color_id && x !== k);
             list0.innerHTML = wanted.map((w, i) => changeHead(w, i)
-                + tile({ on: changes[i] === null, name: tr(i === 0 ? 'farm.order.second_same' : 'farm.order.change_same'), kind: tr(i === 0 ? 'farm.order.second_same_hint' : 'farm.order.change_same_hint'), hex: i === 0 ? c?.hex ?? '#ffffff' : '#ffffff', attrs: `data-change="${i}" data-colour=""` })
+                + tile({ on: changes[i] === null, name: tr(i === 0 ? 'farm.order.second_same' : 'farm.order.change_same'), kind: tr(i === 0 ? 'farm.order.second_same_hint' : 'farm.order.change_same_hint'), hex: i === 0 ? c?.hex ?? '#ffffff' : '#ffffff', look: i === 0 ? c : null, attrs: `data-change="${i}" data-colour=""` })
                 + all.filter((o) => i > 0 || !o.first).map((o) => {
                     const on = changes[i] !== null && now[i] === o.id;
                     const a = on ? null : aim(o.id, othersOf(i, o.id));
                     const lost = [...new Set(a?.lost ?? [])].map(nameOf).filter(Boolean);
-                    return tile({ on, name: o.name, kind: o.first ? tr('farm.order.change_first') : o.kind, hex: o.hex, photo: o.photo, where: lost.length ? tr('farm.order.free.clash', { names: lost.join(', ') }) : '', attrs: `data-change="${i}" data-colour="${o.id}"` });
+                    return tile({ on, name: o.name, kind: o.first ? tr('farm.order.change_first') : o.kind, hex: o.hex, look: o, photo: o.photo, where: lost.length ? tr('farm.order.free.clash', { names: lost.join(', ') }) : '', attrs: `data-change="${i}" data-colour="${o.id}"` });
                 }).join('')).join('');
             list0.querySelectorAll<HTMLButtonElement>('button[data-change]').forEach((b) => b.addEventListener('click', () => {
                 const i = Number(b.dataset.change);
@@ -1148,8 +1157,8 @@ export function bootFarmOrder(): void {
             }));
         } else if (list0 && any) {
             list0.innerHTML = wanted.map((w, i) => changeHead(w, i)
-                + tile({ on: changes[i] === null, name: tr(i === 0 ? 'farm.order.second_same' : 'farm.order.change_same'), kind: tr(i === 0 ? 'farm.order.second_same_hint' : 'farm.order.change_same_hint'), hex: i === 0 ? c?.hex ?? '#ffffff' : '#ffffff', attrs: `data-change="${i}" data-second=""` })
-                + pool.filter((o) => i > 0 || o.slot !== machine?.main).map((o) => tile({ on: o.slot === changes[i], name: o.name, kind: o.slot === machine?.main ? tr('farm.order.change_first') : (o.kind ?? ''), hex: o.hex, photo: o.photo, code: [o.code ?? null], attrs: `data-change="${i}" data-second="${o.slot}"` })).join('')).join('');
+                + tile({ on: changes[i] === null, name: tr(i === 0 ? 'farm.order.second_same' : 'farm.order.change_same'), kind: tr(i === 0 ? 'farm.order.second_same_hint' : 'farm.order.change_same_hint'), hex: i === 0 ? c?.hex ?? '#ffffff' : '#ffffff', look: i === 0 ? c : null, attrs: `data-change="${i}" data-second=""` })
+                + pool.filter((o) => i > 0 || o.slot !== machine?.main).map((o) => tile({ on: o.slot === changes[i], name: o.name, kind: o.slot === machine?.main ? tr('farm.order.change_first') : (o.kind ?? ''), hex: o.hex, look: o, photo: o.photo, code: [o.code ?? null], attrs: `data-change="${i}" data-second="${o.slot}"` })).join('')).join('');
             list0.querySelectorAll<HTMLButtonElement>('button[data-change]').forEach((b) => b.addEventListener('click', () => {
                 const i = Number(b.dataset.change);
                 changes[i] = b.dataset.second ? Number(b.dataset.second) : null;
@@ -1171,16 +1180,16 @@ export function bootFarmOrder(): void {
         const c = state.colors.find((x) => x.slot === picked);
         if (!c) return null;
         // every spool a change may have taken: the first colour (here, and on the machine the changes settled on), that machine's others, the flat offer
-        const spools = [{ slot: c.slot, name: c.name, kind: c.kind ?? '', hex: c.hex, code: c.code ?? null },
-            ...(machine ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, code: machine.code ?? c.code ?? null }, ...machine.colors.map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, code: s.code ?? null }))] : []),
-            ...(c.second ?? []).map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, code: s.code ?? null }))];
-        const tag = (label: string, s: { name: string; kind: string; hex: string; code: string | null }): string => `<li class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1">
-            <span class="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-300" style="background:${esc(s.hex)}"></span>${label ? `<span class="text-slate-500">${esc(label)}</span>` : ''}<span class="font-semibold">${esc(s.name)}</span><span class="text-xs text-slate-500">${esc(s.kind)}</span>${s.code ? codeTag([s.code]) : ''}</li>`;
+        const spools: { slot: number; name: string; kind: string; hex: string; pattern?: string | null; hexes?: string[] | null; code: string | null }[] = [{ slot: c.slot, name: c.name, kind: c.kind ?? '', hex: c.hex, ...look(c), code: c.code ?? null },
+            ...(machine ? [{ slot: machine.main, name: c.name, kind: c.kind ?? '', hex: c.hex, ...look(c), code: machine.code ?? c.code ?? null }, ...machine.colors.map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, ...look(s), code: s.code ?? null }))] : []),
+            ...(c.second ?? []).map((s) => ({ slot: s.slot, name: s.name, kind: s.kind ?? '', hex: s.hex, ...look(s), code: s.code ?? null }))];
+        const tag = (label: string, s: { name: string; kind: string; hex: string; pattern?: string | null; hexes?: string[] | null; code: string | null }): string => `<li class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1">
+            <span class="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-300" ${dotAttrs(s, dotLabel(s.name, s.kind), esc)}></span>${label ? `<span class="text-slate-500">${esc(label)}</span>` : ''}<span class="font-semibold">${esc(s.name)}</span><span class="text-xs text-slate-500">${esc(s.kind)}</span>${s.code ? codeTag([s.code]) : ''}</li>`;
         // the first colour with the code of its spool on the machine the parts or changes settled on
         const tags = [tag('', machine && machine.main !== c.slot ? { ...spools[0], code: machine.code ?? spools[0].code } : spools[0])];
         if (state.by_parts) {
             const held = machine?.colors ?? (c.machines ?? []).flatMap((m) => m.colors);
-            (state.parts ?? []).forEach((p) => { const id = partColours[p.part] ?? null; const s = id === null || id === c.color_id ? null : held.find((x) => x.color_id === id); if (s) tags.push(tag(`${p.label}:`, { name: s.name, kind: s.kind ?? '', hex: s.hex, code: s.code ?? null })); });
+            (state.parts ?? []).forEach((p) => { const id = partColours[p.part] ?? null; const s = id === null || id === c.color_id ? null : held.find((x) => x.color_id === id); if (s) tags.push(tag(`${p.label}:`, { name: s.name, kind: s.kind ?? '', hex: s.hex, ...look(s), code: s.code ?? null })); });
         } else {
             (state.changes ?? []).forEach((w, i) => {
                 const s = spools.find((x) => x.slot === changes[i]);

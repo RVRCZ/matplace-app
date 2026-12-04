@@ -556,4 +556,15 @@ return [
         ],
     ],
     'timelapse' => ['thanks' => 'Děkujeme, že tisknete s námi'],
+    // filaments of more colours than one (docs/AL.md §27): the word after the kind of plastic, "PLA Silk dvoubarevné"
+    'pattern' => ['solid' => '', 'dual' => 'dvoubarevné', 'triple' => 'tříbarevné', 'rainbow' => 'duhové'],
+    'pattern_admin' => [
+        'title' => 'Druh barvy',
+        'kind' => ['solid' => 'jednobarevná', 'dual' => 'dvoubarevná (dual)', 'triple' => 'tříbarevná', 'rainbow' => 'duhová'],
+        'colors' => 'Barvy cívky',
+        'count' => 'Počet barev duhy',
+        'preview' => 'Bod pro zákazníka',
+        'hint' => 'Dvoubarevná má přesně 2 barvy, tříbarevná 3, duhová 3 až 8 v pořadí, jak jdou na cívce za sebou. Pole Hex zůstává jedna zástupná barva pro 3D náhled.',
+        'bad' => ['dual' => 'Dvoubarevná barva potřebuje přesně 2 barvy.', 'triple' => 'Tříbarevná barva potřebuje přesně 3 barvy.', 'rainbow' => 'Duhová barva potřebuje 3 až 8 barev.'],
+    ],
 ];

@@ -4,7 +4,7 @@
     $in = 'mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-normal';
     $lb = 'block text-xs font-semibold text-slate-600';
     // a kind that breaks in the changer says so in its group: it goes only into a printer in manual mode
-    $groups = $colors->groupBy(fn ($c) => $c->material->label().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : ''));
+    $groups = $colors->groupBy(fn ($c) => $c->kindLabel().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : ''));
 @endphp
 
 @section('content')

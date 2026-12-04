@@ -26,7 +26,7 @@
     @if($color->photoUrl())
         <img src="{{ $color->photoUrl() }}" alt="{{ $color->name }}" data-zoom="{{ $color->photoUrl() }}" class="h-14 w-14 cursor-zoom-in rounded-xl object-cover">
     @else
-        <span class="h-14 w-14 rounded-xl border border-slate-300" style="background: {{ $color->hex }}"></span>
+        <x-color-dot :color="$color" class="h-14 w-14 rounded-xl border border-slate-300" />
     @endif
     <div class="min-w-0">
         <h1 class="break-words text-xl font-bold">{{ $color->fullLabel() }}</h1>
@@ -75,6 +75,9 @@
                     <label class="flex items-center gap-2"><input type="checkbox" name="enabled" value="1" @checked($color->enabled) class="h-4 w-4 accent-action"> {{ __('farm.admin.fd.offer') }}</label>
                 </div>
             </div>
+
+            {{-- plain, dual, triple or rainbow, with the real colours of the spool: the dot every page draws (docs/AL.md §27) --}}
+            @include('admin.farm.partials.color_pattern', ['color' => $color, 'showError' => true])
 
             {{-- temperatures of this spool alone; an empty field = the kind's value (the placeholder) --}}
             <fieldset class="rounded-xl bg-slate-50 p-3">

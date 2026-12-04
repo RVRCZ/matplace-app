@@ -38,7 +38,7 @@ export interface FileInfo {
     tool?: { kind: string; family?: string | null; params: Record<string, unknown>; url: string; pieces_url?: string | null } | null;   // pieces_url: a design whose coloured parts lie in one body (ToolsApiController::paramPieces)
     /** built with its face on the bed (flush colours, a medal's flush motif): the previews show it turned over, motif up (docs/AN.md §26 C) */
     face_down?: boolean;
-    nearest?: { hex: string; spool: { code: string; name: string; hex: string; material: string; finish: string; photo: string | null; in_stock: boolean } }[];
+    nearest?: { hex: string; spool: { code: string; name: string; hex: string; pattern?: string; hexes?: string[]; material: string; finish: string; photo: string | null; in_stock: boolean } }[];
     /** colours painted in a slicer (session 2's analysis on upload, docs/AN.md §19): the runs of the preview STL's triangles by colour */
     groups?: { hex: string; from: number; to: number }[] | null;
     /** the painted colours by share; `merged` = too small to print on its own, given to the body's colour */

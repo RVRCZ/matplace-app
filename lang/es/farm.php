@@ -556,4 +556,15 @@ return [
         ],
     ],
     'timelapse' => ['thanks' => 'Gracias por imprimir con nosotros'],
+    // filaments of more colours than one (docs/AL.md §27): the word after the kind of plastic, "PLA Silk bicolor"
+    'pattern' => ['solid' => '', 'dual' => 'bicolor', 'triple' => 'tricolor', 'rainbow' => 'arcoíris'],
+    'pattern_admin' => [
+        'title' => 'Tipo de color',
+        'kind' => ['solid' => 'un color', 'dual' => 'bicolor (dual)', 'triple' => 'tricolor', 'rainbow' => 'arcoíris'],
+        'colors' => 'Colores de la bobina',
+        'count' => 'Colores del arcoíris',
+        'preview' => 'El punto que ve el cliente',
+        'hint' => 'Un filamento bicolor tiene exactamente 2 colores, uno tricolor 3, un arcoíris de 3 a 8 en el orden en que van en la bobina. El campo Hex sigue siendo el único color representativo para la vista 3D.',
+        'bad' => ['dual' => 'Un filamento bicolor necesita exactamente 2 colores.', 'triple' => 'Un filamento tricolor necesita exactamente 3 colores.', 'rainbow' => 'Un filamento arcoíris necesita de 3 a 8 colores.'],
+    ],
 ];

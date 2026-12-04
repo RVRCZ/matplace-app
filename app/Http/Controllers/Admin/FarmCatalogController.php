@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Farm\ColorCatalog;
+use App\Domain\Farm\ColorPatterns;
 use App\Domain\Farm\ColorPhotoProposals;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
@@ -542,6 +543,10 @@ class FarmCatalogController extends Controller
             'manufacturer' => ['nullable', 'string', 'max:80'],
             'code' => ['nullable', 'string', 'max:80'],
             'hex' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],   // empty or the grey default = "not known yet": farm:colors-fill reads it from the photo
+            // plain, dual, triple or rainbow with the spool's real colours (docs/AL.md §27); a form without the field changes neither
+            'pattern' => ['nullable', Rule::in(ColorPatterns::KINDS)],
+            'hexes' => ['nullable', 'array', 'max:8'],
+            'hexes.*' => ['regex:/^#[0-9a-fA-F]{6}$/'],
             'photo' => ['nullable', 'image', 'max:8192'],
             'remove_photo' => ['nullable', 'boolean'],
             'print_overrides' => ['nullable', 'json'],
@@ -583,6 +588,15 @@ class FarmCatalogController extends Controller
             'manufacturer' => $maker !== '' && $maker !== $kind->maker() ? $maker : null,   // the kind's maker is not repeated on every colour
             'hex' => strtolower($data['hex'] ?? ColorCatalog::UNSET_HEX), 'enabled' => $request->boolean('enabled'), 'in_stock' => $request->boolean('in_stock', true),
             'print_overrides' => $overrides, 'test_notes' => $data['test_notes'] ?? null]);
+        if ($request->has('pattern')) {
+            $pattern = (string) ($data['pattern'] ?? ColorPatterns::SOLID);
+            [$kept, $stops] = ColorPatterns::clean($pattern, array_values((array) ($data['hexes'] ?? [])));
+            // a dual needs exactly 2 colours, a triple 3, a rainbow 3 to 8
+            if ($pattern !== ColorPatterns::SOLID && $kept === ColorPatterns::SOLID) {
+                throw ValidationException::withMessages(['hexes' => __('farm.pattern_admin.bad.'.$pattern)]);
+            }
+            $color->fill(['pattern' => $kept, 'hexes' => $stops]);
+        }
         if (! $color->code) {
             $color->code = ColorCatalog::codeFor($kind, $color->name_en ?: $color->name, $maker ?: null);
         }

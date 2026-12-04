@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Farm\ColorPatterns;
 use App\Domain\Farm\FarmSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,9 +28,9 @@ class FarmColor extends Model
 
     public const PHOTO_PRINT = 'print';
 
-    protected $fillable = ['farm_material_id', 'code', 'name', 'name_en', 'manufacturer', 'hex', 'photo_path', 'photo_source', 'drive_folder', 'source_url', 'source_meta', 'print_overrides', 'test_notes', 'enabled', 'in_stock', 'stock_spools', 'sort'];
+    protected $fillable = ['farm_material_id', 'code', 'name', 'name_en', 'manufacturer', 'hex', 'pattern', 'hexes', 'photo_path', 'photo_source', 'drive_folder', 'source_url', 'source_meta', 'print_overrides', 'test_notes', 'enabled', 'in_stock', 'stock_spools', 'sort'];
 
-    protected $casts = ['enabled' => 'bool', 'in_stock' => 'bool', 'stock_spools' => 'int', 'sort' => 'int', 'print_overrides' => 'array', 'source_meta' => 'array'];
+    protected $casts = ['enabled' => 'bool', 'in_stock' => 'bool', 'stock_spools' => 'int', 'sort' => 'int', 'print_overrides' => 'array', 'source_meta' => 'array', 'hexes' => 'array'];
 
     /** "PLA+, modrá/blue, Matplace": kind, both names and the maker – how the admin tells spools apart in every list. */
     public function fullLabel(): string
@@ -75,6 +76,60 @@ class FarmColor extends Model
     public function sliceOverrides(): array
     {
         return array_diff_key((array) $this->print_overrides, array_flip(self::TEMP_KEYS));
+    }
+
+    /**
+     * What kind of colour this is (docs/AL.md §27): solid, or a dual / triple / rainbow with its colours in `hexes`.
+     * A pattern without the right number of valid colours counts as solid, so nothing draws half a dot.
+     */
+    public function patternKind(): string
+    {
+        return ColorPatterns::clean($this->pattern, $this->hexes)[0];
+    }
+
+    public function isPatterned(): bool
+    {
+        return $this->patternKind() !== ColorPatterns::SOLID;
+    }
+
+    /** @return list<string> the real colours of a patterned spool; empty for a plain one */
+    public function stops(): array
+    {
+        return ColorPatterns::clean($this->pattern, $this->hexes)[1] ?? [];
+    }
+
+    /**
+     * What a page needs on top of `hex` to draw this colour's dot: nothing for a plain colour (its payload stays as it
+     * always was), the pattern and its colours otherwise.
+     *
+     * @return array{}|array{pattern: string, hexes: list<string>}
+     */
+    public function look(): array
+    {
+        return $this->isPatterned() ? ['pattern' => $this->patternKind(), 'hexes' => $this->stops()] : [];
+    }
+
+    /** The CSS background of this colour's dot (ColorPatterns::css; resources/views/components/color-dot.blade.php). */
+    public function dotCss(): string
+    {
+        return ColorPatterns::css($this->hex, $this->pattern, $this->hexes);
+    }
+
+    /**
+     * The group this colour stands in wherever colours are grouped by the kind of plastic: "PLA Silk" for a plain one,
+     * "PLA Silk dvoubarevné" / "tříbarevné" / "duhové" for a patterned one.
+     */
+    public function kindLabel(): string
+    {
+        $kind = (string) ($this->material?->label() ?? '');
+
+        return $this->isPatterned() ? trim($kind.' '.__('farm.pattern.'.$this->patternKind())) : $kind;
+    }
+
+    /** What the dot of a patterned colour says to a pointer and a screen reader: "zlatá/červená · PLA Silk dvoubarevné". */
+    public function dotLabel(): string
+    {
+        return trim($this->displayName().' · '.$this->kindLabel(), ' ·');
     }
 
     /** Name in the visitor's language; the catalogue is Czech first, English second. */

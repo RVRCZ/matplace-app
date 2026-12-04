@@ -3835,3 +3835,53 @@ Zadání docs/prompts/velka-socha.md §2. Jádro: `App\Domain\Farm\GiantPrints`.
   kilogramy potřeba / v tiskárnách / skladem (`farm_colors.stock_spools`) / chybí. Montážní plán PDF `/farm/orders/{token}/assembly.pdf`.
 - **Doprava**: nad `farm.giant.parcel_max_kg` (15) jen osobní odběr nebo individuálně; u sochy je individuální vždy na výběr.
 - Nevyzkoušeno: skutečný řez velkého dílu Orcou, skutečný tisk na více strojích.
+
+## 27. Vícebarevné filamenty: dvoubarevné, tříbarevné a duhové, jeden bod barvy pro všechny stránky (3. 12. 2026, feature/color-patterns)
+
+Roman 3. 12.: „rozděl PLA silk na duhové, dvoubarevné a tříbarevné, přidej dvoubarevnou černo-modrou, u duhových
+a vícebarevných udělej barevné body pro zákazníka barevně dělené podle barev nebo duhové podle zvolené duhové“. Dosud měla
+každá barva (`farm_colors`) jeden `hex` a kreslila se jako jednobarevný bod; dualy, triplety a duhy v PLA Silk tak měly
+blátivý průměr („duální zlatá/červená“ #c8781e).
+
+- **Data** (migrace `2026_12_03_100000_farm_colors_pattern`): `farm_colors.pattern` (varchar 16, `solid` | `dual` | `triple`
+  | `rainbow`, výchozí `solid`) a `farm_colors.hexes` (JSON seznam `#rrggbb`, u jednobarevné null). Dual má přesně 2 barvy
+  (z jedné strany jedna, z druhé druhá), triple 3, duha 3 až 8 v pořadí, jak jdou na cívce. Vzor bez správného počtu platných
+  barev se bere jako jednobarevný (`ColorPatterns::clean`), nikde se nekreslí půl bodu.
+- **Druhy materiálu se nedělí.** Profily, ceny, ladění a pozice visí na `FarmMaterial`; skupina ve výběru je druh + vzor
+  barvy (`FarmColor::kindLabel()`: „PLA Silk“, „PLA Silk dvoubarevné“, „PLA Silk tříbarevné“, „PLA Silk duhové“; en two-colour /
+  three-colour / rainbow, es bicolor / tricolor / arcoíris; texty `farm.pattern.*`). Platí pro každý druh, který má
+  vzorovanou barvu (duhová v PLA svítící = „PLA svítící duhové“).
+- **`hex` zůstává jedna zástupná barva**: 3D náhled, slicer (`filaments[].colour`), nejbližší cívka k barvě návrhu, obrázky
+  pro YouTube, e-maily a PDF. U dualu a tripletu ji migrace nastavila na **první barvu** (zlatá u zlatá/červená) místo
+  průměru, u duhy nechala, jak byla. Kde je jednobarevná cívka stejně blízko jako vzorovaná, bere se jednobarevná
+  (`Palette::nearest` řadí vzorované mezi „special“, `OrderService` a `farm.ts` mají malou přirážku `farOf`).
+- **Bod barvy na jednom místě**: `ColorPatterns::css()` (PHP) a `dotCss()` v `resources/js/calc/color_dot.ts` píšou stejné
+  CSS `background`: jednobarevná = hex; dual = `linear-gradient(135deg, a 0 50%, b 50% 100%)` (dvě půlky, ostrá úhlopříčka);
+  triple = `conic-gradient` se třemi výsečemi po 120°; duha = plynulý `conic-gradient` přes vlastní barvy té duhy, zavřený
+  první barvou. Blade: `<x-color-dot :color="$c" class="…">` (třídy velikosti a rámečku dává volající, tenký rámeček zůstal).
+  Vzorovaný bod nese `title` a `aria-label` „zlatá/červená · PLA Silk dvoubarevné“; jednobarevný je přesně ten `<span>`, co dřív.
+- **Co jde do stránky**: vzorovaná barva má ve stavu zakázky navíc `pattern` a `hexes` (`FarmColor::look()`; jednobarevná nic,
+  její položka je stejná jako dřív), hlavní barvy i `family` (druh, ke kterému skupina patří). Klíč dlaždice `group` má
+  u vzorované příponu `|dual` apod., takže dual nikdy nesdílí dlaždici s jednobarevnou stejného jména.
+- **Stránka zakázky** (`farm.ts`): filtr druhů nad barvami má pro PLA Silk čtyři volby vedle sebe (druh, pak dvoubarevné,
+  tříbarevné, duhové); dlaždice bez fotky kreslí bod podle vzoru, dlaždice s fotkou má bod v rohu fotky; stejný bod je
+  v kartě stroje (pozice cívek), v sadách barev, u dílů a výměn a ve shrnutí. Kalkulačka („nejbližší cívky naší farmy“)
+  kreslí vzorovanou cívku stejně. Stránky nástrojů cívky nenabízejí (barva návrhu je volný hex), tam se nic nemění;
+  **malování modelu** (`ModelPainter::tiles`) vzorované barvy vynechává: plochu nejde natřít dualem.
+- **Admin**: detail filamentu i řádek barvy v „Materiály a barvy“ mají „Druh barvy“ (jednobarevná / dvoubarevná / tříbarevná
+  / duhová), pole barev (2 / 3 / 3–8, skript přidává a vypíná pole podle druhu) a náhled bodu
+  (`admin/farm/partials/color_pattern`). `FarmCatalogController::saveColor` odmítne špatný počet (`farm.pattern_admin.bad.*`);
+  formulář bez pole `pattern` vzor nemění. Nové body: seznam barev, pozice cívek tiskárny, detail tiskárny; výběry cívek
+  jsou seskupené podle `kindLabel()`.
+- **Naplnění** (`ColorPatterns::CATALOGUE`, volá migrace i `FarmSeeder`): 16 řádků produkce podle `code` (7 dualů, 3 triplety,
+  5 duh v PLA Silk, 1 duha v PLA svítící), barvy odvozené z názvů a z jednobarevných silků katalogu. Jména bez opakovaného
+  „PLA Silk Dual“: 139 → „černá/modrá“ (black / blue), 138 → „černá/fialová“, 146 → „modrá/červená“, 46 → „zlatá/červená“,
+  116 → „duhová Fire Red“, 143 → „duhová Ocean Melange“; kódy se nemění. „Přidej dvoubarevnou černo-modrou“ = řádek 139,
+  který už existoval; nový se nezakládá (seeder ho pro vývoj a testy přidává, v katalogu z Drive nebyl). Mění se jen
+  řádky, které jsou ještě `solid`: druhé spuštění nic nepřepíše a co správce opraví, zůstane. Prázdná databáze = nic.
+- **Barvy jsou první odhad.** Skutečné odstíny cívek opraví správce v adminu (hlavně duhy: candy, vibrant, romantic,
+  Fire Red, Ocean Melange, svítící duhová).
+- **Testy**: `tests/Feature/ColorPatternsTest.php` (naplnění podle kódu, šířka sloupce, bod každého druhu, čtyři skupiny
+  ve třech jazycích bez holých klíčů, validace adminu, jednobarevná beze změny, nejbližší cívka a malování).
+- **Neověřeno**: na produkčních datech jsem nebyl; hodnoty `hex` 138/139/146/116/143 a jejich anglická jména znám jen
+  ze zadání. E-maily a PDF vzor nekreslí (píšou jméno a druh, „PLA Silk dvoubarevné černá/modrá“).

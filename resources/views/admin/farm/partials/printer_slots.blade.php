@@ -7,7 +7,7 @@
     $lb = 'block text-xs font-semibold text-slate-600';
     $slots = $printer->slots->keyBy('slot');
     $count = max($printer->positionRows(), $slots->count());
-    $groups = $colors->groupBy(fn ($c) => $c->material->label().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : ''));
+    $groups = $colors->groupBy(fn ($c) => $c->kindLabel().($c->material->manual_only ? ' · '.__('farm.admin.manual_only_short') : ''));
 @endphp
 <section id="slots" class="rounded-2xl border border-slate-200 bg-white p-4">
     <h2 class="font-bold">{{ __('farm.admin.pd.slots_title') }}</h2>
@@ -47,7 +47,7 @@
             @endphp
             <div class="rounded-xl bg-slate-50 p-2 {{ $detached ? 'opacity-50' : '' }}" data-slot="{{ $i }}" @if($detached) data-detached @endif>
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="font-semibold text-slate-600"><span class="mr-1 inline-block h-3 w-3 rounded-full border border-slate-300 align-middle" style="background: {{ $c?->hex ?? '#fff' }}"></span>{{ trim((string) $s?->label) !== '' ? $s->label : \App\Domain\Farm\SpoolPositions::name($printer, $i, $count) }} <span class="font-mono font-normal text-slate-500">{{ $s?->code() }}</span></span>
+                    <span class="font-semibold text-slate-600"><x-color-dot :color="$c" class="mr-1 inline-block h-3 w-3 rounded-full border border-slate-300 align-middle" />{{ trim((string) $s?->label) !== '' ? $s->label : \App\Domain\Farm\SpoolPositions::name($printer, $i, $count) }} <span class="font-mono font-normal text-slate-500">{{ $s?->code() }}</span></span>
                     @if($c)
                         <a href="{{ route('admin.farm.colors.show', $c) }}" class="font-semibold underline" data-filament-link="{{ $c->id }}">{{ __('farm.admin.pd.filament_detail') }} →</a>
                     @endif
