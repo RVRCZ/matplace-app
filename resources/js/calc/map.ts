@@ -419,12 +419,14 @@ export function bootMap(stage: Stage): void {
                 wait(null);
                 stage.error(cfg.i18n[`map.error.${code}`] ? t(`map.error.${code}`) : t('map.failed'));
                 stage.go({ disabled: false, label: t('map.go') });
+                if (empty && !made) empty.textContent = t('map.empty.chosen');       // (the empty viewer went on saying "the model is in the queue")
                 return;
             }
             await showResult(file);
             stage.reveal('colors');
         } catch {
             stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.go') });
+            const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t('map.empty.chosen');
         } finally {
             stage.busy(false);
         }
