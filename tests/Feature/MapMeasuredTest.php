@@ -79,7 +79,7 @@ class MapMeasuredTest extends TestCase
      * The services as the fixtures answer them. `$cuzk` false: the survey is down. `$landmarks`: the Overpass answer
      * to the question for landmarks (null = none in the window).
      */
-    private function fakeServices(bool $cuzk = true, ?array $landmarks = null, ?string $city = null): void
+    private function fakeServices(bool $cuzk = true, ?array $landmarks = null, ?string $city = null, array $photos = ['Kostel.jpg' => 'CC BY-SA 4.0']): void
     {
         $down = Http::response('<html>503</html>', 503);
         $layer = fn (string $name) => $cuzk ? Http::response(self::fixture($name.'.json'), 200, ['Content-Type' => 'application/geo+json']) : $down;
@@ -106,7 +106,13 @@ class MapMeasuredTest extends TestCase
                 : Http::response($city ?? (string) file_get_contents(MapBuilder::fixture('mesto')), 200, ['Content-Type' => 'application/json']),
             'overpass.kumi.systems/*' => $down,
             'overpass.openstreetmap.fr/*' => $down,
-            'www.wikidata.org/*' => Http::response((string) json_encode(['entities' => ['Q4242' => ['claims' => ['P18' => [['mainsnak' => ['datavalue' => ['value' => 'Kostel.jpg']]]]], 'sitelinks' => ['cswiki' => [], 'enwiki' => []]]]]), 200),
+            // Wikidata: the item's photographs; Wikimedia Commons: whose each is and under which licence (`$photos`: file => licence)
+            'www.wikidata.org/*' => Http::response((string) json_encode(['entities' => ['Q4242' => ['claims' => ['P18' => array_map(fn (string $f) => ['mainsnak' => ['datavalue' => ['value' => $f]]], array_keys($photos))],
+                'sitelinks' => ['cswiki' => [], 'enwiki' => []]]]]), 200),
+            'commons.wikimedia.org/w/api.php*' => Http::response((string) json_encode(['query' => ['pages' => array_map(fn (string $f, string $licence) => ['title' => 'File:'.$f, 'imageinfo' => [[
+                'descriptionurl' => 'https://commons.wikimedia.org/wiki/File:'.$f,
+                'extmetadata' => ['Artist' => ['value' => '<a href="//commons.wikimedia.org/wiki/User:Fotograf">Jan Fotograf</a>'], 'LicenseShortName' => ['value' => $licence], 'LicenseUrl' => ['value' => 'https://creativecommons.org/licenses/']],
+            ]]], array_keys($photos), array_values($photos))]]), 200),
         ]);
     }
 
@@ -280,14 +286,52 @@ class MapMeasuredTest extends TestCase
         $this->assertSame('generated', $notes['monuments_made'][0]['from']);
         $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
         $this->assertNotNull(MapMonuments::modelOf('Q4242'));
-        $this->assertSame('kostel svaté Zkoušky', json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true)['name']);
+        $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
+        $this->assertSame('kostel svaté Zkoušky', $meta['name']);
+        // whose photograph the model was made after is kept with it and goes with the map (the page shows it)
+        $credit = ['author' => 'Jan Fotograf', 'licence' => 'CC BY-SA 4.0', 'licence_url' => 'https://creativecommons.org/licenses/', 'url' => 'https://commons.wikimedia.org/wiki/File:Kostel.jpg', 'derivatives' => true];
+        $this->assertSame(['Kostel.jpg', $credit], [$meta['photo'], $meta['credit']]);
+        $this->assertSame($credit, $laid['credit']);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'overpass-api.de') && str_contains((string) $request['data'], 'nwr["wikidata"]["amenity"="place_of_worship"]'));
 
         // the second map (another visitor, another size): the model comes from the library, nothing is made again
         [$second] = $this->make(['plate' => '250']);
         $this->assertSame(1, $this->made);
         $this->assertSame('library', $second->tool_params['notes']['monuments_made'][0]['from']);
-        $this->assertNotNull(collect($second->tool_params['notes']['monuments'])->firstWhere('id', 'Q4242'));
+        $this->assertSame('Jan Fotograf', collect($second->tool_params['notes']['monuments'])->firstWhere('id', 'Q4242')['credit']['author']);
+    }
+
+    public function test_a_photograph_that_may_not_be_reworked_is_passed_over(): void
+    {
+        $this->needsPython();
+        // the first photograph forbids derived works: the model is made after the second one, and says so
+        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-ND 4.0', 'Kostel zezadu.jpg' => 'CC BY 4.0']);
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertSame(1, $this->made);
+        $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
+        $this->assertSame(['Kostel zezadu.jpg', 'CC BY 4.0'], [$meta['photo'], $meta['credit']['licence']]);
+
+        // a library model whose photograph turns out not to allow it is left out: the measured roof stays
+        File::put(MapMonuments::root().'/Q4242/meta.json', (string) json_encode(['credit' => ['derivatives' => false] + $meta['credit']] + $meta));
+        [$file] = $this->make(['plate' => '250']);
+        $this->assertSame([], $file->tool_params['notes']['monuments']);
+        $this->assertSame('licence', $file->tool_params['notes']['monuments_made'][0]['skipped']);
+
+        foreach (['CC BY 4.0' => true, 'CC BY-SA 3.0' => true, 'CC0' => true, 'Public domain' => true, 'CC BY-ND 2.0' => false, 'CC BY-NC-SA 4.0' => false, 'CC BY-NC-ND 4.0' => false, '' => false, 'All rights reserved' => false] as $licence => $free) {
+            $this->assertSame($free, MapMonuments::free((string) $licence), (string) $licence);
+        }
+    }
+
+    public function test_a_landmark_with_no_free_photograph_keeps_its_measured_roof(): void
+    {
+        $this->needsPython();
+        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-NC-ND 4.0']);
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertSame([0, []], [$this->made, $file->tool_params['notes']['monuments']]);
+        $this->assertNull(MapMonuments::modelOf('Q4242'));
+        $this->assertGreaterThanOrEqual(10, $file->tool_params['notes']['buildings']);
     }
 
     public function test_the_caps_and_a_failed_maker_leave_the_measured_roof(): void

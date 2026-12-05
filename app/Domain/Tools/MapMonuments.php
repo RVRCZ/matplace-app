@@ -39,6 +39,8 @@ class MapMonuments
     /** for tests: fn (array $landmark, string $dir): ?string — makes model.stl in $dir without any service, null = failed */
     public static $makeUsing = null;
 
+    public const COMMONS_API = 'https://commons.wikimedia.org/w/api.php';
+
     public function __construct(private readonly PythonTool $python) {}
 
     public static function root(): string
@@ -95,18 +97,32 @@ class MapMonuments
         $missing = [];
         foreach ($landmarks as $l) {
             if ($stl = self::modelOf($l['id'])) {
-                $models[] = $l + ['stl' => $stl];
-                $report[] = ['id' => $l['id'], 'name' => $l['name'], 'from' => 'library'];
+                $credit = self::creditOf($l['id']);
+                if ($credit && empty($credit['derivatives'])) {
+                    // made after a photograph whose licence does not allow reworking: the measured roof stays
+                    $report[] = ['id' => $l['id'], 'name' => $l['name'], 'from' => 'library', 'skipped' => 'licence'];
+
+                    continue;
+                }
+                $models[] = $l + ['stl' => $stl] + ($credit ? ['credit' => $credit] : []);
+                $report[] = ['id' => $l['id'], 'name' => $l['name'], 'from' => 'library'] + ($credit ? ['credit' => $credit] : []);
             } else {
                 $missing[] = $l;
             }
         }
         $most = max(0, (int) config('maps.monuments.per_map', 2));
         if ($missing && $most > 0) {
-            foreach ($this->make($this->notable($missing), $most, $stage, $context) as $made) {
+            try {
+                $candidates = $this->notable($missing);
+            } catch (\Throwable $e) {
+                // Wikidata or Commons does not answer: no new model this time, the measured roofs stay
+                Log::warning('Map monuments: the photographs could not be looked up', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+                $candidates = [];
+            }
+            foreach ($this->make($candidates, $most, $stage, $context) as $made) {
                 $report[] = array_diff_key($made, ['landmark' => 1, 'stl' => 1]);
                 if (! empty($made['stl'])) {
-                    $models[] = $made['landmark'] + ['stl' => $made['stl']];
+                    $models[] = array_diff_key($made['landmark'], ['photos' => 1]) + ['stl' => $made['stl']];
                 }
             }
         }
@@ -230,22 +246,47 @@ class MapMonuments
         if (! $ids) {
             return [];
         }
-        $facts = Cache::remember('map:wikidata:'.md5(implode('|', $ids)), now()->addDays(MapData::KEEP_DAYS), function () use ($ids) {
+        $key = 'map:wikidata2:'.md5(implode('|', $ids));
+        $facts = Cache::get($key);
+        if (! is_array($facts)) {
             $res = Http::timeout(40)->retry(2, 800, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])
                 ->get(self::WIKIDATA, ['action' => 'wbgetentities', 'ids' => implode('|', $ids), 'props' => 'claims|sitelinks', 'format' => 'json']);
-            $out = [];
+            $facts = [];
+            $all = [];
             foreach ((array) ($res->ok() ? $res->json('entities') : []) as $qid => $entity) {
-                $photo = $entity['claims']['P18'][0]['mainsnak']['datavalue']['value'] ?? null;
-                $out[$qid] = ['photo' => is_string($photo) ? $photo : null, 'links' => count((array) ($entity['sitelinks'] ?? []))];
+                $photos = [];
+                foreach ((array) ($entity['claims']['P18'] ?? []) as $claim) {
+                    $v = $claim['mainsnak']['datavalue']['value'] ?? null;
+                    if (is_string($v) && $v !== '') {
+                        $photos[] = $v;
+                    }
+                }
+                $photos = array_slice($photos, 0, 4);
+                $all = array_merge($all, $photos);
+                $facts[$qid] = ['photos' => $photos, 'photo' => null, 'credit' => null, 'links' => count((array) ($entity['sitelinks'] ?? []))];
             }
-
-            return $out;
-        });
+            // whose the photographs are and what their licences allow: the first one that may be reworked and sold is the
+            // one the model is made after; an item with none keeps its measured roof
+            $credits = $this->credits($all);
+            foreach ($facts as $qid => $f) {
+                foreach ($f['photos'] as $photo) {
+                    if (! empty($credits[$photo]['derivatives'])) {
+                        $facts[$qid]['photo'] = $photo;
+                        $facts[$qid]['credit'] = $credits[$photo];
+                        break;
+                    }
+                }
+            }
+            // kept only when both services answered: an hour without Commons must not hide the monuments for a month
+            if ($res->ok() && (! $all || $credits)) {
+                Cache::put($key, $facts, now()->addDays(MapData::KEEP_DAYS));
+            }
+        }
         $with = [];
         foreach ($landmarks as $l) {
             $f = $facts[$l['id']] ?? null;
             if ($f && $f['photo']) {
-                $with[] = $l + ['photo' => $f['photo'], 'links' => (int) $f['links']];
+                $with[] = $l + ['photo' => $f['photo'], 'credit' => $f['credit'], 'links' => (int) $f['links']];
             }
         }
         usort($with, fn ($a, $b) => [$b['links'], $b['kind'] === 'building' ? 1 : 0, $b['size_m']] <=> [$a['links'], $a['kind'] === 'building' ? 1 : 0, $a['size_m']]);
@@ -275,6 +316,13 @@ class MapMonuments
             $lock = Cache::lock('map:monument:'.$l['id'], 900);
             if (! $lock->get()) {
                 continue;
+            }
+            // the day's ceiling is asked first: with nothing allowed the page must not say a monument is being modelled
+            $pending = is_file($dir.'/pending.json') ? json_decode((string) file_get_contents($dir.'/pending.json'), true) : null;
+            $waiting = is_array($pending) && ! empty($pending['task']) && ($pending['at'] ?? 0) >= time() - 6 * 3600;
+            if (! $waiting && ! $this->dayOpen()) {
+                $lock->release();
+                break;
             }
             $stage && $stage('monument');
             try {
@@ -418,6 +466,14 @@ class MapMonuments
     }
 
     /** One more new model today? Counts it when yes. */
+    /** Is a new model still allowed today? Asks only; dayAllows() takes one of the day's models. */
+    private function dayOpen(): bool
+    {
+        $most = (int) config('maps.monuments.per_day', 6);
+
+        return $most > 0 && (int) Cache::get('map:monuments:day:'.now()->toDateString(), 0) < $most;
+    }
+
     private function dayAllows(): bool
     {
         $most = (int) config('maps.monuments.per_day', 6);
@@ -444,6 +500,90 @@ class MapMonuments
 
     private static function meta(array $l): array
     {
-        return array_intersect_key($l, array_flip(['name', 'kind', 'what', 'photo', 'links', 'lat', 'lon'])) + ['source' => 'Wikimedia Commons photograph → Gemini picture → Tripo model'];
+        return array_intersect_key($l, array_flip(['name', 'kind', 'what', 'photo', 'credit', 'links', 'lat', 'lon'])) + ['source' => 'Wikimedia Commons photograph → Gemini picture → Tripo model'];
+    }
+
+    /**
+     * Whose the photographs of Wikimedia Commons are and what may be done with them (one request for up to 40 files):
+     * file name → {author, licence, licence_url, url, derivatives}. `derivatives` says the licence allows a reworked
+     * piece that is sold (not -ND, not -NC, not "all rights reserved"); a file the service does not describe is left out.
+     *
+     * @param  list<string>  $files  Commons file names as Wikidata gives them
+     * @return array<string, array{author: string, licence: string, licence_url: string, url: string, derivatives: bool}>
+     */
+    public function credits(array $files): array
+    {
+        $out = [];
+        $plain = fn (string $s) => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5)));
+        $same = fn (string $s) => mb_strtolower(str_replace('_', ' ', $s));
+        foreach (array_chunk(array_values(array_unique($files)), 40) as $chunk) {
+            $res = Http::timeout(40)->retry(2, 800, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])->get(self::COMMONS_API, [
+                'action' => 'query', 'titles' => implode('|', array_map(fn (string $f) => 'File:'.$f, $chunk)), 'prop' => 'imageinfo', 'iiprop' => 'extmetadata|url',
+                'iiextmetadatafilter' => 'Artist|Credit|LicenseShortName|LicenseUrl|UsageTerms', 'format' => 'json']);
+            if (! $res->ok()) {
+                continue;
+            }
+            $asked = [];
+            foreach ($chunk as $f) {
+                $asked[$same('File:'.$f)] = $f;
+            }
+            foreach ((array) $res->json('query.normalized') as $n) {
+                if (isset($asked[$same((string) ($n['from'] ?? ''))])) {
+                    $asked[$same((string) ($n['to'] ?? ''))] = $asked[$same((string) $n['from'])];
+                }
+            }
+            foreach ((array) $res->json('query.pages') as $page) {
+                $file = $asked[$same((string) ($page['title'] ?? ''))] ?? null;
+                $info = $page['imageinfo'][0] ?? null;
+                if ($file === null || ! is_array($info)) {
+                    continue;
+                }
+                $m = (array) ($info['extmetadata'] ?? []);
+                $licence = $plain((string) ($m['LicenseShortName']['value'] ?? '')) ?: $plain((string) ($m['UsageTerms']['value'] ?? ''));
+                $author = $plain((string) ($m['Artist']['value'] ?? '')) ?: $plain((string) ($m['Credit']['value'] ?? ''));
+                $out[$file] = ['author' => mb_substr($author, 0, 120), 'licence' => mb_substr($licence, 0, 60), 'licence_url' => (string) ($m['LicenseUrl']['value'] ?? ''),
+                    'url' => (string) ($info['descriptionurl'] ?? ''), 'derivatives' => self::free($licence)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Does a licence's short name allow a reworked piece that is sold? An unknown or empty one does not. */
+    public static function free(string $licence): bool
+    {
+        return $licence !== '' && ! preg_match('/\bND\b|no ?deriv|\bNC\b|non-?commercial|all rights reserved|fair use|copyrighted(?! free)/i', $licence);
+    }
+
+    /** The credit of the photograph a library model was made after (meta.json), or null. */
+    public static function creditOf(string $qid): ?array
+    {
+        $meta = is_file($p = self::root().'/'.$qid.'/meta.json') ? json_decode((string) file_get_contents($p), true) : null;
+
+        return is_array($meta['credit'] ?? null) ? $meta['credit'] : null;
+    }
+
+    /**
+     * Fills in the credit of every library model that names its photograph and has none yet (models made before the
+     * credit was stored). Nothing is generated.
+     *
+     * @return list<array{id: string, photo: string, credit: ?array<string, mixed>}>
+     */
+    public function backfillCredits(): array
+    {
+        $rows = [];
+        foreach (File::directories(self::root()) as $dir) {
+            $meta = is_file($dir.'/meta.json') ? json_decode((string) file_get_contents($dir.'/meta.json'), true) : null;
+            if (! is_array($meta) || empty($meta['photo']) || ! empty($meta['credit'])) {
+                continue;
+            }
+            $credit = $this->credits([(string) $meta['photo']])[(string) $meta['photo']] ?? null;
+            if ($credit) {
+                File::put($dir.'/meta.json', (string) json_encode($meta + ['credit' => $credit], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+            }
+            $rows[] = ['id' => basename($dir), 'photo' => (string) $meta['photo'], 'credit' => $credit];
+        }
+
+        return $rows;
     }
 }
