@@ -3637,5 +3637,6 @@
     "figure.subjects.cancel": "Back",
     "pet.unfit": "This photo did not give us a good statuette: the model came out different from the photo, the second time too. So we do not offer it for ordering. Please try another photo, best of the whole pet from close up and in front of a calm background. This try does not count towards the daily limit.",
     "figure.unfit": "This photo did not give us a good statuette: the model came out different from the photo, the second time too. So we do not offer it for ordering. Please try another photo, best of the whole figure from close up and in front of a calm background. This try does not count towards the daily limit.",
-    "figure.subjects.need_consent": "Please tick the consent. Without it we cannot work with a photo of a person."
+    "figure.subjects.need_consent": "Please tick the consent. Without it we cannot work with a photo of a person.",
+    "giant.photo.done": "Done, the figure is in the preview."
 }

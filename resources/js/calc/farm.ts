@@ -674,6 +674,15 @@ export function bootFarmOrder(): void {
     const designTag = (hex: string | null | undefined): string => (hex ? ` <span class="inline-flex items-center gap-1 font-normal text-slate-500"><span class="h-3.5 w-3.5 rounded-full border border-slate-300" style="background:${esc(hex)}"></span>${esc(tr('farm.order.design_color'))}</span>` : '');
     // the colours of one tile: the same name and finish in several kinds of plastic (the server's key, docs/AL.md §20)
     const groupOf = (c: Color): string => c.group ?? String(c.slot);
+    const circleKeys = (e: KeyboardEvent): void => {
+        const by = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
+        const at = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-circle]');
+        if (!by || !at) return;
+        const all = [...(at.parentElement?.querySelectorAll<HTMLButtonElement>('button[data-circle]:not(:disabled)') ?? [])];
+        if (all.length < 2) return;
+        e.preventDefault();
+        all[(all.indexOf(at) + by + all.length) % all.length].focus();
+    };
     const renderColors = (): void => {
         const box = $('farm-colors')!;
         const kindsBox = $('farm-kinds');
@@ -715,7 +724,32 @@ export function bootFarmOrder(): void {
         const tiles: Color[][] = [];
         shown.forEach((c) => { const g = tiles.find((t) => groupOf(t[0]) === groupOf(c)); if (g) g.push(c); else tiles.push([c]); });
         tiles.sort((a, b) => Number(!a.some((c) => c.enough)) - Number(!b.some((c) => c.enough)));
-        box.innerHTML = tiles.map((entries) => {
+        const activeOf = (entries: Color[]): Color => entries.find((c) => c.slot === picked) ?? entries.find((c) => c.enough && c.kind === state.material_kind) ?? entries.find((c) => c.enough) ?? entries[0];
+        // the customer: circles, the same ones a design of more colours picks from (docs/AN.md §29) – one row, the chosen
+        // colour's name and kind in words above it, every circle named under it and for a screen reader, the ones short of
+        // filament greyed at the end with the reason; the kinds a colour comes in as a switch under the row. The admin keeps
+        // the tiles with the places of the spools (below)
+        const held = box.contains(document.activeElement);
+        if (!state.admin) {
+            const on = tiles.find((entries) => entries.some((c) => c.slot === picked));
+            const cur = on ? activeOf(on) : undefined;
+            const circles = tiles.map((entries) => {
+                const a = activeOf(entries);
+                const why = entries.some((c) => c.enough) ? null : tr('farm.order.low_filament');
+                const full = dotLabel(a.name, entries.length > 1 ? '' : (a.kind ?? ''));
+                return `<button type="button" role="radio" aria-checked="${a.slot === picked}" data-slot="${a.slot}" data-circle title="${esc(why ? `${full} – ${why}` : full)}" aria-label="${esc(why ? `${full} – ${why}` : full)}"${why ? ' disabled' : ''} class="group flex w-14 flex-col items-center gap-1 rounded-lg text-center disabled:opacity-40">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-full ${a.slot === picked ? 'ring-2 ring-action ring-offset-2' : ''}"><span class="h-9 w-9 shrink-0 rounded-full border border-slate-300" ${dotAttrs({ hex: a.hex, ...look(a) }, '', esc)}></span></span>
+                    <span class="w-full text-[11px] leading-tight [overflow-wrap:anywhere] ${a.slot === picked ? 'font-semibold text-slate-900' : 'text-slate-600'}" aria-hidden="true">${esc(a.name).replace(/\//g, '/<wbr>')}</span></button>`;
+            }).join('');
+            const kindsOfIt = on && on.length > 1 ? `<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-600"><span>${esc(tr('farm.order.kind_switch'))}:</span>${on.map((e) => `<button type="button" aria-pressed="${e.slot === picked}" data-slot="${e.slot}"${e.enough ? '' : ` disabled title="${esc(tr('farm.order.low_filament'))}"`} class="rounded-md border px-2 py-1 text-xs leading-4 disabled:opacity-50 ${e.slot === picked ? 'border-action bg-action-soft font-semibold text-action-dark' : 'border-slate-200 text-slate-600'}">${esc(e.kind ?? '')}</button>`).join('')}</div>` : '';
+            const said = cur ? `${cur.photo ? `<img src="${esc(cur.photo)}" alt="" data-zoom="${esc(cur.photo)}" data-zoom-title="${esc(dotLabel(cur.name, cur.kind ?? ''))}" class="h-7 w-7 shrink-0 cursor-zoom-in rounded-md object-cover">` : ''}<span class="font-semibold">${esc(cur.name)}</span>${cur.kind ? `<span class="text-slate-500">· ${esc(cur.kind)}</span>` : ''}` : '';
+            box.innerHTML = `<div class="col-span-full rounded-xl border border-slate-200 p-2" data-circles>
+                    <div class="flex min-h-7 flex-wrap items-center gap-x-1.5 text-sm text-slate-700" aria-live="polite">${said}</div>
+                    <div class="mt-2 flex flex-wrap gap-x-1 gap-y-2">${circles}</div>${kindsOfIt}
+                </div>`;
+            // the arrows walk the circles as in any group of radios (Tab reaches the group, the arrows move in it)
+            box.addEventListener('keydown', circleKeys);
+        } else box.innerHTML = tiles.map((entries) => {
             const active = entries.find((c) => c.slot === picked) ?? entries.find((c) => c.enough && c.kind === state.material_kind) ?? entries.find((c) => c.enough) ?? entries[0];
             const many = entries.length > 1;
             const foot = many ? `<span class="flex flex-wrap gap-1 px-2 pb-2" aria-label="${esc(tr('farm.order.kind_switch'))}">${entries.map((e) => `<button type="button" aria-pressed="${e.slot === active.slot}" data-slot="${e.slot}"${e.enough ? '' : ` disabled title="${esc(tr('farm.order.low_filament'))}"`} class="rounded-md border px-1.5 py-0.5 text-[11px] leading-4 disabled:opacity-50 ${e.slot === active.slot ? 'border-action bg-action-soft font-semibold text-action-dark' : 'border-slate-200 text-slate-600'}">${esc(e.kind ?? '')}</button>`).join('')}</span>` : '';
@@ -728,6 +762,8 @@ export function bootFarmOrder(): void {
         }).join('');
         // the tile and the kinds inside it both name a slot: the colour in that kind is picked, nothing else changes
         box.querySelectorAll<HTMLButtonElement>('button[data-slot]').forEach((b) => b.addEventListener('click', () => { picked = Number(b.dataset.slot); step('o_color'); clashNote = ''; machineSwitched = true; render(); }));
+        // the list was drawn again under the keyboard: the focus stays on the chosen colour
+        if (held && !state.admin) box.querySelector<HTMLButtonElement>('button[data-circle][aria-checked="true"]')?.focus({ preventScroll: true });
         const c = state.colors.find((x) => x.slot === picked);
         // the farm is paused (FarmState): the server's sentence with the day instead of "starts now" / "goes to the queue"
         $('farm-start-note')!.textContent = state.pause ?? (c ? tr(delivery === 'individual' ? 'farm.order.individual_start' : c.starts_now ? 'farm.order.starts_now' : 'farm.order.goes_to_queue') : '');

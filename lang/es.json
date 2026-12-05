@@ -3637,5 +3637,6 @@
     "figure.subjects.cancel": "Volver",
     "pet.unfit": "Con esta foto la figura no nos salió bien: el modelo quedó distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor de la mascota entera, de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario.",
     "figure.unfit": "Con esta foto la figura no nos salió bien: el modelo quedó distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor de la figura entera, de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario.",
-    "figure.subjects.need_consent": "Marque el consentimiento, por favor. Sin él no podemos trabajar con la foto de una persona."
+    "figure.subjects.need_consent": "Marque el consentimiento, por favor. Sin él no podemos trabajar con la foto de una persona.",
+    "giant.photo.done": "Listo, la figura está en la vista previa."
 }

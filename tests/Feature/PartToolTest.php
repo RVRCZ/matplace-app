@@ -497,7 +497,7 @@ class PartToolTest extends TestCase
         $this->assertStringContainsString('<span id="tool-go-label">Pokračovat</span>', $html, 'the same button on every tool');
         $this->assertStringContainsString(__('param.go.hint.order'), html_entity_decode($html));
         $this->assertNotNull($this->handed($html, 'MP_TOOL')['price'], 'the range of the price is counted in the browser from the farm lists of the page');
-        $this->assertSame('Objednat za 120 Kč', __('part.go.price', ['price' => '120 Kč']), 'the label is ready for the binding price');
+        $this->assertSame('Objednat za 120 Kč', __('param.go.buy', ['price' => '120 Kč']), 'the label is ready for the binding price: the sentence of every tool');
 
         config(['farm.slice_on_demand' => false]);
         $this->assertNull($this->handed((string) $this->get('/tools/part')->assertOk()->getContent(), 'MP_TOOL')['order']);

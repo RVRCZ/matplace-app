@@ -211,8 +211,15 @@
 
 @media (width < 64rem) {
     #tool-viewbar:not([data-open]) { display: none; }
-    /* the photo dialog of a bust or a pet holds the whole start (photos, consent, Create): the viewer is taller while it is there */
-    #tool-stage:has(#tool-empty:not(.hidden) #figure-drop) #tool-viewer { height: 60vh; }
+    /* A tool that starts in a window over the viewer (photos, a file, a sentence: the bust, the pet, the part, the giant statue,
+       the trophy; tools/page.blade.php `viewer-drop`, data-input-window). One behaviour for all of them on a phone (docs/AN.md
+       §29): the box is as tall as the window needs and at least 60 % of the screen (the printed piece shows behind a short
+       window), the page scrolls and nothing scrolls inside the window; the canvas gives way until the dots or the model take
+       the place (it was 60vh keyed to #figure-drop, 46vh with a scrollbar inside for the part and the giant, a script on the trophy). */
+    #tool-empty[data-input-window]:not(.hidden) { position: relative; inset: auto; display: flex; min-height: 60vh; }
+    #tool-empty[data-input-window] > #tool-sample { position: absolute; inset: 0; height: auto; }
+    #tool-empty[data-input-window] > [data-input-slot] { position: relative; inset: auto; flex: 1 1 auto; min-width: 0; padding: 3.5rem 0.5rem 0.5rem; }
+    #tool-stage:has(#tool-empty[data-input-window]:not(.hidden)) #tool-viewer { display: none; }
     /* the model stays at the top of the window while the options are scrolled (Roman, 28 Nov 2026, like the order page's colours):
        a block of the page's grid (#tool-stage is display: contents here), so it sticks until the grid ends; a little lower
        than before so the options keep room. Not while the viewer is still the place for the photos or the file (#tool-empty) */

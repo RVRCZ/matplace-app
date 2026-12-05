@@ -3637,5 +3637,6 @@
     "figure.subjects.cancel": "Zpět",
     "pet.unfit": "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celého mazlíčka zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
     "figure.unfit": "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celou postavu zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
-    "figure.subjects.need_consent": "Zaškrtněte prosím souhlas. Bez něj fotku s člověkem zpracovat nemůžeme."
+    "figure.subjects.need_consent": "Zaškrtněte prosím souhlas. Bez něj fotku s člověkem zpracovat nemůžeme.",
+    "giant.photo.done": "Hotovo, postava je v náhledu."
 }

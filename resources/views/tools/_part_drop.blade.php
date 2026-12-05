@@ -2,7 +2,7 @@
      same box, the same buttons, the same consent row), with three places for a photo, each with a line about what it is for, one sentence, and
      the dimensions the designer asks for once the first photo or the sentence is there. resources/js/calc/part.ts drives it; the dots of the logo
      take its place while the part is designed, the model after. Photos and sentence are not part of a form: the script posts them itself. --}}
-<div id="part-drop" class="flex max-h-full w-full max-w-md flex-col gap-2 overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-left shadow-sm">
+<div id="part-drop" class="flex w-full max-w-md flex-col gap-2 lg:max-h-full lg:overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-left shadow-sm">
     <div class="text-center">
         <span class="text-lg font-semibold text-ink">{{ __('part.drop.title') }}</span>
         <p class="text-xs text-muted">{{ __('part.drop.hint') }}</p>

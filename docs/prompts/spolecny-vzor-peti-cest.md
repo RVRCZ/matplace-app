@@ -21,12 +21,12 @@ s fotkami, dlaždice, cena pod posuvníkem, jedno tlačítko do zakázky.
    klíčenka: nastavení `charm_prices` (prázdné, dokud ho admin nevyplní; pak platí cena pásma, jinak vypočtená, docs/P.md §14b);
    náhradní díl a soubor závazná cena před řezem (staví session 5a, viz §3). Dokud cena před řezem není, ukazuje
    stránka dílu a souboru pásmo nebo rozpětí z odhadu, nikdy „cenu spočítáme po stisku“.
-5. **Telefon**: lišta dole s cenou a tlačítkem (vzor `#farm-price-bar` na stránce zakázky, docs/AO.md §5), náhled
+5. **Telefon**: lišta dole s cenou a tlačítkem (vzor `#farm-price-bar` na stránce zakázky, docs/AO.md §5; cena v liště jednou, docs/AN.md §29.3), náhled
    nahoře, zbytek roluje pod ním. Po zaplacení všude stejná stránka zakázky (přišpendlený model, průběh tisku).
 
 ## 2. Slova a chování, která jsou všude stejná
 
-- Tlačítko: **„Objednat za X Kč“**, když je cena známá; jinak **„Přejít k tisku“** (`param.go.order`). Pod ním
+- Tlačítko: **„Objednat za X Kč“** (`param.go.buy`), když je cena známá; jinak **„Pokračovat“** (`param.go.order`; docs/AN.md §29.3). Pod ním
   stejná věta: „Zatím nic neobjednáváte ani neplatíte…“ (`param.go.hint.order`, docs/AN.md §26.2).
 - Z nástroje rovnou do zakázky (`NextStep::direct`, `Stage.leave`), žádná stránka kalkulace mezi tím. Zakázka
   převezme čekající zakázku téhož návrhu (AN.md §26.2 „žádná hromada čekajících zakázek“).

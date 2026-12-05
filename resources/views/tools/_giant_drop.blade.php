@@ -1,7 +1,7 @@
 {{-- The window of the giant statue in the empty viewer (docs/AW.md §D.1): three equal ways in, side by side and all visible at once (Roman, 1 Dec 2026:
      his own 3D model is as good as a photo, not hidden under a link): a photo of a whole person, a model file, an earlier design of this visitor.
      resources/js/calc/giant.ts drives it; after the first model the window goes and the model stands on the stage. --}}
-<div id="giant-drop" class="flex max-h-full w-full max-w-3xl flex-col gap-2 overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-left shadow-sm">
+<div id="giant-drop" class="flex w-full max-w-3xl flex-col gap-2 lg:max-h-full lg:overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-left shadow-sm">
     <div class="text-center">
         <span class="text-lg font-semibold text-ink">{{ __('giant.window.title') }}</span>
         <p class="text-xs text-muted">{{ __('giant.window.hint') }}</p>

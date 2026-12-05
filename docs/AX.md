@@ -217,3 +217,23 @@ The owner, on the report of §11 that 25 figures with a stick, a club or a cue c
 ## 14. The faceted style may not lose or cut a part (4 Dec 2026)
 
 The owner: the rear wheel of `cyclist_4` came out cut to a chord in the faceted style. The quadric collapse can take a thin part away or flatten a disc while the volume stays within 3 %: measured at 120 mm, a good faceting keeps every point of the figure within about 1 % of its size from the new surface (0.5-1.5 mm), the bad ones were 5.6 mm (the wheel), 8.9 mm (the stick of `hockey`) and 29 mm (a dart of `darts`). `mesh_tool.shape_lost` (points of the figure against 150 000 samples of the faceted surface, `LOWPOLY_SHAPE_SHARE` = 2 % of the largest size) now refuses such a result and `lowpoly` tries twice and four times the faces before it leaves the figure smooth (`lowpoly_error` "shape N mm"). A figure with thin parts therefore gets more triangles than the slider says (`lowpoly_coarse_limit`). It applies to the pet and figure pages too.
+
+## 15. The whole show of dots for every way in (5 Dec 2026, `fix/progress-animation`)
+
+Until now only the photo and the description showed the logo of dots (`particles.ts`); a ready-made figure, a model of the
+visitor's own and every re-make showed the small badge in the corner of the viewer. On a phone the window with the gallery is
+in the flow of the page and taller than the screen, so the badge sat below it, out of sight: after "Pokračovat" nothing seemed
+to happen.
+
+* `trophy.ts` `makeFrom`, `uploadModel` and the page opened with `?from=` call `showWork`: the window gives way to the dots with
+  the phase ("Skládám trofej…", "Nahrávám model…") until the trophy stands on the stage; on a phone the page goes to them.
+* A re-make (another base, name, height) keeps the badge, which is in view because the model's card stays at the top of a
+  phone's window; one that takes longer than `LONG_MS` (4 s) switches to the dots.
+* A failure: the dots scatter, the window is back (the canvas of a phone gives way to it again: the observer works both ways
+  now) and the page goes to the line that says why (`#trophy-msg`; `#tool-error` when a model already stands there). A failed
+  re-make used to write its reason into the hidden window; it goes over the viewer now.
+* `particles.ts` hides the input window first and scrolls a frame later: the scroll was measured while the tall gallery still
+  stood there, so it ended somewhere in the panel.
+
+Checked in a browser (Playwright, 390×844 touch and 1440×900, the make request held back; screenshots before/after in
+`C:\tmp\layout\round1`), `tests/Feature/ProgressAnimationTest.php` for the pieces the scripts hang on.

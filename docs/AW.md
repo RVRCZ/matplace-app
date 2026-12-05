@@ -83,3 +83,11 @@ barva jedna; ceny a hranice jen z nastavení a configu.
 - Barva sochy jde přes `part_colors.body` na souboru řezu (`POST api/giant/{file}/color`), ne přes `color` v `store`; zakázka se otevře na nejbližší cívce.
 - Počet dílů před řezem je odhad (buňky plánu × zaplnění), skutečný počet řekne řez.
 - `?from=<uuid>` na `/tools/giant` otevře soubor návštěvníka rovnou na jevišti (k odkazům z busty).
+
+## 9. Postava z fotky: celá animace s fází a procenty (5. 12. 2026, `fix/progress-animation`)
+
+Vznik postavy z fotky trvá minuty a stránka ukazovala jen malý štítek s procenty v rohu náhledu. Teď `giant.ts` ukazuje logo
+z teček (`particles.ts`) jako busta: okno ustoupí, pod logem je „Vytvářím postavu z fotky…“ a pruh s procenty, model se
+nakreslí pod tečkami a ty zmizí, až stojí na scéně („Hotovo, postava je v náhledu.“, klíč `giant.photo.done`). Když se to
+nepovede, tečky se rozletí, okno je zpět a stránka dojede k řádku s důvodem (`#giant-msg`). Nahrání souboru a výběr dřívějšího
+návrhu mají dál štítek (na telefonu je v okně náhledu vidět). Řez na díly běží dál na pozadí s textem fáze v panelu.

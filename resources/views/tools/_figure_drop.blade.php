@@ -4,7 +4,7 @@
      here (the same form, requestSubmit) with the consent mirrored from the panel and the limit and the time beside it.
      resources/js/calc/figure.ts drives it; the logo of dots takes its place while the model is made, the model after.
      $consent, $limits (with the time a model takes), $submit: the texts of the tool (bust or pet). --}}
-<div id="figure-drop" class="flex max-h-full w-full max-w-sm flex-col items-center gap-2 overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-center shadow-sm">
+<div id="figure-drop" class="flex w-full max-w-sm flex-col items-center gap-2 lg:max-h-full lg:overflow-y-auto rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-4 py-3 text-center shadow-sm">
     {{-- the start: two plain ways to give a photo (Roman, 29 Nov 2026): upload one (gallery, files) or, on a phone or tablet, take one
          with the camera at once; a computer has the first button and the drop only. figure.ts shows the camera and hides the
          drop sentence by the device; both feed the same inputs as the panel (the shot goes through put()). --}}

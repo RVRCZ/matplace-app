@@ -131,9 +131,9 @@
     @section('price-note')<span data-hint-plain>{{ \App\Support\NextStep::text('param.go.hint', [], $tool ?? $kind) }}</span><span data-hint-priced hidden>{{ __('param.go.hint.priced') }}</span>@endsection
 @endif
 @if($kind === 'charm' && \App\Support\NextStep::direct($tool ?? $kind))
-    {{-- the main button: "Order for X" once a band prices the piece (param.ts), else "Go to printing" (the shared pattern's words) --}}
-    @section('go-label'){{ __('param.go.print') }}@endsection
-    @php $i18n += ['param.go.buy' => __('param.go.buy'), 'param.go.print' => __('param.go.print')]; @endphp
+    {{-- the main button: "Order for X" once a band prices the piece (param.ts), else the word of every tool, "Continue"
+         (NextStep::text('param.go') in tools/page.blade.php; docs/AN.md §29) --}}
+    @php $i18n += ['param.go.buy' => __('param.go.buy')]; @endphp
 @endif
 
 @push('head')

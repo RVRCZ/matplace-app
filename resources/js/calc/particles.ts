@@ -86,11 +86,13 @@ export function startParticles(host: HTMLElement): Particles {
     track.appendChild(fill);
     overlay.append(canvas, caption, track);
     host.appendChild(overlay);
-    // wherever something is being made the page goes to the place that shows it (Roman, 19 Nov 2026); nothing moves when it is in view
-    revealIfHidden(host, 'center');
     const empty = document.getElementById('tool-empty');
     const emptyWasHidden = empty?.classList.contains('hidden') ?? true;
     empty?.classList.add('hidden');
+    // wherever something is being made the page goes to the place that shows it (Roman, 19 Nov 2026); nothing moves when it is in view.
+    // Measured a frame later, after the input window has given way: while it stood there the box could be taller than a phone's screen
+    // (the trophy's gallery), and its centre was nowhere near where the dots are once it is gone
+    requestAnimationFrame(() => { if (overlay.isConnected) revealIfHidden(host, 'center'); });
 
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const ctx = canvas.getContext('2d');

@@ -1464,7 +1464,7 @@ sluč je; ozdoba na tašku by si taky zasloužila z obrázku jako výchozí.“
   podlaha. Tolerance 2 % jako u soch. Počítá se v `OrderService::priceFor` (`withCharmPrice`), takže kupón, měna, kusy a změna
   velikosti po vytvoření zakázky jdou stejnou cestou; server rozhoduje, číslo ze stránky se nikdy nepřijímá. Stránka dostane
   pásma pro 1 až 64 kusů už v měně návštěvníka (`CharmPrice::forPage`) a tlačítko ukáže „Objednat za X“ (`param.go.buy`), bez ceny
-  „Přejít k tisku“ (`param.go.print`); s cenou je pod tlačítkem pravdivá věta `param.go.hint.priced`.
+  „Pokračovat“ jako každý nástroj (od 5. 12. 2026, docs/AN.md §29.3; dřív „Přejít k tisku“, `param.go.print`); s cenou je pod tlačítkem pravdivá věta `param.go.hint.priced`.
 - **Dlaždice**: kroky v navigaci jsou Tvar (začátek, obrázek nebo jméno, tvar jako dlaždice), Očko (nahoře / jinde / bez očka;
   `eye_at` a jeho třetí rádio `data-eye-none`, které param.ts drží v souladu s políčkem `eyelet`), Velikost (šířka), Barvy.
   Vše ostatní (`ParametricGenerator::CHARM_PLACE`, zdobení, materiál, kusy) je v jednom sbaleném bloku „Další nastavení“

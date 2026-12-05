@@ -13,7 +13,7 @@ prohlížeč, stavový řádek, karta akce).
 - **Pod `lg` (telefon a tablet na výšku):** pořadí hlavička → prohlížeč → karta akce → kroky (CSS `order-1/2/3`).
   Prohlížeč má výšku 46 vh (388 px na iPhonu 390 × 844, dřív 55 vh), takže na první obrazovce je název, věta, model,
   rozměry i tlačítko Pokračovat (tabulka v §5).
-- **Na `lg` a výš beze změny:** mřížka 340 px + jeviště, hlavička a panel vlevo, jeviště přes oba řádky vpravo
+- **Na `lg` a výš (od 5. 12. 2026 obráceně, docs/AN.md §29):** mřížka jeviště + 340 px, jeviště přes oba řádky vlevo, hlavička a panel vpravo
   (`lg:grid-rows-[auto_1fr]`, `lg:row-span-2`, sticky jako dřív). Snímky `*-1366-*` jsou totožné s produkcí.
   V DOM zůstává panel před jevištěm, takže klávesnice prochází formulář před tlačítky jako dřív.
 - **Tlačítko „Pohled“** (rozhodnutí): pod `lg` je celá lišta prohlížeče (3D, Shora, Zepředu, Ze strany, Zespodu,

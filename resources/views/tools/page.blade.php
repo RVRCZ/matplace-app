@@ -1,7 +1,8 @@
 {{--
-    The one page every tool lives on: a 340 px panel of numbered sections on the left (all visible, the current one
-    is marked as the page scrolls), the viewer over the full height on the right with its views, x-ray, spread view,
-    print bed and status line, and under it the two ways on: continue to the calculation / download.
+    The one page every tool lives on: the viewer over the full height on the left with its views, x-ray, spread view,
+    print bed and status line, and under it the two ways on (continue to the order / download); on the right a 340 px
+    panel of numbered sections (all visible, the current one is marked as the page scrolls). The model on the left and
+    the controls on the right, as on the order page and the calculation (the owner, 5 Dec 2026; docs/AN.md §29).
 
     A tool's own view extends this one and fills:
       @section('panel')        its sections, each <x-tool-section id="input" …> (resources/views/components/tool-section.blade.php)
@@ -54,13 +55,13 @@
 
 @section('content')
 {{-- Under lg one column in the order a visitor from a search needs it: the name and the sentence, the model, the way on,
-     then the steps (docs/AF.md §1). On lg the name and the panel on the left, the stage over both rows on the right.
-     The DOM keeps the panel before the stage, so the keyboard still goes through the form before the buttons. --}}
+     then the steps (docs/AF.md §1). On lg the stage over both rows on the left, the name and the panel on the right
+     (docs/AN.md §29). The DOM keeps the panel before the stage, so the keyboard still goes through the form before the buttons. --}}
 {{-- From lg the grid fills the window under the header (stick-fit, docs/AN.md §18): the panel scrolls inside its row, the stage
      fills both rows, so the preview and the buttons stay while the options move; the text about the tool follows below the grid. --}}
-<div id="tool-page" data-tool="{{ $tool }}" data-module="{{ $module }}" class="stick-fit grid gap-3 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:items-start lg:gap-x-4 lg:gap-y-0">
+<div id="tool-page" data-tool="{{ $tool }}" data-module="{{ $module }}" class="stick-fit grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_minmax(0,1fr)] lg:items-start lg:gap-x-4 lg:gap-y-0">
     {{-- ── the name and what it is ── --}}
-    <header id="tool-head" class="order-1 min-w-0 lg:col-start-1 lg:row-start-1">
+    <header id="tool-head" class="order-1 min-w-0 lg:col-start-2 lg:row-start-1">
         @php $heading = \App\Support\ToolSeo::heading($tool); @endphp
         {{-- a page people search for has its H1 on their query (tools_seo 'heading', docs/AP.md §2); the tool's name then stays on this line --}}
         <a href="{{ route('tools') }}" class="-my-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><x-icon name="arrow-left" class="h-4 w-4" />{{ __('tools.title') }}</a>@if($heading)<span class="-my-2 inline-flex min-h-11 items-center text-sm text-muted" id="tool-name"><span class="mx-1.5" aria-hidden="true">·</span>{{ __('tools.'.$tool.'.title') }}</span>@endif
@@ -80,7 +81,7 @@
 
     {{-- ── the panel ── --}}
     {{-- from lg the panel scrolls inside a faint frame, so it shows that it scrolls (Roman, 29 Oct 2026, docs/AN.md §20) --}}
-    <div id="tool-panel" class="stick-scroll order-3 min-w-0 lg:col-start-1 lg:row-start-2 lg:self-stretch lg:rounded-2xl lg:border lg:border-slate-200 lg:pb-3 lg:pl-3">
+    <div id="tool-panel" class="stick-scroll order-3 min-w-0 lg:col-start-2 lg:row-start-2 lg:self-stretch lg:rounded-2xl lg:border lg:border-slate-200 lg:pb-3 lg:pl-3">
         @unless($available)
             <div class="note-warn text-sm lg:mt-4">{{ $unavailable ?? __('sign.unavailable') }}</div>
         @else
@@ -111,18 +112,20 @@
     {{-- ── the stage: viewer, status, the ways on ── --}}
     {{-- a phone: the stage is no box of its own (contents), its blocks are blocks of the page's grid, so the model's card can stay
          at the top of the window while the options under it are scrolled (Roman, 28 Nov 2026; app.css #tool-viewer-card) --}}
-    <div id="tool-stage" class="order-2 flex min-w-0 scroll-mt-3 flex-col gap-3 max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-full lg:min-h-0">
+    <div id="tool-stage" class="order-2 flex min-w-0 scroll-mt-3 flex-col gap-3 max-lg:contents lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-full lg:min-h-0">
         <div id="tool-viewer-card" class="card relative flex min-h-0 flex-1 flex-col overflow-hidden max-lg:order-2">
             <div class="relative min-h-0 flex-1">
                 <canvas id="tool-viewer" class="block h-[46vh] w-full touch-none lg:absolute lg:inset-0 lg:h-full" role="img" aria-label="{{ __('param.viewer') }}"></canvas>
                 @if(! empty($sample))
                     {{-- a tool that starts from a photo has no model yet: a printed piece of it instead of an empty box,
                          and when the model comes. The first model hides it (Stage.show), the logo of dots too. --}}
-                    <div id="tool-empty" class="@unless($sampleDrop) pointer-events-none @endunless absolute inset-0 bg-studio">
+                    {{-- with a window (data-input-window): on a phone the box is as tall as the window needs, the page scrolls and the
+                         canvas gives way until the dots or the model come (one rule for every such tool, app.css; docs/AN.md §29) --}}
+                    <div id="tool-empty" @if($sampleDrop) data-input-window @endif class="@unless($sampleDrop) pointer-events-none @endunless absolute inset-0 bg-studio">
                         <div id="tool-sample" class="tool-sample h-full">@include('tools.picture', ['key' => $tool, 'eager' => true, 'sizes' => '(min-width: 1024px) 60vw, 100vw'])</div>
                         @if($sampleDrop)
                             {{-- the photos go in right here (a tool's own @section('viewer-drop'): the bust, the pet) --}}
-                            <div class="absolute inset-0 flex items-center justify-center p-4 pt-16">@yield('viewer-drop')</div>
+                            <div data-input-slot class="absolute inset-0 flex items-center justify-center p-4 pt-16">@yield('viewer-drop')</div>
                         @else
                             <p class="absolute inset-x-3 bottom-3 mx-auto max-w-md rounded-lg bg-card/95 px-3 py-2 text-center text-sm text-ink shadow-sm"><span class="block text-xs text-muted">{{ __('toolpage.sample') }}</span>{{ $sample }}</p>
                         @endif
@@ -210,7 +213,9 @@
 {{-- a phone: the way on in a bar fixed to the bottom, the status of the model as its second line (components/action-bar, docs/AN.md §18) --}}
 {{-- one button only, over the whole width: after a change of the design it is that change (ToolPage.secondary); no line of
      the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}
-{{-- a tool that names a price (the part's range from the estimate, `barPrice` = the id of the element it stands in) shows it in the bar over the button --}}
-@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" class="lg:hidden" />@else<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />@endif
+{{-- a tool that names a price (`barPrice` = the id of the element it stands in: the part's range from the estimate) shows it in the bar beside
+     the button; once the button itself says it ("Objednat za X") the number is not repeated and the button takes the whole bar (data-bar-auto,
+     site/sticky.ts). One wording on every tool: "Objednat za X" with a known price, "Pokračovat" without (docs/AN.md §29) --}}
+@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />@endif
 @include('partials.exit_survey', ['page' => $tool])
 @endsection

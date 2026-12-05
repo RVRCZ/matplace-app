@@ -56,7 +56,7 @@ export function bootRepairPage(stage: Stage): void {
         if (!cfg.formats.includes(ext)) { say('repair.bad_format', { f: cfg.formats.join(', ').toUpperCase() }); return; }
         if (file.size > cfg.maxMb * 1024 * 1024) { say('repair.too_big', { max: cfg.maxMb }); return; }
         say('repair.uploading');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const fd = new FormData(); fd.append('file', file);
             const up = await fetch(cfg.upload, { method: 'POST', credentials: 'same-origin', headers, body: fd });

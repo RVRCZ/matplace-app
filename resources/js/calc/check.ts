@@ -47,7 +47,7 @@ export function bootCheckPage(stage: Stage): void {
         if (!cfg.formats.includes(ext)) { say('check.page.bad_format', { f: cfg.formats.join(', ').toUpperCase() }); return; }
         if (file.size > cfg.maxMb * 1024 * 1024) { say('check.page.too_big', { max: String(cfg.maxMb) }); return; }
         say('check.page.uploading');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const fd = new FormData(); fd.append('file', file);
             const up = await fetch(cfg.upload, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: fd });
