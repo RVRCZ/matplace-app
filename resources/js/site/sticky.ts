@@ -9,6 +9,8 @@
  *  - mountActionBars(): every [data-action-bar] (components/action-bar.blade.php) mirrors the page's own button (label,
  *    disabled, aria-disabled, hidden) and price element, forwards the click, flashes when the price changes, and keeps
  *    --action-bar-h and body.has-action-bar right while it is displayed, so the page keeps room under its end (app.css).
+ *    A bar marked data-bar-auto (the tool pages, docs/AN.md §29) says a price once: while its button already names it
+ *    ("Objednat za 690 Kč") or there is none, the button takes the whole width; a range beside "Pokračovat" stays.
  */
 
 /** The bars fixed to the bottom of the window, in px: the cookie bar (site/bar.ts) and the action bar. */
@@ -205,6 +207,16 @@ function mountActionBar(bar: HTMLElement): void {
     const source = bar.dataset.for ? (document.getElementById(bar.dataset.for) as HTMLButtonElement | null) : null;
     const button = bar.querySelector<HTMLButtonElement>('[data-bar-button]');
     const root = document.documentElement;
+    const priceEl = bar.querySelector<HTMLElement>('[data-bar-price]');
+    // data-bar-auto: the price stands in the bar once. The button that names it ("Objednat za 690 Kč") needs no number
+    // beside it, and a bar with no price has nothing beside its button: then the button is the whole bar (.action-bar-solo)
+    const once = (): void => {
+        if (!bar.hasAttribute('data-bar-auto') || !priceEl || !button) return;
+        const price = (priceEl.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const said = price !== '' && (button.textContent ?? '').replace(/\s+/g, ' ').includes(price);
+        priceEl.hidden = price === '' || said;
+        bar.classList.toggle('action-bar-solo', price === '' || said);
+    };
     if (source && button) {
         // disabled only when the source is disabled; a source that is merely aria-disabled still takes the click (it says what is missing)
         const sync = () => {
@@ -213,6 +225,7 @@ function mountActionBar(bar: HTMLElement): void {
             button.hidden = source.hidden || source.classList.contains('hidden');
             const label = bar.dataset.label ?? source.dataset.barLabel ?? source.textContent?.replace(/\s+/g, ' ').trim() ?? '';
             if (button.textContent !== label) button.textContent = label;
+            once();
         };
         new MutationObserver(sync).observe(source, { attributes: true, childList: true, subtree: true, characterData: true });
         button.addEventListener('click', () => source.click());
@@ -230,6 +243,7 @@ function mountActionBar(bar: HTMLElement): void {
             target.hidden = empty;
             if (changed && !empty && !first && flashOnChange) flash(target);   // the badge of the bar: the number changed out of sight
             first = false;
+            if (target === priceEl) once();
         };
         new MutationObserver(copy).observe(origin, { childList: true, characterData: true, subtree: true, attributes: true });
         copy();

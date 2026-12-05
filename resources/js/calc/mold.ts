@@ -182,7 +182,7 @@ export function bootMoldPage(stage: Stage): void {
         if (!cfg.formats.includes(ext)) { say('mold.page.bad_format', { f: cfg.formats.join(', ').toUpperCase() }); return; }
         if (file.size > cfg.maxMb * 1024 * 1024) { say('mold.page.too_big', { max: cfg.maxMb }); return; }
         say('mold.page.uploading');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const fd = new FormData(); fd.append('file', file);
             const up = await fetch(cfg.upload, { method: 'POST', credentials: 'same-origin', headers, body: fd });
@@ -221,7 +221,7 @@ export function bootMoldPage(stage: Stage): void {
         if (!model) return;
         go.disabled = true; result.classList.add('hidden'); wait.classList.remove('hidden'); cast.classList.add('hidden');
         say(fill.checked && type.value === 'rigid' ? 'mold.page.building.fill' : 'mold.page.building');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const body = { type: type.value, wall: Number(($('mold-wall') as HTMLSelectElement).value), fill: fill.checked && type.value === 'rigid', ...division(),
                 variant: variant.value, vents: vents.value, core: core.checked && type.value === 'silicone' && variant.value !== 'tray', core_wall: Number(coreWall.value),

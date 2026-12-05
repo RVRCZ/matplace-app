@@ -36,23 +36,8 @@ export function bootTrophy(stage: Stage): void {
     if (!found || !dropEl) return;
     const cfg: Cfg = found;
     const drop: HTMLElement = dropEl;
-    // on a phone the viewer is 46 % of the screen high: too low for the gallery. Until the first model stands there the empty viewer gives way to the
-    // window, which is then as tall as its tiles need (the page scrolls, no small box that scrolls inside); the canvas comes back with the model
-    const emptyBox = document.getElementById('tool-empty');
-    const canvasEl = document.getElementById('tool-viewer');
-    if (emptyBox && canvasEl) {
-        emptyBox.classList.add('max-lg:relative');
-        drop.parentElement?.classList.add('max-lg:relative', 'max-lg:!p-2', 'max-lg:!pt-14');
-        document.getElementById('tool-sample')?.classList.add('max-lg:absolute', 'max-lg:inset-0');
-        canvasEl.classList.add('max-lg:hidden');
-        // both ways: the window goes (the dots, the model) and the canvas is there; the window is back (the work failed) and the canvas gives way again
-        new MutationObserver(() => {
-            const windowShown = !emptyBox.classList.contains('hidden');
-            if (canvasEl.classList.contains('max-lg:hidden') === windowShown) return;
-            canvasEl.classList.toggle('max-lg:hidden', windowShown);
-            window.dispatchEvent(new Event('resize'));
-        }).observe(emptyBox, { attributes: true, attributeFilter: ['class'] });
-    }
+    // on a phone the window is as tall as its tiles need and the canvas gives way to it until the dots or the model come: the shared rule of every
+    // tool that starts in a window (app.css `#tool-empty[data-input-window]`, docs/AN.md §29), no script here
     const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
     const t = (k: string, r: Record<string, string | number> = {}): string => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[k] ?? stage.t(k));
     const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -202,7 +187,7 @@ export function bootTrophy(stage: Stage): void {
     const goState = (): void => {
         const rs = rows();
         const bad = tooLong(rs) >= 0 || rs.length > cfg.maxPieces;
-        const label = quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('trophy.go.price', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
+        const label = quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('param.go.buy', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
         stage.go({ disabled: !file || working || bad, label, run: order });
         if (stageGoBar) stageGoBar.hidden = !file;
     };

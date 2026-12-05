@@ -26,6 +26,7 @@ import { bootMap } from './map';
 import { bootPaint } from './paint';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
+import { startParticles, viewerBox, type Particles } from './particles';
 import { loadColoredModel, previewFit } from './color_model';
 import { preloadIntake, showUnderstood, IntakePayload } from './intake_preload';
 
@@ -117,6 +118,7 @@ export class Stage {
         // the bed comes with the first model: under an empty viewer it would be a stray line across the picture
         if (this.first) { this.first = false; this.viewer.keepView(true); if (this.el('tool-bed').getAttribute('aria-pressed') === 'true') this.viewer.setBed({ x: this.cfg.bed.x, y: this.cfg.bed.y, margin: this.cfg.bed.margin }); }
         this.el('tool-empty').classList.add('hidden');
+        this.shows++;
         const many = this.viewer.getPieces().length > 1;
         const wrap = this.el('tool-spread-wrap');
         wrap.classList.toggle('hidden', !many); wrap.classList.toggle('flex', many);
@@ -201,8 +203,24 @@ export class Stage {
         });
     }
 
-    /** The spinner over the model; `text` says what is going on, larger (the bust's printable model being made under its colours). */
-    busy(on: boolean, text?: string): void {
+    /** How long a job may show only the small badge before the whole show of dots takes over (docs/AN.md §29). */
+    static readonly LONG_MS = 4000;
+    private busyOn = false;
+    private busyTimer = 0;
+    private busyDots: Particles | null = null;
+    private busyFrom = { empty: false, shows: 0 };       // how the viewer stood when the dots began
+    private shows = 0;                                   // models shown so far
+
+    /**
+     * The spinner over the model; `text` says what is going on, larger (the bust's printable model being made under its colours).
+     *
+     * `long`: the work is a job that can take a while (a model computed by the server, an upload, a save), not a note beside a
+     * model that stays in view. Then the badge is only its first moments: after LONG_MS, or at once with 'now', the viewer
+     * shows the logo of dots with the same words (resources/js/calc/particles.ts), as the generation of a bust does. The
+     * dots end with the work; when they began over an empty viewer and no model came, the empty viewer (the window for a
+     * file, the hint) comes back as it was.
+     */
+    busy(on: boolean, text?: string, long: boolean | 'now' = false): void {
         const b = this.el('tool-busy');
         b.classList.toggle('hidden', !on); b.classList.toggle('flex', on);
         const label = b.querySelector<HTMLElement>('[data-busy-text]');
@@ -210,6 +228,26 @@ export class Stage {
         const loud = on && !!text;
         b.classList.toggle('text-sm', loud); b.classList.toggle('font-medium', loud); b.classList.toggle('text-ink', loud);
         b.classList.toggle('px-4', loud); b.classList.toggle('py-2', loud); b.classList.toggle('text-xs', !loud);
+
+        this.busyOn = on;
+        window.clearTimeout(this.busyTimer);
+        if (on && (long || this.busyDots)) {
+            const words = text || label?.dataset.default || '';
+            const start = (): void => {
+                const box = viewerBox();
+                if (!this.busyOn || !box) return;
+                if (!this.busyDots) {
+                    this.busyFrom = { empty: !this.el('tool-empty').classList.contains('hidden'), shows: this.shows };
+                    this.busyDots = startParticles(box);
+                }
+                this.busyDots.say(words);
+            };
+            if (this.busyDots || long === 'now') start(); else this.busyTimer = window.setTimeout(start, Stage.LONG_MS);
+        } else if (!on && this.busyDots) {
+            const dots = this.busyDots;
+            this.busyDots = null;
+            void (this.busyFrom.empty && this.shows === this.busyFrom.shows ? dots.fail() : dots.finish());
+        }
     }
 
     error(message: string | null): void {

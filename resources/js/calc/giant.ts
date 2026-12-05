@@ -113,7 +113,7 @@ export function bootGiant(stage: Stage): void {
         const ready = !!made && !!quote;
         const farm = !!stage.cfg.order;
         // the shared word of the button while there is nothing to prepare; "preparing" only while a cut really runs
-        stage.go({ disabled: !made || (!quote && farm) || running, label: quote ? t('giant.go.price', { price: money(quote.total) }) : (running ? t('giant.go.preparing') : cfg.go), run: order });
+        stage.go({ disabled: !made || (!quote && farm) || running, label: quote ? t('param.go.buy', { price: money(quote.total) }) : (running ? t('giant.go.preparing') : cfg.go), run: order });
         if (stageGoBar) stageGoBar.hidden = !source;
         if (!ready && !made) stage.go({ disabled: true });
     };
@@ -305,7 +305,7 @@ export function bootGiant(stage: Stage): void {
 
     // ── the three ways in ──
     const uploadModel = async (f: File): Promise<void> => {
-        say(''); stage.busy(true, t('giant.upload.working'));
+        say(''); stage.busy(true, t('giant.upload.working'), true);
         try { await useSource(await uploadFile(f)); } catch (e) { stage.busy(false); say((e as Error).message || t('giant.upload.failed')); }
     };
     $('giant-file-pick').addEventListener('click', () => $('giant-file').click());
@@ -323,7 +323,7 @@ export function bootGiant(stage: Stage): void {
             const img = document.createElement('img'); img.src = f.preview; img.alt = ''; img.loading = 'lazy'; img.className = 'block aspect-square h-full w-full object-cover';
             img.onerror = () => { img.remove(); b.textContent = f.name.slice(0, 18); b.className += ' p-1 text-xs text-muted'; };
             b.appendChild(img);
-            b.addEventListener('click', () => { stage.busy(true, t('giant.upload.working')); void stage.fetchFile(f.uuid).then(useSource).catch(() => { stage.busy(false); say(t('giant.upload.failed')); }); });
+            b.addEventListener('click', () => { stage.busy(true, t('giant.upload.working'), true); void stage.fetchFile(f.uuid).then(useSource).catch(() => { stage.busy(false); say(t('giant.upload.failed')); }); });
             mine.appendChild(b);
         });
     })();
@@ -452,7 +452,7 @@ export function bootGiant(stage: Stage): void {
     // opened with a file of this visitor (?from=<uuid>: a bust, a figure or a pet made here): it goes straight on the stage
     const from = new URLSearchParams(location.search).get('from');
     if (from && /^[0-9a-f-]{36}$/.test(from)) {
-        stage.busy(true, t('giant.upload.working'));
+        stage.busy(true, t('giant.upload.working'), true);
         void stage.fetchFile(from).then(useSource).catch(() => { stage.busy(false); });
     }
     height.value = String(cfg.def); cm();

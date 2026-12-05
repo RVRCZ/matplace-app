@@ -60,6 +60,7 @@ export function bootParam(stage: Stage): void {
     const t = (k: string, r: Record<string, string | number> = {}) => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[k] ?? stage.t(k));
     const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const nf = stage.nf;
+    const goWord = stage.el('tool-go-label').textContent ?? '';      // the main button's own word, before any price is put on it
     const viewer = stage.viewer;
     const holes: Hole[] = [];
     const bins: Bin[] = [];
@@ -171,7 +172,7 @@ export function bootParam(stage: Stage): void {
             if (why) why.textContent = real ? (msg ?? '') : '';
         }
         if (refused && real) stage.error(null);
-        stage.go({ disabled: !!msg, ...(refused && real && cfg.i18n['param.go.print'] ? { label: t('param.go.print') } : {}) });
+        stage.go({ disabled: !!msg, ...(refused && real && cfg.charmPrices ? { label: goWord } : {}) });
     };
 
     /** Facts the tool measured (outer and inner size, a cell, what it fits…): rows under the status line. */
@@ -216,13 +217,13 @@ export function bootParam(stage: Stage): void {
 
     let saving = false;      // the design is being saved: the button says so, the price label stays out of it
     // "Order for X" on the main button while a saved band prices the piece by its longest side (the same rule as the order:
-    // up to the band's limit plus the tolerance); over the last band, or without bands, the label stays "Go to printing"
+    // up to the band's limit plus the tolerance); over the last band, or without bands, the label stays the page's own, the word of every tool ("Continue", docs/AN.md §29)
     const charmLabel = (qty: number): void => {
         const bands = cfg.charmPrices;
         if (!bands || !lastMeta || saving) return;
         const size = Math.max(lastMeta.bbox.x, lastMeta.bbox.y, lastMeta.bbox.z);
         const hit = bands.bands.find(([upTo]) => size <= upTo * (1 + bands.tolerance) + 1e-6);
-        const text = hit && qty <= hit[1].length ? t('param.go.buy', { price: hit[1][qty - 1] }) : t('param.go.print');
+        const text = hit && qty <= hit[1].length ? t('param.go.buy', { price: hit[1][qty - 1] }) : goWord;
         stage.go({ label: text });
         const priced = !!hit && qty <= hit[1].length;
         document.querySelector<HTMLElement>('[data-hint-plain]')?.toggleAttribute('hidden', priced);
@@ -605,7 +606,7 @@ export function bootParam(stage: Stage): void {
         }
         if (!fieldsOk()) { valid = false; stage.go({ disabled: true }); return; }
         const mine = ++seq;
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             renderViews();
             const res = await post({ kind: cfg.kind, params: params(), view: 'use', part: viewPart, pieces: true });

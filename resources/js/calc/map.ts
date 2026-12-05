@@ -200,7 +200,8 @@ export function bootMap(stage: Stage): void {
     const previewSoon = (ms = 400): void => { window.clearTimeout(previewTimer); previewTimer = window.setTimeout(() => { void preview(); }, ms); };
 
     // ── the model, made in the queue ──
-    const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); };
+    // the map is made in the queue for a while: the viewer shows the whole logo of dots with the phase, not only the badge (Stage.busy, docs/AN.md §29)
+    const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); if (k) stage.busy(true, el.textContent, 'now'); };
     const untilDone = async (info: MapFile): Promise<MapFile> => {
         const mine = ++polling;
         for (let i = 0; i < 400 && info.status !== 'ready' && info.status !== 'failed'; i++) {

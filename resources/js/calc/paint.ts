@@ -723,7 +723,7 @@ export function bootPaint(stage: Stage): void {
             const used = usedStates(mesh.areas(), ui.bands);
             if (used.length < 2) { stage.error(t('go.need')); return null; }
             stage.error(null);
-            stage.busy(true);
+            stage.busy(true, undefined, true);
             say(t('saving'));
             try {
                 // the palette without its free places: the model's own colour first, then the colours in use

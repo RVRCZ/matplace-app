@@ -138,6 +138,7 @@ export function bootFigure(stage: Stage): void {
     // The fixed price of a statue of the size on the slider (StatuePrice tiers, in the visitor's currency; the server leaves
     // the element out when the farm is not offered or the prices are off). The tier is the first whose limit holds the size.
     const priceBox = document.getElementById('figure-price');
+    const goWord = stage.el('tool-go-label').textContent ?? '';      // the button's own word ("Pokračovat"), for a size no tier prices
     const priced = (): void => {
         if (!priceBox) return;
         const tiers = JSON.parse(priceBox.dataset.tiers ?? '[]') as [number, string][];
@@ -147,8 +148,12 @@ export function bootFigure(stage: Stage): void {
         const text = hit ? hit[1] : (priceBox.dataset.over ?? tiers[tiers.length - 1][1]);
         const out = priceBox.querySelector('[data-price-text]');
         if (out) out.textContent = (priceBox.dataset.label ?? ':price').replace(':price', text);
+        // the button into the order names the price it leads to, as on every tool with a known price ("Objednat za 690 Kč")
+        const buy = priceBox.dataset.buy;
+        if (buy && stage.cfg.order) stage.go({ label: hit ? buy.replace(':price', hit[1]) : goWord });
     };
     const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; priced(); resized(); };
+    priced();      // the button names the price of the size the page opens with
     // After the model is made the slider still means what it says (Roman, 15 Nov 2026: a new size asked for a paid new
     // generation, while the note beside it said the size can be changed later): the model on the stage is shown in
     // that size, the status line and the badge say it, and the order is made with it (ToolPage.orderScale). The file

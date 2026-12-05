@@ -74,7 +74,7 @@
         <label class="lbl">{{ __('figure.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.bust_target_mm', 110) }} mm</span>
             <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.bust_target_mm', 110) }}" class="mt-1 w-full accent-ink">
         </label>
-        @include('tools._statue_price', ['mm' => (int) config('ai.bust_target_mm', 110)])
+        @include('tools._statue_price', ['mm' => (int) config('ai.bust_target_mm', 110), 'tool' => 'figure'])
 
         <fieldset>
             <legend class="lbl">{{ __('figure.pedestal') }}</legend>

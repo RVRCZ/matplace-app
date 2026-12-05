@@ -329,7 +329,7 @@ export function bootPart(stage: Stage): void {
      * The label of the way into the order: while the price is only a range it is the page's own (NextStep::text, "param.go.order": the same
      * button on every tool); "Order for X" once a binding price exists (the price before the slice waits for session 5a), then the page names it here.
      */
-    const goLabel = (binding: string | null = null): string | undefined => (binding ? t('part.go.price', { price: binding }) : undefined);
+    const goLabel = (binding: string | null = null): string | undefined => (binding ? t('param.go.buy', { price: binding }) : undefined);
 
     /** The range of the price from the estimate: the calculator's own count (rough.ts), the farm's list of the material and the shape's range. */
     const priced = (): void => {
@@ -442,7 +442,7 @@ export function bootPart(stage: Stage): void {
         if (!current) return;
         const values: Record<string, number> = {};
         rows2.forEach((r) => { values[r.p.key] = Number(r.num.value); });
-        lock(true); dimsMsg.textContent = t('design.params.rendering'); stage.busy(true, t('design.params.rendering'));
+        lock(true); dimsMsg.textContent = t('design.params.rendering'); stage.busy(true, t('design.params.rendering'), true);
         try {
             const res = await fetch(`${cfg.show}/${current.token}/params`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ values }) });
             const b = await res.json().catch(() => ({})) as { generation?: Generation; message?: string };
@@ -491,7 +491,7 @@ export function bootPart(stage: Stage): void {
         const instruction = field.value.trim();
         if (instruction.length < 3) { field.focus(); return; }
         const button = refine.querySelector('button')!; button.disabled = true;
-        out.textContent = t('part.refine.working'); stage.busy(true, t('part.refine.working')); stage.go({ disabled: true });
+        out.textContent = t('part.refine.working'); stage.busy(true, t('part.refine.working'), true); stage.go({ disabled: true });
         try {
             const res = await fetch(`${cfg.show}/${current.token}/refine`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ instruction }) });
             const b = await res.json().catch(() => ({})) as { generation?: Generation; message?: string };

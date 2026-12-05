@@ -36,8 +36,8 @@ final class ProgressAnimationTest extends TestCase
         $this->assertStringContainsString('}, LONG_MS);', $ts);
         // a failure brings the window back and the page to the line that says why
         $this->assertStringContainsString("revealIfHidden(over ? \$('tool-error') : msgEl, 'center')", $ts);
-        // a phone: the canvas gives way to the window again when the work failed (both ways, not only once)
-        $this->assertStringContainsString("canvasEl.classList.toggle('max-lg:hidden', windowShown);", $ts);
+        // a phone: the canvas gives way to the window again when the work failed – by the shared rule of the window now (docs/AN.md §29)
+        $this->assertStringContainsString('#tool-stage:has(#tool-empty[data-input-window]:not(.hidden)) #tool-viewer', (string) file_get_contents(resource_path('css/app.css')));
     }
 
     public function test_the_giant_statue_from_a_photo_shows_the_dots_with_the_phase_and_the_percent(): void

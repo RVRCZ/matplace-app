@@ -577,6 +577,8 @@ společné kusy níže (commit 19dfe46c a navazující). Žádná změna výpoč
 
 ### 18.2 Stránka nástroje (`tools/page.blade.php`, `tool_page.ts`)
 
+- **Od 5. 12. 2026 je náhled vlevo a panel vpravo** (§29.1); zbytek této části platí dál.
+
 - Od lg mřížka `#tool-page.stick-fit` vyplní okno pod hlavičkou (řádky `auto` + `minmax(0,1fr)`), panel `#tool-panel.stick-scroll`
   roluje uvnitř svého řádku s lištou kroků `sticky top-0` nahoře, `#tool-stage` vyplní oba řádky (`lg:h-full`, už ne
   sticky: nemá kam utíkat) – náhled `min-h-0 flex-1`, karta tlačítek pod ním vždy vidět; při 1366×768 se vejde obojí
@@ -1881,7 +1883,7 @@ B nástroj → zakázka, C náhled motivem nahoru.
   kusy, jednotky, pokročilé), **žádné rozpětí ceny** (`estimate` je `null`, velký model si rozpětí nechává), v kartě
   věta „Cenu spočítáme, až si o ni řeknete… Zatím nic neobjednáváte ani neplatíte“ (`#farm-await-note`) a jedno
   tlačítko **„Spočítat cenu“** (`#farm-slice-start`, texty `farm.order.price_start*`; velký model dál „Spočítat přesnou
-  cenu“ s minutami). Na telefonu je tlačítko i v liště dole (`#farm-price-bar`, zrcadlí `#farm-slice-start`), protože
+  cenu“ s minutami). Tlačítko je i v liště dole (`#farm-price-bar`, zrcadlí `#farm-slice-start`; od 5. 12. 2026 na všech šířkách, §29.4), protože
   je pod dlouhým seznamem voleb. Stisk je stejný požadavek jako dřív u velkého modelu (`reslice`, první řez čekající
   zakázky; do denního limitu se nepočítá podruhé).
 - **Po prvním řezu se nic neřeže samo.** Tak to bylo už dřív (změna volby ukázala tlačítko „Přepočítat“, změna barvy
@@ -2153,3 +2155,87 @@ bez sledování, jen do Česka.
   `shipped_at`, stav předáno, e-mail `letter_sent` bez čísla zásilky. Dopravci se nic nehlásí.
 - **Testy**: `FarmLetterShippingTest`. Neověřeno: skutečný dopis (váha a tloušťka obálky na poště), podání balíku vzniklého z dopisu
   bez telefonu. Obchodní podmínky a časté dotazy (`lang/*/pages.php`) zatím mluví jen o Packetě: doplnit se zapnutím.
+
+## 29. Jedno rozložení a jedna slova: náhled vlevo, okno pro vstup, lišta s cenou, kolečka barev (větev `feature/unified-layout`, 5. 12. 2026)
+
+Zadání majitele z 5. 12. 2026: všechny stránky nástrojů a stránka zakázky se mají chovat stejně. Ceny, pravidla
+objednávky ani pořadí kroků se nemění, všechna `id` zůstávají.
+
+### 29.1 Náhled vlevo, volby vpravo (`tools/page.blade.php`)
+
+- Od `lg` je mřížka `#tool-page` `minmax(0,1fr) + 340 px`: **jeviště `#tool-stage` vlevo** přes oba řádky
+  (`lg:col-start-1 lg:row-span-2`), **hlavička `#tool-head` a panel `#tool-panel` vpravo** (`lg:col-start-2`), stejně
+  jako stránka zakázky a kalkulace. Je to jedna změna ve sdílené šabloně, platí pro každý nástroj (busta, mazlíček,
+  trofej, velká socha, díl, reliéf, klíčenka, parametrické nástroje včetně čelenky a papel picado, mapa, obraz
+  z filamentu, úpravy modelu, malování, forma, oprava, kontrola).
+- Všechno z §18.2 platí dál: mřížka vyplní okno (`stick-fit`), panel roluje ve svém řádku (`stick-scroll`), karta
+  s tlačítky pod náhledem je vidět i v nízkém okně. V DOM je panel pořád před jevištěm (klávesnice jde formulářem
+  před tlačítky) a telefon má pořadí jako dřív: hlavička → náhled → karta akce → kroky.
+- Okno pro vstup (fotka, text, soubor) zůstává v místě náhledu, tedy teď vlevo.
+
+### 29.2 Okno pro vstup na telefonu: jedno pravidlo (`#tool-empty[data-input-window]`, app.css)
+
+- Nástroj, který začíná oknem v náhledu (busta, mazlíček, díl, velká socha, trofej: `sample` + sekce `viewer-drop`),
+  dostane od šablony `#tool-empty[data-input-window]` a obal okna `[data-input-slot]`. Pod `lg` pro ně platí jedno
+  pravidlo v app.css: okno je v toku stránky, roste se svým obsahem (nejméně 60 vh), **nemá vlastní posuvník**
+  a plátno náhledu pod ním je schované (`#tool-stage:has(#tool-empty[data-input-window]:not(.hidden)) #tool-viewer`).
+  Jakmile okno uhne (tečky, model), plátno je zpět; když práce selže a okno se vrátí, plátno zase uhne – obojí dělá
+  CSS, žádný skript.
+- Dřív to bylo zvlášť: busta měla pravidlo na `#figure-drop`, trofej vlastní skript s `MutationObserver`, díl a velká
+  socha vnitřní posuvník (`max-h-full overflow-y-auto`). Ten je teď jen od `lg` (`lg:max-h-full lg:overflow-y-auto`).
+- Animace průběhu (tečky, `particles.ts`) jede v boxu náhledu; `startParticles` nejdřív schová okno a pak k tečkám
+  stránku posune (`revealIfHidden`), takže je vidět na každém z pěti nástrojů.
+
+### 29.3 Slova tlačítka a lišta na telefonu
+
+- **Jedno pravidlo:** je-li cena známá, tlačítko říká **„Objednat za X“** (`param.go.buy`, cs/en/es); není-li, říká
+  **„Pokračovat“** (`param.go.order` přes `NextStep::text('param.go')` v šabloně). Platí v přímém režimu
+  (`NextStep::direct`); ostatní režimy (kalkulace, zavřená farma) mají svá slova jako dřív.
+- Co se změnilo: klíčenka bez ceny říkala „Přejít k tisku“ (`param.go.print`), teď „Pokračovat“. Díl, velká socha
+  a trofej měly vlastní klíče se stejnou českou větou, ale jinou španělskou („Pedir por“ / „Encargar por“); skripty teď
+  berou `param.go.buy`. Busta a mazlíček: je-li velikost na posuvníku v pevném pásmu (`StatuePrice`), tlačítko říká
+  „Objednat za 690 Kč“ (`_statue_price.blade.php` předá větu v `data-buy`, `figure.ts` ji doplní); nad posledním
+  pásmem, kde je známo jen „od X“, zůstává „Pokračovat“.
+- Staré klíče `param.go.print`, `part.go.price`, `giant.go.price`, `trophy.go.price` v `lang/*.json` zůstaly: berou je
+  ještě rozpracované větve (mapa, řetěz, poptávka velké sochy). Smazat, až budou sloučené.
+- **Lišta dole** (`<x-action-bar for="tool-go">`): cena je v ní jednou. Nástroj s vlastní cenou (`barPrice`: díl,
+  velká socha, trofej) má lištu `data-bar-auto`; dokud je cena rozpětí, stojí vlevo a vpravo je „Pokračovat“, jakmile
+  ji říká tlačítko („Objednat za X“), číslo vedle zmizí a tlačítko je přes celou šířku (`site/sticky.ts`, `once()`).
+  Ostatní nástroje mají tlačítko přes celou šířku jako dřív. Cenu si lišta nevymýšlí: zrcadlí prvek stránky.
+- Reliéf, parametrické nástroje, úpravy a nástroje se souborem cenu před zakázkou neznají: „Pokračovat“.
+
+### 29.4 Stránka zakázky: kolečka barev a ukotvené „Spočítat cenu“
+
+- **Jedna barva** (`farm.ts renderColors`, pohled zákazníka): místo dlaždic jeden řádek koleček, stejných jako u návrhu
+  ve více barvách (44 px tlačítko, 36 px kolečko, vybrané má prstenec). Nad řádkem slovy vybraná barva a druh plastu
+  (a fotka cívky ke zvětšení, když ji cívka má), pod každým kolečkem jméno, `title` a `aria-label` „jméno · druh“,
+  `role="radio"`, šipky klávesnice chodí mezi kolečky, po překreslení zůstává fokus na vybraném. Barva, které dochází
+  filament, je na konci, šedá, vypnutá, s důvodem v popisku. Barva ve více druzích plastu má pod řádkem přepínač druhu
+  (jako dřív uvnitř dlaždice). Nabídka barev se nemění (`state.colors`, filtr druhů `#farm-kinds`).
+- Co z dlaždic zmizelo: malá značka „začne hned / do fronty“ u každé barvy. Věta `#farm-start-note` pod seznamem ji
+  říká pro vybranou barvu dál.
+- **Pohled admina** je beze změny (dlaždice s místem cívky).
+- **„Spočítat cenu“** před cenou: lišta `#farm-price-bar` (zrcadlo `#farm-slice-start`) je teď na všech šířkách, ne jen
+  na telefonu, takže je tlačítko ukotvené dole stejně jako tlačítko platby (`#farm-bar`). Na živém webu se ukáže jen
+  u zakázky bez ceny předem (velký model, nebo vypnutá cena před řezem; §27).
+
+### 29.5 Dlouhá práce: celá animace místo odznaku (`Stage.busy`, `tool_page.ts`)
+
+- `stage.busy(on, text, long)`: třetí parametr říká, že jde o práci, která může trvat (výpočet na serveru, nahrání,
+  uložení). Odznak v rohu je pak jen její začátek: po `Stage.LONG_MS` (4 s), nebo hned s `'now'`, převezme náhled logo
+  z teček se stejnými slovy. Tečky končí s prací; když začaly nad prázdným náhledem a model nepřišel, vrátí se prázdný
+  náhled (okno pro soubor), jinak se rozplynou nad modelem.
+- Hlásí se: mapa (hned, s fází z fronty; v `map.ts` jediný řádek, funkce `wait`), úpravy modelu (nahrání i operace),
+  forma, oprava, kontrola, uložení malování, obraz z filamentu, parametrický náhled, díl (přepočet rozměrů, úprava
+  slovy), velká socha (nahrání souboru). Odznak busty u barevného modelu („připravuji model k tisku“) zůstává
+  odznakem: model je vidět a nic se neschovává.
+- Trofej a velká socha z fotky mají tečky od kola 1 (docs/AX.md §15, docs/AW.md §9).
+
+### 29.6 Ověření a co zůstává
+
+- Testy: `UnifiedLayoutTest` (mřížka všech typů nástrojů, pravidlo okna, slova a klíče, lišta, kolečka, `Stage.busy`),
+  upravené `ProgressAnimationTest`, `PartToolTest`. Stránky prošel Playwright v 1440×900, 1280×650 a 390×844
+  (snímky v `C:\tmp\layout\round2\`).
+- Série trofejí: krok barvy nemá (zlatá/černá/zlatá je daná); co by potřeboval, je v závěrečné zprávě větve.
+- Velká socha: řez na díly běží na pozadí a stránka o něm mluví v panelu („připravuji…“ na tlačítku), model je přitom
+  vidět. Tečky tam nejsou.

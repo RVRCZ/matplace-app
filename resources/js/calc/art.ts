@@ -197,7 +197,7 @@ export function bootArt(stage: Stage): void {
     const refresh = async (): Promise<void> => {
         if (!artwork) { valid = false; stage.go({ disabled: true }); stage.downloads([]); return; }
         const mine = ++seq;
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const res = await post(cfg.preview, { params: params(), view: 'use' });
             if (mine !== seq) return;
@@ -282,7 +282,7 @@ export function bootArt(stage: Stage): void {
     /** Saves the design as a model file and goes on to the calculator (the exact price, the farm, the project for a slicer). */
     const save = async (download = false): Promise<void> => {
         if (!valid) return;
-        stage.busy(true); stage.error(null);
+        stage.busy(true, undefined, true); stage.error(null);
         try {
             const res = await post(cfg.create, { params: params() });
             if (!res.ok) { showError(await errorOf(res)); return; }

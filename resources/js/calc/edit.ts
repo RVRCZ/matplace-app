@@ -219,7 +219,7 @@ export function bootEdit(stage: Stage): void {
         if (!cfg.formats.includes(ext)) { say('bad_format', { f: cfg.formats.join(', ').toUpperCase() }); return; }
         if (file.size > cfg.maxMb * 1024 * 1024) { say('too_big', { max: cfg.maxMb }); return; }
         say('uploading');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const fd = new FormData(); fd.append('file', file);
             const up = await fetch(cfg.upload, { method: 'POST', credentials: 'same-origin', headers, body: fd });
@@ -421,7 +421,7 @@ export function bootEdit(stage: Stage): void {
         if (!model) return;
         go.disabled = true; result.classList.add('hidden'); wait.classList.remove('hidden'); $('edit-map').classList.add('hidden');
         say('working');
-        stage.busy(true);
+        stage.busy(true, undefined, true);
         try {
             const res = await fetch(`${cfg.files}/${model.uuid}/edit`, { method: 'POST', credentials: 'same-origin', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: cfg.op, ...settings() }) });
             if (res.status === 503) { say('unavailable'); go.disabled = false; return; }

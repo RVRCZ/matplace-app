@@ -7,7 +7,7 @@
     $keys = ['giant.need_photo', 'giant.need_consent', 'giant.photo.working', 'giant.photo.done', 'giant.photo.failed', 'giant.photo.rejected', 'giant.upload.working', 'giant.upload.failed', 'giant.mine.pick',
         'giant.status.parts.one', 'giant.status.parts.few', 'giant.status.parts.other', 'giant.status.cut.one', 'giant.status.cut.few', 'giant.status.cut.other', 'giant.status.days.one', 'giant.status.days.few', 'giant.status.days.other',
         'giant.status.kg', 'giant.status.cutting', 'giant.stage.loading', 'giant.stage.thinning', 'giant.stage.repairing', 'giant.stage.cutting', 'giant.stage.joints', 'giant.stage.numbers', 'giant.stage.layout',
-        'giant.stage.hollowing', 'giant.stage.measuring', 'giant.stage.done', 'giant.price.range', 'giant.price.note.range', 'giant.price.note.fixed', 'giant.go.price', 'giant.go.preparing',
+        'giant.stage.hollowing', 'giant.stage.measuring', 'giant.stage.done', 'giant.price.range', 'giant.price.note.range', 'giant.price.note.fixed', 'param.go.buy', 'giant.go.preparing',
         'giant.days.one', 'giant.days.few', 'giant.days.other', 'giant.days.range.one', 'giant.days.range.few', 'giant.days.range.other', 'giant.days.note', 'giant.deposit', 'giant.ship.parcel', 'giant.ship.pallet',
         'giant.warn.thin_parts', 'giant.warn.small_pieces_dropped', 'giant.error.too_many_pieces', 'giant.error.too_big', 'giant.error.edit_failed', 'giant.error.thin', 'giant.error.price',
         'giant.later.sent', 'giant.later.failed', 'toolpage.status.empty', 'figure.limit.tomorrow'];
@@ -19,7 +19,7 @@
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
 @endphp
 
-@extends('tools.page', ['tool' => 'giant', 'module' => 'giant', 'lead' => __('giant.lead'), 'available' => true, 'sample' => __('giant.sample'), 'more' => true, 'noQty' => true, 'barPrice' => 'giant-price-amount',
+@extends('tools.page', ['tool' => 'giant', 'module' => 'giant', 'lead' => __('giant.lead'), 'available' => true, 'sample' => __('giant.sample'), 'more' => true, 'noQty' => true, 'barPrice' => 'giant-price-amount', 'barPrice' => 'giant-price-amount',
     'sections' => ['size' => __('giant.section.size'), 'color' => __('giant.section.color')]])
 
 @push('head')

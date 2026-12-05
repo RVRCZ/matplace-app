@@ -467,9 +467,10 @@
         <div id="farm-bar-sub" class="action-bar-sub" hidden></div>
         <p id="farm-bar-error" class="text-xs text-red-700" role="alert" hidden></p>
     </x-action-bar>
-    {{-- a phone, while the order waits for the customer's word: "Spočítat cenu" within reach under the long list of choices
-         (mirrors #farm-slice-start; farm.ts shows it only while the order waits) --}}
-    <x-action-bar for="farm-slice-start" id="farm-price-bar" class="lg:hidden" hidden>
+    {{-- while the order waits for the customer's word: "Spočítat cenu" within reach under the long list of choices, on a
+         desktop and a phone alike, anchored as the pay button's bar above is (docs/AN.md §29; mirrors #farm-slice-start;
+         farm.ts shows it only while the order waits) --}}
+    <x-action-bar for="farm-slice-start" id="farm-price-bar" hidden>
         <div class="action-bar-sub">{{ __('farm.order.price_bar_note') }}</div>
     </x-action-bar>
 </div>
