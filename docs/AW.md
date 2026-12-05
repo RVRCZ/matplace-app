@@ -91,3 +91,13 @@ z teček (`particles.ts`) jako busta: okno ustoupí, pod logem je „Vytvářím
 nakreslí pod tečkami a ty zmizí, až stojí na scéně („Hotovo, postava je v náhledu.“, klíč `giant.photo.done`). Když se to
 nepovede, tečky se rozletí, okno je zpět a stránka dojede k řádku s důvodem (`#giant-msg`). Nahrání souboru a výběr dřívějšího
 návrhu mají dál štítek (na telefonu je v okně náhledu vidět). Řez na díly běží dál na pozadí s textem fáze v panelu.
+
+## 10. Poptávka a nabídka (Roman, 5. 12. 2026)
+
+„U celkové kalkulační ceny nad 3000 vždy poptávka, cenu neukazovat, po poptávce připravit nabídku podle kalkulační ceny do e-mailu s podmínkami 60 % předem, 40 % po dodání; záloha by měla pokrýt i případný neodběr na konci.“
+
+- Nastavení `giant_inquiry_from` (Kč, výchozí 3000, 0 = vypnuto) v adminu Velké sochy. `App\Domain\Tools\GiantInquiries`.
+- Nad hranicí API stránky (`/api/giant/plan`, `/api/giant/{file}/quote`) cenu ani zálohu vůbec nepošle (`inquiry: true`, dny, díly a váha zůstanou). Stránka ukáže „Cenu pošleme v nabídce“ a formulář poptávky (`POST /api/giant/{file}/inquiry`, jen vlastní střih). Přímá objednávka střihu nad hranicí je odmítnuta (`giant_inquiry`, 422).
+- Poptávka: tabulka `giant_inquiries`, e-mail operátorovi (vždy) a zákazníkovi „přijato“. Admin `/admin/farm/giant-inquiries` ukáže kalkulační cenu a tlačítko „Odeslat nabídku“: založí běžnou zakázku střihu pro zákazníka (účet, nebo jeho anonymní relaci) a pošle e-mail s cenou, 60/40, „záloha se při nepřevzetí nevrací“ a podepsaným odkazem (90 dní, `GuestCheckout::orderLink`). Odpověď na e-mail jde na `admin_email`.
+- Zakázka nad hranicí má vždy zálohu 60 % (`OrderService::giantBlock`), bez ohledu na `giant_deposit_from`. Zbytek se platí po dodání: předání už není blokované nezaplaceným zbytkem (`FarmOrder::canMoveTo`), doplatek jde i po předání (`OrderFlow::payRest`).
+- Cena v nabídce = kalkulační (stejná funkce jako stránka zakázky); ruční úprava ceny v adminu zatím není.

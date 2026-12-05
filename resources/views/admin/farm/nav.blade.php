@@ -9,6 +9,8 @@
             <a href="{{ route('admin.farm.exits') }}" class="chip {{ request()->routeIs('admin.farm.exits') ? 'chip-on' : '' }}">Proč odcházejí</a>
             {{-- the texts of every attempt at a model, the refused ones too (App\Http\Controllers\Admin\GenerationPassesController) --}}
             <a href="{{ route('admin.farm.passes') }}" class="chip {{ request()->routeIs('admin.farm.passes') ? 'chip-on' : '' }}">Průchody nástroji</a>
+            {{-- inquiries for a giant statue (App\Domain\Tools\GiantInquiries): the count of new ones in the chip --}}
+            <a href="{{ route('admin.farm.giant.inquiries') }}" class="chip {{ request()->routeIs('admin.farm.giant.inquiries') ? 'chip-on' : '' }}">Poptávky soch{{ ($giantNew = \App\Models\GiantInquiry::where('status', 'new')->count()) ? ' ('.$giantNew.')' : '' }}</a>
         @endif
     @endforeach
     {{-- partners and discount codes (docs/AT.md) --}}

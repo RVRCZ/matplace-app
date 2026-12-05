@@ -641,6 +641,7 @@ class FarmCatalogController extends Controller
             // giant statues (docs/AW.md): the machine they are cut for (empty = the biggest plate) and the price a deposit starts at
             'giant_bed' => ['nullable', 'string', 'max:40', 'exists:farm_printers,key'],
             'giant_deposit_from' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'giant_inquiry_from' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'topup_min' => ['required', 'integer', 'min:1'],
             'topup_max' => ['required', 'integer', 'gte:topup_min'],
             'generation_price' => ['required', 'numeric', 'min:0', 'max:10000'],
@@ -700,6 +701,11 @@ class FarmCatalogController extends Controller
             $data['giant_bed'] = (string) ($data['giant_bed'] ?? '');
         } else {
             unset($data['giant_bed']);
+        }
+        if (! isset($data['giant_inquiry_from'])) {
+            unset($data['giant_inquiry_from']);
+        } else {
+            $data['giant_inquiry_from'] = (float) $data['giant_inquiry_from'];
         }
         if (! isset($data['giant_deposit_from'])) {
             unset($data['giant_deposit_from']);

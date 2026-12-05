@@ -13,7 +13,7 @@
         @if(\App\Domain\Farm\Shipping::parcelTooHeavy($order)) · <strong>jen osobní odběr nebo individuální doručení</strong>@endif
         @if(\App\Domain\Farm\GiantMap::has($order)) · <a class="underline" href="{{ route('farm.orders.assembly', $order) }}" target="_blank" rel="noopener">montážní plán (PDF)</a>@endif</p>
     @if($order->status === 'paid')<p class="mt-2 rounded-lg bg-amber-50 p-2 text-amber-900">Díly se řežou na pozadí, netisknou se. Tisk začne až po schválení zakázky – nejdřív ověřte materiál.</p>@endif
-    @if($order->restDue() > 0)<p class="mt-2 rounded-lg bg-amber-50 p-2 text-amber-900">Zbývá doplatit @money(\App\Support\Money::of($order->restDue(), $order->currency)). Do té doby zakázka nejde předat ani odeslat.</p>@endif
+    @if($order->restDue() > 0)<p class="mt-2 rounded-lg bg-amber-50 p-2 text-amber-900">Zbývá doplatit @money(\App\Support\Money::of($order->restDue(), $order->currency)) – zákazník doplácí po dodání.</p>@endif
 
     <h3 class="mt-3 font-semibold">Materiál pro díly, které ještě nezačaly (s rezervou 5 %)</h3>
     <table class="mt-1 w-full text-left text-xs">
