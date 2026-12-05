@@ -1,0 +1,49 @@
+{
+    "trophy.text.name.ph": ["1. místo", "1st place", "1.er puesto"],
+    "trophy.text.dedication.ph": ["Turnaj mladších žáků 2026", "Youth tournament 2026", "Torneo juvenil 2026"],
+    "trophy.side.add": ["Přidat nápis na další stranu", "Add an inscription on another side", "Añadir una inscripción en otro lado"],
+    "trophy.side.title": ["Nápis na další straně podstavce", "Inscription on another side of the base", "Inscripción en otro lado de la base"],
+    "trophy.side.pick": ["Strana podstavce", "Side of the base", "Lado de la base"],
+    "trophy.side.back": ["Zadní", "Back", "Trasero"],
+    "trophy.side.left": ["Levá", "Left", "Izquierdo"],
+    "trophy.side.right": ["Pravá", "Right", "Derecho"],
+    "trophy.side.back.on": ["zadní", "back", "trasero"],
+    "trophy.side.left.on": ["levé", "left", "izquierdo"],
+    "trophy.side.right.on": ["pravé", "right", "derecho"],
+    "trophy.side.line1": ["První řádek (velký)", "First line (big)", "Primera línea (grande)"],
+    "trophy.side.line2": ["Druhý řádek (menší)", "Second line (smaller)", "Segunda línea (más pequeña)"],
+    "trophy.side.line1.ph": ["FC Vejprnice", "FC Vejprnice", "FC Vejprnice"],
+    "trophy.side.line2.ph": ["oddíl kopané", "football club", "club de fútbol"],
+    "trophy.side.note": [
+        "Každá strana má až dva řádky; samotný krátký text (třeba „1.“) vyjde velký. Levá a pravá jsou při pohledu zepředu. Strana bez textu zůstane hladká. Nápis je vidět, když model otočíte.",
+        "Each side takes up to two lines; a short text alone (such as “1.”) comes out big. Left and right are as seen from the front. A side with no text stays plain. Turn the model to see the inscription.",
+        "Cada lado admite hasta dos líneas; un texto corto solo (como «1.») sale grande. Izquierdo y derecho son vistos de frente. Un lado sin texto queda liso. Gira el modelo para ver la inscripción."
+    ],
+    "trophy.side.only_back": [
+        "Tento podstavec má nápis vpředu a vzadu; boční strany má jen hranatý.",
+        "This base carries an inscription at the front and at the back; only the square one has side faces.",
+        "Esta base lleva inscripción delante y detrás; solo la cuadrada tiene caras laterales."
+    ],
+    "trophy.side.width": ["Tato strana je teď široká :mm mm.", "This side is now :mm mm wide.", "Este lado mide ahora :mm mm de ancho."],
+    "trophy.side.show": ["Otočit model k této straně", "Turn the model to this side", "Girar el modelo hacia este lado"],
+    "trophy.side.front": ["Zpět na pohled zepředu", "Back to the front view", "Volver a la vista frontal"],
+    "trophy.side.clear": ["Smazat nápis této strany", "Remove this side's inscription", "Quitar la inscripción de este lado"],
+    "trophy.side.hint": ["Další nápis je na :side straně", "Another inscription is on the :side side", "Hay otra inscripción en el lado :side"],
+    "trophy.side.hint.many": ["Nápisy jsou i na dalších stranách", "There are inscriptions on other sides too", "Hay inscripciones también en otros lados"],
+    "trophy.side.hint.turn": ["Otočit", "Turn", "Girar"],
+    "trophy.error.side_too_long": [
+        "Nápis na :side straně se nevejde: strana je široká :mm mm a písmena by vyšla menší než 3 mm. Zkraťte ho, nebo zvolte větší figuru či vyšší podstavec.",
+        "The inscription on the :side side does not fit: the side is :mm mm wide and the letters would come out under 3 mm. Shorten it, or choose a bigger figure or a taller base.",
+        "La inscripción del lado :side no cabe: el lado mide :mm mm de ancho y las letras saldrían de menos de 3 mm. Acórtala, o elige una figura más grande o una base más alta."
+    ],
+    "trophy.error.side_long": [
+        "Nápis na :side straně se nevejde ani na nejširší podstavec (:mm mm, nejvýš 24 znaků a 40 na druhém řádku). Zkraťte ho.",
+        "The inscription on the :side side does not fit even the widest base (:mm mm, at most 24 characters and 40 on the second line). Shorten it.",
+        "La inscripción del lado :side no cabe ni en la base más ancha (:mm mm, como máximo 24 caracteres y 40 en la segunda línea). Acórtala."
+    ],
+    "trophy.series.sides": [
+        "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu.",
+        "The inscriptions on the other sides are common to the whole series: the same on every piece.",
+        "Las inscripciones de los otros lados son comunes a toda la serie: iguales en cada pieza."
+    ]
+}

@@ -20,13 +20,15 @@ import { startParticles, viewerBox, type Particles } from './particles';
 import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface Cfg {
-    api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; textMin: number; textMax: number; maxPieces: number;
+    api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; sides: Record<string, Side[]>; textMin: number; textMax: number; maxPieces: number;
     bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
 }
 interface Quote { count: number; total: number; tier_total: number; discount: number; inquiry: boolean; currency: string }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
 interface LineFit { width_mm: number; fits: boolean }
-interface Plan { face_mm: number; plaque_w: number; face_max_mm: number; fits: boolean; lines: { name: LineFit; dedication: LineFit }[] }
+interface Plan { face_mm: number; plaque_w: number; face_max_mm: number; fits: boolean; lines: { name: LineFit; dedication: LineFit }[]; sides?: Record<string, { fits: boolean; width_mm: number[] }> }
+type Side = 'back' | 'left' | 'right';
+const SIDES: Side[] = ['back', 'left', 'right'];
 interface Row { name: string | null; dedication: string | null }
 interface Group { name: string | null; dedication: string | null; copies: number }
 type Info = FileInfo;
@@ -95,12 +97,41 @@ export function bootTrophy(stage: Stage): void {
 
     // ── what the tiles say ──────────────────────────────────────────────────────────────────────────────────────
     const pet = (): boolean => kind === 'photo' && radio('trophy_subject') === 'pet';
-    const options = (): Record<string, string | number> => {
+    // ── the lettering of the other sides of the base (docs/AX.md §16): what is typed for each side; a side the chosen base does not have keeps
+    //    its words but is not sent (they are back when the square base is chosen again) ──
+    const sideText: Record<Side, [string, string]> = { back: ['', ''], left: ['', ''], right: ['', ''] };
+    const side1 = $('trophy-side-1') as HTMLInputElement;
+    const side2 = $('trophy-side-2') as HTMLInputElement;
+    const sideMsg = $('trophy-side-msg');
+    const sidesHere = (): Side[] => (pet() ? [] : (cfg.sides[radio('trophy_base') || cfg.defBase] ?? []));
+    const sideNow = (): Side => { const here = sidesHere(); const s = radio('trophy_side') as Side; return here.includes(s) ? s : (here[0] ?? 'back'); };
+    /** The sides that carry something on this base: what goes to the server. */
+    const sides = (): Partial<Record<Side, [string, string]>> => {
+        const out: Partial<Record<Side, [string, string]>> = {};
+        sidesHere().forEach((k) => { const [a, b] = sideText[k]; if (a.trim() !== '' || b.trim() !== '') out[k] = [a.trim(), b.trim()]; });
+        return out;
+    };
+    const sideName = (k: string): string => t(`trophy.side.${k}.on`);
+    let sideRefused: { side: Side; text: string; message: string } | null = null;       // what the server would not set on a side (too long for its real width)
+    /** The side whose lettering does not fit, with what to say: the server's refusal of this very text, else the plan's word, else the count of characters. */
+    const sideBad = (): { side: Side; message: string } | null => {
+        const now = sides();
+        if (sideRefused && JSON.stringify(now[sideRefused.side] ?? null) === sideRefused.text) return { side: sideRefused.side, message: sideRefused.message };
+        for (const k of Object.keys(now) as Side[]) {
+            const [a, b] = now[k] as [string, string];
+            const planned = planFor === planKey() ? plan?.sides?.[k] : undefined;
+            if (a.length > 24 || b.length > 40 || (planned && !planned.fits)) return { side: k, message: t('trophy.error.side_long', { side: sideName(k), mm: Math.round(plan?.face_max_mm ?? 130) }) };
+        }
+        return null;
+    };
+    const options = (): Record<string, unknown> => {
         // the height always goes with the rest: 0 is the automatic one (no word at all would be the trophy's own 30 mm, TrophyMaker::clean)
-        const o: Record<string, string | number> = { pedestal: radio('trophy_base') || cfg.defBase, style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value), pedestal_h: Math.max(0, Number(heightEl.value) || 0) };
+        const o: Record<string, unknown> = { pedestal: radio('trophy_base') || cfg.defBase, style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value), pedestal_h: Math.max(0, Number(heightEl.value) || 0) };
         if (plan && planFor === planKey() && plan.plaque_w > plan.face_mm) o.plaque_w = plan.plaque_w;
-        if (nameEl.value.trim() !== '') o.name = nameEl.value.trim();
-        if (dedEl.value.trim() !== '') o.dedication = dedEl.value.trim();
+        // the lines always go with the rest, empty ones too: a line taken away must leave the base (what is not said stays as the trophy has it)
+        o.name = nameEl.value.trim();
+        o.dedication = dedEl.value.trim();
+        o.sides = sides();
         return o;
     };
     const showValues = (): void => {
@@ -121,7 +152,47 @@ export function bootTrophy(stage: Stage): void {
         // an animal's bases are the generator's own: only its plaque takes both lines here
         const lined = pet() ? radio('trophy_base') === 'plaque' : cfg.named.includes(radio('trophy_base'));
         dedEl.disabled = !lined; nameEl.disabled = !lined;
+        showSides();
     };
+    // the hint over the stage that there is lettering on another side: its button turns the model there, and back to the front
+    const sideHintEl = document.getElementById('trophy-side-hint');
+    if (sideHintEl) (document.getElementById('tool-viewer')?.parentElement ?? viewerBox())?.appendChild(sideHintEl);
+    let looking: 'front' | Side = 'front';
+    const look = (to: 'front' | Side): void => { looking = to; if (file) stage.viewer.lookAtSide(to); };
+    sideHintEl?.querySelector('button')?.addEventListener('click', () => {
+        const order: ('front' | Side)[] = [...(Object.keys(sides()) as Side[]), 'front'];
+        look(order[(order.indexOf(looking) + 1) % order.length] ?? 'front');
+    });
+    /** The tile of the other sides as the base and the words stand: which sides there are, which carry something, what does not fit, how wide the side is. */
+    function showSides(): void {
+        const here = sidesHere();
+        const now = sides();
+        $('trophy-sides').classList.toggle('hidden', here.length === 0);
+        document.querySelectorAll<HTMLElement>('[data-side-for]').forEach((el) => {
+            const k = el.dataset.sideFor as Side;
+            el.classList.toggle('hidden', !here.includes(k));
+            el.querySelector('[data-side-mark]')?.classList.toggle('hidden', !now[k]);
+        });
+        const k = sideNow();
+        const input = document.querySelector<HTMLInputElement>(`input[name="trophy_side"][value="${k}"]`);
+        if (input && !input.checked) input.checked = true;
+        if (document.activeElement !== side1 && side1.value !== sideText[k][0]) side1.value = sideText[k][0];
+        if (document.activeElement !== side2 && side2.value !== sideText[k][1]) side2.value = sideText[k][1];
+        $('trophy-side-only').classList.toggle('hidden', here.length !== 1);
+        const bad = sideBad();
+        sideMsg.textContent = bad?.message ?? ''; sideMsg.classList.toggle('hidden', !bad);
+        // how wide the side really is on the trophy that stands on the stage (what the engine measured: the plinth, or the arc of a round wall)
+        const params = file?.tool?.params as { plinth_mm?: number[]; pedestal?: string; text_sides?: Record<string, { face_mm?: number }> } | undefined;
+        const square = params?.pedestal === (radio('trophy_base') || cfg.defBase) && ['square', 'plaque'].includes(params?.pedestal ?? '') && Array.isArray(params?.plinth_mm);
+        const wide = params?.text_sides?.[k]?.face_mm ?? (square ? (params?.plinth_mm as number[])[k === 'back' ? 0 : 1] : null);
+        $('trophy-side-width').textContent = wide ? t('trophy.side.width', { mm: Math.round(wide) }) : '';
+        const lettered = Object.keys(now) as Side[];
+        const on = !!file && lettered.length > 0;
+        sideHintEl?.classList.toggle('hidden', !on); sideHintEl?.classList.toggle('flex', on);
+        const text = sideHintEl?.querySelector<HTMLElement>('[data-side-hint-text]');
+        if (text) text.textContent = lettered.length === 1 ? t('trophy.side.hint', { side: sideName(lettered[0]) }) : t('trophy.side.hint.many');
+        $('trophy-series-sides').classList.toggle('hidden', lettered.length === 0);
+    }
     const stale = (): void => {
         // a figure from a photo is made with its style and size: another one needs the generator again (it counts as a new generation)
         const differs = kind === 'photo' && !!file && (radio('trophy_style') !== madeWith.style || Number(sizeEl.value) !== madeWith.size || (radio('trophy_style') === 'lowpoly' && Number(facesEl.value) !== madeWith.faces));
@@ -169,15 +240,16 @@ export function bootTrophy(stage: Stage): void {
         if (typed) countEl.value = String(Math.min(total, cfg.maxPieces));
     };
     /** The text the server measures: the lines of the textarea, or the name and the second line of the tiles, at the size of the figure. */
-    const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value, radio('trophy_base')]);
+    const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value, radio('trophy_base'), sides()]);
     const refreshFit = async (): Promise<void> => {
         const key = planKey();
         const q = new URLSearchParams({ target_mm: sizeEl.value, names: namesEl.value, name: nameEl.value.trim(), dedication: dedEl.value.trim(), count: countEl.value || '1', pedestal: radio('trophy_base') || cfg.defBase });
+        Object.entries(sides()).forEach(([k, two]) => { q.set(`sides[${k}][0]`, (two as [string, string])[0]); q.set(`sides[${k}][1]`, (two as [string, string])[1]); });
         const res = await get<Plan>(`${cfg.api}/fit?${q.toString()}`).catch(() => null);
         if (!res?.ok || key !== planKey()) return;
         plan = res.body; planFor = key;
         $('trophy-text-limit').textContent = t('trophy.text.limit', { mm: Math.round(plan.face_max_mm) });
-        renderList(); showPrice(); goState();
+        renderList(); showPrice(); goState(); showSides();
         soonPrice();
     };
     let fitTimer: number | undefined;
@@ -187,7 +259,7 @@ export function bootTrophy(stage: Stage): void {
     // ── the price and the button ────────────────────────────────────────────────────────────────────────────────
     const goState = (): void => {
         const rs = rows();
-        const bad = tooLong(rs) >= 0 || rs.length > cfg.maxPieces;
+        const bad = tooLong(rs) >= 0 || rs.length > cfg.maxPieces || sideBad() !== null;
         const label = quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('param.go.buy', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
         stage.go({ disabled: !file || working || bad, label, run: order });
         if (stageGoBar) stageGoBar.hidden = !file;
@@ -210,6 +282,8 @@ export function bootTrophy(stage: Stage): void {
         const amount = $('trophy-price-amount'); const note = $('trophy-price-note'); const disc = $('trophy-discount'); const inq = $('trophy-inquiry-note');
         disc.classList.add('hidden'); inq.classList.add('hidden');
         if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); return; }
+        const badSide = sideBad();
+        if (badSide) { amount.textContent = '–'; note.textContent = badSide.message; return; }
         if (!quote) { amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
         if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
         if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
@@ -253,12 +327,15 @@ export function bootTrophy(stage: Stage): void {
         }
         if (ready.print_uuid) void colour(ready);
         statusLine(); showBases(); showValues(); stale(); renderList(); goState();
+        if (looking !== 'front' && !sides()[looking]) looking = 'front';
         await priceNow();
         return true;
     };
     /** Another base, name or height: a new file from the closed figure, half a second after the last touch. */
     const remake = async (): Promise<void> => {
         if (!file) return;
+        if (sideBad()) { showSides(); goState(); return; }        // a side that does not fit is not asked of the server again: the trophy on the stage stays
+        const sent = sides();
         working = true; goState(); stage.busy(true, t('trophy.making'));
         // a second or two is the small badge over the model (the card stays at the top of a phone's window, so it is in view); a re-make that
         // takes longer gets the whole show of dots, as the first make does
@@ -267,14 +344,20 @@ export function bootTrophy(stage: Stage): void {
         let shown = false;
         try {
             const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(options()), true);
-            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
+            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: Side };
+            if (res.status === 422 && b.error === 'side_too_long' && b.side) {
+                // the lettering of a side does not fit its real width: said at the side's fields and over the viewer; the trophy stays as it was
+                sideRefused = { side: b.side, text: JSON.stringify(sent[b.side] ?? null), message: b.message ?? t('trophy.error.failed') };
+                showSides(); showPrice(); remakeFailed(sideRefused.message); return;
+            }
             if (!res.ok || !b.file) { remakeFailed(b.message ?? t('trophy.error.failed')); return; }
             shown = await useFile(b.file);
         } catch { remakeFailed(t('trophy.error.failed')); } finally { window.clearTimeout(long); stage.busy(false); if (mine && dots) await endWork(shown); working = false; goState(); }
     };
     /** A re-make failed: the model on the stage stays as it was, the reason goes over the viewer (the window with its own line is gone). */
     const remakeFailed = (text: string): void => { say(text); stage.error(text); revealIfHidden($('tool-error'), 'center'); };
-    const soonRemake = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { void remake(); }, 500); };
+    // any change asks the server anew: a side refused for its width may fit a bigger figure, a taller or a wider base
+    const soonRemake = (): void => { sideRefused = null; window.clearTimeout(timer); timer = window.setTimeout(() => { void remake(); }, 500); };
 
     // ── the three ways in ───────────────────────────────────────────────────────────────────────────────────────
     /** A ready-made figure or a model of the visitor's own gets its base: the window gives way to the dots until the trophy stands on the stage (as for a photo). */
@@ -282,8 +365,9 @@ export function bootTrophy(stage: Stage): void {
         say(''); stage.error(null); showWork(t('trophy.making'), null);
         try {
             const res = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), ...body }), true);
-            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
-            if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); return; }
+            const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: Side };
+            if (res.status === 422 && b.error === 'side_too_long' && b.side) sideRefused = { side: b.side, text: JSON.stringify(sides()[b.side] ?? null), message: b.message ?? '' };
+            if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); showSides(); return; }
             if (await useFile(b.file)) await endWork(true); else failWork(t('trophy.upload.failed'));
         } catch { failWork(t('trophy.error.failed')); }
     };
@@ -451,6 +535,8 @@ export function bootTrophy(stage: Stage): void {
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
             const shown = await useFile(g.file);
             await endWork(shown);
+            // the generator knows the front only: what was typed for the other sides comes with a new base, at once
+            if (shown && Object.keys(sides()).length) soonRemake();
         } catch { refuse('photo', 0, { code: 'failed' }); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); updateDescribe(); }
     };
 
@@ -547,6 +633,30 @@ export function bootTrophy(stage: Stage): void {
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => { soonFit(); changed(true); }));
     [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); if (file) soonRemake(); }));
+    // the other sides: the button opens their tile, the picker chooses whose two lines the fields hold, the model turns to the side being typed
+    const sideAdd = $('trophy-side-add');
+    const sideBox = $('trophy-side-box');
+    sideAdd.addEventListener('click', () => {
+        const open = sideBox.classList.toggle('hidden') === false;
+        sideAdd.setAttribute('aria-expanded', String(open));
+        if (open) { showSides(); if (!coarse) focusCalm(side1); }
+    });
+    const sideTyped = (): void => {
+        const k = sideNow();
+        sideText[k] = [side1.value, side2.value];
+        sideRefused = null;
+        showSides(); showPrice(); goState(); soonFit();
+        if (file) { soonRemake(); if (looking !== k && (side1.value.trim() !== '' || side2.value.trim() !== '')) look(k); }
+    };
+    [side1, side2].forEach((el) => el.addEventListener('input', sideTyped));
+    document.querySelectorAll<HTMLInputElement>('input[name="trophy_side"]').forEach((r) => r.addEventListener('change', () => {
+        const k = sideNow();
+        side1.value = sideText[k][0]; side2.value = sideText[k][1];
+        showSides(); look(k);
+    }));
+    $('trophy-side-show').addEventListener('click', () => look(sideNow()));
+    $('trophy-side-front').addEventListener('click', () => look('front'));
+    $('trophy-side-clear').addEventListener('click', () => { side1.value = ''; side2.value = ''; sideTyped(); look('front'); });
     namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);
@@ -563,6 +673,8 @@ export function bootTrophy(stage: Stage): void {
         if (!file || working) return;
         const rs = rows();
         if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) })); return; }
+        const badSide = sideBad();
+        if (badSide) { say(badSide.message); return; }
         if (rs.length === 1) {
             // one piece: the fixed price of its size, the order of the figure page; a name typed as the one line goes on its base first
             if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim())) { nameEl.value = rs[0].name; dedEl.value = rs[0].dedication ?? ''; window.clearTimeout(timer); await remake(); if (!file) return; }
@@ -579,7 +691,7 @@ export function bootTrophy(stage: Stage): void {
                 if (gs[i].name !== null) { body.name = gs[i].name; body.dedication = gs[i].dedication; }
                 const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
                 const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
-                if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); return; }
+                if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); stage.error(b.message ?? t('trophy.error.failed')); return; }
                 const piece = await ready(b.file);
                 if (piece.status !== 'ready') { work(''); say(t('trophy.error.failed')); return; }
                 pieces.push({ file: piece.uuid, copies: gs[i].copies });

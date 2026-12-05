@@ -119,11 +119,21 @@ final class TrophySeries
      * (an estimate from the height: at least 0.378 x); the plaque only grows from it. `$type` is the base: the plate of the round plinth
      * and the face of the hexagon are narrower (faceMax), the hexagon grows only for 3 mm capitals.
      *
+     * `$sides` is the lettering of the other sides (TrophyMaker::cleanSides, docs/AX.md §16), common to all the pieces. The back is as wide
+     * as the front, so its lines are planned like a piece's and the base grows for them too. The left and the right face of a square plinth
+     * are as deep as what stands on it needs: here only a line that no face could hold is refused (`sides.<side>.fits`); whether it fits the
+     * real side is said when the trophy is made (TrophySideRefused), with the width of that side.
+     *
      * @param  list<array{name: ?string, dedication: ?string}>  $rows
-     * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}}>}
+     * @param  array<string, array{0: string, 1: string}>  $sides
+     * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}}>, sides: array<string, array{fits: bool, width_mm: list<float>}>}
      */
-    public function plan(array $rows, float $targetMm, ?string $type = null): array
+    public function plan(array $rows, float $targetMm, ?string $type = null, array $sides = []): array
     {
+        $pieces = count($rows);
+        if (isset($sides['back'])) {
+            $rows[] = ['name' => $sides['back'][0], 'dedication' => $sides['back'][1]];
+        }
         $face = round((self::FACE_SHARE[$type] ?? 2.1 * 0.18) * max(TrophyMaker::MIN_MM, min(TrophyMaker::MAX_MM, $targetMm)), 1);
         $faceMax = self::faceMax($type);
         $prefer = in_array($type, self::GROWS_FOR_LEAST, true) ? self::MIN_CAP_MM : self::PREFERRED_CAP_MM;
@@ -147,8 +157,20 @@ final class TrophySeries
             }
             $lines[] = $one;
         }
+        $about = [];
+        if (isset($sides['back'])) {
+            $back = array_pop($lines);
+            $about['back'] = ['fits' => $back['name']['fits'] && $back['dedication']['fits'], 'width_mm' => [$back['name']['width_mm'], $back['dedication']['width_mm']]];
+        }
+        foreach (array_intersect_key($sides, ['left' => 1, 'right' => 1]) as $side => $two) {
+            $w = $this->measure([(string) $two[0], (string) $two[1]], self::MIN_CAP_MM);
+            $fits = mb_strlen((string) $two[0]) <= 24 && mb_strlen((string) $two[1]) <= 40 && max($w) <= self::FACE_FILL * $faceMax;
+            $all = $all && $fits;
+            $about[$side] = ['fits' => $fits, 'width_mm' => [round($w[0], 1), round($w[1], 1)]];
+        }
+        $lines = array_slice($lines, 0, $pieces);
 
-        return ['face_mm' => $face, 'plaque_w' => round(min($faceMax, max($face, $need)), 1), 'face_max_mm' => $faceMax, 'fits' => $all, 'lines' => $lines];
+        return ['face_mm' => $face, 'plaque_w' => round(min($faceMax, max($face, $need)), 1), 'face_max_mm' => $faceMax, 'fits' => $all, 'lines' => $lines, 'sides' => $about];
     }
 
     /** The distinct lines with how many pieces carry each: [{name, dedication, copies}] in the order of first appearance. */
@@ -222,7 +244,8 @@ final class TrophySeries
             throw new \InvalidArgumentException('not a figure');
         }
 
-        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
+        // the other sides are the series' own: every piece carries what the figure on the page has there (docs/AX.md §16)
+        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => $fig['sides'] ?? [], 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
     /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */
