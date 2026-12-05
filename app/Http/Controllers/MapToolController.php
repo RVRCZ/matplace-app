@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Calculation\MaterialCatalog;
+use App\Domain\Farm\FarmGate;
+use App\Domain\Farm\OrderService;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapData;
 use App\Engines\Converter\ConverterChain;
@@ -24,6 +26,9 @@ class MapToolController extends Controller
             'attribution' => MapData::ATTRIBUTION,
             'from' => is_string($from) && preg_match('/^[0-9a-f-]{36}$/', $from) ? $from : null,
             'config' => ConfigController::payload($materials, $converters, true),
+            // the farm's largest plate: a map of 250 or 350 mm (and a tile of that size) is printed there, so the page must not
+            // say "does not fit" by the small machine's plate alone
+            'bigBed' => FarmGate::offered($request->user()) ? app(OrderService::class)->largestBed()?->toArray() : null,
         ]);
     }
 }

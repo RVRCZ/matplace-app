@@ -11,7 +11,7 @@ import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; i18n: Record<string, string> }
+interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
 interface Group { part: string; from: number; to: number; hex: string }
 interface Monument { name?: string; skipped?: string; credit?: { author?: string; licence?: string; url?: string } | null }
@@ -248,7 +248,13 @@ export function bootMap(stage: Stage): void {
     });
 
     // ── the model, made in the queue ──
-    const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); };
+    const wait = (k: string | null, p: Record<string, string | number> = {}): void => {
+        const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k);
+        // the phase is said on the stage too (the chip of the viewer): the note above sits at the end of the panel, out of
+        // sight while the place and the settings are on show, and a composition of tiles builds for minutes
+        const chip = document.querySelector<HTMLElement>('#tool-busy [data-busy-text]');
+        if (chip) chip.textContent = k && !k.startsWith('map.queued') ? t(k, p) : (chip.dataset.default ?? '');
+    };
     const untilDone = async (info: MapFile): Promise<MapFile> => {
         const mine = ++polling;
         for (let i = 0; i < 400 && info.status !== 'ready' && info.status !== 'failed'; i++) {
@@ -259,6 +265,20 @@ export function bootMap(stage: Stage): void {
             info = (await stage.fetchFile(info.uuid)) as MapFile;
         }
         return info;
+    };
+    /**
+     * The plate the page measures the map against: the usual one, or the farm's largest when the map (a tile of it) is wider
+     * than the usual one and the farm has a machine for it (a plate of 250 or 350 mm is printed there; the page used to say
+     * "does not fit" and paint the design red).
+     */
+    const usualBed = { ...stage.cfg.bed };
+    const bedFor = (x: number, y: number): void => {
+        const big = cfg.bigBed; const side = Math.max(x, y);
+        const over = side > Math.min(usualBed.x, usualBed.y) - 2 * usualBed.margin + 0.05;
+        const bed = over && big && Math.min(big.x, big.y) > Math.min(usualBed.x, usualBed.y) ? { ...usualBed, x: big.x, y: big.y, z: big.z } : usualBed;
+        if (bed.x === stage.cfg.bed.x && bed.y === stage.cfg.bed.y) return;
+        Object.assign(stage.cfg.bed, bed);
+        if (document.getElementById('tool-bed')?.getAttribute('aria-pressed') === 'true') stage.viewer.setBed({ x: bed.x, y: bed.y, margin: bed.margin });
     };
     const showResult = async (file: MapFile): Promise<void> => {
         made = file;
@@ -293,6 +313,7 @@ export function bootMap(stage: Stage): void {
         if (tiles.length) {
             // a composition: the picture shows the whole, every tile is a print of its own and all of them are ONE order
             const mm = n.tile_mm ?? 180;
+            bedFor(mm, mm);
             stage.status({ bbox: n.assembled ?? file.bbox, pieces: tiles.length, colors: 1, each: tiles.map(() => [mm, mm, n.assembled?.z ?? 30]) });
             $('map-tiles-list').innerHTML = tiles.map((tl) => `<li><a class="inline-block rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink" href="${esc(`${cfg.home}?open=${tl.uuid}`)}" title="${esc(t('map.tiles.open', { l: tl.label }))}">${esc(tl.label)}</a></li>`).join('');
             $('map-tiles-done').classList.add('hidden'); $('map-tiles-orders').classList.add('hidden');
@@ -308,6 +329,7 @@ export function bootMap(stage: Stage): void {
             }
             stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) });
         } else {
+            if (file.bbox) bedFor(file.bbox.x, file.bbox.y);
             stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
             stage.fileDownloads(file, (p) => t(`map.part.${p}`));
             stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
@@ -342,7 +364,10 @@ export function bootMap(stage: Stage): void {
             ? t('map.facts.landscape', { h: nf.format(n.relief_m ?? 0), e: nf.format(Number((file.tool?.params.exaggeration as number | undefined) ?? 1)), d: n.osm_date ?? '' })
             : t('map.facts.city', { b: n.buildings ?? 0, s: n.roofs ?? 0, t: n.towers ?? 0, r: km(n.roads_m ?? 0), d: n.osm_date ?? '' });
         facts.classList.remove('hidden');
-        stage.warnings({ place: (n.warnings ?? []).map((w) => cfg.i18n[`map.warn.${w}`] ? t(`map.warn.${w}`) : w) });
+        const warned = (n.warnings ?? []).map((w) => cfg.i18n[`map.warn.${w}`] ? t(`map.warn.${w}`) : w);
+        stage.warnings({ place: warned });
+        // the same under the result: the panel has moved on to the colours by now and its list is out of sight
+        const warnEl = $('map-warnings'); warnEl.textContent = warned.join(' '); warnEl.classList.toggle('hidden', !warned.length);
     };
     /** The composition ordered: ONE order for all its tiles (the farm prints them as its parts); the page goes to it. */
     const orderTiles = async (file: MapFile): Promise<void> => {

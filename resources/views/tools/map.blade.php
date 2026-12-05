@@ -30,6 +30,7 @@
         parts: {{ \Illuminate\Support\Js::from($parts) }},
         colors: {{ \Illuminate\Support\Js::from($colors) }},
         design: {{ \Illuminate\Support\Js::from($design) }},
+        bigBed: {{ \Illuminate\Support\Js::from($bigBed ?? null) }},
         i18n: {{ \Illuminate\Support\Js::from($i18n) }},
     };
 </script>
@@ -40,6 +41,8 @@
 @section('stage')
     <p id="map-facts" class="hidden text-sm text-ink"></p>
     <p id="map-method" class="hidden text-sm text-ink"></p>
+    {{-- what the map could not show (a window over the border…): said next to the result too, the panel's own list is out of sight by then --}}
+    <p id="map-warnings" class="note-warn hidden text-sm" role="status" aria-live="polite"></p>
     {{-- a place from measurements: what each colour of the design is, and that the print is one colour --}}
     <div id="map-legend" class="hidden space-y-1.5 text-sm">
         <ul class="flex flex-wrap gap-x-4 gap-y-1">
