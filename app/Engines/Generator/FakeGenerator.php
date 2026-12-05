@@ -19,6 +19,12 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     /** A test of the coloured result: a GLB file the generator hands over instead of the cube (copied to a temp file, the job moves it). */
     public static ?string $glb = null;
 
+    /** A test of the model's shape (the turn to the front, docs/X.md §10): an STL handed over instead of the cube, copied like `$glb`. */
+    public static ?string $stl = null;
+
+    /** How many models were asked for of one picture: a test of the one retry after a model that did not match its photo. */
+    public static int $models = 0;
+
     /** A test of a cleaning that fails: the picture task then ends as the real one does when the image model refuses. */
     public static bool $imageFails = false;
 
@@ -52,6 +58,7 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
             self::$busy--;
             throw new \App\Engines\Exceptions\GenerationException('Tripo task failed: You have exceeded the limit of generation');
         }
+        self::$models++;
         // "credits" as the real engine counts them, so a test can tell which quality was asked for
         return new GenerationHandle('fake', 'fake-'.Str::random(8), $options->geometryQuality ? ['credits' => $options->geometryQuality === 'detailed' ? 40 : 20] : []);
     }
@@ -101,6 +108,11 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
             return new GenerationStatus(GenerationStatus::DONE, meshPath: $glb, progress: 100);
         }
         $path = sys_get_temp_dir().'/mp_fakegen_'.Str::random(8).'.stl';
+        if (self::$stl !== null && is_file(self::$stl)) {
+            copy(self::$stl, $path);
+
+            return new GenerationStatus(GenerationStatus::DONE, meshPath: $path, progress: 100);
+        }
         $fh = StlFile::beginBinary($path);
         $v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
         $faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];

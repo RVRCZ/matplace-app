@@ -1,0 +1,456 @@
+<?php
+
+namespace App\Domain\Generation;
+
+use App\Engines\Ai\GeminiImage;
+use App\Engines\Exceptions\EngineException;
+use App\Engines\Repair\PythonTool;
+use App\Jobs\GenerateModel;
+use App\Models\Event;
+use App\Models\GenerationRequest;
+use App\Support\AiUsage;
+use App\Support\Locales;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * The photo of a pet figurine or of a whole figure before and after the generator (docs/X.md §10). Guest order 643
+ * (4 Dec 2026): a woman in an armchair with a dog at her feet, a wall of photographs, a TV and cables behind them; the
+ * generator made the sides and the back of the statuette out of that room (a second dog's head, straps, boxes), the page
+ * showed it from behind and offered it for ordering.
+ *
+ *   1. clean():    the clean picture, drawn of the photo before the model is made: the subject(s) alone and whole on white
+ *   2. question(): who is to be on the statuette, asked when the photo holds more than one (subjects() counts them)
+ *   3. judge():    which side of the finished model the picture shows (engines/python/front_tool.py): that side is the front
+ *   4. judge():    the model compared with the picture from four sides; a fault = one more generation, then no order
+ *
+ * One switch, `ai.photo_prep.enabled` (AI_PHOTO_PREP): off, none of this runs. Every outside call is booked in ai_calls
+ * (kinds photo_count, photo_clean, photo_check) and what happened is kept in `description.prep` of the request.
+ */
+final class PhotoPrep
+{
+    /** The kinds this is for: the bust has its own cleaning, its own front (mesh_tool.face_front) and one person by nature. */
+    public const KINDS = ['pet', 'figure'];
+
+    /** What the page may send as `subjects`: ask (the page can show the question), or the answer. */
+    public const ANSWERS = ['ask', 'pet', 'main', 'all'];
+
+    /** The faults the comparison knows, in the order they are named when there are several. */
+    public const FAULTS = ['missing_subject', 'extra_parts', 'foreign_objects', 'incomplete'];
+
+    /** The error of a request whose model failed the comparison twice: the page has its own words for it (`pet.unfit`). */
+    public const UNFIT = 'photo_unfit';
+
+    private const COMPLETE = 'If the edge of the photo cuts off a part of a subject that stays (feet, legs, paws, a tail, an arm, the top of the head), '
+        .'complete that part plausibly and in the same look, so that every subject is whole in the picture; change nothing of what the photo shows. ';
+
+    private const NOT_SUBJECTS = 'Faces and figures on photographs, posters or paintings on a wall and on a screen belong to the background, they are not subjects: remove them. ';
+
+    private const SEAT = 'If a subject sits or lies on furniture, remove the furniture and leave only a plain low block of one light grey colour, without any detail, '
+        .'exactly where the subject rests on it, so that the pose is supported; a subject that stands, sits or lies on the ground needs nothing under it. ';
+
+    private const FRAME = 'Show everything from the same side and at the same angle as the photo; what stays fills most of the picture, with only a small empty margin around it. '
+        .'Plain pure white background, soft even light, no shadow on the ground, no text, no frame.';
+
+    /** The room added at a cut edge, as a share of the picture's size there. */
+    private const ROOM = 0.6;
+
+    public function __construct(private readonly PythonTool $python) {}
+
+    public static function enabled(): bool
+    {
+        return (bool) config('ai.photo_prep.enabled', true);
+    }
+
+    public static function applies(?string $kind): bool
+    {
+        return self::enabled() && in_array($kind, self::KINDS, true);
+    }
+
+    /** gemini = the clean picture is drawn here; tripo = by the generator's own image model, as before. */
+    public static function cleaner(): string
+    {
+        return config('ai.photo_prep.cleaner') === 'tripo' ? 'tripo' : 'gemini';
+    }
+
+    private static function vision(): string
+    {
+        return config('ai.photo_prep.vision') === 'anthropic' ? 'anthropic' : 'gemini';
+    }
+
+    private static function timeout(): int
+    {
+        return max(10, (int) config('ai.photo_prep.timeout', 75));
+    }
+
+    /**
+     * How many people and animals the photo holds (one cheap call). Null when nobody could say: then nothing is asked.
+     *
+     * @return array{people: int, animals: int}|null
+     */
+    public function subjects(string $imagePath): ?array
+    {
+        try {
+            $a = $this->ask('photo_count',
+                'You look at a photo sent to a service that makes a 3D-printed statuette of a pet or of a person from it. Count the living subjects that could stand on the statuette. '
+                .'"people": persons really present in the scene and clearly visible (at least the head and the upper body). '
+                .'"animals": pets and other animals really present in the scene and clearly visible. '
+                .'Do NOT count faces or figures on photographs, posters, paintings or screens, toys and statues, people far in the background, '
+                .'or a person of whom only a hand, an arm or the legs are in the frame.',
+                [$imagePath], 'Count the people and the animals in this photo.',
+                ['type' => 'OBJECT', 'properties' => ['people' => ['type' => 'INTEGER'], 'animals' => ['type' => 'INTEGER']], 'required' => ['people', 'animals']]);
+        } catch (\Throwable $e) {
+            Log::warning('The subjects of a photo were not counted, nothing is asked', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+
+            return null;
+        }
+        if (! isset($a['people'], $a['animals']) || ! is_numeric($a['people']) || ! is_numeric($a['animals'])) {
+            return null;
+        }
+
+        return ['people' => max(0, min(20, (int) $a['people'])), 'animals' => max(0, min(20, (int) $a['animals']))];
+    }
+
+    /**
+     * The question for the page, or null when there is nothing to ask (one subject; on the pet page no animal at all: the
+     * photo check says that). The first option is the one preselected.
+     *
+     * @param  array{people: int, animals: int}|null  $seen
+     * @return array{options: list<string>, default: string, people: int, animals: int}|null
+     */
+    public static function question(string $kind, ?array $seen): ?array
+    {
+        if ($seen === null) {
+            return null;
+        }
+        $many = $kind === 'pet' ? ($seen['animals'] >= 1 && $seen['people'] + $seen['animals'] >= 2) : ($seen['people'] + $seen['animals'] >= 2);
+        if (! $many) {
+            return null;
+        }
+        $one = $kind === 'pet' ? 'pet' : 'main';
+
+        return ['options' => [$one, 'all'], 'default' => $one, 'people' => $seen['people'], 'animals' => $seen['animals']];
+    }
+
+    /**
+     * The words the clean picture is drawn by. Built on the lessons of the cleaning prompts in GenerateModel: what stays is
+     * said first and in general words (nothing a person wears is named: a wording that said "the glasses" drew glasses),
+     * then what goes. New here: who stays (the answer to the question), parts cut off by the frame are completed, pictures
+     * on the wall are no subjects, and a sitting person keeps a plain seat (a statuette cannot sit on air).
+     *
+     * @param  string  $subjects  all | anything else = the one main subject (the pet alone on the pet page)
+     */
+    public static function instruction(string $kind, string $subjects = '', string $wish = ''): string
+    {
+        $person = 'keep the face, its features and proportions, the expression, the age, the hair and everything the person wears precisely as they are; '
+            .'add nothing, do not beautify, do not change the identity, keep the eyes exactly as they are, open or closed';
+        $animal = 'keep its breed, coat pattern and colours, its pose and proportions precisely as they are';
+        $words = match (true) {
+            $subjects === 'all' => 'Photorealistic picture of exactly the same people and animals as in this photo, unchanged. '
+                .'Every person: '.$person.'. Every animal: '.$animal.'. '
+                .'Show all of them together, each one whole (a person from the head to the feet, an animal from the head to the paws and the tail), '
+                .'in the same poses and in the same places to each other as in the photo. '
+                .'Remove the whole background, the room, all furniture, every object on the ground, on the walls and in the hands, leashes, text and logos; '
+                .'where something covered a part of a person or of an animal, restore that part naturally with the same clothing and the same coat. '
+                .self::SEAT.self::COMPLETE.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
+            $kind === 'pet' => 'Photorealistic picture of exactly this same animal, unchanged: same breed, same coat pattern and colours, same pose, same proportions. '
+                .'If the photo holds more than one animal, take the one that is the main subject: the largest and the nearest to the middle. '
+                .'Show this one animal alone, complete from head to paws and tail. '
+                .'Remove every person, hand, leg, shoe, leash, all furniture, cushions, blankets, every other animal and object and the whole background; '
+                .'where something covered a part of the animal, restore that part naturally. '
+                .self::COMPLETE.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
+            default => 'Photorealistic picture of exactly this same main subject, unchanged: if it is a person, '.$person.', and keep the pose; '
+                .'if it is an animal, '.$animal.'; if it is a toy or an object, keep its shape, proportions, colours and every detail precisely as they are. '
+                .'If the photo holds more than one, take the one that is the main subject: the largest and the nearest to the middle. '
+                .'Show this one subject alone and whole. '
+                .'Remove the whole background, every other person and animal, furniture and other things that do not belong to the subject, text and logos; '
+                .'where something covered a part of the subject, restore that part naturally. '
+                .self::SEAT.self::COMPLETE.self::NOT_SUBJECTS.self::FRAME,
+        };
+        if ($wish !== '') {
+            $words .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';
+        }
+
+        return $words;
+    }
+
+    /**
+     * Step 1: the clean picture takes the place of the photo (and is deleted with it when the run ends). True when it did;
+     * false when it could not be drawn: the request then says why (`prep.clean = failed`) and goes on as it would without
+     * this class (the generator's own cleaning, then the photo as it is). Never throws.
+     */
+    public function clean(GenerationRequest $req, string $wish = ''): bool
+    {
+        $d = (array) $req->description;
+        $abs = Storage::disk('local')->path((string) $req->image_path);
+        try {
+            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish), self::context($req), self::timeout());
+            if (@getimagesizefromstring($bytes) === false) {
+                throw new EngineException('the answer is not a picture');
+            }
+            [$bytes, $whole] = $this->completed($bytes, $req);
+        } catch (\Throwable $e) {
+            Log::warning('The clean picture was not drawn, the photo goes on as before', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $req->update(['description' => ['prep' => ['clean' => 'failed', 'clean_error' => mb_substr($e->getMessage(), 0, 200)] + (array) ($d['prep'] ?? [])] + $d]);
+
+            return false;
+        }
+        $rel = 'photos/figures/'.Str::uuid().(str_starts_with($bytes, "\x89PNG") ? '.png' : '.jpg');
+        Storage::disk('local')->put($rel, $bytes);
+        Storage::disk('local')->delete(array_values($req->photoPaths()));
+        $req->update(['image_path' => $rel, 'views' => null, 'status' => 'running', 'progress' => 30,
+            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole]) + (array) ($d['prep'] ?? [])] + $d]);
+
+        return true;
+    }
+
+    /**
+     * The picture draughtsman keeps the framing of the photo: two dogs photographed from the chest up came back clean, but
+     * still from the chest up, and a statuette of that is two torsos (trial of 4 Dec 2026). So a picture whose subject still
+     * runs out of an edge gets empty white room added at that edge and is drawn once more, with the room to be filled by
+     * the missing parts. The second picture is taken when it is whole there (or less cut); never more than one more call.
+     *
+     * @return array{0: string, 1: ?string} the picture and what happened: null (was whole), completed, or still (cut as before)
+     */
+    private function completed(string $bytes, GenerationRequest $req): array
+    {
+        $sides = self::cutSides($bytes);
+        if ($sides === [] || ! function_exists('imagecreatefromstring')) {
+            return [$bytes, null];
+        }
+        $tmp = sys_get_temp_dir().'/mp_prep_'.Str::random(10).'.png';
+        try {
+            $im = imagecreatefromstring($bytes);
+            [$w, $h] = [imagesx($im), imagesy($im)];
+            $pad = ['left' => 0, 'right' => 0, 'top' => 0, 'bottom' => 0];
+            foreach ($sides as $side) {
+                $pad[$side] = (int) round(self::ROOM * (in_array($side, ['left', 'right'], true) ? $w : $h));
+            }
+            $wide = imagecreatetruecolor($w + $pad['left'] + $pad['right'], $h + $pad['top'] + $pad['bottom']);
+            imagefill($wide, 0, 0, imagecolorallocate($wide, 255, 255, 255));
+            imagecopy($wide, $im, $pad['left'], $pad['top'], 0, 0, $w, $h);
+            imagepng($wide, $tmp);
+            $more = app(GeminiImage::class)->redraw('photo_clean', $tmp,
+                'This picture is cut off at its '.implode(' and its ', $sides).' edge: the people and animals in it are not whole there. '
+                .'Empty white room was added at that edge. Draw the missing parts of every person and animal into that room '
+                .'(the body, the legs, the feet or paws, the tail, the arms, the top of the head), continuing naturally from what is visible, in the same look, the same coat or clothing and the same pose, '
+                .'so that each one is whole and stands, sits or lies on the ground. Change nothing of what the picture already shows and add nobody and nothing else. '
+                .'Remove any piece of wall, ground or furniture that is left. Plain pure white background, soft even light, no shadow on the ground, no text, no frame.',
+                self::context($req), self::timeout());
+            if (@getimagesizefromstring($more) !== false && count(self::cutSides($more)) < count($sides)) {
+                return [$more, 'completed'];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('A cut-off clean picture was not completed', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        } finally {
+            @unlink($tmp);
+        }
+
+        return [$bytes, 'still'];
+    }
+
+    /**
+     * The edges of a clean picture (white background) that its subject runs out of: more than a seventh of the edge is not white.
+     *
+     * @return list<string> of left, right, top, bottom
+     */
+    public static function cutSides(string $bytes): array
+    {
+        if (! function_exists('imagecreatefromstring') || ! ($im = @imagecreatefromstring($bytes))) {
+            return [];
+        }
+        $n = 160;
+        $small = imagecreatetruecolor($n, $n);
+        imagefill($small, 0, 0, imagecolorallocate($small, 255, 255, 255));
+        imagecopyresampled($small, $im, 0, 0, 0, 0, $n, $n, imagesx($im), imagesy($im));
+        $dark = function (int $x, int $y) use ($small): bool {
+            $c = imagecolorat($small, $x, $y);
+
+            return min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255) < 215;
+        };
+        $out = [];
+        foreach (['left' => fn (int $i) => $dark(1, $i), 'right' => fn (int $i) => $dark($n - 2, $i), 'top' => fn (int $i) => $dark($i, 1), 'bottom' => fn (int $i) => $dark($i, $n - 2)] as $side => $at) {
+            $hits = 0;
+            for ($i = 0; $i < $n; $i++) {
+                $hits += $at($i) ? 1 : 0;
+            }
+            if ($hits > $n / 7) {
+                $out[] = $side;
+            }
+        }
+
+        return count($out) < 4 ? $out : [];   // all four: the background is not white at all, nothing to tell
+    }
+
+    /**
+     * Steps 3 and 4 on the generator's finished mesh, before anything of it is shown: where its front is, and whether it is
+     * what the picture shows. What was found is written to `description.prep`.
+     *
+     * @param  ?string  $light  the thinned coloured copy (GlbLight), when there is one
+     * @return array{verdict: string, turn_deg: ?float, code: ?string} verdict: ok | retry (make the model once more) | reject
+     */
+    public function judge(GenerationRequest $req, string $mesh, ?string $light = null): array
+    {
+        $d = (array) $req->description;
+        $prep = (array) ($d['prep'] ?? []);
+        $picture = Storage::disk('local')->path((string) $req->image_path);
+        if (! $req->image_path || ! is_file($picture) || ! is_file($mesh)) {
+            return ['verdict' => 'ok', 'turn_deg' => null, 'code' => null];
+        }
+        $sheet = sys_get_temp_dir().'/mp_prep_'.Str::random(10).'.png';
+        $began = microtime(true);
+        $front = [];
+        try {
+            $front = $this->python->runScript('front_tool.py', ['front', $mesh, $picture, $sheet, json_encode([
+                'yup' => str_ends_with(strtolower($mesh), '.glb'),
+                // Tripo's models look to +X, where the camera of the picture stood (docs/AX.md §11): the tie-breaker of a round subject
+                'prior' => str_starts_with((string) $req->engine, 'tripo') ? 0 : null,
+                'light' => $light,
+            ])], 150);
+        } catch (\Throwable $e) {
+            Log::warning('The front of a generated model was not found', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        }
+        $turn = isset($front['turn_deg']) && is_numeric($front['turn_deg']) ? fmod((float) $front['turn_deg'] + 360.0, 360.0) : null;
+        $code = null;
+        $check = 'skipped';
+        $note = '';
+        if (! empty($front['ok']) && is_file($sheet)) {
+            try {
+                $seen = $this->compare($picture, $sheet, $req);
+                $faults = array_values(array_filter(self::FAULTS, fn (string $f) => ! empty($seen[$f])));
+                $code = $faults[0] ?? null;
+                $check = $code ?? 'ok';
+                $note = mb_substr(trim((string) ($seen['note'] ?? '')), 0, 200);
+                // an outline that fits from the front and from behind alike (no colours to tell a face from a back): the
+                // comparison saw the picture's side in the view we drew as the back, so the model is turned round
+                $scores = (array) ($front['scores'] ?? []);
+                $az = (int) round((float) ($front['azimuth'] ?? 0));
+                $opposite = $scores[(string) (($az + 180) % 360)] ?? null;
+                if ($turn !== null && empty($front['colour']) && ! empty($front['matched']) && (int) ($seen['same_side_view'] ?? 1) === 3
+                    && is_numeric($opposite) && (float) ($front['score'] ?? 1) - (float) $opposite < 0.06) {
+                    $turn = fmod($turn + 180.0, 360.0);
+                    $front['flipped'] = true;
+                }
+            } catch (\Throwable $e) {
+                // nobody to compare: the model goes on, as it did before this step existed
+                $check = 'unavailable';
+                $note = mb_substr($e->getMessage(), 0, 200);
+                Log::warning('A generated model was not compared with its picture', ['id' => $req->id, 'error' => $note]);
+            }
+        }
+        @unlink($sheet);
+        $retries = (int) ($prep['retries'] ?? 0);
+        $verdict = $code === null ? 'ok' : ($retries < min(1, (int) config('ai.photo_prep.retries', 1)) ? 'retry' : 'reject');
+        $prep['front'] = array_filter(['turn_deg' => $turn, 'azimuth' => $front['azimuth'] ?? null, 'matched' => $front['matched'] ?? null,
+            'score' => $front['score'] ?? null, 'colour' => $front['colour'] ?? null, 'flipped' => $front['flipped'] ?? null], fn ($v) => $v !== null);
+        $prep['check'] = $check;
+        $prep['judge_ms'] = (int) round((microtime(true) - $began) * 1000);
+        $prep['check_note'] = $note !== '' ? $note : null;
+        if ($verdict === 'retry') {
+            $prep['retries'] = $retries + 1;
+            $prep['first_fault'] = $code;
+        }
+        $req->update(['description' => ['prep' => array_filter($prep, fn ($v) => $v !== null)] + $d]);
+
+        return ['verdict' => $verdict, 'turn_deg' => $turn, 'code' => $code];
+    }
+
+    /**
+     * The model that failed twice: the request ends with its own error (the page says plainly that this photo did not work)
+     * and the owner sees it in the admin's activity stream beside the photos refused before a generation.
+     */
+    public function reject(GenerationRequest $req, string $code): void
+    {
+        $req->update(['status' => 'failed', 'error' => self::UNFIT]);
+        try {
+            Event::create([
+                'session_id' => $req->anonymous_session_id, 'user_id' => $req->owner_user_id, 'locale' => Locales::current(), 'type' => 'photo_rejected',
+                'subject_type' => 'generation_request', 'subject_id' => $req->id,
+                'meta' => array_filter(['step' => 'check', 'code' => $code, 'kind' => ! empty($req->description['with_person']) ? 'pet_owner' : ($req->description['kind'] ?? null)]),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Event was not recorded', ['type' => 'photo_rejected', 'error' => $e->getMessage()]);
+        }
+        // production keeps no info lines (project memory: prod log level is warning)
+        Log::warning('A generated model did not match its photo twice, no order is offered', ['id' => $req->id, 'code' => $code]);
+    }
+
+    /**
+     * @return array{extra_parts?: bool, foreign_objects?: bool, missing_subject?: bool, incomplete?: bool, same_side_view?: int, note?: string}
+     *
+     * @throws \Throwable
+     */
+    private function compare(string $picture, string $sheet, GenerationRequest $req): array
+    {
+        return $this->ask('photo_check',
+            'You compare a 3D model with the picture it was generated from, for a service that 3D-prints statuettes made from photos. '
+            .'Picture 1 is the reference: the subject or subjects the statuette is to show. '
+            .'Picture 2 shows the generated 3D model from four sides in one row, numbered 1 FRONT, 2 SIDE, 3 BACK, 4 SIDE (drawn in grey when the model has no colours). '
+            .'The generator had to invent the sides and the back, which the reference does not show, and it sometimes invents things that are not there. Look for gross faults only: '
+            .'"extra_parts": a subject has a body part too many, such as a second head or face (also on its back or side), an extra arm, leg or tail, or a second smaller copy of a subject growing out of it. '
+            .'"foreign_objects": things that are not on the reference and belong to no person or animal, such as boxes, cables, straps, a bag or a backpack, pieces of furniture, slabs of wall, shapeless lumps on the back or the side. '
+            .'NOT foreign: a plain block or seat under a sitting subject, a thin flat plate of ground under the feet, clothing, hair, a collar, and whatever a subject clearly holds or wears on the reference. '
+            .'"missing_subject": a person or an animal of the reference is missing in the model, or the model shows something else than the reference. '
+            .'"incomplete": a person or an animal of the model is plainly not whole although the reference shows it whole: the body ends in a flat cut or an open hole, '
+            .'a torso without its legs, a head or a limb missing. A subject the reference itself shows only in part is NOT incomplete for that part. '
+            .'A rough or simplified surface, plain fingers or fur, a slightly different pose, other colours and a back that simply continues the clothing or the coat are fine and are no faults. When you are not sure, it is no fault. '
+            .'"same_side_view": the number (1 to 4) of the view that shows the model from the same side as the reference. "note": a few English words on what is wrong, empty when nothing is.',
+            [$picture, $sheet], 'Picture 1 is the reference, picture 2 the four views of the model. Compare them.',
+            ['type' => 'OBJECT', 'properties' => ['extra_parts' => ['type' => 'BOOLEAN'], 'foreign_objects' => ['type' => 'BOOLEAN'], 'missing_subject' => ['type' => 'BOOLEAN'], 'incomplete' => ['type' => 'BOOLEAN'],
+                'same_side_view' => ['type' => 'INTEGER'], 'note' => ['type' => 'STRING']], 'required' => ['extra_parts', 'foreign_objects', 'missing_subject', 'incomplete', 'same_side_view', 'note']],
+            self::context($req));
+    }
+
+    /**
+     * One question about pictures, answered in JSON, by the provider of `ai.photo_prep.vision`.
+     *
+     * @param  list<string>  $images
+     * @return array<string, mixed>
+     *
+     * @throws \Throwable
+     */
+    private function ask(string $kind, string $system, array $images, string $question, array $schema, array $context = []): array
+    {
+        if (self::vision() === 'gemini') {
+            return app(GeminiImage::class)->look($kind, $system, $images, $question, $schema, $context, self::timeout());
+        }
+        $c = (array) config('ai.anthropic');
+        if ((string) ($c['api_key'] ?? '') === '') {
+            throw new EngineException('Vision is not configured (ANTHROPIC_API_KEY).');
+        }
+        $model = (string) (config('ai.photo_prep.anthropic_model') ?: ($c['vision_model'] ?? 'claude-haiku-4-5-20251001'));
+        $keys = implode(', ', array_map(fn (string $k, array $p) => '"'.$k.'": <'.strtolower((string) $p['type']).'>', array_keys($schema['properties']), $schema['properties']));
+        $content = [];
+        foreach ($images as $path) {
+            [$mime, $bytes] = GeminiImage::scaled($path, 1280);
+            $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)]];
+        }
+        $content[] = ['type' => 'text', 'text' => $question];
+        $started = microtime(true);
+        $res = Http::timeout(self::timeout())->withHeaders(['x-api-key' => $c['api_key'], 'anthropic-version' => '2023-06-01'])
+            ->post('https://api.anthropic.com/v1/messages', ['model' => $model, 'max_tokens' => 300, 'system' => $system.' Answer ONLY with a JSON object: {'.$keys.'}.',
+                'messages' => [['role' => 'user', 'content' => $content]]]);
+        if (! $res->ok()) {
+            throw new EngineException('Vision API HTTP '.$res->status());
+        }
+        AiUsage::record($kind, (string) ($res->json('model') ?? $model), (array) $res->json('usage'), (int) round((microtime(true) - $started) * 1000), $context);
+        $text = (string) ($res->json('content.0.text') ?? '');
+        if (preg_match('/\{[\s\S]*\}/', $text, $m)) {
+            $text = $m[0];
+        }
+        $answer = json_decode($text, true);
+        if (! is_array($answer)) {
+            throw new EngineException('The vision answer was not readable JSON.');
+        }
+
+        return $answer;
+    }
+
+    /** @return array{subject_type: string, subject_id: int, user_id?: int, session_id?: int} who a call is booked on */
+    private static function context(GenerationRequest $req): array
+    {
+        return array_filter(['subject_type' => 'generation_request', 'subject_id' => (int) $req->id, 'user_id' => $req->owner_user_id, 'session_id' => $req->anonymous_session_id]);
+    }
+}

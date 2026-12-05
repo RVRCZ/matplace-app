@@ -62,6 +62,23 @@ final class VisionDescriber
                 .'A person in the background, far behind the two, does not count as a second person only when they are clearly a passer-by; when in doubt about a second person use "several_people". '
                 .'A collar, a leash, a toy, grass or furniture are fine. One whole animal and one whole person, each on the ground, sitting or standing, is ok.';
         }
+        if ($want === 'pet_any' && $view === 'front') {
+            // the page asks who is to be on the statuette and the photo is drawn clean with that answer (PhotoPrep, docs/X.md §10):
+            // several animals and people are no reason to refuse any more, only an animal that cannot be seen
+            $system .= ' This photo is for a figurine of a PET, alone or together with the people and the other animals of the photo. '
+                .'Besides the content rules, set ok=false with exactly one of these words as the reason: '
+                .'"no_animal" when no animal is in the picture; '
+                .'"cropped" when only the head of the animal is shown, or most of its body is outside the frame or hidden. '
+                .'Several animals, one or more people, somebody holding the animal, furniture, a room full of things, a collar, a leash and toys are fine and are NOT a reason to refuse; '
+                .'do NOT use "no clear single subject" for this photo.';
+        }
+        if ($want === 'figure_any' && $view === 'front') {
+            $system .= ' This photo is for a figurine of the WHOLE subject, or of all the people and animals of the photo together. '
+                .'Besides the content rules, set ok=false with exactly the word "cropped" as the reason when the main subject is a person '
+                .'and the frame cuts the person off above the knees (a portrait, head and shoulders, a photo to the waist), or when most of a toy or an object is outside the frame. '
+                .'A person seen down to the knees or lower, sitting or standing, is ok; so is any whole toy or object. '
+                .'Several people or animals, furniture and a room full of things are fine and are NOT a reason to refuse; do NOT use "no clear single subject" when a person or an animal is clearly visible.';
+        }
         if ($want === 'part') {
             // the tool page of a technical part (docs/AV.md, round 2): the part, the place it belongs to or the part beside a ruler. A machine,
             // a tool, a hand or a ruler in the frame belong to such a photo, so "no clear single subject" is no reason here

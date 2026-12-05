@@ -163,8 +163,8 @@ function baseTop(target: Vector3[], want: Box): number {
  */
 export function previewFit(color: Object3D, targetMm: number, turns = 0): { matrix: Matrix4; size: [number, number, number] } | null {
     if (!(targetMm > 0)) return null;
-    // `turns` quarter turns about the upright axis (counter-clockwise): Tripo hands a bust over with its face at +X, which is 3 (GenerateModel front_prior)
-    const up = new Matrix4().makeRotationZ(((((turns | 0) % 4) + 4) % 4 * Math.PI) / 2).multiply(new Matrix4().makeRotationX(Math.PI / 2));
+    // `turns` quarter turns about the upright axis (counter-clockwise; a fraction for a pet or a figure whose front was found, docs/X.md §10): Tripo hands a bust over with its face at +X, which is 3 (GenerateModel front_prior)
+    const up = new Matrix4().makeRotationZ((turns * Math.PI) / 2).multiply(new Matrix4().makeRotationX(Math.PI / 2));
     const have = boundsOf(points(color).map((v) => v.applyMatrix4(up)));
     const w = have.max.x - have.min.x; const d = have.max.y - have.min.y; const h = have.max.z - have.min.z;
     const longest = Math.max(w, d, h);

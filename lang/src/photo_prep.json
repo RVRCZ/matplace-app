@@ -1,0 +1,92 @@
+{
+    "pet.subjects.title": [
+        "Kdo má být na sošce?",
+        "Who should be on the statuette?",
+        "¿Quién debe estar en la figura?"
+    ],
+    "pet.subjects.lead": [
+        "Na fotce je víc postav. Vyberte, koho z ní uděláme.",
+        "There is more than one figure on the photo. Choose who we make of it.",
+        "En la foto hay más de una figura. Elija a quién hacemos."
+    ],
+    "pet.subjects.one": [
+        "Jen mazlíček",
+        "Only the pet",
+        "Solo la mascota"
+    ],
+    "pet.subjects.one_of": [
+        "Jen jeden mazlíček",
+        "Only one pet",
+        "Solo una mascota"
+    ],
+    "pet.subjects.one.hint": [
+        "Ostatní z fotky vynecháme. Když je zvířat víc, vezmeme to, které je na fotce nejvíc vidět.",
+        "We leave the rest of the photo out. With several animals we take the one seen best on the photo.",
+        "Dejamos fuera el resto de la foto. Si hay varios animales, tomamos el que mejor se ve."
+    ],
+    "pet.subjects.all": [
+        "Všichni na fotce",
+        "Everyone on the photo",
+        "Todos los de la foto"
+    ],
+    "pet.subjects.all.hint": [
+        "Lidé i zvířata spolu na jednom podstavci. Soška s člověkem je jen v realistickém stylu.",
+        "People and animals together on one base. A statuette with a person comes in the realistic style only.",
+        "Personas y animales juntos sobre una base. La figura con una persona solo se hace en estilo realista."
+    ],
+    "figure.subjects.title": [
+        "Kdo má být na sošce?",
+        "Who should be on the statuette?",
+        "¿Quién debe estar en la figura?"
+    ],
+    "figure.subjects.lead": [
+        "Na fotce je víc postav. Vyberte, koho z ní uděláme.",
+        "There is more than one figure on the photo. Choose who we make of it.",
+        "En la foto hay más de una figura. Elija a quién hacemos."
+    ],
+    "figure.subjects.one": [
+        "Jen hlavní postava",
+        "Only the main figure",
+        "Solo la figura principal"
+    ],
+    "figure.subjects.one.hint": [
+        "Vezmeme tu, která je na fotce nejvíc vidět, ostatní vynecháme.",
+        "We take the one seen best on the photo and leave the others out.",
+        "Tomamos la que mejor se ve en la foto y dejamos fuera a las demás."
+    ],
+    "figure.subjects.all": [
+        "Všichni na fotce",
+        "Everyone on the photo",
+        "Todos los de la foto"
+    ],
+    "figure.subjects.all.hint": [
+        "Všichni spolu na jednom podstavci.",
+        "All together on one base.",
+        "Todos juntos sobre una base."
+    ],
+    "figure.subjects.go": [
+        "Pokračovat",
+        "Continue",
+        "Continuar"
+    ],
+    "figure.subjects.cancel": [
+        "Zpět",
+        "Back",
+        "Volver"
+    ],
+    "pet.unfit": [
+        "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celého mazlíčka zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
+        "This photo did not give us a good statuette: the model came out different from the photo, the second time too. So we do not offer it for ordering. Please try another photo, best of the whole pet from close up and in front of a calm background. This try does not count towards the daily limit.",
+        "Con esta foto la figura no nos salió bien: el modelo quedó distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor de la mascota entera, de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario."
+    ],
+    "figure.unfit": [
+        "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celou postavu zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
+        "This photo did not give us a good statuette: the model came out different from the photo, the second time too. So we do not offer it for ordering. Please try another photo, best of the whole figure from close up and in front of a calm background. This try does not count towards the daily limit.",
+        "Con esta foto la figura no nos salió bien: el modelo quedó distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor de la figura entera, de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario."
+    ],
+    "figure.subjects.need_consent": [
+        "Zaškrtněte prosím souhlas. Bez něj fotku s člověkem zpracovat nemůžeme.",
+        "Please tick the consent. Without it we cannot work with a photo of a person.",
+        "Marque el consentimiento, por favor. Sin él no podemos trabajar con la foto de una persona."
+    ]
+}

@@ -316,3 +316,84 @@ points nearly on a line) at the rounded edge of a plinth. In memory they hang on
 written as STL (float32) their corners come apart: the file counts two shells more and is not watertight. `pet_kind._without_dust`
 collapses the shortest edge of every such triangle (two corners into one) and drops the faces that vanish, only while the body
 stays closed; the bust's union with its base in `mesh_tool` (`as_manifold(m) + as_manifold(ped)`) goes through the same.
+
+## 10. The photo before and after the generator (4 Dec 2026, branch feature/photo-prep)
+
+**The case.** Guest order 643 (4 Dec 2026): a phone photo of a woman in an armchair with a dog at her feet, a wall of photographs, a TV
+and cables behind them. The generator made the sides and the back of the statuette out of the room (a second dog's head, straps, boxes),
+the order page showed the model from behind / from the side, and it was offered for 39.60 EUR with nobody having looked at it.
+
+**What was there already (and why it did not help).** `ai.clean_photo` (docs/AX.md) redraws the photo with Tripo's own image model
+before the model is made, but when that picture is refused or fails the raw photo goes on (`description.clean_failed`): this is the most
+likely road of order 643 (not checked on production data). Pets and figures were never turned (only busts are, `front=auto`), and Tripo's
+models look to +X, so the viewer, which shows −Y, opened on a side. Nothing looked at the finished model.
+
+**The four steps** (`App\Domain\Generation\PhotoPrep`, kinds `pet` and `figure`; the bust keeps its own cleaning and front):
+
+1. **The clean picture** (`clean()`, ai_calls kind `photo_clean`). Before the generator, `gemini-2.5-flash-image` (the picture model of
+   the trophy scripts; `App\Engines\Ai\GeminiImage::redraw`) draws the subject(s) alone and whole on white, same pose and look
+   (`PhotoPrep::instruction`). A person sitting on furniture keeps a plain grey block instead of the armchair (a statuette cannot sit on
+   air). The picture model tends to keep the framing of the photo, so a picture whose subject still runs out of an edge
+   (`cutSides()`: more than a seventh of an edge is not white) gets 60 % empty room added there and is drawn once more
+   (`prep.cut = completed | still`). The clean picture replaces the photo (`image_path`) and is deleted with it. When it cannot be
+   drawn (error, timeout `AI_PHOTO_PREP_TIMEOUT`, 75 s): `prep.clean = failed`, `prep.clean_error`, and the job goes on exactly as
+   before (Tripo's cleaning, then the raw photo). Runs under the same conditions as the old cleaning: one photo, or a wish; not for the
+   cartoon style (that redraw makes its own picture); never when `AI_CLEAN_PHOTO=never`.
+   **Colours** come from the clean picture, not from the original photo: the generator textures what it is given, and the photo has no
+   colours for the completed parts (feet, tail) and wrong ones where furniture was removed.
+2. **Who is to be on the statuette** (`subjects()`, `question()`, kind `photo_count`). The page sends `subjects=ask` with the photo
+   (a hidden field; pages that do not send it are never asked). After the photo check, one cheap vision call counts people and animals.
+   Pet page: an animal and anybody else → HTTP 409 `{error: ask_subjects, question: {options: [pet, all], default: pet, people, animals}}`,
+   nothing is stored; the page shows the dialog `tools/_figure_subjects.blade.php` ("Jen mazlíček" preselected / "Všichni na fotce") and
+   sends the photo again with the answer. Figure page: more than one → [main, all]. One subject, or the count failed: no question.
+   `subjects=all` is kept in `description.subjects` and decides the instruction of the clean picture; on the pet page with a person it
+   also sets `with_person` (§8: the plinth, the person's consent text `pet.consent.owner`, asked for in the dialog). With an answer the
+   photo check does not refuse "several" / "a person" (`VisionDescriber` wants `pet_any`, `figure_any`).
+3. **The front** (`judge()` → `engines/python/front_tool.py front`). The finished mesh is drawn from 24 sides (every 15°) and each
+   outline is compared with the outline of the clean picture (IoU; plus the brightness pattern when the mesh has colours and the file is
+   under `MP_FRONT_COLOUR_MAX_MB`, 40). The best side becomes the front: `mesh_tool normalize` takes `turn_deg`, and the viewer's
+   `preview_turns` (now a fraction of quarter turns, `color_model.ts previewFit`) turns the coloured preview the same way. Tripo's own
+   direction (+X) gets a small bonus, so a round subject is not turned at random; when the picture's background is not plain the
+   bonus alone decides (`matched = false`). Written to `prep.front {turn_deg, azimuth, matched, score, colour, flipped}`.
+4. **The check** (`judge()` → `compare()`, kind `photo_check`). One vision call gets the clean picture and one sheet of four views
+   (front, side, back, side) and answers `extra_parts`, `foreign_objects`, `missing_subject`, `incomplete` (+ which view is the picture's
+   side, + a note). A fault → the mesh is thrown away and the model is made once more of the same picture (`prep.retries = 1`,
+   `prep.first_fault`); a fault again → `PhotoPrep::reject`: status `failed`, error `photo_unfit`, no model, no order. The page says
+   `pet.unfit` / `figure.unfit` ("… Zkuste prosím jinou fotku … Tento pokus se do denního limitu nepočítá." – failed requests are not
+   counted by `GenerationRequest::usedToday`). The admin's activity stream shows a `photo_rejected` event with `step = check` and the
+   fault (`ActivityStream::REASONS`). Never more than one retry (`min(1, ai.photo_prep.retries)`). When the vision is down the model goes
+   on (`prep.check = unavailable`): an outage of a helper must not stop every order.
+
+**Switches** (`config/ai.php`, `ai.photo_prep`): `AI_PHOTO_PREP` (default true; false = exactly what was made before, and the page asks
+nothing), `AI_PHOTO_PREP_CLEANER` gemini | tripo (tripo: step 1 stays with Tripo's image model, the photo goes to nobody new),
+`AI_PHOTO_PREP_VISION` gemini | anthropic (who counts and compares), `AI_PHOTO_PREP_TIMEOUT`, `GEMINI_IMAGE_MODEL`, `GEMINI_VISION_MODEL`.
+`phpunit.xml` sets `AI_PHOTO_PREP=false`: the old suite runs as before and calls nobody; `tests/Feature/PhotoPrepTest.php` switches it on.
+
+**Privacy (open, for Roman).** With the defaults the photo goes to Google (Gemini) as well. `pet.privacy`, `pet.privacy.owner` and the
+processors list of the privacy page name Tripo, Meshy and Anthropic only. The texts were NOT changed; until they are, deploy with
+`AI_PHOTO_PREP_CLEANER=tripo` and `AI_PHOTO_PREP_VISION=anthropic` (no new processor), or change the texts first.
+
+**Trials (4 Dec 2026, real Tripo and Gemini, photos from Wikimedia Commons; `scripts/photo_prep_trial.php`, sheets by
+`scripts/photo_prep_sheet.py` in `C:\tmp\photo_prep\`).** 220 Tripo credits.
+
+| photo | route | result |
+|---|---|---|
+| woman on a chair with a dog, room behind | old (raw photo) | armchair and blanket in the model, opens on a side; 153 s, 40 cr |
+| the same | new, "Všichni na fotce", texture | woman on a plain block, dog, no room; front = the photo's side; check ok; 226 s, 50 cr |
+| beagle in a room | new | dog alone, tail completed; front ok (score 0.84); check ok; 161 s, 40 cr |
+| two dogs cut at the chest | new, all | the picture came back clean but still cut; the model = a dog and a torso; the check of that day passed it. Led to the completion step (verified on that picture: both dogs whole) and to the fault `incomplete` (verified on that model: caught) |
+| man cut at the knees (figure page) | new, texture | legs and shoes completed, whole figure, front ok (0.86), check ok; 189 s, 50 cr |
+
+**Time and cost per generation.** Count at upload 3–9 s, 0.01–0.02 Kč. Clean picture 9–15 s, 0.9 Kč (twice when it was cut). Front
+5–7 s (local Python). Check 7–11 s, 0.02 Kč. Together about +25–35 s and about 1 Kč on a generation of 140–230 s and 9–12 Kč. A retry
+costs one more model (40–50 credits, 2–4 min); a refusal costs two models and earns nothing.
+
+**Limits seen.** "Jen mazlíček" for a dog photographed from behind: the picture model turned it and invented the face. A completed
+part is a guess (the sitting big dog of the cut photo came back standing). The retry is made of the same clean picture, so a fault that
+comes from the picture repeats and ends in the refusal. The check was never seen on a model with an invented second head (none came
+out of the trials); its positive cases are the cut puppy (real) and the faked answers of the tests.
+
+**Not verified.** The Anthropic side (`pet_any` / `figure_any` wording, the `anthropic` vision driver) against the real API (no key
+locally); the colour part of the front match inside the app (no gltfpack locally, so no light copy; verified by hand with the limit
+raised); the dialog against the real server (walked in headless Chromium on a static copy of the pages with `/api/generate` faked:
+the question, both answers, the person's consent); a real retry and a real refusal end to end; anything on production.

@@ -1,0 +1,521 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Generation\ModelNormalizer;
+use App\Domain\Generation\PhotoPrep;
+use App\Domain\Stats\ActivityStream;
+use App\Engines\Contracts\ModelGenerator;
+use App\Engines\Generator\FakeGenerator;
+use App\Engines\Repair\PythonTool;
+use App\Jobs\GenerateModel;
+use App\Models\AiCall;
+use App\Models\Event;
+use App\Models\GenerationRequest;
+use App\Models\ModelFile;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\MeshFixtures;
+use Tests\TestCase;
+
+/**
+ * The photo of a pet figurine or of a whole figure before and after the generator (App\Domain\Generation\PhotoPrep,
+ * docs/X.md §10): the clean picture, the question who is to be on the statuette, the turn to the front, the comparison
+ * of the model with the picture and its one retry. Nothing is paid for: the generator is the fake one and every outside
+ * service (the photo check, the picture model, the vision) is Http::fake; a request to anything else fails the test.
+ */
+class PhotoPrepTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** What the faked vision answers, in order: the counts of the subjects, then the comparisons of a model with its picture. */
+    private array $counts = [];
+
+    private array $checks = [];
+
+    /** The words the picture model was asked with, and how many times each service was called. */
+    private array $cleaned = [];
+
+    private array $calls = ['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 0];
+
+    private array $moderated = [];
+
+    private bool $cleanFails = false;
+
+    private ?string $picture = null;
+
+    /** Whether the next clean pictures come back cut off at the bottom edge. */
+    private array $cut = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['engines.generator' => 'fake', 'ai.anthropic.api_key' => 'k', 'ai.gemini.api_key' => 'g', 'ai.daily_limits.generate_guest' => 50,
+            'ai.clean_photo' => 'always', 'ai.photo_prep.enabled' => true, 'ai.photo_prep.cleaner' => 'gemini', 'ai.photo_prep.vision' => 'gemini']);
+        Storage::fake('models');
+        Storage::fake('local');
+        FakeGenerator::$restyled = [];
+        FakeGenerator::$stl = null;
+        FakeGenerator::$models = 0;
+        FakeGenerator::$imageFails = false;
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.anthropic.com/*' => function (Request $r) {
+                $this->calls['moderate']++;
+                $this->moderated[] = (string) $r['system'];
+
+                return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => true, 'subject' => 'pet', 'reason' => ''])]], 'usage' => ['input_tokens' => 900, 'output_tokens' => 20]]);
+            },
+            'generativelanguage.googleapis.com/*' => function (Request $r) {
+                if (str_contains($r->url(), 'flash-image')) {
+                    $this->calls['clean']++;
+                    $this->cleaned[] = (string) collect($r['contents'][0]['parts'])->pluck('text')->filter()->implode(' ');
+                    if ($this->cleanFails) {
+                        return Http::response(['error' => ['message' => 'The model is overloaded.']], 503);
+                    }
+
+                    return Http::response(['candidates' => [['content' => ['parts' => [['inlineData' => ['mimeType' => 'image/png', 'data' => base64_encode($this->cleanPicture())]]]]]],
+                        'usageMetadata' => ['promptTokenCount' => 1300, 'candidatesTokenCount' => 1290], 'modelVersion' => 'gemini-2.5-flash-image']);
+                }
+                $system = (string) ($r['system_instruction']['parts'][0]['text'] ?? '');
+                if (str_contains($system, 'Count the living subjects')) {
+                    $this->calls['count']++;
+                    $answer = array_shift($this->counts) ?? ['people' => 0, 'animals' => 1];
+                } else {
+                    $this->calls['check']++;
+                    $answer = array_shift($this->checks) ?? self::fine();
+                }
+                if ($answer === 'down') {
+                    return Http::response(['error' => ['message' => 'unavailable']], 500);
+                }
+
+                return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode($answer)]]]]], 'usageMetadata' => ['promptTokenCount' => 800, 'candidatesTokenCount' => 30], 'modelVersion' => 'gemini-3.8-flash']);
+            },
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        FakeGenerator::$stl = null;
+        FakeGenerator::$models = 0;
+        parent::tearDown();
+    }
+
+    private static function fine(): array
+    {
+        return ['extra_parts' => false, 'foreign_objects' => false, 'missing_subject' => false, 'incomplete' => false, 'same_side_view' => 1, 'note' => ''];
+    }
+
+    private static function faulty(string $fault, string $note = 'a second dog head on the back'): array
+    {
+        return [$fault => true, 'note' => $note] + self::fine();
+    }
+
+    /** The "clean picture" the picture model sends: a dark figure on white (or the picture a test has drawn of its model). */
+    private function cleanPicture(): string
+    {
+        if ($this->picture !== null) {
+            return (string) file_get_contents($this->picture);
+        }
+        $img = imagecreatetruecolor(240, 240);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        // $cut: the figure runs out of the bottom edge, as a dog photographed from the chest up does
+        imagefilledrectangle($img, 70, 60, 170, array_shift($this->cut) ? 239 : 200, imagecolorallocate($img, 90, 70, 50));
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
+    }
+
+    private function make(array $more = [], string $kind = 'pet')
+    {
+        return $this->post('/api/generate', ['image' => UploadedFile::fake()->image('rex.jpg', 800, 600), 'kind' => $kind, 'consent' => 1] + $more, ['Accept' => 'application/json']);
+    }
+
+    private function python(): void
+    {
+        if (! app(PythonTool::class)->available()) {
+            $this->markTestSkipped('Python is not installed.');
+        }
+    }
+
+    private function again(GenerationRequest $req): GenerationRequest
+    {
+        (new GenerateModel($req->id))->handle(app(ModelGenerator::class), app(ModelNormalizer::class));
+
+        return $req->refresh();
+    }
+
+    public function test_one_subject_on_the_photo_is_never_asked_about(): void
+    {
+        $this->python();
+        $this->counts = [['people' => 0, 'animals' => 1]];
+        $this->make(['subjects' => 'ask'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame(1, $this->calls['count']);
+        $req = GenerationRequest::firstOrFail();
+        $this->assertArrayNotHasKey('subjects', $req->description);
+        $this->assertArrayNotHasKey('with_person', $req->description);
+        // the clean picture was drawn of the one animal, and the model made of it once
+        $this->assertSame(1, $this->calls['clean']);
+        $this->assertStringContainsString('Show this one animal alone', $this->cleaned[0]);
+        $this->assertSame('gemini', $req->description['prep']['clean']);
+        $this->assertSame(1, FakeGenerator::$models);
+        // a page that does not ask (the trophy page, an older page in a browser's store) gets no question and no count at all
+        $this->make()->assertCreated();
+        $this->assertSame(1, $this->calls['count']);
+        // a person alone on the figure page: no question either
+        $this->counts = [['people' => 1, 'animals' => 0]];
+        $this->make(['subjects' => 'ask'], 'figure')->assertCreated();
+        $this->assertStringContainsString('Show this one subject alone and whole', end($this->cleaned));
+        // nobody could count (the vision is down): nothing is asked, the one subject is made
+        $this->counts = ['down'];
+        $this->make(['subjects' => 'ask'])->assertCreated();
+        $this->assertNull(PhotoPrep::question('pet', null));
+        // the calls are booked like every other AI call
+        $this->assertSame(2, AiCall::where('kind', 'photo_count')->count(), 'the two counts that were answered');
+        $this->assertGreaterThan(0.5, (float) AiCall::where('kind', 'photo_clean')->firstOrFail()->cost_czk);
+        $this->assertSame(1, AiCall::where('kind', 'photo_check')->where('subject_type', 'generation_request')->where('subject_id', $req->id)->count());
+    }
+
+    public function test_several_subjects_are_asked_about_once_and_both_answers_reach_the_clean_picture(): void
+    {
+        $this->python();
+        // a woman in an armchair with a dog at her feet (order 643): the question, the pet alone preselected, nothing kept meanwhile
+        $this->counts = [['people' => 1, 'animals' => 1]];
+        $this->make(['subjects' => 'ask'])->assertStatus(409)->assertJsonPath('error', 'ask_subjects')
+            ->assertJsonPath('question.options', ['pet', 'all'])->assertJsonPath('question.default', 'pet')->assertJsonPath('question.people', 1)->assertJsonPath('question.animals', 1);
+        $this->assertSame(0, GenerationRequest::count());
+        $this->assertSame([], Storage::disk('local')->allFiles('photos'));
+        $this->assertSame(0, $this->calls['clean']);
+        // the photo check did not refuse the person or a second animal: the page asks instead
+        $this->assertStringContainsString('NOT a reason to refuse', $this->moderated[0]);
+        $this->assertStringNotContainsString('"several" when there is more than one animal', $this->moderated[0]);
+
+        // "Jen mazlíček": the animal alone, as the page always made it
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame(1, $this->calls['count'], 'the answer is not counted again');
+        $alone = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertArrayNotHasKey('subjects', $alone->description);
+        $this->assertStringContainsString('Show this one animal alone', $this->cleaned[0]);
+        $this->assertStringContainsString('Remove every person', $this->cleaned[0]);
+
+        // "Všichni na fotce": the person stands beside the pet (the figurine with its owner, the consent of a person)
+        $this->make(['subjects' => 'all', 'with_person' => '1', 'style' => 'cartoon'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $all = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('all', $all->description['subjects']);
+        $this->assertTrue($all->description['with_person']);
+        $this->assertSame('person', $all->description['consent_kind']);
+        $this->assertSame('realistic', $all->description['style']);
+        $words = $this->cleaned[1];
+        $this->assertStringContainsString('exactly the same people and animals', $words);
+        $this->assertStringContainsString('Show all of them together', $words);
+        foreach (['plain low block', 'complete that part plausibly', 'on a screen belong to the background', 'Plain pure white background', 'add nothing, do not beautify'] as $must) {
+            $this->assertStringContainsString($must, $words);
+        }
+        // nothing a person wears is named (GenerateModel::CLEAN_BUST_PROMPT: "the glasses" drew glasses)
+        $this->assertDoesNotMatchRegularExpression('/\b(glasses|hat|jacket|beard)\b/i', $words);
+        $this->assertSame('1', $this->getJson('/api/generate/'.$all->token)->json('generation.options.with_person'));
+
+        // two dogs and nobody else: the same question; a person and a dog on the figure page: the main figure or everybody
+        $this->assertSame(['options' => ['pet', 'all'], 'default' => 'pet', 'people' => 0, 'animals' => 2], PhotoPrep::question('pet', ['people' => 0, 'animals' => 2]));
+        $this->assertNull(PhotoPrep::question('pet', ['people' => 2, 'animals' => 0]), 'no animal: the photo check says so, not this question');
+        $this->counts = [['people' => 2, 'animals' => 0]];
+        $this->make(['subjects' => 'ask'], 'figure')->assertStatus(409)->assertJsonPath('question.options', ['main', 'all'])->assertJsonPath('question.default', 'main');
+        $this->make(['subjects' => 'all'], 'figure')->assertCreated();
+        $this->assertSame('all', GenerationRequest::latest('id')->firstOrFail()->description['subjects']);
+        $this->make(['subjects' => 'main'], 'figure')->assertCreated();
+        $this->assertStringContainsString('take the one that is the main subject', end($this->cleaned));
+        $this->make(['subjects' => 'everybody'])->assertStatus(422);
+        // a bust is one person by nature: never asked, never counted
+        $before = $this->calls['count'];
+        $this->make(['subjects' => 'ask'], 'bust')->assertCreated();
+        $this->assertSame($before, $this->calls['count']);
+        $this->assertArrayNotHasKey('prep', GenerationRequest::latest('id')->firstOrFail()->description);
+    }
+
+    public function test_a_clean_picture_that_fails_falls_back_to_what_was_done_before_and_says_so(): void
+    {
+        $this->python();
+        $this->cleanFails = true;
+        // with the generator's own cleaning switched on (production): that one is used, as before
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame('failed', $req->description['prep']['clean']);
+        $this->assertStringContainsString('503', $req->description['prep']['clean_error']);
+        $this->assertCount(1, FakeGenerator::$restyled);
+        $this->assertSame(GenerateModel::CLEAN_PROMPT, FakeGenerator::$restyled[0]);
+        $this->assertSame(1, $this->calls['clean'], 'asked once, not at every look of the job');
+        $this->assertNotNull($req->result_model_file_id);
+
+        // that one fails too (order 643, most likely): the photo as it is. The customer still gets the model
+        FakeGenerator::$imageFails = true;
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        FakeGenerator::$imageFails = false;
+        $raw = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('failed', $raw->description['prep']['clean']);
+        $this->assertSame('fake_image_failed', $raw->description['clean_failed']);
+        $this->assertCount(2, FakeGenerator::$restyled);
+        $this->assertNotNull($raw->result_model_file_id);
+        // the comparison still ran on the model (with the photo as the reference)
+        $this->assertSame('ok', $raw->description['prep']['check']);
+
+        // the choice "tripo" as the cleaner: the picture model is never asked, the photo goes to nobody new
+        $this->cleanFails = false;
+        config(['ai.clean_photo' => 'always', 'ai.photo_prep.cleaner' => 'tripo']);
+        $before = $this->calls['clean'];
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame($before, $this->calls['clean']);
+        $this->assertCount(3, FakeGenerator::$restyled);
+        $this->assertArrayNotHasKey('clean', GenerationRequest::latest('id')->firstOrFail()->description['prep']);
+    }
+
+    public function test_a_clean_picture_still_cut_off_at_an_edge_is_given_room_and_drawn_once_more(): void
+    {
+        $this->python();
+        $this->cut = [true, false];
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame(2, $this->calls['clean']);
+        $this->assertStringContainsString('cut off at its bottom edge', $this->cleaned[1]);
+        $this->assertSame('completed', $req->description['prep']['cut']);
+        // drawn again and cut again: the first picture stays, and nobody is asked a third time
+        $this->cut = [true, true];
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame(4, $this->calls['clean']);
+        $this->assertSame('still', GenerationRequest::latest('id')->firstOrFail()->description['prep']['cut']);
+        // a whole picture is drawn once
+        $this->make(['subjects' => 'pet'])->assertCreated();
+        $this->assertSame(5, $this->calls['clean']);
+        $this->assertArrayNotHasKey('cut', GenerationRequest::latest('id')->firstOrFail()->description['prep']);
+        $this->assertSame([], PhotoPrep::cutSides($this->cleanPicture()));
+    }
+
+    public function test_the_model_is_turned_so_that_the_side_of_the_picture_is_its_front(): void
+    {
+        $this->python();
+        $dir = sys_get_temp_dir().'/mp_prep_'.uniqid();
+        File::ensureDirectoryExists($dir);
+        // a person and a dog side by side; the "photo" was taken from behind them (the camera at +Y, 90 degrees)
+        MeshFixtures::personAndDogStl($dir.'/pair.stl');
+        $drawn = app(PythonTool::class)->runScript('front_tool.py', ['picture', $dir.'/pair.stl', $dir.'/behind.png', json_encode(['azimuth' => 90])]);
+        $this->assertTrue($drawn['ok'] ?? false, json_encode($drawn));
+
+        // the tool alone: no prior, the outline says where the camera stood; the four views are drawn
+        $found = app(PythonTool::class)->runScript('front_tool.py', ['front', $dir.'/pair.stl', $dir.'/behind.png', $dir.'/sheet.png', json_encode(['yup' => false, 'prior' => null])]);
+        $this->assertTrue($found['ok']);
+        $this->assertTrue($found['matched']);
+        $this->assertEqualsWithDelta(90.0, $found['azimuth'], 15.0);
+        $this->assertEqualsWithDelta(180.0, $found['turn_deg'], 15.0);
+        $this->assertFileExists($dir.'/sheet.png');
+        $this->assertSame(4 * 420, getimagesize($dir.'/sheet.png')[0]);
+        // a photo as it was sent (no plain background): nothing to match, the generator's usual front decides
+        $noise = imagecreatetruecolor(200, 200);
+        // stripes and bands of very different colours: no edge of it is one plain colour (random dots sometimes were)
+        for ($i = 0; $i < 20; $i++) {
+            imagefilledrectangle($noise, $i * 10, 0, $i * 10 + 9, 199, imagecolorallocate($noise, ($i * 97) % 256, ($i * 53 + 80) % 256, ($i * 151 + 30) % 256));
+        }
+        for ($i = 0; $i < 20; $i += 2) {
+            imagefilledrectangle($noise, 0, $i * 10, 199, $i * 10 + 9, imagecolorallocate($noise, ($i * 61 + 200) % 256, ($i * 131) % 256, ($i * 17 + 120) % 256));
+        }
+        imagepng($noise, $dir.'/noise.png');
+        $prior = app(PythonTool::class)->runScript('front_tool.py', ['front', $dir.'/pair.stl', $dir.'/noise.png', '-', json_encode(['yup' => false, 'prior' => 0])]);
+        $this->assertFalse($prior['matched']);
+        $this->assertEqualsWithDelta(270.0, $prior['turn_deg'], 0.01);
+
+        // the normaliser turns by any angle and says so; the matrix of the coloured preview carries the same turn
+        $n = app(ModelNormalizer::class);
+        $n->toPrintableStl($dir.'/pair.stl', $dir.'/turned.stl', 100, false, ['clean'], ['turn_deg' => 180.0]);
+        $this->assertEqualsWithDelta(180.0, $n->report['turned'], 0.01);
+        $this->assertLessThan(0, $n->report['to_out'][0], 'x is mirrored by a half turn');
+        $n->toPrintableStl($dir.'/pair.stl', $dir.'/kept.stl', 100, false, ['clean'], []);
+        $this->assertArrayNotHasKey('turned', $n->report);
+        $this->assertGreaterThan(0, $n->report['to_out'][0]);
+
+        // the whole way: the generator hands this model over, the clean picture shows it from behind
+        FakeGenerator::$stl = $dir.'/pair.stl';
+        $this->picture = $dir.'/behind.png';
+        $this->make(['subjects' => 'all', 'with_person' => '1', 'target_mm' => 100])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $req = GenerationRequest::latest('id')->firstOrFail();
+        $front = $req->description['prep']['front'];
+        $this->assertTrue($front['matched']);
+        $this->assertEqualsWithDelta(180.0, $front['turn_deg'], 15.0);
+        // the page turns the coloured preview by the same angle (in quarter turns), and the printable file is the turned one
+        $this->assertEqualsWithDelta($front['turn_deg'] / 90, $this->getJson('/api/generate/'.$req->token)->json('generation.preview_turns'), 0.001);
+        $this->assertNotNull($req->result_model_file_id);
+        File::deleteDirectory($dir);
+    }
+
+    public function test_a_model_that_matches_its_picture_is_offered_at_once(): void
+    {
+        $this->python();
+        $r = $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame('ok', $req->description['prep']['check']);
+        $this->assertArrayNotHasKey('retries', $req->description['prep']);
+        $this->assertSame(1, $this->calls['check']);
+        $this->assertSame(1, FakeGenerator::$models);
+        $this->assertNotNull($r->json('generation.file.uuid'));
+        $this->assertSame(0, Event::where('type', 'photo_rejected')->count());
+        // the personal pictures are gone when the run ends, the clean picture with them
+        $this->assertNull($req->image_path);
+        $this->assertSame([], Storage::disk('local')->allFiles('photos'));
+
+        // nobody to compare (the vision is down): the model is offered, as it was before the comparison existed
+        $this->checks = ['down'];
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame('unavailable', GenerationRequest::latest('id')->firstOrFail()->description['prep']['check']);
+    }
+
+    public function test_a_model_that_fails_once_is_made_once_more_and_then_offered(): void
+    {
+        $this->python();
+        $this->checks = [self::faulty('extra_parts'), self::fine()];
+        $r = $this->make(['subjects' => 'pet'])->assertCreated();
+        $req = GenerationRequest::firstOrFail();
+        // the first model is thrown away unseen: nothing to show, no file, the request still running
+        $this->assertSame('running', $req->status);
+        $this->assertNull($req->result_model_file_id);
+        $this->assertNull($req->external_id);
+        $this->assertSame(1, $req->description['prep']['retries']);
+        $this->assertSame('extra_parts', $req->description['prep']['first_fault']);
+        $this->assertNull($this->getJson('/api/generate/'.$req->token)->json('generation.preview_glb_url'));
+        $this->assertNull($this->getJson('/api/generate/'.$req->token)->json('generation.file'));
+        $this->assertSame(1, $this->calls['clean'], 'the same clean picture, not a new one');
+
+        $req = $this->again($req);
+        $this->assertSame('done', $req->status);
+        $this->assertSame('ok', $req->description['prep']['check']);
+        $this->assertSame('extra_parts', $req->description['prep']['first_fault']);
+        $this->assertSame(2, FakeGenerator::$models);
+        $this->assertSame(2, $this->calls['check']);
+        $this->assertSame(1, $this->calls['clean']);
+        $this->assertNotNull($this->getJson('/api/generate/'.$req->token)->json('generation.file.uuid'));
+        $this->assertSame(0, Event::where('type', 'photo_rejected')->count());
+    }
+
+    public function test_a_model_that_fails_twice_is_not_offered_and_the_customer_is_told_plainly(): void
+    {
+        $this->python();
+        $this->checks = [self::faulty('foreign_objects', 'boxes and cables on the back'), self::faulty('extra_parts'), self::fine()];
+        $this->make(['subjects' => 'pet'])->assertCreated();
+        $req = $this->again(GenerationRequest::firstOrFail());
+        $this->assertSame('failed', $req->status);
+        $this->assertSame(PhotoPrep::UNFIT, $req->error);
+        $this->assertNull($req->result_model_file_id);
+        $this->assertSame('extra_parts', $req->description['prep']['check']);
+        $this->assertSame('foreign_objects', $req->description['prep']['first_fault']);
+        // never a third model
+        $this->again($req);
+        $this->assertSame(2, FakeGenerator::$models);
+        $this->assertSame(2, $this->calls['check']);
+        // the page gets the reason, no file and no preview: nothing to order
+        $shown = $this->getJson('/api/generate/'.$req->token)->assertOk();
+        $shown->assertJsonPath('generation.status', 'failed')->assertJsonPath('generation.error', 'photo_unfit')->assertJsonPath('generation.file', null)->assertJsonPath('generation.preview_glb_url', null);
+        $this->assertSame(0, ModelFile::count());
+        // the photos are gone
+        $this->assertNull($req->refresh()->image_path);
+        $this->assertSame([], Storage::disk('local')->allFiles('photos'));
+        // a failed try gave the visitor nothing: the daily limit does not count it
+        $this->assertSame(0, GenerationRequest::usedToday('127.0.0.1', null, null));
+
+        // the owner sees it in the activity stream, beside the photos refused before a generation
+        $event = Event::where('type', 'photo_rejected')->firstOrFail();
+        $this->assertSame(['step' => 'check', 'code' => 'extra_parts', 'kind' => 'pet'], $event->meta);
+        $this->assertSame('generation_request', $event->subject_type);
+        $this->assertSame($req->id, $event->subject_id);
+        $line = collect(app(ActivityStream::class)->lines(24, null, true))->firstWhere('label', 'Fotka odmítnuta');
+        $this->assertNotNull($line);
+        $this->assertStringContainsString('objednat nejde', implode(' ', $line['detail']));
+        $this->assertStringContainsString('část těla navíc', implode(' ', $line['detail']));
+
+        // the words of the page, in the three languages, on both pages: plain, with what to do, no promise of a person's help
+        foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $lang => $prefix) {
+            app()->setLocale($lang);
+            foreach (['pet.unfit' => '/tools/pet-figurine', 'figure.unfit' => '/tools/figure'] as $key => $path) {
+                $this->assertNotSame($key, __($key), $lang);
+                $this->get($prefix.$path)->assertOk()->assertSee('"figure.unfit"', false);
+            }
+        }
+        app()->setLocale('cs');
+        $this->assertStringContainsString('Zkuste prosím jinou fotku', __('pet.unfit'));
+        $this->assertDoesNotMatchRegularExpression('/designér|grafik|ručně|náš tým/iu', __('pet.unfit').__('figure.unfit'));
+    }
+
+    public function test_with_the_switch_off_everything_is_as_it_was(): void
+    {
+        $this->python();
+        config(['ai.photo_prep.enabled' => false]);
+        // a page still in a browser's store sends "ask": ignored, no count, no question
+        $this->counts = [['people' => 1, 'animals' => 1]];
+        $this->make(['subjects' => 'ask'])->assertCreated()->assertJsonPath('generation.status', 'done')->assertJsonPath('generation.preview_turns', 0);
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame(['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 1], $this->calls);
+        $this->assertArrayNotHasKey('prep', $req->description);
+        $this->assertArrayNotHasKey('subjects', $req->description);
+        // the photo check of a pet as it was (several animals refused), the generator's own cleaning with its own words
+        $this->assertStringContainsString('"several" when there is more than one animal', $this->moderated[0]);
+        $this->assertSame([GenerateModel::CLEAN_PROMPT], FakeGenerator::$restyled);
+        $this->assertSame(1, FakeGenerator::$models);
+        $this->assertSame(0, AiCall::whereIn('kind', ['photo_count', 'photo_clean', 'photo_check'])->count());
+        // the pages carry neither the question nor its field
+        foreach (['/tools/pet-figurine', '/tools/figure'] as $path) {
+            $this->get($path)->assertOk()->assertDontSee('id="figure-subjects"', false)->assertDontSee('name="subjects"', false);
+        }
+        // and the figure page's request too
+        $this->make(['subjects' => 'all'], 'figure')->assertCreated();
+        $this->assertStringContainsString('WHOLE subject (a whole person from head to feet', end($this->moderated));
+        $this->assertSame([GenerateModel::CLEAN_PROMPT, GenerateModel::CLEAN_FIGURE_PROMPT], FakeGenerator::$restyled);
+        $this->assertSame(0, $this->calls['count'] + $this->calls['clean'] + $this->calls['check']);
+    }
+
+    public function test_the_pages_carry_the_question_in_three_languages(): void
+    {
+        foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $lang => $prefix) {
+            app()->setLocale($lang);
+            $pet = $this->get($prefix.'/tools/pet-figurine')->assertOk();
+            $pet->assertSee('id="figure-subjects"', false)->assertSee('name="subjects" value="ask"', false)->assertSee('name="figure_subjects" value="one" checked', false);
+            foreach (['pet.subjects.title', 'pet.subjects.lead', 'pet.subjects.one', 'pet.subjects.one_of', 'pet.subjects.one.hint', 'pet.subjects.all', 'pet.subjects.all.hint', 'figure.subjects.go', 'figure.subjects.cancel', 'pet.consent.owner'] as $key) {
+                $this->assertNotSame($key, __($key), $lang.' '.$key);
+                $pet->assertSee(__($key));
+            }
+            $figure = $this->get($prefix.'/tools/figure')->assertOk();
+            $figure->assertSee('id="figure-subjects"', false)->assertSee('name="subjects" value="ask"', false);
+            foreach (['figure.subjects.title', 'figure.subjects.one', 'figure.subjects.one.hint', 'figure.subjects.all', 'figure.subjects.all.hint'] as $key) {
+                $this->assertNotSame($key, __($key), $lang.' '.$key);
+                $figure->assertSee(__($key));
+            }
+            // the question stands outside the form: its radios are not the form's fields
+            $html = (string) $pet->getContent();
+            $this->assertGreaterThan(strpos($html, '</form>', strpos($html, 'id="figure-form"')), strpos($html, 'id="figure-subjects"'));
+        }
+        app()->setLocale('cs');
+        $this->assertSame('Jen mazlíček', __('pet.subjects.one'));
+        $this->assertSame('Všichni na fotce', __('pet.subjects.all'));
+    }
+
+    public function test_the_vision_can_be_the_provider_of_the_photo_check_instead(): void
+    {
+        config(['ai.photo_prep.vision' => 'anthropic']);
+        $asked = [];
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['api.anthropic.com/*' => function (Request $r) use (&$asked) {
+            $asked[] = $r->data();
+
+            return Http::response(['model' => 'claude-haiku-4-5', 'content' => [['type' => 'text', 'text' => 'Here: {"people": 1, "animals": 2}']], 'usage' => ['input_tokens' => 700, 'output_tokens' => 15]]);
+        }]);
+        $path = Storage::disk('local')->path('photos/x.png');
+        File::ensureDirectoryExists(dirname($path));
+        file_put_contents($path, $this->cleanPicture());
+        $this->assertSame(['people' => 1, 'animals' => 2], app(PhotoPrep::class)->subjects($path));
+        $this->assertCount(1, $asked);
+        $this->assertSame('image', $asked[0]['messages'][0]['content'][0]['type']);
+        $this->assertStringContainsString('"people": <integer>', $asked[0]['system']);
+        $this->assertSame(1, AiCall::where('kind', 'photo_count')->where('engine', 'claude-haiku-4-5')->count());
+    }
+}

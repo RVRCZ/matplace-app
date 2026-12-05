@@ -57,6 +57,8 @@ return [
             // prices; the 3.x lines are an ASSUMPTION copied from them (18 Oct 2026, the 2.5 models are closed to new accounts and
             // the API points at gemini-3.8-flash) – check them in the Google AI console and correct here. The picture models of
             // the card photos stay at a flat price per call.
+            // the picture model (the clean picture of a photo, docs/X.md §10): a drawn picture is 1 290 output tokens at 30 USD per million
+            'gemini-2.5-flash-image' => ['in' => 0.30, 'out' => 30.0],
             'gemini-2.5-flash-lite' => ['in' => 0.10, 'out' => 0.40],
             'gemini-2.5-flash' => ['in' => 0.30, 'out' => 2.50],
             'gemini-3.5-flash-lite' => ['in' => 0.10, 'out' => 0.40],
@@ -76,7 +78,33 @@ return [
         'api_key' => env('GEMINI_API_KEY', ''),
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'text_model' => env('GEMINI_TEXT_MODEL', 'gemini-3.8-flash'),
+        // the picture model of the trophy gallery's concepts (scripts/trophy_variants.py) and of the clean picture below
+        'image_model' => env('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image'),
+        // looks at pictures and answers in JSON (who is on the photo, does the model match): empty = text_model
+        'vision_model' => env('GEMINI_VISION_MODEL'),
         'timeout' => 90,
+    ],
+    /*
+     * The photo of a pet figurine or of a whole figure before and after the generator (App\Domain\Generation\PhotoPrep,
+     * docs/X.md §10; guest order 643, 4 Dec 2026: a living room became straps, a second head and boxes on the back of a
+     * statuette). One switch: AI_PHOTO_PREP=false and the config cache rebuilt brings back exactly what was made before.
+     *   1. the clean picture: the subject alone and whole on white, drawn of the photo before the model is made
+     *   2. the question "who is to be on the statuette" when the photo holds more than one
+     *   3. the finished model turned so that the side the photo shows is its front
+     *   4. the model compared with the picture: one more generation when it fails, no order when that fails too
+     */
+    'photo_prep' => [
+        'enabled' => (bool) env('AI_PHOTO_PREP', true),
+        // who draws the clean picture: gemini (Google, a second outside processor of the photo), or tripo (the image model
+        // of the generator itself, as before: the photo goes to nobody new)
+        'cleaner' => env('AI_PHOTO_PREP_CLEANER', 'gemini'),
+        // who counts the subjects and compares the model with the picture: gemini | anthropic (the provider of the photo check)
+        'vision' => env('AI_PHOTO_PREP_VISION', 'gemini'),
+        'anthropic_model' => env('AI_PHOTO_PREP_ANTHROPIC_MODEL'),   // empty = ai.anthropic.vision_model
+        // seconds one call may take; a clean picture that is late is given up and the photo goes on as before
+        'timeout' => (int) env('AI_PHOTO_PREP_TIMEOUT', 75),
+        // new generations after a model that failed the comparison: one, never more (each costs the credits of a model)
+        'retries' => 1,
     ],
     'daily_limits' => [
         'describe' => (int) env('AI_LIMIT_DESCRIBE', 20),   // photo identifications per visitor per day

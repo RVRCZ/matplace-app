@@ -40,6 +40,7 @@
         <env name="ENGINE_MAILBOX" value="fake"/>
         <env name="ENGINE_PHOTO" value="fake"/>
         <env name="AI_CLEAN_PHOTO" value="auto"/>
+        <env name="AI_PHOTO_PREP" value="false"/>
         <env name="AI_GLB_LIGHT" value="false"/>
         <env name="PACKETA_CARRIERS_FILE" value="storage/framework/testing/packeta_carriers.json"/>
         <env name="FARM_PAYMENT_GATEWAY" value="fake"/>
