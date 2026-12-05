@@ -237,3 +237,49 @@ to happen.
 
 Checked in a browser (Playwright, 390×844 touch and 1440×900, the make request held back; screenshots before/after in
 `C:\tmp\layout\round1`), `tests/Feature/ProgressAnimationTest.php` for the pieces the scripts hang on.
+
+## 16. Small pits in a figure: found, counted, closed (5 Dec 2026, `fix/lowpoly-pits`)
+
+The printed trophy F26-000240 (ready-made figure `bowling`, the faceted style) had a row of small square holes round the ball.
+They are in the model, and they do not come from the facets: the generator drilled finger holes into the ball of the ready-made
+figure (`resources/trophy/bowling.stl`: about ten, 2.5-3 mm at the mouth, 5-6 mm wide inside, 8-10 mm deep at 120 mm, joined
+inside the ball into four chambers). On the smooth figure they read as finger holes; the quadric collapse of the faceted style
+turns each round mouth into a ragged square or triangular notch, and the print reads as damaged. `bowling_4` and `bowling_5`
+have the same holes. The owner's decision: the ball comes out whole, with no finger holes.
+
+`engines/python/pit_tool.py` (`detect`, `fill`, `sample`):
+
+* **Detector.** The body as voxels (exact, 200 along the largest size), closed with a ball 4 % of the size wide; what the closing
+  adds is every place that ball does not reach. In it, a voxel is "in a hole" when the body stands in at least 90 % of the 42
+  directions round it. Each such core is measured: depth under the closed surface, the largest ball of air that fits, length,
+  its mouths and where they look, and `alone`, the share it has of the piece the closing added there. A **pit** is blind, at
+  least 2.2 % of the size deep, of some volume and a piece of its own (or a wide chamber closed in all round whose mouth opens
+  into the crease beside another part). A **dimple** is the same but small (the bolt holes of a dartboard, the holes of a
+  floorball): counted, never touched. Two mouths that look more than 120° apart are a hole through (a ring, a handle): never
+  touched. The deep end of a crease or of a gap between two parts (between legs, behind an arm, between three balls) is not a
+  hole. Every measure is a share of the figure's size, so the count is the same at 80 and at 200 mm.
+* **Closing.** A pit is filled and the surface round its mouth is carried across (a membrane, so a ball stays a ball); a chamber
+  that opens into a crease is filled straight out to the plane of its rim and never sideways, so the gap to the other part stays.
+  The plug is joined by an exact union; the result is taken only when it is closed, has the same bodies and grew by no more than
+  the plugs, otherwise the figure stays as it came (`pit_error`).
+* **Guard in the build.** `mesh_tool.normalize` with `pits: fill` (`close_pits`) runs it on the closed figure before the facets
+  are made and before the figure is kept beside the trophy, and once more on the faceted figure (the collapse must not leave a
+  pit). The report carries `pits`, `dimples`, `pits_filled`, `pits_left`, `pits_after_facets`, `pit_depth`, `pit_error`.
+  `TrophyMaker::build` asks for it for every figure but the customer's own model (a hole in that may be meant), keeps the
+  numbers in `tool_params` and logs a warning when `pits_left` > 0 or the closing failed. The kept figure is marked
+  `trophy.pits_checked`, so another base, name or a piece of a series does not look again. Cost: about 1-2 s of CPU for a figure
+  without pits, 5-8 s for the bowling ball.
+
+The ready-made STL files are not changed: the fix runs in the build, so nothing stored on the server needs rebuilding. Trophies
+and orders made before stay as they are; a new base for an old trophy runs the guard once on its kept figure.
+
+Measured on all 121 ready-made figures (24 sports) in both styles at the default size, figure 120 mm, faceted at 2 500
+triangles (`C:\tmp\lowpoly_pits\numbers_all_figures.txt`, renders beside it): pits before the guard only in `bowling` (4 in both
+styles), `bowling_4` (5 smooth, 6 faceted) and `bowling_5` (3 and 3); after it none in any figure in either style. `bowling_4`
+needed the second closing on the faceted figure (one pit left by the collapse; 2 972 triangles instead of 2 500). The other 118
+figures come out triangle for triangle as before. Dimples left alone: `darts` 11, `darts_5`, `medal`, `swimmer` 1 each.
+What is left to see on the smooth ball is a faint ring where each hole was (the plug's skin lies 0.07 mm under the surface), and
+at the two holes that look at the pin a low pad towards the pin. Not verified by a print.
+
+`tests/Feature/TrophyPitsTest.php` (real Python: the made figure with blind holes, a hole through, a dish and a touching ball;
+the bowling trophy in both styles; a figure without pits; the customer's own model).
