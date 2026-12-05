@@ -39,6 +39,7 @@ return [
             'li' => [
                 'Stripe, Inc. – platby kartou při dobití kreditu (stripe.com/privacy).',
                 'Anthropic, PBC – rozpoznání předmětu na fotce a kontrola nahraných fotek (anthropic.com/privacy).',
+                'Google (Gemini, ai.google.dev) – úprava fotky před stavbou modelu: postava nebo zvíře bez pozadí a dokreslení části, která je mimo záběr; jen když model z fotky vytváříte. Fotku posíláme jen k této úpravě.',
                 'Tripo (VAST, tripo3d.ai) a Meshy (meshy.ai) – generování 3D modelu z fotky nebo textu, jen když tuto funkci použijete. Fotku jim posíláme jen k vytvoření modelu a zpracovávají ji mimo EU.',
                 'Google LLC (YouTube) – časosběrná videa, jejichž zveřejnění jste neodmítli.',
                 'Google Ireland Ltd. (Google Analytics) a Meta Platforms Ireland Ltd. (Meta pixel) – měření návštěvnosti a reklamy, jen pokud jste to povolili v cookie liště.',

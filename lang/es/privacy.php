@@ -39,6 +39,7 @@ return [
             'li' => [
                 'Stripe, Inc. – pagos con tarjeta al recargar crédito (stripe.com/privacy).',
                 'Anthropic, PBC – reconocer el objeto de una foto y revisar las fotos subidas (anthropic.com/privacy).',
+                'Google (Gemini, ai.google.dev) – preparar la foto antes de construir el modelo: la persona o el animal sin el fondo y con la parte que queda fuera del encuadre dibujada; solo cuando crea un modelo a partir de una foto. Enviamos la foto solo para esto.',
                 'Tripo (VAST, tripo3d.ai) y Meshy (meshy.ai) – generar un modelo 3D a partir de una foto o un texto, solo si usa esta función. Les enviamos la foto solo para crear el modelo y la procesan fuera de la UE.',
                 'Google Ireland Ltd. (Google Analytics) y Meta Platforms Ireland Ltd. (píxel de Meta): medición de visitas y de publicidad, solo si usted lo permitió en la barra de cookies.',
                 'Packeta s.r.o.: nombre, dirección o punto de recogida, correo y teléfono para entregar un paquete.',

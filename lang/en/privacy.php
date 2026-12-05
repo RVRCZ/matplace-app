@@ -39,6 +39,7 @@ return [
             'li' => [
                 'Stripe, Inc. – card payments when you top up credit (stripe.com/privacy).',
                 'Anthropic, PBC – recognising the object in a photo and checking uploaded photos (anthropic.com/privacy).',
+                'Google (Gemini, ai.google.dev) – preparing the photo before the model is built: the person or the animal without the background, with a part outside the frame drawn in; only when you make a model from a photo. We send the photo only for this.',
                 'Tripo (VAST, tripo3d.ai) and Meshy (meshy.ai) – generating a 3D model from a photo or text, only when you use this feature. We send them the photo only to make the model, and they process it outside the EU.',
                 'Google LLC (YouTube) – time-lapse videos whose publishing you did not refuse.',
                 'Google Ireland Ltd. (Google Analytics) and Meta Platforms Ireland Ltd. (Meta pixel) – measuring visits and advertising, only if you allowed it in the cookie bar.',
