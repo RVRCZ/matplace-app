@@ -329,6 +329,7 @@ return [
             'Pequeñas marcas de soportes, capas visibles y desviaciones de décimas de milímetro son propias de la impresión 3D y no son defectos.',
             'Los archivos subidos se guardan de forma privada y solo se usan para tramitar su pedido.',
             'Grabamos cada impresión con la cámara de la impresora; el vídeo solo muestra la base de impresión y el objeto impreso; en un modelo hecho a partir de una foto muestra también la foto con la que se hizo (siempre en su propio vídeo, en un vídeo publicado solo con su consentimiento). Tras revisarlo nuestro equipo, podemos publicar el vídeo time-lapse en el canal de YouTube de Matplace si al pedir no desmarca la casilla de consentimiento de publicación. Puede rechazar la publicación, foto incluida, en cualquier momento más tarde en la página del pedido; entonces borramos el vídeo de YouTube. Las impresiones hechas a partir de fotos (bustos, figuras, litofanías, relieves) solo se publican si marca la casilla usted mismo.',
+            'Construimos los mapas de lugares de Chequia con los datos abiertos de la Oficina Checa de Topografía, Cartografía y Catastro (© ČÚZK, licencia CC BY 4.0). Puede usar y vender el modelo si cita la fuente de los datos.',
         ],
     ],
 

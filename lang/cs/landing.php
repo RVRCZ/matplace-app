@@ -226,15 +226,15 @@ return [
 
     'map' => [
         'order' => [
-            ['q' => 'Kolik stojí mapa u vás?', 'farm' => true, 'a' => 'Staré Město 500 m na desce 150 mm vyšlo na 240 Kč jednou barvou (85 g, bez dopravy, kalkulace z 18. 10. 2026). Barvy podkladu, silnic a budov vyberete při objednávce; cenu vidíte dřív, než cokoli objednáte.'],
-            ['q' => 'Jaký rozsah vybrat?', 'a' => 'Pro centrum nebo čtvrť 500 m, pro menší město 1 km, pro velké město 2 km; na desce 150 mm je u kilometru budova 20 m vysoká 3 mm. Větší území vyberte jako krajinu 2 až 20 km, kde je hlavní reliéf terénu a obce jsou nízké bloky.'],
+            ['q' => 'Kolik stojí mapa u vás?', 'farm' => true, 'a' => 'Cenu spočítá kalkulace z hmotnosti a doby tisku vašeho modelu a vidíte ji dřív, než cokoli objednáte. U mapy z dílů má cenu každý díl a součet všech je hned pod návrhem. Barvy vyberete při objednávce.'],
+            ['q' => 'Jaký rozsah vybrat?', 'a' => 'Pro dům se sousedy a ulicí přesný model místa 250 m (jen v Česku), pro celou obec mapu z dílů. Pro centrum nebo čtvrť město 500 m, pro menší město 1 km, pro velké 2 km; na desce 150 mm je u kilometru budova 20 m vysoká 3 mm. Větší území vyberte jako krajinu 2 až 20 km, kde je hlavní reliéf terénu.'],
             ['q' => 'Jak mapu tisknout doma?', 'a' => 'Naplocho, bez podpěr, vrstva 0,2 mm. Projekt 3MF pro OrcaSlicer a PrusaSlicer má v sobě dvě výměny filamentu (silnice, budovy); tiskárna se zastaví, vyměníte cívku a tisk pokračuje. STL je jedno těleso pro tisk jednou barvou.'],
             ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Mapa 150 mm se tiskne asi 3 h 42 min. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů (na výdejní místo :cz_point).'],
             ['q' => 'Moje obec nemá v mapě výšky budov. Co s tím?', 'a' => 'Budovy bez údaje dostanou výšku, kterou zadáte, třeba 8 m pro rodinné domy. Náhled oblasti ukáže, které budovy a ulice v OpenStreetMap jsou; co chybí, může kdokoli do OpenStreetMap doplnit a mapa to po aktualizaci dat převezme.'],
             ['q' => 'Co bude na rámu?', 'a' => 'Vyvýšený název, který zadáte: jméno města, ulice nebo věnování. Rám jde i vypnout, deska pak končí hranou mapy.'],
         ],
         'who' => [
-            ['t' => 'Dárek z rodného města', 'text' => 'Centrum, kde někdo vyrostl nebo kde byla svatba: 500 m na desce 150 mm se jménem na rámu, ve třech barvách.'],
+            ['t' => 'Váš dům, ulice nebo celá obec', 'text' => 'Přesný model místa podle měření: dům po domu se střechami a stromy, 250 m na desce 180 mm, nebo celá obec složená z dílů. Dárek, který nikdo jiný nemá.'],
             ['t' => 'Čtvrť, kampus, areál', 'text' => 'Pro architekty, školy a správce areálů: budovy se skutečnými výškami a ulice podle druhu, do minuty bez kreslení.'],
             ['t' => 'Krajina na výlet', 'text' => 'Kopec, přehrada nebo údolí jako reliéf s převýšením, se silnicemi a vodou na povrchu; 2 až 20 km na jedné desce.'],
         ],

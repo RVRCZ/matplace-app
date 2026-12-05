@@ -133,7 +133,7 @@ return [
     'filament_art.title' => 'Obraz z filamentu',
     'filament_art.hint' => 'Obrázek nebo fotka v barvách filamentů jako obraz na zeď: vrstvené desky v rámu, nebo jeden tisk s barvami nad sebou.',
     'filament_art.action' => 'Navrhnout obraz',
-    'map.title' => '3D mapa města nebo krajiny',
+    'map.title' => '3D mapa místa, města nebo krajiny',
     'map.hint' => 'Zadejte místo a dostanete mapu k tisku: budovy, ulice a voda z OpenStreetMap, nebo reliéf krajiny z výškových dat. Tři barvy nad sebou, název na rámu.',
     'map.action' => 'Vytvořit 3D mapu',
     'pet.title' => 'Soška mazlíčka z fotky',
