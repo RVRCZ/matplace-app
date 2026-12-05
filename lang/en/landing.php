@@ -225,15 +225,15 @@ return [
 
     'map' => [
         'order' => [
-            ['q' => 'How much does a map cost from you?', 'farm' => true, 'a' => 'The Old Town of Prague, 500 m on a 150 mm plate, came to 240 CZK in one colour (85 g, without delivery, calculation of 18 October 2026). You pick the colours of the base, the roads and the buildings at the order; you see the price before you order anything.'],
-            ['q' => 'Which extent should I choose?', 'a' => 'For a centre or a district 500 m, for a small town 1 km, for a big city 2 km; on a 150 mm plate of a kilometre a 20 m building is 3 mm high. Choose a larger area as a landscape of 2 to 20 km, where the terrain relief is the main thing and towns are low blocks.'],
+            ['q' => 'What does a map cost from you?', 'farm' => true, 'a' => 'The calculation gives the price from the weight and the print time of your model, and you see it before you order anything. In a map of tiles every tile has its price and the sum of all is right under the design. You choose the colours with the order.'],
+            ['q' => 'Which extent should I choose?', 'a' => 'For a house with its neighbours and street the exact model of a place, 250 m (Czechia only); for a whole village a map of tiles. For a centre or a district a city of 500 m, for a smaller town 1 km, for a large city 2 km; on a 150 mm plate a 20 m building is 3 mm high at one kilometre. Choose a larger area as a landscape of 2 to 20 km, where the relief is the main thing.'],
             ['q' => 'How do I print the map at home?', 'a' => 'Flat, without supports, 0.2 mm layers. The 3MF project for OrcaSlicer and PrusaSlicer carries two filament changes (roads, buildings); the printer pauses, you swap the spool and the print goes on. The STL is one body for a single-colour print.'],
             ['q' => 'How long do printing and delivery take?', 'farm' => true, 'a' => 'A 150 mm map prints in about 3 h 42 min. We dispatch on the day the print ends, on working days, and Packeta usually delivers within 1 to 2 working days in the Czech Republic (to a pickup point :cz_point).'],
             ['q' => 'My town has no building heights in the map. What then?', 'a' => 'Buildings without data get the height you enter, 8 m for family houses say. The preview of the area shows which buildings and streets OpenStreetMap has; anyone can add what is missing to OpenStreetMap, and the map takes it over once the data is refreshed.'],
             ['q' => 'What goes on the frame?', 'a' => 'A raised name you enter: the name of the city, a street or a dedication. The frame can also be switched off, and the plate then ends at the edge of the map.'],
         ],
         'who' => [
-            ['t' => 'A gift of a home town', 'text' => 'The centre where someone grew up or where the wedding was: 500 m on a 150 mm plate with the name on the frame, in three colours.'],
+            ['t' => 'Your house, street or whole village', 'text' => 'The exact model of a place from survey data: house by house with roofs and trees, 250 m on a 180 mm plate, or a whole village put together from tiles. A gift nobody else has.'],
             ['t' => 'A district, a campus, a site', 'text' => 'For architects, schools and site managers: buildings with real heights and streets by kind, within a minute and without drawing.'],
             ['t' => 'A landscape for a trip', 'text' => 'A hill, a dam or a valley as a relief with exaggeration, with roads and water on the surface; 2 to 20 km on one plate.'],
         ],

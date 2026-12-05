@@ -329,6 +329,7 @@ return [
             'Small support marks, visible layers and deviations of tenths of a millimetre belong to 3D printing and are not defects.',
             'Uploaded files are stored privately and used only to fulfil your order.',
             'Every print is filmed by the camera in the printer; the video shows only the print bed and the printed object; for a model made from a photo it also shows the photo the model was made from (always in your own video, in a published video only with your consent). After our team has checked it, we may publish the time-lapse on the Matplace YouTube channel unless you untick the publishing consent box when ordering. You can refuse publishing, photo included, at any time later on the order page; the video is then deleted from YouTube. Prints made from photos (busts, figures, lithophanes, reliefs) are published only if you tick the box yourself.',
+            'We build the maps of places in Czechia from the open data of the Czech Office for Surveying, Mapping and Cadastre (© ČÚZK, licence CC BY 4.0). You may use and sell the model if you credit the source of the data.',
         ],
     ],
 

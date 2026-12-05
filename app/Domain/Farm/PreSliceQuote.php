@@ -4,6 +4,8 @@ namespace App\Domain\Farm;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Calculation\RoughEstimator;
+use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ModelEditor;
 use App\Engines\DTO\Dimensions;
 use App\Models\Calculation;
@@ -36,7 +38,9 @@ final class PreSliceQuote
         $area = $file?->area_mm2 !== null ? (float) $file->area_mm2 : null;
         $quality = (string) ($order->quality ?: 'standard');
         $infill = (int) (PrintSettings::of($order)['infill'] ?? ((array) $this->settings->get('strengths'))[(string) $order->strength]['infill'] ?? 15);
-        $s = $this->supports($order);
+        // a map from measurements has no overhangs: no share of supports, whatever the order says
+        $map = MapBuilder::isMeasured($file);
+        $s = $map ? 0.0 : $this->supports($order);
 
         $rough = $this->rough->estimate($volume, $area, (string) $material->code, $quality, $infill, false, $scale);
         // the farm's own density of the kind (a silk, a PETG) where the calculator's catalogue knows another
@@ -50,14 +54,16 @@ final class PreSliceQuote
         // the surface of one piece in cm²; a file without a measured one: a cube of its volume
         $areaCm2 = $area !== null ? $area * $scale ** 2 / 100 : 6 * (($volume * $scale ** 3) ** (2 / 3)) / 100;
         $family = self::family($printer);
-        $minutes = self::minutes($grams, $height, $areaCm2, $s, $family, $quality);
+        // a map of a place is timed by its own rule (mapMinutes): its grams and the length of the outlines of its layers
+        $mapTime = $map ? self::mapMinutes($grams, (array) ($file->tool_params['notes']['print'] ?? []), max((float) ($file->bbox['x'] ?? 0), (float) ($file->bbox['y'] ?? 0)) * $scale, $height, $areaCm2, $family, $quality, $scale) : null;
+        $minutes = $mapTime ? $mapTime['minutes'] : self::minutes($grams, $height, $areaCm2, $s, $family, $quality);
         $copies = max(1, (int) $order->copies);
 
         return [
             'minutes' => max(1, (int) round($minutes * $copies)),
             'grams' => round($grams * $copies, 1),
             'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
-                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code],
+                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code] + ($mapTime ? array_diff_key($mapTime, ['minutes' => 1]) : []),
         ];
     }
 
@@ -71,6 +77,12 @@ final class PreSliceQuote
      */
     public function estimateParts(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
     {
+        if (MapVillage::isCompositionFile($order->modelFile)) {
+            $rows = $this->tileRows($order->modelFile, $printer, $material, (string) ($order->quality ?: 'standard'), (int) (PrintSettings::of($order)['infill'] ?? $this->settings->infillFor((string) ($order->strength ?: MapBuilder::PRINT['strength']))));
+
+            return ['minutes' => max(1, (int) array_sum(array_column($rows, 'minutes'))), 'grams' => round((float) array_sum(array_column($rows, 'grams')), 1),
+                'inputs' => ['parts' => $rows, 'family' => self::family($printer), 'quality' => (string) ($order->quality ?: 'standard'), 'printer' => $printer->key, 'material' => $material->code, 'map' => 'tiles']];
+        }
         $rows = $this->partRows($order->modelFile, $printer, $material, (string) ($order->quality ?: 'standard'), (string) $order->supports ?: 'auto');
         $minutes = array_sum(array_column($rows, 'minutes'));
         $grams = array_sum(array_column($rows, 'grams'));
@@ -93,6 +105,9 @@ final class PreSliceQuote
         if (! $file) {
             return [];
         }
+        if (MapVillage::isCompositionFile($file)) {
+            return $this->tileRows($file, $printer, $material, $quality, $this->settings->infillFor(MapBuilder::PRINT['strength']));
+        }
         $pieces = collect((array) ($file->tool_params['pieces'] ?? []))->keyBy('name');
         $boxes = (array) ($file->tool_params['parts_bbox'] ?? []);
         $density = (float) $material->density > 0 ? (float) $material->density : $this->catalog->density((string) $material->code);
@@ -112,6 +127,74 @@ final class PreSliceQuote
         }
 
         return $rows;
+    }
+
+    /**
+     * The tiles of a map composed of tiles (MapVillage, docs/W.md section 12), each estimated as the single map it is: grams
+     * from the calculator's rough estimate (a tile is a plate with walls, not a solid block: the giant statue's volume ×
+     * density would double it), minutes from the fitted formula without supports, times the map factor.
+     *
+     * @return list<array{part: string, minutes: int, grams: float, dims: array{x: float, y: float, z: float}}>
+     */
+    public function tileRows(ModelFile $file, FarmPrinter $printer, FarmMaterial $material, string $quality, int $infill): array
+    {
+        $pieces = collect((array) ($file->tool_params['pieces'] ?? []))->keyBy('name');
+        $boxes = (array) ($file->tool_params['parts_bbox'] ?? []);
+        $density = (float) $material->density > 0 ? (float) $material->density / $this->catalog->density((string) $material->code) : 1.0;
+        $family = self::family($printer);
+        $rows = [];
+        foreach (ModelEditor::partsOf($file) as $part) {
+            $piece = (array) ($pieces[$part] ?? []);
+            $box = (array) ($boxes[$part] ?? []);
+            $volume = (float) ($piece['volume_mm3'] ?? 0);
+            $area = isset($piece['area_mm2']) ? (float) $piece['area_mm2'] : null;
+            $grams = max(0.1, (float) $this->rough->estimate($volume, $area, (string) $material->code, $quality, $infill, false, 1.0)['grams'] * $density);
+            $dims = ['x' => (float) ($box[0] ?? 0), 'y' => (float) ($box[1] ?? 0), 'z' => (float) ($box[2] ?? 0)];
+            $areaCm2 = $area !== null ? $area / 100 : 6 * ($volume ** (2 / 3)) / 100;
+            $time = self::mapMinutes($grams, (array) ($piece['print'] ?? []), max($dims['x'], $dims['y']), $dims['z'], $areaCm2, $family, $quality);
+            $rows[] = ['part' => $part, 'minutes' => max(1, (int) ceil($time['minutes'])), 'grams' => round($grams, 1), 'dims' => $dims];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Minutes of a map of a place from measurements (docs/W.md section 13). Such a map is a plate with hundreds of small
+     * walls: its time is the plastic it takes plus the outlines the nozzle draws in every layer. The builder counts the
+     * length of those outlines over all layers (`notes.print.wall_m`, metres), and
+     *
+     *     minutes = (per_gram · grams + per_wall_m · wall_m) · family · quality · margin      (config farm.quote.map)
+     *
+     * hit 18 slices of 11 places and two tiles of a village on 180 and 250 mm plates within −7 … +7 % before the margin (the flat × 1.5 of the
+     * figures' formula was 14 to 41 % low). A map built before the builder counted its outlines has no `wall_m`: the
+     * figures' formula without its family term, times `map_minutes_factor` + `per_plate_mm` for every millimetre of
+     * plate over 100 (1.82 at 180 mm, 2.10 at 250 mm), times the map's own family term.
+     *
+     * @param  array<string, mixed>  $print  notes.print of the map (or of the tile)
+     * @return array{minutes: float, map: string, map_factor?: float, wall_m?: float}
+     */
+    public static function mapMinutes(float $grams, array $print, float $plateMm, float $heightMm, float $areaCm2, ?string $family, string $quality, float $scale = 1.0): array
+    {
+        $c = (array) config('farm.quote.map');
+        $machine = (float) ($c['family'][$family] ?? 1.0);
+        $wall = (float) ($print['wall_m'] ?? 0) * $scale ** 2;   // a larger map has longer outlines and more layers
+        if ($wall > 0) {
+            $minutes = ((float) ($c['per_gram'] ?? 1.23) * $grams + (float) ($c['per_wall_m'] ?? 1.22) * $wall) * $machine * (float) ($c['quality'][$quality] ?? 1.0) * max(1.0, (float) ($c['margin'] ?? 1.0));
+
+            return ['minutes' => $minutes, 'map' => 'walls', 'wall_m' => round($wall, 1)];
+        }
+        $factor = self::mapFactor($plateMm);
+
+        return ['minutes' => self::minutes($grams, $heightMm, $areaCm2, 0.0, null, $quality) * $factor * $machine, 'map' => 'factor', 'map_factor' => $factor];
+    }
+
+    /**
+     * How many times longer a map from measurements prints than the figures' formula says, when the map does not carry
+     * the length of its outlines: config farm.quote.map_minutes_factor, more on a larger plate, never under 1.
+     */
+    public static function mapFactor(float $plateMm = 0.0): float
+    {
+        return max(1.0, (float) config('farm.quote.map_minutes_factor', 1.5) + (float) config('farm.quote.map.per_plate_mm', 0.004) * max(0.0, $plateMm - 100));
     }
 
     /**

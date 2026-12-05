@@ -8,6 +8,8 @@ use App\Domain\Files\PaintedColors;
 use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\GiantStatue;
+use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
 use App\Engines\DTO\Dimensions;
@@ -58,8 +60,13 @@ final class OrderService
     public function create(?User $user, ModelFile $file, string $quality = 'standard', string $strength = 'standard', ?string $unit = null, int $copies = 1, float $scale = 1.0, ?int $colorId = null, string $supports = 'auto', ?int $secondColorId = null, ?DesignerModel $card = null, ?CatalogModel $inspiration = null, ?array $changeColorIds = null, ?array $partColorIds = null, ?string $materialCode = null, ?Calculation $calculation = null, ?AnonymousSession $session = null, array $carry = [], bool $sliceNow = false, ?FarmOrder $replace = null): FarmOrder
     {
         $scale = max(0.25, min((float) config('pricing.max_scale', 4), $scale));
-        // a giant statue (the file of the cut of /tools/giant) is one statue: no copies, no resizing, the pieces are its parts
-        $giant = GiantStatue::isGiantFile($file);
+        // a giant statue (the file of the cut of /tools/giant) is one statue: no copies, no resizing, the pieces are its parts;
+        // a map composed of tiles (MapVillage) is ordered the same way: one order, its tiles the parts
+        $giant = self::inPieces($file);
+        // a map of a place from measurements prints with 10 % infill and no supports (docs/W.md section 12)
+        if (MapBuilder::isMeasured($file)) {
+            ['strength' => $strength, 'supports' => $supports] = MapBuilder::PRINT;
+        }
         if ($giant && ($copies > 1 || abs($scale - 1.0) > 0.0001)) {
             throw new FarmRefusal('giant_one');
         }
@@ -190,6 +197,15 @@ final class OrderService
         return $this->applyQuote($order);
     }
 
+    /**
+     * A file ordered as ONE order whose parts are printed as orders of their own (GiantPrints: parts = child orders): the cut
+     * of a giant statue, and a map composed of tiles.
+     */
+    public static function inPieces(?ModelFile $file): bool
+    {
+        return GiantStatue::isGiantFile($file) || MapVillage::isCompositionFile($file);
+    }
+
     /** No order is sliced before its customer asks for the price (config farm.slice_on_demand, docs/AN.md §26). */
     public static function sliceOnDemand(): bool
     {
@@ -248,7 +264,8 @@ final class OrderService
         if (! $largest) {
             return null;
         }
-        $giant = GiantStatue::isGiantFile($file);
+        $giant = self::inPieces($file);
+        $mapPrint = MapBuilder::isMeasured($file) ? MapBuilder::PRINT : ['strength' => 'standard', 'supports' => 'auto'];
         $raw = $giant ? ($file->largestPartDims() ?? (is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null)) : (is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null);
         $unit = null;
         if ($raw && ! $giant) {
@@ -270,7 +287,7 @@ final class OrderService
         $order = (new FarmOrder)->forceFill([
             'user_id' => $user?->id, 'anonymous_session_id' => $user ? null : $session?->id, 'model_file_id' => $file->id,
             'status' => FarmOrder::STATUS_AWAITING_CHOICES, 'kind' => FarmOrder::KIND_PRINT, 'giant' => $giant,
-            'quality' => $quality, 'strength' => $this->knownStrength('standard'), 'supports' => 'auto',
+            'quality' => $quality, 'strength' => $this->knownStrength($mapPrint['strength']), 'supports' => $mapPrint['supports'],
             'copies' => max(1, min(PlateLayout::MAX_COPIES, $copies)), 'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0, 'scale' => 1.0,
             'farm_material_id' => $material->id, 'farm_printer_id' => $printer->id, 'delivery' => Shipping::PICKUP, 'currency' => Money::CZK,
         ]);
@@ -339,6 +356,14 @@ final class OrderService
                 throw new FarmRefusal('giant_one');
             }
             $byParts = null;
+        }
+        // a map from measurements prints one way (MapBuilder::PRINT, docs/W.md section 12): whatever the page sends, its strength
+        // and supports stay, and no infill of the advanced numbers gets past them
+        if (MapBuilder::isMeasured($order->modelFile)) {
+            ['strength' => $strength, 'supports' => $supports] = MapBuilder::PRINT;
+            if ($settings !== null) {
+                unset($settings['infill']);
+            }
         }
         // priced before the slice (docs/AN.md §27): the choices are only kept and priced again, nothing is sliced, so
         // neither the closed farm nor the daily limit has a say here (the payment asks the farm)
@@ -653,6 +678,10 @@ final class OrderService
     {
         $kind = (string) $file?->origin_ref;
         $n = preg_match('/_([0-9]{1,2})$/', $part, $m) ? $m[1] : null;
+        if (MapVillage::isCompositionFile($file)) {
+            // a tile of a map: its place in the grid, the mark sunk under it ("Díl B3")
+            return __('map.tiles.part', ['l' => MapVillage::labelOf($file, $part)]);
+        }
         if ($file && $file->origin !== 'tool' && in_array($part, PaintedColors::partNames($file), true)) {
             // a generated bust or pet painted by its parts (ModelPainter::auto): its colour says which part it is
             $palette = ! empty($file->tool_params['paint']['auto']) ? array_map('strtolower', (array) ($file->tool_params['paint']['palette'] ?? [])) : [];
@@ -1095,7 +1124,8 @@ final class OrderService
         $czk = (float) ($breakdown['czk']['print_total'] ?? $breakdown['print_total']);
         $total = (float) $breakdown['total'];
         $deposit = null;
-        if ($from > 0 && $czk >= $from && $share > 0 && $share < 1) {
+        // a map of tiles is paid whole: the deposit is the giant statue's alone
+        if ($from > 0 && $czk >= $from && $share > 0 && $share < 1 && ! MapVillage::isCompositionFile($order->modelFile)) {
             $amount = min($total, (float) ceil($total * $share - 1e-9));
             $deposit = ['share' => $share, 'amount' => $amount, 'rest' => round($total - $amount, 2), 'rest_paid_at' => $order->price['giant']['deposit']['rest_paid_at'] ?? null];
         }

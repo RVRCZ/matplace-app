@@ -2,6 +2,7 @@
 
 namespace App\Domain\Farm;
 
+use App\Domain\Tools\MapVillage;
 use App\Models\FarmOrder;
 use App\Models\ModelFile;
 
@@ -107,6 +108,7 @@ final class GiantMap
     /** A plan can be made: the file was cut and says where its parts belong. */
     public static function has(FarmOrder $order): bool
     {
-        return $order->isGiant() && self::pieces($order->modelFile) !== [];
+        // a map of tiles has its grid, but no assembly plan of a statue (pins, glue, sand)
+        return $order->isGiant() && ! MapVillage::isCompositionFile($order->modelFile) && self::pieces($order->modelFile) !== [];
     }
 }

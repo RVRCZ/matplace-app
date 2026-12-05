@@ -133,7 +133,7 @@ return [
     'filament_art.title' => 'Filament art',
     'filament_art.hint' => 'A picture or a photo in filament colours as a picture for the wall: layered plates in a frame, or one print with the colours one above another.',
     'filament_art.action' => 'Design a picture',
-    'map.title' => '3D map of a city or a landscape',
+    'map.title' => '3D map of a place, a city or a landscape',
     'map.hint' => 'Name a place and get a map to print: the buildings, streets and water of OpenStreetMap, or the relief of a landscape from height data. Three colours one above the other, the name on the frame.',
     'map.action' => 'Make a 3D map',
     'pet.title' => 'Pet figurine from a photo',

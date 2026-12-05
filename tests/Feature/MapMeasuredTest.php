@@ -1,0 +1,649 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Farm\ModelValidator;
+use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapCuzk;
+use App\Domain\Tools\MapData;
+use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapMonuments;
+use App\Domain\Tools\MapProvider;
+use App\Domain\Tools\MapProviders;
+use App\Engines\DTO\Dimensions;
+use App\Engines\Farm\PythonPrintPreparer;
+use App\Engines\Repair\PythonTool;
+use App\Models\ModelFile;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+/**
+ * A faithful model of a place from the Czech survey's measurements (/tools/map, type "place", docs/W.md section 10):
+ * the survey's services are answered from tests/fixtures/maps/cuzk (a real window of 150 m in Útušice, fetched once:
+ * heights, the aerial photograph, the outlines), Overpass and Wikidata from texts written here. Nothing touches the
+ * network, no generator is called: a monument's model is made by a maker of the test.
+ */
+class MapMeasuredTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** the centre of the fixture's window */
+    private const PLACE = ['lat' => 49.677701, 'lon' => 13.391149, 'type' => 'place', 'side' => '150', 'plate' => '180', 'ground' => '1.5'];
+
+    /** a house of the fixture (its cadastre outline's middle): the "church" a monument is laid on */
+    private const HOUSE = [49.677782, 13.391476];
+
+    private int $made = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('models');
+        MapData::$root = storage_path('framework/testing/maps-measured');
+        File::deleteDirectory(MapData::$root);
+        Http::preventStrayRequests();
+        $this->made = 0;
+        // the maker of the tests: a plain block with a tower, standing on z = 0 (what mesh_tool.py normalize would hand over)
+        MapMonuments::$makeUsing = function (array $landmark, string $dir): ?string {
+            $this->made++;
+            File::put($dir.'/made.stl', self::block());
+
+            return $dir.'/made.stl';
+        };
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(MapData::root());
+        MapData::$root = null;
+        MapMonuments::$makeUsing = null;
+        parent::tearDown();
+    }
+
+    private function needsPython(): void
+    {
+        if (! app(MapBuilder::class)->available()) {
+            $this->markTestSkipped('The model generator needs Python with manifold3d.');
+        }
+    }
+
+    private static function fixture(string $name): string
+    {
+        $path = base_path('tests/fixtures/maps/cuzk/'.$name);
+
+        return is_file($path) ? (string) file_get_contents($path) : (string) gzdecode((string) file_get_contents($path.'.gz'));
+    }
+
+    /**
+     * The services as the fixtures answer them. `$cuzk` false: the survey is down. `$landmarks`: the Overpass answer
+     * to the question for landmarks (null = none in the window).
+     */
+    private function fakeServices(bool $cuzk = true, ?array $landmarks = null, ?string $city = null, array $photos = ['Kostel.jpg' => 'CC BY 4.0'], ?array $land = null, array $files = []): void
+    {
+        $down = Http::response('<html>503</html>', 503);
+        $layer = fn (string $name) => $cuzk ? Http::response(self::fixture($name.'.json'), 200, ['Content-Type' => 'application/geo+json']) : $down;
+        Http::fake([
+            'ags.cuzk.cz/arcgis2/rest/services/dmp/*' => $cuzk ? Http::response($files['dmp.tif'] ?? self::fixture('dmp.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
+            'ags.cuzk.cz/arcgis2/rest/services/dmr5g/*' => $cuzk ? Http::response($files['dmr.tif'] ?? self::fixture('dmr.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
+            'ags.cuzk.cz/arcgis1/*' => $cuzk ? Http::response($files['orto.jpg'] ?? self::fixture('orto.jpg'), 200, ['Content-Type' => 'image/jpeg']) : $down,
+            'ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/1/*' => Http::response((string) json_encode(['features' => [
+                ['geometry' => ['type' => 'Point', 'coordinates' => [13.391476, 49.677782]], 'properties' => ['adresa' => 'č.ev. 42, 33209 Útušice', 'cislodomovni' => 42, 'psc' => 33209]],
+            ]]), 200),
+            'ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/3/*' => $layer('ruian'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/99/*' => $layer('buildings'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/105/*' => $layer('sheds'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/79/*' => $layer('road_79'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/80/*' => $layer('road_80'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/84/*' => $layer('road_84'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/83/*' => $layer('road_83'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/93/*' => $layer('streams'),
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/132/*' => $layer('water'),
+            // what the ground is used for (round 3): arable land as `$land` gives it, nothing else is drawn
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/138/*' => $cuzk ? Http::response((string) json_encode(['type' => 'FeatureCollection', 'features' => $land ?? []]), 200) : $down,
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/*' => $cuzk ? Http::response('{"type":"FeatureCollection","features":[]}', 200) : $down,
+            'nominatim.openstreetmap.org/*' => Http::response('[]', 200, ['Content-Type' => 'application/json']),
+            // Overpass: the question for landmarks (it asks for "wikidata"), else the city of the old method
+            'overpass-api.de/*' => fn ($request) => str_contains((string) $request['data'], '"wikidata"')
+                ? Http::response((string) json_encode(['elements' => $landmarks ?? []]), 200)
+                : Http::response($city ?? (string) file_get_contents(MapBuilder::fixture('mesto')), 200, ['Content-Type' => 'application/json']),
+            'overpass.kumi.systems/*' => $down,
+            'overpass.openstreetmap.fr/*' => $down,
+            // Wikidata: the item's photographs; Wikimedia Commons: whose each is and under which licence (`$photos`: file => licence)
+            'www.wikidata.org/*' => Http::response((string) json_encode(['entities' => ['Q4242' => ['claims' => ['P18' => array_map(fn (string $f) => ['mainsnak' => ['datavalue' => ['value' => $f]]], array_keys($photos))],
+                'sitelinks' => ['cswiki' => [], 'enwiki' => []]]]]), 200),
+            'commons.wikimedia.org/w/api.php*' => Http::response((string) json_encode(['query' => ['pages' => array_map(fn (string $f, string $licence) => ['title' => 'File:'.$f, 'imageinfo' => [[
+                'descriptionurl' => 'https://commons.wikimedia.org/wiki/File:'.$f,
+                'extmetadata' => ['Artist' => ['value' => '<a href="//commons.wikimedia.org/wiki/User:Fotograf">Jan Fotograf</a>'], 'LicenseShortName' => ['value' => $licence], 'LicenseUrl' => ['value' => 'https://creativecommons.org/licenses/']],
+            ]]], array_keys($photos), array_values($photos))]]), 200),
+        ]);
+    }
+
+    /** The church of the tests as OpenStreetMap would give it: a building with a Wikidata item on the fixture's house. */
+    private static function church(): array
+    {
+        [$lat, $lon] = self::HOUSE;
+
+        return [['type' => 'way', 'id' => 1, 'bounds' => ['minlat' => $lat - 0.0001, 'minlon' => $lon - 0.00012, 'maxlat' => $lat + 0.0001, 'maxlon' => $lon + 0.00012],
+            'tags' => ['building' => 'church', 'amenity' => 'place_of_worship', 'name' => 'kostel svaté Zkoušky', 'wikidata' => 'Q4242']]];
+    }
+
+    /** A closed block 20 × 10 × 8 mm with a tower 5 × 5 × 20 on one end, as a binary STL standing on z = 0. */
+    private static function block(): string
+    {
+        $box = function (float $x0, float $y0, float $z0, float $x1, float $y1, float $z1): array {
+            $v = [[$x0, $y0, $z0], [$x1, $y0, $z0], [$x1, $y1, $z0], [$x0, $y1, $z0], [$x0, $y0, $z1], [$x1, $y0, $z1], [$x1, $y1, $z1], [$x0, $y1, $z1]];
+            $f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+
+            return array_map(fn ($t) => [$v[$t[0]], $v[$t[1]], $v[$t[2]]], $f);
+        };
+        // one closed body: the nave, and the tower standing beside it on the same ground, sharing no face
+        $tris = array_merge($box(0, 0, 0, 20, 10, 8), $box(-5, 2.5, 0, -0.001, 7.5, 20));
+        $out = str_pad('test monument', 80, ' ').pack('V', count($tris));
+        foreach ($tris as $t) {
+            $out .= pack('g3', 0, 0, 0).pack('g9', ...array_merge(...$t)).pack('v', 0);
+        }
+
+        return $out;
+    }
+
+    private function make(array $params = []): array
+    {
+        RateLimiter::clear('map:ip127.0.0.1');
+        $r = $this->postJson('/api/tools/map', ['params' => $params + self::PLACE])->assertCreated();
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+
+        return [$file, $this->getJson('/api/files/'.$file->uuid)->assertOk()->json('file')];
+    }
+
+    public function test_a_place_in_czechia_is_one_closed_solid_in_one_colour_with_a_design_in_the_colours_of_the_place(): void
+    {
+        $this->needsPython();
+        $this->fakeServices();
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame('measured', $notes['method']);
+        $this->assertSame(['x' => 180.0, 'y' => 180.0], ['x' => (float) $info['bbox']['x'], 'y' => (float) $info['bbox']['y']]);
+        $this->assertGreaterThanOrEqual(10, $notes['buildings'], 'the houses of the fixture with their measured roofs');
+        $this->assertGreaterThan(8, $notes['roofs']['saddle']);
+        $this->assertGreaterThan(300, $notes['trees']);
+        $this->assertSame('1 : 830', $notes['scale']);
+
+        // one closed body, one colour: nothing changes the filament, the farm's own verdict takes it as it comes
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertSame([], $notes['warnings']);
+        $this->assertSame([], $file->tool_params['color_changes']);
+        $this->assertFalse($file->tool_params['multi_material']);
+        $this->assertSame([], array_values(array_intersect($info['issues'], ['not_watertight', 'open_edges', 'multiple_shells'])));
+        $preparer = new PythonPrintPreparer(app(PythonTool::class));
+        $bed = new Dimensions(256, 256, 256);
+        $out = sys_get_temp_dir().'/mp_map_place_'.uniqid().'.stl';
+        $mesh = $preparer->prepare((string) $file->absoluteStlPath(), $out, 1.0, $bed, true);
+        @unlink($out);
+        $this->assertTrue($mesh->wasWatertight);
+        $this->assertFalse($mesh->repaired);
+        $this->assertSame([0, 1], [$mesh->openEdges, $mesh->shells]);
+        $this->assertSame([], ModelValidator::judge($mesh, $bed, ['min_model_mm' => 5.0, 'bed_margin_mm' => 5.0])['errors']);
+
+        // the design in colours: the parts the place has as runs of the very file, in the palette's order, one after
+        // the other, covering every triangle; the ground by what it is, the roofs by their colour in the photograph
+        $groups = $notes['groups'];
+        $palette = array_keys(MapBuilder::DESIGN);
+        $shown = array_column($groups, 'part');
+        $this->assertSame(array_values(array_intersect($palette, $shown)), $shown);
+        $this->assertNotContains('houses', $shown);
+        foreach (['ground', 'roads', 'trees'] as $part) {
+            $this->assertContains($part, $shown);
+        }
+        $this->assertNotEmpty(array_intersect(['roof_red', 'roof_brown', 'roof_dark', 'roof_light'], $shown), 'the houses have roofs of some colour');
+        $this->assertSame(array_map(fn (string $p) => MapBuilder::DESIGN[$p], $shown), array_column($groups, 'hex'));
+        $this->assertEqualsWithDelta(1.0, array_sum($notes['ground_share']), 0.002);
+        $this->assertSame(['field', 'paved', 'ground'], array_keys($notes['ground_share']));
+        $this->assertSame($notes['buildings'], array_sum($notes['roof_colours']), 'every house has one roof colour');
+        $this->assertSame(['cuzk', 0.0], [$notes['provider'], (float) $notes['no_data']]);
+        $at = 0;
+        foreach ($groups as $g) {
+            $this->assertSame($at, $g['from']);
+            $this->assertGreaterThan($g['from'], $g['to']);
+            $at = $g['to'];
+        }
+        $stl = Storage::disk('models')->path($file->storage_path);
+        $this->assertSame($at, unpack('V', (string) file_get_contents($stl, false, null, 80, 4))[1], 'the runs cover the file');
+        $this->assertSame(84 + 50 * $at, filesize($stl), 'a binary STL');
+        $this->assertStringContainsString('CUZK', (string) file_get_contents($stl, false, null, 0, 80));
+        // light: the squares of flat ground saved more than half of what the same grid costs cell by cell
+        $this->assertLessThan(0.5 * $notes['light']['cell_by_cell'], $at);
+
+        // what the page gets: the runs, the address of the painted solid and of the colour project
+        $this->assertSame('measured', $info['map']['method']);
+        $this->assertSame($groups, $info['map']['groups']);
+        $this->assertSame($shown, array_column($info['map']['groups'], 'part'));
+        $design = $this->get($info['map']['design_url'])->assertOk();
+        $this->assertSame(filesize($stl), (int) $design->headers->get('X-Mesh-Bytes'));
+        $project = $this->get($info['map']['project_url'])->assertOk();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($project->baseResponse->getFile()->getPathname()));
+        $settings = (string) $zip->getFromName('Metadata/model_settings.config');
+        // a body a colour class, each with its own filament in the palette's colour
+        preg_match_all('~<part id="\d+" subtype="normal_part"><metadata key="name" value="([a-z_]+)"/><metadata key="extruder" value="(\d+)"/>~', $settings, $m);
+        $bodies = $m[1];
+        $this->assertSame(range(1, count($bodies)), array_map('intval', $m[2]));
+        $this->assertSame([], array_values(array_diff($bodies, $palette)));
+        $this->assertSame(count($bodies), count(array_unique($bodies)));
+        $this->assertEqualsCanonicalizing($shown, $bodies, 'the bodies of the project are the colours of the picture');
+        $this->assertSame(array_map(fn (string $p) => strtoupper(MapBuilder::DESIGN[$p]), $bodies), array_map('strtoupper', json_decode((string) $zip->getFromName('Metadata/project_settings.config'), true)['filament_colour']));
+        $this->assertStringContainsString('© ČÚZK', (string) $zip->getFromName('3D/3dmodel.model'));
+        $zip->close();
+
+        // how it is printed and priced: sparse inside, no supports, and the estimate before the slice half as long again
+        $this->assertTrue(MapBuilder::isMeasured($file));
+        $this->assertSame(['strength' => 'low', 'supports' => 'off'], MapBuilder::PRINT);
+
+        // monuments off: nobody was asked for landmarks, no model was made
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'overpass') || str_contains($request->url(), 'wikidata'));
+        $this->assertSame(0, $this->made);
+        // the survey was asked politely: our name, pictures of the window only
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'arcgis2/rest/services/dmp/ImageServer/exportImage') && $request->hasHeader('User-Agent', MapData::USER_AGENT) && str_contains(urldecode($request->url()), 'size=300,300'));
+
+        // the same window again: everything from the disk
+        $before = count(Http::recorded());
+        [, $again] = $this->make(['monuments' => false, 'ground' => '2']);
+        $this->assertSame('ready', $again['status']);
+        $this->assertSame($before, count(Http::recorded()));
+    }
+
+    public function test_a_window_over_the_edge_of_the_survey_is_built_flat_there_and_says_so(): void
+    {
+        $this->needsPython();
+        // the east third of the window lies "abroad": the survey's server answers it as it does at Český Těšín (zeros and
+        // 1e32 instead of heights, a white photograph)
+        $dir = MapData::root().'/holed';
+        File::ensureDirectoryExists($dir);
+        $files = [];
+        foreach (['dmp.tif', 'dmr.tif'] as $name) {
+            File::put($dir.'/in_'.$name, self::fixture($name));
+            $code = 'import sys, numpy as np; from PIL import Image; a = np.array(Image.open(sys.argv[1])).astype(np.float32); w = a.shape[1]; '
+                .'a[:, 2 * w // 3:] = 0.0; a[::2, 2 * w // 3 + 4:] = 1e32; Image.fromarray(a).save(sys.argv[2])';
+            (new Process([(string) config('engines.python.bin'), '-c', $code, $dir.'/in_'.$name, $dir.'/'.$name]))->mustRun();
+            $files[$name] = (string) file_get_contents($dir.'/'.$name);
+        }
+        $im = imagecreatefromstring(self::fixture('orto.jpg'));
+        imagefilledrectangle($im, intdiv(2 * imagesx($im), 3), 0, imagesx($im), imagesy($im), imagecolorallocate($im, 255, 255, 255));
+        ob_start();
+        imagejpeg($im, null, 92);
+        $files['orto.jpg'] = (string) ob_get_clean();
+        $this->fakeServices(files: $files);
+
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame('measured', $notes['method']);
+        $this->assertContains('partly_outside', $notes['warnings']);
+        $this->assertEqualsWithDelta(0.35, $notes['no_data'], 0.06);
+        // no cliff at the edge and no spike of 1e32 metres: the solid is about as low as the whole window's (some 40 mm)
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertLessThan(60.0, (float) $info['bbox']['z']);
+        $this->assertGreaterThanOrEqual(5, $notes['buildings'], 'the measured part keeps its houses');
+        foreach (['cs', 'en', 'es'] as $locale) {
+            $this->assertNotSame('map.warn.partly_outside', __('map.warn.partly_outside', [], $locale));
+        }
+    }
+
+    public function test_the_survey_is_one_provider_behind_an_interface(): void
+    {
+        // today the Czech survey alone, asked for points it covers
+        $providers = app(MapProviders::class);
+        $this->assertSame([MapCuzk::class], array_map(fn ($p) => $p::class, $providers->all()));
+        $cuzk = $providers->for(49.7475, 13.3776);
+        $this->assertInstanceOf(MapProvider::class, $cuzk);
+        $this->assertSame(['cuzk', 0.5, MapCuzk::CREDIT], [$cuzk->key(), $cuzk->resolution(), $cuzk->attribution()]);
+        $this->assertNull($providers->for(48.2082, 16.3738));
+        $this->assertFalse(MapBuilder::measured(MapBuilder::clean(['lat' => 48.2082, 'lon' => 16.3738] + self::PLACE)));
+
+        // what the builder gets of it says whose it is and how fine, so the builder asks nothing of the survey itself
+        $this->fakeServices();
+        $sources = $cuzk->sources(self::PLACE['lat'], self::PLACE['lon'], 150);
+        foreach (['center', 'side_m', 'raster_px', 'px_m', 'provider', 'attribution', 'height_range', 'dmp', 'dmr', 'orto', 'layers'] as $key) {
+            $this->assertArrayHasKey($key, $sources);
+        }
+        $this->assertSame(['cuzk', 0.5, MapCuzk::CREDIT, MapCuzk::HEIGHTS], [$sources['provider'], $sources['px_m'], $sources['attribution'], $sources['height_range']]);
+        $this->assertSame(['field', 'grass', 'paved', 'built'], array_keys($sources['layers']['land']));
+
+        // another country is another class named in the config: the first provider that covers the point serves it
+        config(['maps.providers' => [MapMeasuredTestProvider::class, MapCuzk::class, \stdClass::class]]);
+        $this->assertSame([MapMeasuredTestProvider::class, MapCuzk::class], array_map(fn ($p) => $p::class, $providers->all()));
+        $this->assertSame('test', $providers->for(48.2082, 16.3738)->key());
+        $this->assertSame('cuzk', $providers->for(49.7475, 13.3776)->key());
+        $this->assertTrue(MapBuilder::measured(MapBuilder::clean(['lat' => 48.2082, 'lon' => 16.3738] + self::PLACE)));
+        $this->assertSame('Wien 1', $providers->addresses('Wien 1')[0]['name']);
+        config(['maps.providers' => []]);
+        $this->assertFalse(MapBuilder::measured(MapBuilder::clean(self::PLACE)));
+    }
+
+    public function test_outside_czechia_and_when_the_survey_is_down_the_old_method_builds_the_map(): void
+    {
+        $this->needsPython();
+        // the survey is down: the window of the hand-made town (Prague's coordinates) is built from OpenStreetMap, and says so
+        $this->fakeServices(cuzk: false);
+        [$file, $info] = $this->make(['lat' => 50.0875, 'lon' => 14.4213, 'side' => '500']);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame(['osm', 'cuzk_down'], [$notes['method'], $notes['fallback']]);
+        $this->assertGreaterThan(3, $notes['buildings']);
+        $this->assertCount(2, $file->tool_params['color_changes'], 'a city as before: roads and buildings change the colour');
+        $this->assertSame(['base', 'roads', 'buildings'], $info['map']['parts']);
+        $this->assertArrayNotHasKey('design_url', $info['map']);
+        $this->get(route('api.tools.map.design', ['modelFile' => $file->uuid]))->assertNotFound();
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'ags.cuzk.cz'));
+
+        // outside Czechia the survey is not asked at all: the same town moved to Vienna
+        $this->assertFalse(MapCuzk::covers(48.2082, 16.3738));
+        $this->assertTrue(MapCuzk::covers(49.7475, 13.3776));
+        $town = json_decode((string) file_get_contents(MapBuilder::fixture('mesto')), true);
+        foreach ($town['elements'] as &$e) {
+            if (isset($e['lat'], $e['lon'])) {
+                $e['lat'] += 48.2082 - 50.0875;
+                $e['lon'] = 16.3738 + ($e['lon'] - 14.4213) * cos(deg2rad(50.0875)) / cos(deg2rad(48.2082));
+            }
+        }
+        unset($e);
+        $this->fakeServices(city: (string) json_encode($town));
+        [$abroad, $ainfo] = $this->make(['lat' => 48.2082, 'lon' => 16.3738, 'side' => '500']);
+        $this->assertSame('ready', $ainfo['status'], (string) ($ainfo['error'] ?? ''));
+        $this->assertSame(['osm', 'outside'], [$abroad->tool_params['notes']['method'], $abroad->tool_params['notes']['fallback']]);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'ags.cuzk.cz'));
+
+        // the switch off: OpenStreetMap everywhere
+        config(['maps.measured.enabled' => false]);
+        $this->assertFalse(MapBuilder::measured(MapBuilder::clean(self::PLACE)));
+    }
+
+    public function test_a_monument_is_made_once_kept_in_the_library_and_laid_on_its_footprint(): void
+    {
+        $this->needsPython();
+        $this->fakeServices(landmarks: self::church());
+
+        // the first map of the place: the church has a Wikidata item with a photograph, its model is made and laid
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertSame(1, $this->made);
+        $notes = $file->tool_params['notes'];
+        $laid = collect($notes['monuments'])->firstWhere('id', 'Q4242');
+        $this->assertNotNull($laid, json_encode($notes['monuments']));
+        $this->assertArrayNotHasKey('skipped', $laid);
+        $this->assertSame('kostel svaté Zkoušky', $laid['name']);
+        $this->assertGreaterThan(3.0, $laid['size_mm'][0], 'on the footprint of the house, a few millimetres across');
+        $this->assertSame('generated', $notes['monuments_made'][0]['from']);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertNotNull(MapMonuments::modelOf('Q4242'));
+        $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
+        $this->assertSame('kostel svaté Zkoušky', $meta['name']);
+        // whose photograph the model was made after is kept with it and goes with the map (the page shows it)
+        $credit = ['author' => 'Jan Fotograf', 'licence' => 'CC BY 4.0', 'licence_url' => 'https://creativecommons.org/licenses/', 'url' => 'https://commons.wikimedia.org/wiki/File:Kostel.jpg', 'derivatives' => true];
+        $this->assertSame(['Kostel.jpg', $credit], [$meta['photo'], $meta['credit']]);
+        $this->assertSame($credit, $laid['credit']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'overpass-api.de') && str_contains((string) $request['data'], 'nwr["wikidata"]["amenity"="place_of_worship"]'));
+
+        // the second map (another visitor, another size): the model comes from the library, nothing is made again
+        [$second] = $this->make(['plate' => '250']);
+        $this->assertSame(1, $this->made);
+        $this->assertSame('library', $second->tool_params['notes']['monuments_made'][0]['from']);
+        $this->assertSame('Jan Fotograf', collect($second->tool_params['notes']['monuments'])->firstWhere('id', 'Q4242')['credit']['author']);
+    }
+
+    /** Closed boxes as one binary STL. @param list<array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float}> $boxes */
+    private static function boxes(array $boxes): string
+    {
+        $tris = [];
+        foreach ($boxes as [$x0, $y0, $z0, $x1, $y1, $z1]) {
+            $v = [[$x0, $y0, $z0], [$x1, $y0, $z0], [$x1, $y1, $z0], [$x0, $y1, $z0], [$x0, $y0, $z1], [$x1, $y0, $z1], [$x1, $y1, $z1], [$x0, $y1, $z1]];
+            foreach ([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]] as $t) {
+                $tris[] = [$v[$t[0]], $v[$t[1]], $v[$t[2]]];
+            }
+        }
+        $out = str_pad('test solid', 80, ' ').pack('V', count($tris));
+        foreach ($tris as $t) {
+            $out .= pack('g3', 0, 0, 0).pack('g9', ...array_merge(...$t)).pack('v', 0);
+        }
+
+        return $out;
+    }
+
+    public function test_a_monument_with_a_spire_thinner_than_the_nozzle_is_mended_and_the_map_can_be_printed(): void
+    {
+        $this->needsPython();
+        $this->fakeServices(landmarks: self::church());
+        // a cathedral as a generator hands it over: a nave, a tower, on it a needle far thinner than a nozzle at the map's
+        // scale and a knob on the needle – the shape Orca refused ("empty layer between 50.2 and 53", docs/W.md section 13)
+        MapMonuments::$makeUsing = function (array $landmark, string $dir): ?string {
+            $this->made++;
+            File::put($dir.'/made.stl', self::boxes([[0, 0, 0, 20, 10, 8], [-5, 2.5, 0, -0.001, 7.5, 20], [-2.6, 4.9, 19.9, -2.4, 5.1, 30], [-3.5, 4, 29.9, -1.5, 6, 32]]));
+
+            return $dir.'/made.stl';
+        };
+        [$file, $info] = $this->make(['plate' => '250']);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $laid = collect($notes['monuments'])->firstWhere('id', 'Q4242');
+        $this->assertNotNull($laid, json_encode($notes['monuments']));
+        $this->assertArrayNotHasKey('skipped', $laid);
+        // the monument was laid as a relief of its own heights: what stood free and thinner than a line was made thicker or cut
+        $this->assertGreaterThan(0, $laid['mended']['thickened'] + $laid['mended']['cut'], json_encode($laid['mended']));
+        $this->assertArrayNotHasKey('monuments_dropped', $notes);
+        $this->assertSame([[], 0], [$notes['printable']['empty'], $notes['printable']['floating']]);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        // what the estimate of the time is counted from, and the design light enough for the colours page
+        $this->assertGreaterThan(10, $notes['print']['wall_m']);
+        $this->assertGreaterThan(50, $notes['print']['layers']);
+        $this->assertLessThanOrEqual(1500000, $notes['design']['triangles']);
+
+        // the same look at the finished file, as the slicer would see it
+        $python = app(PythonTool::class);
+        $stl = Storage::disk('models')->path($file->storage_path);
+        $seen = $python->runScript('map_measured.py', ['check', $stl], 300);
+        $this->assertSame([true, []], [$seen['ok'], $seen['empty']], json_encode($seen));
+
+        // and it does see the fault: a plate, a needle 0.2 mm wide and a block on it – nothing printable from 5 to 8 mm
+        $bad = sys_get_temp_dir().'/mp_map_check_'.uniqid().'.stl';
+        File::put($bad, self::boxes([[0, 0, 0, 30, 30, 5], [14.9, 14.9, 4.9, 15.1, 15.1, 8.1], [13, 13, 8, 17, 17, 10]]));
+        $seen = $python->runScript('map_measured.py', ['check', $bad], 60);
+        @unlink($bad);
+        $this->assertFalse($seen['ok']);
+        $this->assertCount(1, $seen['empty']);
+        $this->assertEqualsWithDelta(5.0, $seen['empty'][0][0], 0.15);
+        $this->assertEqualsWithDelta(8.0, $seen['empty'][0][1], 0.15);
+    }
+
+    public function test_a_photograph_that_may_not_be_reworked_is_passed_over(): void
+    {
+        $this->needsPython();
+        // the first photograph forbids derived works: the model is made after the second one, and says so
+        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-ND 4.0', 'Kostel zezadu.jpg' => 'CC BY 4.0']);
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertSame(1, $this->made);
+        $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
+        $this->assertSame(['Kostel zezadu.jpg', 'CC BY 4.0'], [$meta['photo'], $meta['credit']['licence']]);
+
+        // a library model whose photograph turns out not to allow it is left out: the measured roof stays
+        File::put(MapMonuments::root().'/Q4242/meta.json', (string) json_encode(['credit' => ['derivatives' => false] + $meta['credit']] + $meta));
+        [$file] = $this->make(['plate' => '250']);
+        $this->assertSame([], $file->tool_params['notes']['monuments']);
+        $this->assertSame('licence', $file->tool_params['notes']['monuments_made'][0]['skipped']);
+
+        // only what asks for the author's name at most: share-alike (and the like) is passed over too (round 3)
+        foreach (['CC BY 4.0' => true, 'CC BY 2.0' => true, 'CC0' => true, 'CC0 1.0' => true, 'Public domain' => true, 'PD-old' => true, 'CC BY-SA 3.0' => false, 'CC BY-SA 4.0' => false, 'CC-BY-SA-4.0' => false, 'GFDL' => false, 'FAL' => false, 'CC BY-ND 2.0' => false, 'CC BY-NC-SA 4.0' => false, 'CC BY-NC-ND 4.0' => false, '' => false, 'All rights reserved' => false] as $licence => $free) {
+            $this->assertSame($free, MapMonuments::free((string) $licence), (string) $licence);
+        }
+    }
+
+    public function test_a_landmark_with_no_free_photograph_keeps_its_measured_roof(): void
+    {
+        $this->needsPython();
+        // share-alike is not free enough either: with only such photographs nothing is made
+        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-NC-ND 4.0', 'Kostel 2.jpg' => 'CC BY-SA 4.0']);
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertSame([0, []], [$this->made, $file->tool_params['notes']['monuments']]);
+        $this->assertNull(MapMonuments::modelOf('Q4242'));
+        $this->assertGreaterThanOrEqual(10, $file->tool_params['notes']['buildings']);
+    }
+
+    public function test_the_caps_and_a_failed_maker_leave_the_measured_roof(): void
+    {
+        $this->needsPython();
+        $this->fakeServices(landmarks: self::church());
+
+        // no new model allowed for a map: the church keeps its measured roof
+        config(['maps.monuments.per_map' => 0]);
+        [$file] = $this->make();
+        $this->assertSame([0, []], [$this->made, $file->tool_params['notes']['monuments']]);
+
+        // none allowed today
+        config(['maps.monuments.per_map' => 2, 'maps.monuments.per_day' => 0]);
+        [$file] = $this->make(['ground' => '1']);
+        $this->assertSame([0, []], [$this->made, $file->tool_params['notes']['monuments']]);
+
+        // the maker fails: the map is made all the same, and the landmark is not tried again for a while
+        config(['maps.monuments.per_day' => 6]);
+        MapMonuments::$makeUsing = function () {
+            $this->made++;
+
+            return null;
+        };
+        [$file, $info] = $this->make(['ground' => '2']);
+        $this->assertSame('ready', $info['status']);
+        $this->assertSame([1, []], [$this->made, $file->tool_params['notes']['monuments']]);
+        $this->assertSame('failed', $file->tool_params['notes']['monuments_made'][0]['from']);
+        $this->assertGreaterThanOrEqual(10, $file->tool_params['notes']['buildings']);
+        [$file] = $this->make(['plate' => '250']);
+        $this->assertSame(1, $this->made, 'not tried again');
+
+        // the switch off: no landmark is looked for
+        config(['maps.monuments.enabled' => false]);
+        $before = count(Http::recorded());
+        $this->assertSame(['models' => [], 'report' => []], app(MapMonuments::class)->forWindow(49.677701, 13.391149, 150));
+        $this->assertSame($before, count(Http::recorded()));
+    }
+
+    public function test_the_page_the_picture_of_the_window_and_the_address_search(): void
+    {
+        $this->fakeServices();
+        foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $locale => $prefix) {
+            $html = $this->get($prefix.'/tools/map')->assertOk()->getContent();
+            app()->setLocale($locale);
+            foreach (['o.type.place', 'o.type.place.hint', 'c.plate', 'c.ground', 'flag.trees', 'flag.monuments', 't.name.place', 'one_colour', 'colors.hint.place', 'attribution.cuzk', 'part.ground', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_dark', 'part.monuments', 'part.trees'] as $key) {
+                $this->assertNotSame('map.'.$key, __('map.'.$key), $locale.' '.$key);
+                $this->assertStringContainsString(e(__('map.'.$key)), $html, $locale.' '.$key);
+            }
+            foreach (['stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid', 'queued.place', 'facts.place', 'facts.place.monuments',
+                'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours', 'error.cuzk_down', 'error.no_measurements', 'o.side.150', 'o.side.250'] as $key) {
+                $this->assertNotSame('map.'.$key, __('map.'.$key), $locale.' '.$key);
+            }
+            $this->assertStringContainsString('© ČÚZK', $html);
+            $this->assertStringContainsString('CC BY 4.0', $html);
+            // the place from measurements is what the page opens with; its sizes and plates are offered
+            $this->assertMatchesRegularExpression('/data-choice="type" value="place"[^>]*checked/', $html);
+            foreach (['150', '250', '500', '1000'] as $side) {
+                $this->assertStringContainsString('data-choice="side" value="'.$side.'"', $html);
+            }
+            foreach (['180', '250', '350'] as $plate) {
+                $this->assertStringContainsString('data-choice="plate" value="'.$plate.'"', $html);
+            }
+            // no text of the page is a bare key
+            $this->assertDoesNotMatchRegularExpression('/>\s*map\.[a-z_.]+\s*</', $html);
+        }
+        app()->setLocale('cs');
+        $this->assertStringStartsWith('Tiskneme v jedné barvě', __('map.one_colour'));
+
+        // the picture of a place's window: the survey's aerial photograph, with the scale
+        $r = $this->post('/api/tools/map/preview', ['params' => self::PLACE])->assertOk();
+        $this->assertSame('image/jpeg', $r->headers->get('Content-Type'));
+        $this->assertSame(['method' => 'measured', 'scale' => '1 : 830'], json_decode((string) $r->headers->get('X-Map-Meta'), true));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'ORTOFOTO/MapServer/export') && str_contains(urldecode($request->url()), 'size=600,600'));
+
+        // a click in the picture: its point of the window
+        [$lat, $lon] = MapCuzk::pointAt(49.677701, 13.391149, 150, 0.5, 0.5);
+        $this->assertEqualsWithDelta(49.677701, $lat, 1e-6);
+        $this->assertEqualsWithDelta(13.391149, $lon, 1e-6);
+        [$north] = MapCuzk::pointAt(49.677701, 13.391149, 150, 0.5, 0.0);
+        $this->assertEqualsWithDelta(75 / 111320, $north - 49.677701, 2e-5);
+
+        // a Czech address with a house number comes first, from the register of addresses
+        $places = $this->postJson('/api/tools/map/places', ['q' => 'Útušice 42'])->assertOk()->json('places');
+        $this->assertSame(['č.ev. 42, 33209 Útušice', 'address', 49.677782], [$places[0]['name'], $places[0]['kind'], $places[0]['lat']]);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1/query') && str_contains(urldecode($request->url()), 'cislodomovni = 42') && str_contains(urldecode($request->url()), "LIKE '%ÚTUŠICE%'"));
+        // an address written with a comma after the house number, as people write it, asks the register too
+        $this->postJson('/api/tools/map/places', ['q' => 'Akátová 435, Štěnovice'])->assertOk();
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1/query') && str_contains(urldecode($request->url()), 'cislodomovni = 435') && str_contains(urldecode($request->url()), "LIKE '%ŠTĚNOVICE%'"));
+        // coordinates and plain names do not ask the register
+        $before = count(Http::recorded(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1')));
+        $this->postJson('/api/tools/map/places', ['q' => '49.6777, 13.3911'])->assertOk();
+        $this->postJson('/api/tools/map/places', ['q' => 'Plzeň'])->assertOk();
+        $this->assertSame($before, count(Http::recorded(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1'))));
+    }
+}
+
+/** A provider of another country as the test imagines it: it covers Vienna, knows one address and has no measurements. */
+final class MapMeasuredTestProvider implements MapProvider
+{
+    public function key(): string
+    {
+        return 'test';
+    }
+
+    public static function covers(float $lat, float $lon): bool
+    {
+        return $lat < 48.5;
+    }
+
+    public function resolution(): float
+    {
+        return 1.0;
+    }
+
+    public function attribution(): string
+    {
+        return '© Test';
+    }
+
+    public function sources(float $lat, float $lon, int $sideM, ?callable $stage = null): array
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function sourcesOfBox(array $box, int $n, ?callable $stage = null): array
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function aerial(float $lat, float $lon, int $sideM, int $px = 600): string
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function aerialOfBox(array $box, int $w, int $h): string
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function addresses(string $q): array
+    {
+        return [['name' => $q, 'kind' => 'address', 'country' => 'AT', 'display' => $q, 'lat' => 48.2082, 'lon' => 16.3738]];
+    }
+
+    public function municipality(float $lat, float $lon): ?array
+    {
+        return null;
+    }
+
+    public function buildingPoints(array $obec): array
+    {
+        return [];
+    }
+}

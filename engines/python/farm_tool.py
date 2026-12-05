@@ -138,7 +138,21 @@ def plate_shadow(vertices, limit=64):
     at most `limit` corners (a rounder hull becomes the polygon of `limit` directions around it, never smaller),
     rounded to 0.1 mm. PlateLayout lays the copies by it (app/Domain/Farm/Footprint.php)."""
     import numpy as np
-    p = np.unique(np.round(np.asarray(vertices)[:, :2], 3), axis=0)
+    p = np.round(np.asarray(vertices)[:, :2], 3)
+    if len(p) > 2000:
+        # most corners lie well inside the shape and can never be on its hull: those inside the octagon of the outermost
+        # points in eight directions are dropped at once (a map of 400 000 triangles has its corners all over the plate:
+        # the hull below, written in plain Python, took 7 s over them and the calculator's request ran out of time)
+        d8 = np.array([[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]], float)
+        o = p[(p @ d8.T).argmax(axis=0)]
+        nxt = np.roll(o, -1, axis=0)
+        e = nxt - o
+        inside = np.ones(len(p), bool)
+        for a_, e_ in zip(o, e):
+            if e_[0] or e_[1]:
+                inside &= e_[0] * (p[:, 1] - a_[1]) - e_[1] * (p[:, 0] - a_[0]) > 1e-6 * max(1.0, float(np.hypot(*e_)))
+        p = p[~inside]
+    p = np.unique(p, axis=0)
     if len(p) < 3:
         return None
 

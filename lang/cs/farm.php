@@ -329,6 +329,7 @@ return [
             'Drobné stopy po podpěrách, viditelné vrstvy a odchylky rozměrů v desetinách milimetru k 3D tisku patří a nejsou vadou.',
             'Nahrané soubory ukládáme neveřejně a používáme je jen k vyřízení vaší zakázky.',
             'Každý tisk natáčíme kamerou v tiskárně; video zachycuje jen tiskovou podložku a výtisk; u modelu vytvořeného z fotky v něm vidíte i fotku, podle které model vznikl (ve vašem vlastním videu vždy, ve zveřejněném videu jen s vaším souhlasem). Po kontrole naším týmem můžeme časosběrné video zveřejnit na YouTube kanálu Matplace, pokud při objednávce neodškrtnete políčko se souhlasem se zveřejněním. Zveřejnění, včetně fotky, můžete kdykoli odmítnout i později na stránce zakázky; video pak z YouTube smažeme. Výtisky podle fotografií (busty, figurky, litofanie, reliéfy) zveřejníme jen tehdy, když políčko sami zaškrtnete.',
+            'Mapy míst v Česku stavíme z otevřených dat Českého úřadu zeměměřického a katastrálního (© ČÚZK, licence CC BY 4.0). Model smíte používat i prodávat, pokud uvedete zdroj dat.',
         ],
     ],
 

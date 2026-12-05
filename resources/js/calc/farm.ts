@@ -53,7 +53,7 @@ interface Part { part: string; plate: number; label: string; hex: string | null;
 interface FarmState {
     /** a giant statue (docs/AW.md): the deposit {share, amount, rest, rest_paid_at} and what the page says of the approval */
     deposit?: { share: number; amount: number; rest: number; rest_paid_at?: string | null } | null;
-    giant_quote?: { parts: number; grams: number; days: number; approval: boolean; parcel: boolean } | null;
+    giant_quote?: { parts: number; grams: number; days: number; approval: boolean; parcel: boolean; kind?: string } | null;
     token: string; number: string | null; status: string; status_text: string; stage: string | null; stage_step: number | null; stage_total: number; error: string | null; error_text: string | null; big_model?: string | null;
     /** the admin's view: the spools' places ride with the colours (docs/AL.md §20); `material_kind` = the kind the order was made with, the kind a tile of several opens on */
     admin?: boolean; material_kind?: string | null;
@@ -322,7 +322,10 @@ export function bootFarmOrder(): void {
     const canvas = $<HTMLCanvasElement>('farm-viewer');
     if (!cfg || !canvas) return;
 
-    const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[k] ?? k);
+    // a text with a count `n` may have forms of its own for one and for a few ("<key>.one", "<key>.few": 1 den, 2 dny, 5 dní); the key itself is the rest
+    const plurals = new Intl.PluralRules(document.documentElement.lang || 'cs');
+    const formOf = (k: string, n: unknown): string => { const f = typeof n === 'number' ? `${k}.${plurals.select(n)}` : k; return cfg.i18n[f] && cfg.i18n[f] !== f ? f : k; };
+    const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[formOf(k, p.n)] ?? k);
     const viewer = new Viewer(canvas);
     let state = cfg.state;
     /**
@@ -1384,7 +1387,7 @@ export function bootFarmOrder(): void {
         const lines: string[] = [];
         if (d && !paid) lines.push(tr('farm.giant.deposit', { amount: money(d.amount), rest: money(d.rest) }));
         if (d && paid) lines.push(d.rest_paid_at ? tr('farm.giant.rest_paid') : tr('farm.giant.deposit_paid', { rest: money(d.rest) }));
-        if (s.giant_quote.days) lines.push(tr('farm.giant.days', { n: s.giant_quote.days }));
+        if (s.giant_quote.days) lines.push(tr(s.giant_quote.kind === 'map' ? 'farm.giant.days_map' : 'farm.giant.days', { n: s.giant_quote.days }));
         lines.push(tr('farm.giant.approval'));
         box.innerHTML = lines.map((l) => `<p>${l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))}</p>`).join('');
         if (d && paid && !d.rest_paid_at) {

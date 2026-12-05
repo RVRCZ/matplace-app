@@ -11,6 +11,13 @@ return [
     'map_label' => 'Socha zepředu, rozdělená na díly',
     'map_legend' => 'Pohled zepředu. Vyplněné díly jsou vytištěné, žluté se právě tisknou. Čísla jsou vyražená na dílech.',
     'plan_link' => 'Montážní plán (PDF)',
+    // a map composed of tiles (/tools/map) is ordered the same way: one order, its tiles the parts
+    'map' => [
+        'title' => 'Průběh tisku mapy',
+        'delivery_heavy' => 'Mapa je na balík příliš těžká. Vyzvednete si ji osobně, nebo se domluvíme na doručení na paletě.',
+        'map_label' => 'Mapa shora, rozdělená na díly',
+        'map_legend' => 'Pohled shora, sever je nahoře. Vyplněné díly jsou vytištěné, žluté se právě tisknou. Označení je zapuštěné zespodu každého dílu.',
+    ],
     'plan' => [
         'title' => 'Montážní plán sochy',
         'intro' => 'Socha se skládá odspodu po vrstvách. Číslo každého dílu je vyražené na jeho spojovací ploše, po slepení nebude vidět. Nejdřív všechno složte nasucho.',

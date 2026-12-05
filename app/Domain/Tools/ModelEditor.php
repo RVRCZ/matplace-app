@@ -376,7 +376,8 @@ final class ModelEditor
     /** The pieces a design made here consists of, as the tool listed them. */
     public static function partsOf(ModelFile $f): array
     {
-        if ($f->origin !== 'tool' || ! in_array($f->kind(), [...self::KINDS, ArtGenerator::KIND], true)) {
+        // … and the tiles of a map composed of tiles (MapVillage): each is a part printed on its own
+        if ($f->origin !== 'tool' || ! in_array($f->kind(), [...self::KINDS, ArtGenerator::KIND, MapBuilder::KIND], true)) {
             return [];
         }
 

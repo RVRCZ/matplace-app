@@ -133,7 +133,7 @@ return [
     'filament_art.title' => 'Cuadro de filamento',
     'filament_art.hint' => 'Una imagen o una foto en colores de filamento como cuadro para la pared: placas en capas en un marco, o una impresión con los colores uno sobre otro.',
     'filament_art.action' => 'Diseñar un cuadro',
-    'map.title' => 'Mapa 3D de una ciudad o un paisaje',
+    'map.title' => 'Mapa 3D de un lugar, una ciudad o un paisaje',
     'map.hint' => 'Indique un lugar y obtenga un mapa para imprimir: los edificios, calles y agua de OpenStreetMap, o el relieve del paisaje a partir de datos de altura. Tres colores superpuestos, el nombre en el marco.',
     'map.action' => 'Crear un mapa 3D',
     'pet.title' => 'Figura de mascota a partir de una foto',

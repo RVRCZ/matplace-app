@@ -3720,5 +3720,19 @@
     "refusal.any.validation": "One of the choices on the page does not fit. Please reload the page and try once more.",
     "refusal.any.unavailable": "Making models is switched off right now. Please try again later.",
     "refusal.any.network": "The server could not be reached. Check your connection and try again; the photo and your choices are kept.",
-    "refusal.close": "Close the message"
+    "refusal.close": "Close the message",
+    "farm.giant.days_map": "Printing will take about :n days. You get the tiles together, each with the mark of its place in the map sunk underneath.",
+    "farm.map_order.supports_off": "none, a map needs none",
+    "farm.map_order.fixed_title": "Strength and supports are set for a map",
+    "farm.map_order.fixed_reason": "A map is a solid plate with no overhangs. More infill or supports would add nothing but time and cost, so we do not change them.",
+    "farm.map_order.price_final": "The price is final. Once paid, we confirm the order within 1 working day; then the tiles start printing.",
+    "farm.map_order.dispatch": "We send it on the day the last tile is printed.",
+    "farm.map_order.tl_print": ":time of printing for all tiles together; it starts after our confirmation, within 1 working day of the payment",
+    "farm.map_order.tl_dispatch": "on the day the last tile is printed, on working days (what finishes at the weekend leaves on Monday)",
+    "farm.map_order.step_order_hint": "Choose the delivery and pay by card or from credit. We confirm the order within 1 working day, then the print starts.",
+    "farm.map_order.pay": "Pay from credit",
+    "farm.map_order.pay_card": "Pay :amount by card",
+    "farm.map_order.preparing_paid": "Paid. We confirm the order within 1 working day; then the tiles start printing.",
+    "farm.giant.days.one": "Printing takes about :n day; the pieces come numbered, with pins and an assembly plan.",
+    "farm.giant.days_map.one": "Printing will take about :n day. You get the tiles together, each with the mark of its place in the map sunk underneath."
 }

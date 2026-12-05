@@ -16,6 +16,7 @@ use App\Domain\Farm\TestPrintService;
 use App\Domain\Farm\TimelapseGcode;
 use App\Domain\Farm\TowerGcode;
 use App\Domain\Files\PaintedColors;
+use App\Domain\Tools\MapBuilder;
 use App\Engines\Contracts\PrintPreparer;
 use App\Engines\Contracts\Slicer;
 use App\Engines\DTO\Dimensions;
@@ -303,7 +304,14 @@ class PrepareFarmOrder implements ShouldQueue
             // pieces under the threshold is never thinned as a whole, whatever their sum (docs/AL.md §11.9). The piece as
             // prepared stays the order's print.stl: the preview and the record show the customer's own geometry
             $thinRel = $order->dir().'/print.thin.stl';
-            $piece = $this->thinPiece($mesh, $disk->path($thinRel), (float) ($setup['params']->overrides['process']['layer_height'] ?? $setup['layer']), $clock, max(1, (int) $order->copies));
+            // a map of a place from measurements is not thinned here: its builder already drew it as light as its edges allow
+            // (flat ground in squares, trees thinned), and the general thinner spent up to 93 s on it only to refuse its own
+            // result (docs/W.md section 13). It goes to the slicer whole, with the long time limit below
+            $measuredMap = MapBuilder::isMeasured($file);
+            if ($measuredMap) {
+                $clock->note('decimate_skipped', 'measured_map');
+            }
+            $piece = $measuredMap ? $mesh : $this->thinPiece($mesh, $disk->path($thinRel), (float) ($setup['params']->overrides['process']['layer_height'] ?? $setup['layer']), $clock, max(1, (int) $order->copies));
             $pieceRel = $piece === $mesh ? $stlRel : $thinRel;
             // "automatic" supports, when the check is switched on: a piece of which nothing can hang in the air is sliced
             // with supports off (docs/AL.md §22)
@@ -369,7 +377,8 @@ class PrepareFarmOrder implements ShouldQueue
             // prints the instances (docs/AL.md §11.10); the glued plate stays beside it for the size, the preview and the record.
             // A plate of several pieces gets the slicer more time (sliceTimeout)
             $project = $toolPlan ? null : $this->instanceProject($order, $disk, $pieceRel, $piece, $mesh, $lay, $bed, $clock);
-            $params = $params->withTimeout($order->isPiece() ? (int) config('engines.orca.timeout_max', 1200) : self::sliceTimeout($perPlate));
+            // a piece of a statue or of a map, and a single map of a place (up to a million triangles on a 250 to 350 mm plate), get the long limit
+            $params = $params->withTimeout($order->isPiece() || $measuredMap ? (int) config('engines.orca.timeout_max', 1200) : self::sliceTimeout($perPlate));
             [$result, $instances] = $this->sliceCopies($slicer, $disk->path($sliceRel), $params, $project, $clock, 'slice');
             $clock->merge($result->timings);
             $postStart = hrtime(true);

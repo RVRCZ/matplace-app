@@ -3720,5 +3720,19 @@
     "refusal.any.validation": "Alguna opción de la página no encaja. Recargue la página e inténtelo otra vez, por favor.",
     "refusal.any.unavailable": "La creación de modelos está desactivada ahora. Inténtelo más tarde, por favor.",
     "refusal.any.network": "No se ha podido conectar con el servidor. Compruebe la conexión e inténtelo de nuevo; la foto y sus opciones se mantienen.",
-    "refusal.close": "Cerrar el mensaje"
+    "refusal.close": "Cerrar el mensaje",
+    "farm.giant.days_map": "La impresión tardará unos :n días. Recibirá las piezas juntas, cada una con la marca de su lugar en el mapa hundida por debajo.",
+    "farm.map_order.supports_off": "sin soportes, un mapa no los necesita",
+    "farm.map_order.fixed_title": "La resistencia y los soportes del mapa son fijos",
+    "farm.map_order.fixed_reason": "Un mapa es una placa maciza sin voladizos. Más relleno o soportes solo añadirían tiempo y coste, por eso no se cambian.",
+    "farm.map_order.price_final": "El precio es definitivo. Tras el pago confirmamos el pedido en 1 día laborable; después empiezan a imprimirse las piezas.",
+    "farm.map_order.dispatch": "Lo enviamos el día en que termina la última pieza.",
+    "farm.map_order.tl_print": ":time de impresión de todas las piezas juntas; empieza tras nuestra confirmación, en 1 día laborable desde el pago",
+    "farm.map_order.tl_dispatch": "el día en que termina la última pieza, en días laborables (lo que termina el fin de semana sale el lunes)",
+    "farm.map_order.step_order_hint": "Elija la entrega y pague con tarjeta o con el crédito. Confirmamos el pedido en 1 día laborable y después empieza la impresión.",
+    "farm.map_order.pay": "Pagar con el crédito",
+    "farm.map_order.pay_card": "Pagar :amount con tarjeta",
+    "farm.map_order.preparing_paid": "Pagado. Confirmamos el pedido en 1 día laborable; después empiezan a imprimirse las piezas.",
+    "farm.giant.days.one": "La impresión tarda alrededor de :n día; las piezas llegan numeradas, con clavijas y un plano de montaje.",
+    "farm.giant.days_map.one": "La impresión tardará alrededor de :n día. Recibirá las piezas juntas, cada una con la marca de su lugar en el mapa hundida por debajo."
 }

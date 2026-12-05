@@ -40,6 +40,12 @@ export function renderGiant(g: GiantState | null | undefined): void {
     const map = el('farm-giant-map');
     if (!map) return;
     map.classList.toggle('hidden', !g.front);
+    // a map's grid of tiles is folded while the order is being chosen and opens by itself once it is paid (once: the customer may fold it again)
+    const fold = map.closest('details');
+    if (fold) {
+        fold.classList.toggle('hidden', !g.front);
+        if (g.paid && !fold.dataset.opened) { fold.open = true; fold.dataset.opened = '1'; }
+    }
     if (!g.front) return;
     const svg = map.querySelector('svg')!;
     const pad = Math.max(g.front.w, g.front.h) * 0.01;

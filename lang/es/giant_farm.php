@@ -11,6 +11,13 @@ return [
     'map_label' => 'La estatua de frente, dividida en piezas',
     'map_legend' => 'Vista frontal. Las piezas rellenas están impresas, las amarillas se imprimen ahora. Los números están grabados en las piezas.',
     'plan_link' => 'Plan de montaje (PDF)',
+    // a map composed of tiles (/tools/map) is ordered the same way: one order, its tiles the parts
+    'map' => [
+        'title' => 'Progreso de la impresión del mapa',
+        'delivery_heavy' => 'El mapa pesa demasiado para un paquete. Puede recogerlo en persona o acordamos una entrega en palé.',
+        'map_label' => 'El mapa desde arriba, dividido en piezas',
+        'map_legend' => 'Vista desde arriba, el norte está arriba. Las piezas rellenas están impresas, las amarillas se imprimen ahora. La marca está hundida debajo de cada pieza.',
+    ],
     'plan' => [
         'title' => 'Plan de montaje de la estatua',
         'intro' => 'La estatua se monta de abajo arriba, capa por capa. El número de cada pieza está grabado en su cara de unión y no se ve una vez pegada. Monte primero todo en seco.',
