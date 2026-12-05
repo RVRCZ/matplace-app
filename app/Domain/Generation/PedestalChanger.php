@@ -3,6 +3,7 @@
 namespace App\Domain\Generation;
 
 use App\Domain\Tools\ModelPainter;
+use App\Domain\Tools\TrophyColors;
 use App\Domain\Tools\TrophyMaker;
 use App\Domain\Tools\TrophySideRefused;
 use App\Models\GenerationRequest;
@@ -222,7 +223,9 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $type, 'name' => $name, 'dedication' => $dedication, 'name_side' => $side, 'pedestal_h' => $high] + $this->measured($report) + (isset($report['thinnest_mm']) ? ['thinnest_mm' => (float) $report['thinnest_mm']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
+            'tool_params' => ['pedestal' => $type, 'name' => $name, 'dedication' => $dedication, 'name_side' => $side, 'pedestal_h' => $high] + $this->measured($report) + (isset($report['thinnest_mm']) ? ['thinnest_mm' => (float) $report['thinnest_mm']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
+                // a piece of a trophy series in the colour of its placing (TrophyColors; ModelPainter::auto reads it)
+                + (($color = TrophyColors::known($pedestal['figure_color'] ?? null)) ? ['figure_color' => $color] : []),
         ]);
         ModelPainter::process($new, $report);
 
@@ -343,7 +346,9 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
+            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
+                // a trophy in the colour of its placing (TrophyColors; ModelPainter::auto reads it)
+                + (($color = TrophyColors::known($pedestal['figure_color'] ?? null)) ? ['figure_color' => $color] : []),
         ]);
         ModelPainter::process($new, $report);
 

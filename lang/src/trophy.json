@@ -320,14 +320,14 @@
         "Cuántas piezas y qué nombres"
     ],
     "trophy.series.placeholder": [
-        "Jan Novák; Hráč sezóny\nPetr Svoboda; Nejlepší střelec",
-        "Jan Novak; Player of the season\nPeter Smith; Top scorer",
-        "Juan Pérez; Jugador de la temporada\nPedro Gómez; Máximo goleador"
+        "Jan Novák; kapitán; 1. místo\nPetr Svoboda; brankář; 1. místo\nKarel Dvořák; ; 2. místo",
+        "Jan Novak; captain; 1st place\nPeter Smith; goalkeeper; 1st place\nCarl Brown; ; 2nd place",
+        "Juan Pérez; capitán; 1.er puesto\nPedro Gómez; portero; 1.er puesto\nCarlos Ruiz; ; 2.º puesto"
     ],
     "trophy.series.hint": [
-        "Jeden řádek je jeden kus: jméno, za středníkem druhý řádek. Nic nepsat = stejné kusy podle počtu. Nejvýš :max kusů.",
-        "One line is one piece: the name, a second line after a semicolon. Write nothing = identical pieces by the count. At most :max pieces.",
-        "Una línea es una pieza: el nombre y, tras un punto y coma, la segunda línea. Si no escribes nada = piezas iguales según la cantidad. Como máximo :max piezas."
+        "Jeden řádek je jeden kus: jméno; druhý řádek; umístění. Stačí jen jméno. Umístění (třeba „1. místo“) se napíše na další stranu podstavce a určí barvu figury. Nic nepsat = stejné kusy podle počtu. Nejvýš :max kusů.",
+        "One line is one piece: name; second line; placing. The name alone is enough. The placing (such as “1st place”) is written on another side of the base and sets the colour of the figure. Write nothing = identical pieces by the count. At most :max pieces.",
+        "Una línea es una pieza: nombre; segunda línea; puesto. Basta con el nombre. El puesto (como «1.er puesto») se escribe en otro lado de la base y decide el color de la figura. Si no escribes nada = piezas iguales según la cantidad. Como máximo :max piezas."
     ],
     "trophy.series.none": [
         "Nic nepíšete: kusy budou stejné podle počtu. Nejvýš :max kusů.",

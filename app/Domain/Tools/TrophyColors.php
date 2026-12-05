@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Domain\Tools;
+
+use App\Domain\Farm\OrderService;
+use App\Domain\Farm\Palette;
+use App\Domain\Files\PaintedColors;
+use App\Models\FarmPrinterSlot;
+use App\Models\ModelFile;
+use Illuminate\Support\Collection;
+
+/**
+ * The colour of a trophy's figure by its placing (docs/AX.md §18; the owner, 5 Dec 2026): gold, silver, bronze. A row of a series names
+ * it in a word ("zlatá", "silver", "bronce") or gets it from a placing that starts with 1., 2., 3. The colour is the figure's and the
+ * lettering's (gold lettering with a gold figure, as always; all three read well on the black base), the base stays black.
+ *
+ * The colours are the farm's own spools: the catalogue's gold, silver and copper (database/data/farm_filaments.json). A colour is on
+ * offer when a machine that changes spools by itself holds a plain spool that near to it (spool()); without one the piece is made in
+ * the colours a trophy always had and the page says so. The order of a piece names that spool as the figure's colour (pick()).
+ */
+final class TrophyColors
+{
+    public const KEYS = ['gold', 'silver', 'bronze'];
+
+    /** The figure in each colour: the hex of the farm's silk gold, silver and copper. */
+    public const HEX = ['gold' => '#d4a531', 'silver' => '#c0c2c5', 'bronze' => '#b87333'];
+
+    /** The placing each colour stands for. */
+    public const PLACE = [1 => 'gold', 2 => 'silver', 3 => 'bronze'];
+
+    /** How a row names a colour (lower case, no accents), in the three languages of the page. */
+    public const WORDS = [
+        'gold' => ['zlata', 'zlaty', 'zlate', 'zlato', 'gold', 'golden', 'oro', 'dorada', 'dorado'],
+        'silver' => ['stribrna', 'stribrny', 'stribrne', 'stribro', 'silver', 'plata', 'plateada', 'plateado'],
+        'bronze' => ['bronzova', 'bronzovy', 'bronzove', 'bronz', 'bronze', 'bronce', 'medena', 'medeny', 'copper', 'cobre'],
+    ];
+
+    /** A spool further than this from the colour (CIE76 in Lab, Palette::distance) is not that colour: grey is not silver, rose gold not bronze. */
+    public const MAX_DISTANCE = 12.0;
+
+    public static function known(mixed $key): ?string
+    {
+        return is_string($key) && in_array($key, self::KEYS, true) ? $key : null;
+    }
+
+    public static function hex(mixed $key): ?string
+    {
+        return self::HEX[self::known($key) ?? ''] ?? null;
+    }
+
+    /** The colour a word names ("Zlatá", "silver"), null for any other text. */
+    public static function fromWord(string $word): ?string
+    {
+        $plain = Palette::plain($word);
+        foreach (self::WORDS as $key => $words) {
+            if ($plain !== '' && in_array($plain, $words, true)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** The colour of a placing: a text that starts with 1., 2. or 3. ("1. místo", "2.", "3rd place", "1.º"), null for any other. */
+    public static function fromPlace(string $place): ?string
+    {
+        return preg_match('/^\s*([1-3])(?:\s*[.ºª°](?!\d)|(?:st|nd|rd|er|do|ro)\b)/iu', $place, $m) ? self::PLACE[(int) $m[1]] : null;
+    }
+
+    /**
+     * The spool the figure of this colour prints from: a plain one within MAX_DISTANCE of the colour, loaded with enough on it in a
+     * machine that changes spools by itself and takes orders now (the trophy prints figure, base and lettering on one plate); the
+     * nearest one, a silk before another finish as near. Null when the farm has none.
+     */
+    public static function spool(mixed $key, string $quality = 'standard'): ?FarmPrinterSlot
+    {
+        $hex = self::hex($key);
+        if ($hex === null) {
+            return null;
+        }
+
+        return self::loaded($quality)
+            ->filter(fn (FarmPrinterSlot $s) => ! $s->color->isPatterned() && Palette::distance((string) $s->color->hex, $hex) <= self::MAX_DISTANCE)
+            ->sortBy(fn (FarmPrinterSlot $s) => [round(Palette::distance((string) $s->color->hex, $hex), 1) + ($s->color->material?->finish === 'silk' ? 0 : 3), $s->printer->readyForAutoStart() ? 0 : 1, $s->id])
+            ->first();
+    }
+
+    /**
+     * The three colours for the page: whether the farm has the spool now and what it is called.
+     *
+     * @return array<string, array{hex: string, available: bool, spool: ?string}>
+     */
+    public static function offer(): array
+    {
+        $out = [];
+        foreach (self::KEYS as $key) {
+            $slot = self::spool($key);
+            $out[$key] = ['hex' => self::HEX[$key], 'available' => $slot !== null, 'spool' => $slot?->color->displayName()];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The colours of the order of a piece in this colour: the part of the painted file that is the figure (and the lettering) from the
+     * colour's spool, every other part (the base) from the spool of that machine nearest to its own colour. The first part's colour is
+     * the order's first colour, the others are named by part (OrderService::create). Null when the farm has no such spool now, or the
+     * file has no parts in colours: the order is then made as it always was.
+     *
+     * @return array{color: int, parts: array<string, int>}|null
+     */
+    public static function pick(ModelFile $print, mixed $key, string $quality = 'standard'): ?array
+    {
+        $slot = self::spool($key, $quality);
+        $parts = OrderService::designParts($print);
+        if ($slot === null || count($parts) < 2) {
+            return null;
+        }
+        $machine = collect([$slot])->concat(app(OrderService::class)->secondSpools($slot));
+        $ids = [];
+        foreach ($parts as $part) {
+            $hex = (string) PaintedColors::partHex($print, $part);
+            // the figure and the lettering carry the colour itself; the base its own (black)
+            $near = Palette::distance($hex, self::HEX[$key]) < 1.0 ? $slot
+                : $machine->sortBy(fn (FarmPrinterSlot $s) => Palette::distance((string) $s->color?->hex, $hex) + ($s->color?->isPatterned() ? 0.01 : 0))->first();
+            $ids[$part] = (int) $near->farm_color_id;
+        }
+        if (! in_array((int) $slot->farm_color_id, $ids, true)) {
+            return null;   // the file is not in this colour (made before the spool came, or in the colours a trophy always had)
+        }
+        $first = array_shift($ids);
+
+        return ['color' => $first, 'parts' => $ids];
+    }
+
+    /**
+     * Every spool a multi-colour print can start from now: enabled, loaded with enough, in an enabled machine that is online, takes the
+     * quality and changes spools by itself (the rules of OrderService::offeredColors, machine by machine).
+     *
+     * @return Collection<int, FarmPrinterSlot>
+     */
+    private static function loaded(string $quality): Collection
+    {
+        return FarmPrinterSlot::with(['color.material', 'printer'])
+            ->where('enabled', true)->whereNotNull('farm_color_id')
+            ->whereHas('printer', fn ($q) => $q->where('enabled', true))
+            ->whereHas('color', fn ($q) => $q->where('enabled', true)->whereHas('material', fn ($m) => $m->where('enabled', true)))
+            ->get()
+            ->filter(fn (FarmPrinterSlot $s) => $s->printer->changesSpools() && $s->printer->isOnline() && $s->printer->takesQuality($quality) && $s->availableGrams() >= OrderService::MIN_SPOOL_G && $s->mayOffer())
+            ->values();
+    }
+}

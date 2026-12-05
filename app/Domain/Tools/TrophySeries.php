@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\Cache;
  * One piece = one model file with its coloured twin; every distinct name is one order whose copies are the pieces with that name
  * ("series" fallback of docs/AX.md: a part of an order is one filament, a piece with three colours is no part). The orders of a
  * series share `series_token` in the note and the file's tool_params.
+ *
+ * A row may carry its placing and the colour of its figure (docs/AX.md §18; the owner, 5 Dec 2026): "Jan Novák; kapitán; 1. místo".
+ * The placing is lettered on one chosen side of the base in place of that side's first line (a row without one keeps the side as
+ * the series has it); the colour (TrophyColors: gold, silver, bronze) is a word of the row or follows the placing. Pieces in other
+ * colours are still bases of the one figure: nothing is generated again.
  */
 final class TrophySeries
 {
@@ -65,7 +70,11 @@ final class TrophySeries
      * The lines of the textarea as pieces. "Jan Novák; Hráč sezóny" is a name and a second line; an empty line is dropped. No
      * line at all = `$count` pieces of the figure as it stands (name null = the file's own).
      *
-     * @return list<array{name: ?string, dedication: ?string}>
+     * A third field is the placing of the piece ("Jan Novák; kapitán; 1. místo"), a last field that is the word of a colour
+     * ("…; 1. místo; zlatá", or "Jan Novák; kapitán; stříbrná" with no placing) the colour of its figure. A row of one or two
+     * fields is what it always was: it has no `place` and no `color` key at all.
+     *
+     * @return list<array{name: ?string, dedication: ?string, place?: string, color?: string}>
      */
     public static function parse(string $text, int $count = 1): array
     {
@@ -75,11 +84,45 @@ final class TrophySeries
             if ($line === '') {
                 continue;
             }
-            [$name, $second] = array_pad(array_map('trim', explode(';', $line, 2)), 2, '');
-            $rows[] = ['name' => $name, 'dedication' => $second];
+            $fields = array_map('trim', explode(';', $line));
+            $more = array_slice($fields, 2);
+            $color = $more ? TrophyColors::fromWord((string) end($more)) : null;
+            if ($color !== null) {
+                array_pop($more);
+            }
+            $place = trim(implode('; ', array_filter($more, fn (string $f) => $f !== '')));
+            $rows[] = ['name' => $fields[0], 'dedication' => $fields[1] ?? ''] + ($place !== '' ? ['place' => $place] : []) + ($color !== null ? ['color' => $color] : []);
         }
 
         return $rows ?: array_fill(0, max(1, $count), ['name' => null, 'dedication' => null]);
+    }
+
+    /**
+     * The colour of a row's figure: the one its word names, else (with "colours by placing" on) the one of its placing; null = the
+     * colours a trophy always had.
+     *
+     * @param  array{place?: ?string, color?: ?string}  $row
+     */
+    public static function colorOf(array $row, bool $byPlace = true): ?string
+    {
+        return TrophyColors::known($row['color'] ?? null) ?? ($byPlace ? TrophyColors::fromPlace((string) ($row['place'] ?? '')) : null);
+    }
+
+    /**
+     * The other sides of one piece: the series' own with the placing of the piece as the first line of the chosen side (the second
+     * line of that side stays the series'). A base without that side, or a piece without a placing, keeps the sides as they are.
+     *
+     * @param  array<string, array{0: string, 1: string}>  $sides
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function sidesWith(array $sides, ?string $place, ?string $side, ?string $type): array
+    {
+        $place = trim((string) $place);
+        if ($place === '' || ! in_array($side, TrophyMaker::SIDES[$type ?? TrophyMaker::DEFAULT_TYPE] ?? [], true)) {
+            return $sides;
+        }
+
+        return [$side => [$place, (string) ($sides[$side][1] ?? '')]] + $sides;
     }
 
     /**
@@ -124,13 +167,25 @@ final class TrophySeries
      * are as deep as what stands on it needs: here only a line that no face could hold is refused (`sides.<side>.fits`); whether it fits the
      * real side is said when the trophy is made (TrophySideRefused), with the width of that side.
      *
-     * @param  list<array{name: ?string, dedication: ?string}>  $rows
+     * A row's placing (`place`) is the first line of the side `$placeSide` on that piece (sidesWith): on the back it is planned like a
+     * line of the front and the base grows for it, on the left or the right only what no face could hold is refused here, as for the
+     * series' own lettering there. `lines[i].place` says how it fared; a base without that side letters no placing and checks none.
+     *
+     * @param  list<array{name: ?string, dedication: ?string, place?: ?string}>  $rows
      * @param  array<string, array{0: string, 1: string}>  $sides
-     * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}}>, sides: array<string, array{fits: bool, width_mm: list<float>}>}
+     * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}, place?: array{width_mm: float, fits: bool}}>, sides: array<string, array{fits: bool, width_mm: list<float>}>}
      */
-    public function plan(array $rows, float $targetMm, ?string $type = null, array $sides = []): array
+    public function plan(array $rows, float $targetMm, ?string $type = null, array $sides = [], ?string $placeSide = 'back'): array
     {
         $pieces = count($rows);
+        $placeSide = in_array($placeSide, TrophyMaker::SIDES[$type ?? TrophyMaker::DEFAULT_TYPE] ?? [], true) ? $placeSide : null;
+        $places = $placeSide === null ? [] : array_filter(array_map(fn (array $r) => trim((string) ($r['place'] ?? '')), $rows), fn (string $p) => $p !== '');
+        if ($placeSide === 'back') {
+            // the back is as wide as the front: a placing there is one more line the base has to hold
+            foreach ($places as $place) {
+                $rows[] = ['name' => $place, 'dedication' => ''];
+            }
+        }
         if (isset($sides['back'])) {
             $rows[] = ['name' => $sides['back'][0], 'dedication' => $sides['back'][1]];
         }
@@ -159,7 +214,9 @@ final class TrophySeries
         }
         $about = [];
         if (isset($sides['back'])) {
-            $back = array_pop($lines);
+            $back = $lines[$pieces + ($placeSide === 'back' ? count($places) : 0)];
+            unset($lines[$pieces + ($placeSide === 'back' ? count($places) : 0)]);
+            $lines = array_values($lines);
             $about['back'] = ['fits' => $back['name']['fits'] && $back['dedication']['fits'], 'width_mm' => [$back['name']['width_mm'], $back['dedication']['width_mm']]];
         }
         foreach (array_intersect_key($sides, ['left' => 1, 'right' => 1]) as $side => $two) {
@@ -168,18 +225,30 @@ final class TrophySeries
             $all = $all && $fits;
             $about[$side] = ['fits' => $fits, 'width_mm' => [round($w[0], 1), round($w[1], 1)]];
         }
+        $placed = array_slice($lines, $pieces);
         $lines = array_slice($lines, 0, $pieces);
+        if ($placeSide !== null && $places) {
+            $w = $placeSide === 'back' ? [] : $this->measure(array_values($places), self::MIN_CAP_MM);
+            foreach (array_keys($places) as $n => $i) {
+                $one = $placeSide === 'back' ? $placed[$n]['name'] : ['width_mm' => round($w[$n], 1), 'fits' => mb_strlen($places[$i]) <= 24 && $w[$n] <= self::FACE_FILL * $faceMax];
+                $all = $all && $one['fits'];
+                $lines[$i]['place'] = $one;
+            }
+        }
 
         return ['face_mm' => $face, 'plaque_w' => round(min($faceMax, max($face, $need)), 1), 'face_max_mm' => $faceMax, 'fits' => $all, 'lines' => $lines, 'sides' => $about];
     }
 
-    /** The distinct lines with how many pieces carry each: [{name, dedication, copies}] in the order of first appearance. */
+    /**
+     * The distinct lines with how many pieces carry each: [{name, dedication, place?, color?, copies}] in the order of first appearance.
+     * Two rows are one piece only when their placing and their colour are the same too.
+     */
     public static function groups(array $rows): array
     {
         $out = [];
         foreach ($rows as $row) {
-            $key = mb_strtolower((string) $row['name']."\n".(string) $row['dedication']);
-            $out[$key] ??= ['name' => $row['name'], 'dedication' => $row['dedication'], 'copies' => 0];
+            $key = mb_strtolower((string) $row['name']."\n".(string) $row['dedication']."\n".(string) ($row['place'] ?? '')."\n".(string) ($row['color'] ?? ''));
+            $out[$key] ??= $row + ['copies' => 0];
             $out[$key]['copies']++;
         }
 
@@ -209,14 +278,22 @@ final class TrophySeries
      * One piece of a series: the base file with this name on its base (the figure of $base is not generated again). Always a file of its
      * own, even for the name the base has: the base is the preview of the page and must not become a piece of the series.
      *
+     * `$place` is the placing of the piece, lettered as the first line of the side `$side` (sidesWith); `$color` the colour of its figure
+     * and lettering (TrophyColors). A colour the farm has no spool for now is not given: the piece is in the colours a trophy always had
+     * and says so (`trophy_piece.color_missing`).
+     *
      * @throws \RuntimeException the base could not be made
      */
-    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication, ?float $plaqueW = null): ModelFile
+    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication, ?float $plaqueW = null, ?string $place = null, ?string $side = null, ?string $color = null): ModelFile
     {
         $base = self::sourceOf($base);
         $now = $this->namesOf($base);
-        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW);
-        $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication']);
+        $color = TrophyColors::known($color);
+        $given = $color !== null && TrophyColors::spool($color) !== null ? $color : null;
+        $place = mb_substr(trim((string) $place), 0, 24);
+        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW, $place, $side, $given);
+        $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication'],
+            ($place !== '' ? ['place' => $place, 'place_side' => $side] : []) + ($given !== null ? ['color' => $given] : []) + ($color !== null && $given === null ? ['color_missing' => $color] : []));
 
         return $piece->refresh();
     }
@@ -230,30 +307,41 @@ final class TrophySeries
         return ['name' => (string) ($state['name'] ?? $own['name'] ?? ''), 'dedication' => (string) ($state['dedication'] ?? $own['dedication'] ?? '')];
     }
 
-    private function make(ModelFile $base, string $name, string $dedication, ?float $plaqueW = null): ModelFile
+    private function make(ModelFile $base, string $name, string $dedication, ?float $plaqueW = null, string $place = '', ?string $side = null, ?string $color = null): ModelFile
     {
         if (TrophyMaker::isMade($base)) {
-            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW] + TrophyMaker::state($base));
+            $was = TrophyMaker::state($base);
+
+            // the colour is the piece's own, never the one of the trophy on the page: no colour = the colours a trophy always had
+            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW, 'figure_color' => $color,
+                'sides' => self::sidesWith((array) ($was['sides'] ?? []), $place, $side, $was['pedestal'] ?? null)] + $was);
         }
         $own = (array) $base->tool_params;
         if (($pet = $this->changer->petState($base)) !== null) {
-            return $this->changer->changePet($base, ['type' => $pet['type'], 'name' => $name, 'dedication' => $dedication, 'name_side' => $pet['name_side'], 'pedestal_h' => $pet['pedestal_h']]);
+            // an animal's base has no other sides: its placing is only its colour
+            return $this->changer->changePet($base, ['type' => $pet['type'], 'name' => $name, 'dedication' => $dedication, 'name_side' => $pet['name_side'], 'pedestal_h' => $pet['pedestal_h'], 'figure_color' => $color]);
         }
         $fig = $this->changer->state($base);
         if ($fig === null) {
             throw new \InvalidArgumentException('not a figure');
         }
 
-        // the other sides are the series' own: every piece carries what the figure on the page has there (docs/AX.md §16)
-        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => $fig['sides'] ?? [], 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
+        // the other sides are the series' own: every piece carries what the figure on the page has there (docs/AX.md §16), but for its placing
+        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
     /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */
-    private function mark(ModelFile $piece, string $token, string $name, string $dedication): void
+    private function mark(ModelFile $piece, string $token, string $name, string $dedication, array $more = []): void
     {
         foreach (array_filter([$piece, ModelPainter::twinOf($piece)]) as $f) {
-            $f->forceFill(['tool_params' => (array) $f->tool_params + ['trophy_series' => $token, 'trophy_piece' => ['name' => $name, 'dedication' => $dedication]]])->save();
+            $f->forceFill(['tool_params' => (array) $f->tool_params + ['trophy_series' => $token, 'trophy_piece' => ['name' => $name, 'dedication' => $dedication] + $more]])->save();
         }
+    }
+
+    /** A piece as a line of the order's note and of the inquiry: "Jan Novák; kapitán; 1. místo". */
+    private static function line(array $item): string
+    {
+        return implode('; ', array_filter([(string) $item['name'], (string) $item['dedication'], (string) ($item['place'] ?? '')], fn (string $s) => $s !== ''));
     }
 
     /**
@@ -304,7 +392,11 @@ final class TrophySeries
      * One order for every distinct line: the pieces with that name are its copies. They are made together, one request: the daily limit
      * counts a series once. The note names the series, the number of the first piece and the names.
      *
-     * @param  list<array{file: ModelFile, copies: int, name: string, dedication: string}>  $items
+     * A piece in the colour of its placing is ordered with its colours chosen (TrophyColors::pick): the figure and the lettering from
+     * the farm's gold, silver or copper spool, the base from the black of the same machine; the customer may change them on the order's
+     * page. When that spool is gone since the piece was made, and for a piece without a colour, the order is made as it always was.
+     *
+     * @param  list<array{file: ModelFile, copies: int, name: string, dedication: string, place?: string, color?: ?string}>  $items
      * @return list<FarmOrder>
      */
     public function orders(array $items, string $token, ?User $user, ?AnonymousSession $session, ?string $material = null): array
@@ -313,11 +405,13 @@ final class TrophySeries
         $made = [];
         $n = 1;
         foreach ($items as $item) {
-            $line = trim($item['name'].($item['dedication'] !== '' ? '; '.$item['dedication'] : ''));
+            $line = self::line($item);
             $first = $n;
             $n += $item['copies'];
             $note = __('trophy.order.note', ['from' => $first, 'to' => $n - 1, 'of' => $total, 'names' => $line !== '' ? $line : '—', 'token' => substr($token, 0, 8)]);
-            $made[] = $this->orders->create($user, self::printFile($item['file']), 'standard', 'standard', null, $item['copies'], 1.0, null, 'auto', null, null, null, null, null, $material, null, $session, ['note' => $note, 'series' => true]);
+            $print = self::printFile($item['file']);
+            $pick = ($item['color'] ?? null) !== null ? TrophyColors::pick($print, $item['color']) : null;
+            $made[] = $this->orders->create($user, $print, 'standard', 'standard', null, $item['copies'], 1.0, $pick['color'] ?? null, 'auto', null, null, null, null, $pick['parts'] ?? null, $material, null, $session, ['note' => $note, 'series' => true]);
         }
 
         return $made;
@@ -332,7 +426,7 @@ final class TrophySeries
     {
         $lines = [__('trophy.inquiry.mail_contact', ['email' => $email, 'phone' => $phone ?: '—']), __('trophy.inquiry.mail_price', ['computed' => number_format((float) $quote['total'], 0, ',', ' '), 'fixed' => number_format((float) $quote['tier_total'], 0, ',', ' ')])];
         foreach ($items as $item) {
-            $lines[] = $item['copies'].' × '.trim($item['name'].($item['dedication'] !== '' ? '; '.$item['dedication'] : '')).' ('.$item['file']->uuid.')';
+            $lines[] = $item['copies'].' × '.self::line($item).(($item['color'] ?? null) !== null ? ' ['.$item['color'].']' : '').' ('.$item['file']->uuid.')';
         }
         $this->flow->alertAdmin(__('trophy.inquiry.mail_subject', ['n' => (int) $quote['count']]), null, $lines, 'problem', null, null, true);
     }

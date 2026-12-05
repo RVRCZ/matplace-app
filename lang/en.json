@@ -3539,8 +3539,8 @@
     "trophy.text.limit": "The lettering is at least 3 mm tall; for a longer name the plate grows wider (up to :mm mm). What does not fit is marked at once.",
     "trophy.colors.note": "The colours are set by themselves: gold figure, black base, gold inscription.",
     "trophy.series.label": "How many pieces and what names",
-    "trophy.series.placeholder": "Jan Novak; Player of the season\nPeter Smith; Top scorer",
-    "trophy.series.hint": "One line is one piece: the name, a second line after a semicolon. Write nothing = identical pieces by the count. At most :max pieces.",
+    "trophy.series.placeholder": "Jan Novak; captain; 1st place\nPeter Smith; goalkeeper; 1st place\nCarl Brown; ; 2nd place",
+    "trophy.series.hint": "One line is one piece: name; second line; placing. The name alone is enough. The placing (such as “1st place”) is written on another side of the base and sets the colour of the figure. Write nothing = identical pieces by the count. At most :max pieces.",
     "trophy.series.none": "Nothing typed: identical pieces by the count. At most :max pieces.",
     "trophy.series.count": "Pieces: :n",
     "trophy.series.pieces": "Number of pieces",
@@ -3786,5 +3786,16 @@
     "trophy.side.hint.turn": "Turn",
     "trophy.error.side_too_long": "The inscription on the :side side does not fit: the side is :mm mm wide and the letters would come out under 3 mm. Shorten it, or choose a bigger figure or a taller base.",
     "trophy.error.side_long": "The inscription on the :side side does not fit even the widest base (:mm mm, at most 24 characters and 40 on the second line). Shorten it.",
-    "trophy.series.sides": "The inscriptions on the other sides are common to the whole series: the same on every piece."
+    "trophy.series.sides": "The inscriptions on the other sides are common to the whole series: the same on every piece. Only the placing of a row takes the first line of its side.",
+    "trophy.places.by_place": "Colours by placing",
+    "trophy.places.by_place.note": "1st place gold, 2nd silver, 3rd bronze: the figure and the inscription, the base stays black. A whole team with the same placing gets the same colour. A row may also name its colour as its last word.",
+    "trophy.places.side": "Write the placing on the side",
+    "trophy.places.side.note": "The placing is the first (big) line of this side; its second line stays common to the whole series. A row without a placing has the side as the common inscription says.",
+    "trophy.places.no_side": "This base has no other side for an inscription: the placing only sets the colour.",
+    "trophy.places.show": "Show the colour on the model:",
+    "trophy.color.gold": "gold",
+    "trophy.color.silver": "silver",
+    "trophy.color.bronze": "bronze",
+    "trophy.color.out": "not loaded now",
+    "trophy.color.missing": "We do not have :color on the farm right now: these pieces come in the trophy's usual colours (as without a placing)."
 }

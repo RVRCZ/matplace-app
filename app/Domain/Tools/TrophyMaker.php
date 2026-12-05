@@ -131,7 +131,9 @@ final class TrophyMaker
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? self::FACES_DEFAULT))) : null,
             // the lettering of the other sides; a trophy without it keeps the params it always had (no key at all)
-        ] + (($sides = self::cleanSides($o['sides'] ?? null, $type)) ? ['sides' => $sides] : []);
+        ] + (($sides = self::cleanSides($o['sides'] ?? null, $type)) ? ['sides' => $sides] : [])
+            // the colour of the figure and the lettering by a placing (TrophyColors); a trophy without it keeps the params and the colours it always had
+            + (($color = TrophyColors::known($o['figure_color'] ?? null)) ? ['figure_color' => $color] : []);
     }
 
     /** @param  array{owner_user_id: ?int, anonymous_session_id: ?int}  $owner */
@@ -292,7 +294,8 @@ final class TrophyMaker
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'tool', 'origin_ref' => self::ORIGIN_REF, 'status' => ModelFile::STATUS_UPLOADED,
             'tool_params' => ['trophy' => $o + $meta, 'pedestal' => $o['pedestal'], 'name' => $o['name'], 'dedication' => $o['dedication'], 'pedestal_h' => $o['pedestal_h']]
-                + $measured + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($o['style'] === 'lowpoly' ? ['lowpoly' => true] : []),
+                + $measured + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($o['style'] === 'lowpoly' ? ['lowpoly' => true] : [])
+                + (isset($o['figure_color']) ? ['figure_color' => $o['figure_color']] : []),
         ]);
         ModelPainter::process($new, $report);
 
