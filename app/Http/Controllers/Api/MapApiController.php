@@ -54,6 +54,7 @@ class MapApiController extends Controller
             return response()->json(['error' => 'tool_unavailable'], 503);
         }
         $clean = MapBuilder::clean((array) $request->validate(MapBuilder::rules())['params']);
+        abort_if(MapVillage::isComposition($clean) && ! MapVillage::offered(), 404);      // maps of tiles are switched off (config maps.compositions)
         if (MapVillage::isComposition($clean)) {
             // a composition of tiles: the aerial photograph of the whole area with the tiles drawn and named
             if (! MapBuilder::measured($clean)) {
@@ -108,6 +109,8 @@ class MapApiController extends Controller
             return response()->json(['error' => 'tool_unavailable'], 503);
         }
         $params = (array) $request->validate(MapBuilder::rules())['params'];
+        // maps of tiles are switched off (config maps.compositions): refused, never built as something else
+        abort_if(MapVillage::isComposition(MapBuilder::clean($params)) && ! MapVillage::offered(), 404);
         $user = $request->user();
         // a public service behind every map: a few a day for a visitor, more for an account, no limit for the admin
         $key = 'map:'.($user ? 'u'.$user->id : 'ip'.$request->ip());
@@ -152,6 +155,7 @@ class MapApiController extends Controller
      */
     public function tilesQuote(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
     {
+        abort_unless(MapVillage::offered(), 404);
         $this->measured($modelFile);
         abort_unless(MapVillage::tilesOf($modelFile), 404);
         $material = $request->validate(['material' => ['nullable', 'string', 'max:40']])['material'] ?? null;
@@ -166,6 +170,7 @@ class MapApiController extends Controller
      */
     public function tilesOrder(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
     {
+        abort_unless(MapVillage::offered(), 404);
         $this->measured($modelFile);
         $tiles = MapVillage::tilesOf($modelFile);
         abort_unless($tiles, 404);

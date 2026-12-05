@@ -3,6 +3,7 @@
 // Texts of the 3D map of a city or a landscape (/tools/map, session B, docs/W.md). Flat keys with dots: __('map.f.size').
 return [
     'lead' => 'Type an address, a village or a city and get a 3D map to print: in Czechia the exact model of a place from the state survey with roofs, trees and terrain (even a whole village in tiles), elsewhere a city from OpenStreetMap or the relief of a landscape. From data, not a guess, free and without an account.',
+    'lead.window' => 'Type an address, a village or a city and get a 3D map to print: in Czechia the exact model of a place from the state survey with roofs, trees and terrain, elsewhere a city from OpenStreetMap or the relief of a landscape. From data, not a guess, free and without an account.',
     'tip' => 'A map prints flat without supports. A city has three colours one above the other: the plate, the roads and the buildings; on our farm the filament changes by itself, the project for your printer carries the changes. A picture of a map cannot be uploaded: name the place.',
     'unavailable' => 'This tool is not available right now. Try again later.',
     'step.place' => 'Place',
@@ -148,6 +149,7 @@ return [
     'tiles.part' => 'Tile :l',
     'one_colour' => 'We print in one colour; the colours of the design show what is really there (from the aerial photograph).',
     'more' => 'Details: colours, tiles and data sources',
+    'more.window' => 'Details: colours and data sources',
     'colors.hint.place' => 'You pick the colour of the print in the next step, with the order. Roads and water are beds sunk 0.4 mm in the print, houses and trees stand out.',
     'tip.place' => 'The model prints flat without supports, one solid in one colour. With a multi-colour printer, download the coloured 3MF project, one body per colour.',
     'project.colours' => 'Download the coloured 3MF project (one body per colour, for a multi-colour printer)',

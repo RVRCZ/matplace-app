@@ -12,6 +12,7 @@ use App\Models\FarmOrder;
 use App\Models\ModelFile;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -74,6 +75,51 @@ final class MapVillage
         $piece = collect((array) ($f?->tool_params['pieces'] ?? []))->firstWhere('name', $part);
 
         return (string) ($piece['label'] ?? $part);
+    }
+
+    /** Whether maps made of tiles are on offer (config maps.compositions, env MAP_COMPOSITIONS; off until such orders have their inquiry → offer flow). */
+    public static function offered(): bool
+    {
+        return (bool) config('maps.compositions', false);
+    }
+
+    /**
+     * The texts for the switch's state: an item marked 'tiles' => true is said only while compositions are offered, one
+     * marked 'tiles' => false only while they are not (its stand-in); the mark itself is taken off. An item that is only
+     * a marked text (['tiles' => …, 'text' => '…'] in a list of plain paragraphs) comes back as the plain text. An item
+     * with 'window' => [key => text] says those texts instead of its own while compositions are not offered (the list
+     * keeps its length).
+     *
+     * @param  array<int, mixed>  $items
+     * @return list<mixed>
+     */
+    public static function textsFor(array $items): array
+    {
+        $on = self::offered();
+        $out = [];
+        foreach ($items as $item) {
+            if (is_array($item) && array_key_exists('tiles', $item)) {
+                if ((bool) $item['tiles'] !== $on) {
+                    continue;
+                }
+                unset($item['tiles']);
+                $item = array_keys($item) === ['text'] ? $item['text'] : $item;
+            }
+            if (is_array($item) && array_key_exists('window', $item)) {
+                $window = (array) $item['window'];
+                unset($item['window']);
+                $item = $on ? $item : array_merge($item, $window);
+            }
+            $out[] = $item;
+        }
+
+        return $out;
+    }
+
+    /** A text of the page that has a form of its own without tiles ("<key>.window"), used while compositions are not offered. */
+    public static function text(string $key): string
+    {
+        return ! self::offered() && Lang::has($key.'.window') ? __($key.'.window') : __($key);
     }
 
     /** Whether a design is a composition of tiles. */

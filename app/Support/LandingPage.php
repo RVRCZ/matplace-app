@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmState;
+use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ToolVisibility;
 use App\Models\Post;
 use Illuminate\Support\Facades\Lang;
@@ -32,7 +33,7 @@ final class LandingPage
 
         $items = array_values(array_map(
             fn (array $i) => ['q' => (string) $i['q'], 'a' => strtr((string) $i['a'], $numbers)],
-            array_filter((array) __('landing.'.$tool.'.order'), fn ($i) => is_array($i) && ($farm || empty($i['farm']))),
+            array_filter(MapVillage::textsFor((array) __('landing.'.$tool.'.order')), fn ($i) => is_array($i) && ($farm || empty($i['farm']))),
         ));
         // a pause of the farm (FarmState) is said once on the page, under its buttons (tools/page: farm._pause); the
         // questions and the page's FAQPage data stay the same in every state
@@ -43,7 +44,7 @@ final class LandingPage
     /** @return list<array{t: string, text: string}> */
     public static function who(string $tool): array
     {
-        return self::has($tool) ? array_values(array_filter((array) __('landing.'.$tool.'.who'), 'is_array')) : [];
+        return self::has($tool) ? array_values(array_filter(MapVillage::textsFor((array) __('landing.'.$tool.'.who')), 'is_array')) : [];
     }
 
     /**

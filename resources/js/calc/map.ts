@@ -37,6 +37,11 @@ export function bootMap(stage: Stage): void {
     const firstError = (b: { message?: string; errors?: Record<string, string[]> }, status = 0) => (status === 429 ? (b.message ?? t('param.too_fast')) : Object.values(b.errors ?? {})[0]?.[0] ?? (status >= 500 ? undefined : b.message) ?? t(status >= 500 || status === 0 ? 'param.preview_failed' : 'param.failed'));
     const errorOf = async (res: Response): Promise<string> => { try { return firstError(await res.json(), res.status); } catch { return firstError({}, res.status); } };
 
+    // the details under the model are open only where the window has the room for them: from lg the stage shares the window's
+    // height with the viewer, and in a low window the open details left the model a strip (114 px at 1280 × 650)
+    const roomy = (): boolean => window.innerWidth < 1024 || window.innerHeight >= 800;
+    if (!roomy()) ($('map-more') as HTMLDetailsElement).open = false;
+
     let place: Place | null = null;
     let searched = '';                       // the words the chosen place was found by
     let previewSeq = 0; let previewTimer = 0; let polling = 0;
@@ -255,8 +260,12 @@ export function bootMap(stage: Stage): void {
     const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); if (k) stage.busy(true, el.textContent, 'now'); };
     const untilDone = async (info: MapFile): Promise<MapFile> => {
         const mine = ++polling;
+        let begun = false;
         for (let i = 0; i < 400 && info.status !== 'ready' && info.status !== 'failed'; i++) {
-            const [phase, count] = (info.map?.stage ?? 'queued').split(':');       // "tile:3/10": the tile a composition is at
+            // no phase before the build begins = the queue; no phase after it began = the model is written and the file is being
+            // read (the page used to say "waiting in the queue" again for those seconds)
+            const [phase, count] = (info.map?.stage ?? (begun ? 'done' : 'queued')).split(':');       // "tile:3/10": the tile a composition is at
+            if (phase !== 'queued') begun = true;
             wait(cfg.i18n[`map.stage.${phase}`] ? `map.stage.${phase}` : 'map.creating', { i: count ?? '' });
             await new Promise((r) => setTimeout(r, 1500));
             if (mine !== polling) return info;
@@ -311,7 +320,7 @@ export function bootMap(stage: Stage): void {
         panel.classList.toggle('hidden', !tiles.length);
         $('map-tiles-detail').classList.toggle('hidden', !tiles.length);
         // a composition is a wide flat thing and its block is the longest: the details fold, so the viewer keeps its height
-        ($('map-more') as HTMLDetailsElement).open = !tiles.length;
+        ($('map-more') as HTMLDetailsElement).open = !tiles.length && roomy();
         if (tiles.length) {
             // a composition: the picture shows the whole, every tile is a print of its own and all of them are ONE order
             const mm = n.tile_mm ?? 180;
@@ -457,7 +466,8 @@ export function bootMap(stage: Stage): void {
                 const chosen = $('map-chosen'); chosen.textContent = t('map.place.chosen', { name: place.name || `${p.lat}, ${p.lon}` }); chosen.classList.remove('hidden');
             }
             if (file.status === 'ready') await showResult(file);
-            else if (file.status !== 'failed') { const done = await untilDone(file); if (done.status === 'ready') await showResult(done); }
+            // (the dots that say the phase end here: a map opened again while it is still being made used to keep them over the model)
+            else if (file.status !== 'failed') { try { const done = await untilDone(file); if (done.status === 'ready') await showResult(done); else wait(null); } finally { stage.busy(false); } }
             previewSoon(0);
         } catch { /* a design that is gone: the page stays empty */ }
     };
