@@ -4,6 +4,7 @@ namespace App\Domain\Generation;
 
 use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\TrophyMaker;
+use App\Domain\Tools\TrophySideRefused;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\File;
@@ -241,6 +242,8 @@ final class PedestalChanger
             'type' => $own['pedestal'] ?? $req->description['pedestal'] ?? 'round',
             'name' => $own['name'] ?? $req->description['pedestal_name'] ?? '',
             'dedication' => $own['dedication'] ?? $req->description['pedestal_dedication'] ?? '',
+            // the lettering of the other sides of a trophy's base (TrophyMaker::SIDES), as it was made
+            'sides' => (array) ($own['sides'] ?? []),
             'sink' => (int) ($own['sink'] ?? 0),
             'tidy' => (bool) ($own['tidy'] ?? true),
             // only a bust made with the whole figure kept beside it (source_full.stl) can be cut again or tilted
@@ -286,10 +289,13 @@ final class PedestalChanger
         $keepFull = is_file($fullSource);
         $plaque = self::lined((string) $pedestal['type'], $trophy);
         $named = $plaque || in_array($pedestal['type'], self::NAMED, true);
+        // the other sides of a trophy's base (docs/AX.md §16): only a figure made for a trophy has them
+        $sides = $trophy && $plaque ? TrophyMaker::cleanSides($pedestal['sides'] ?? null, (string) $pedestal['type']) : [];
         $extras = array_filter([
             'pedestal' => $pedestal['type'],
             'name' => $named ? ($pedestal['name'] ?? null) : null,
             'dedication' => $plaque ? ($pedestal['dedication'] ?? null) : null,
+            'sides' => $sides ?: null,
             'front' => $front,
             'sink' => $sink > 0 ? $sink / 100 : null,
             'tidy' => $tidy ?: null,
@@ -327,12 +333,17 @@ final class PedestalChanger
         }
         $glbFit = $this->normalizer->glbFitFrom($this->glbOf($f), $inputKey);
         $report = $this->normalizer->report;
+        if (($refused = TrophySideRefused::from($report)) !== null) {
+            // a line too long for the real width of its side: nothing is made, the page names the side
+            File::deleteDirectory(dirname($abs));
+            throw $refused;
+        }
 
         $new = ModelFile::create([
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + $this->measured($report) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
+            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : []),
         ]);
         ModelPainter::process($new, $report);
 

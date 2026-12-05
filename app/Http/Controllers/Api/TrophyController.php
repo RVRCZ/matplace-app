@@ -8,6 +8,7 @@ use App\Domain\Generation\PedestalChanger;
 use App\Domain\Tools\TrophyGallery;
 use App\Domain\Tools\TrophyMaker;
 use App\Domain\Tools\TrophySeries;
+use App\Domain\Tools\TrophySideRefused;
 use App\Http\Controllers\Controller;
 use App\Models\AnonymousSession;
 use App\Models\GenerationRequest;
@@ -43,11 +44,20 @@ class TrophyController extends Controller
      */
     public function fit(Request $request, TrophySeries $series): JsonResponse
     {
-        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'names' => ['nullable', 'string', 'max:6000'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'count' => ['nullable', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES], 'pedestal' => ['nullable', 'string', 'max:20']]);
+        $data = $request->validate(['target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'names' => ['nullable', 'string', 'max:6000'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'count' => ['nullable', 'integer', 'min:1', 'max:'.TrophySeries::MAX_PIECES], 'pedestal' => ['nullable', 'string', 'max:20']] + $this->sideRules(200));
         $rows = TrophySeries::parse((string) ($data['names'] ?? ''), (int) ($data['count'] ?? 1));
         $rows = array_map(fn ($r) => ['name' => $r['name'] ?? ($data['name'] ?? ''), 'dedication' => $r['dedication'] ?? ($data['dedication'] ?? '')], array_slice($rows, 0, TrophySeries::MAX_PIECES));
 
-        return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM), $data['pedestal'] ?? null) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
+        // the lettering of the other sides (`sides[back][]=…`): the back grows the base like a piece's lines, a side line no face holds is refused
+        $sides = TrophyMaker::cleanSides($data['sides'] ?? null, (string) ($data['pedestal'] ?? TrophyMaker::DEFAULT_TYPE));
+        foreach ((array) ($data['sides'] ?? []) as $side => $two) {
+            // what the cleaning would cut is said as too long, not cut in silence
+            if (isset($sides[$side]) && (mb_strlen(trim((string) ($two[0] ?? ''))) > 24 || mb_strlen(trim((string) ($two[1] ?? ''))) > 40)) {
+                $sides[$side] = [trim((string) ($two[0] ?? '')), trim((string) ($two[1] ?? ''))];
+            }
+        }
+
+        return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM), $data['pedestal'] ?? null, $sides) + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows)]);
     }
 
     /**
@@ -57,7 +67,7 @@ class TrophyController extends Controller
     public function make(Request $request, TrophyMaker $maker): JsonResponse
     {
         $data = $request->validate(array_merge(['figure' => ['required_without_all:file,generation', 'nullable', 'in:'.implode(',', TrophyGallery::accepted())], 'file' => ['required_without_all:figure,generation', 'nullable', 'uuid'],
-            'generation' => ['required_without_all:figure,file', 'nullable', 'string', 'max:16']], $this->optionRules()));
+            'generation' => ['required_without_all:figure,file', 'nullable', 'string', 'max:16']], $this->optionRules())) + $this->sidesSaid($request);
         // looked up before the try: a missing file is a 404, not a failed make (ModelNotFoundException is a RuntimeException)
         $described = empty($data['figure']) && empty($data['file']) ? GenerationRequest::where('token', $data['generation'])->where('status', 'done')->firstOrFail() : null;
         // the generation says "done" a second or two before its model is measured and ready: the page asks at once and got a 404
@@ -82,6 +92,8 @@ class TrophyController extends Controller
             } else {
                 $file = $maker->fromFile($upload, $data);
             }
+        } catch (TrophySideRefused $e) {
+            return $this->sideRefused($e);
         } catch (\RuntimeException $e) {
             Log::warning('Trophy could not be made', ['error' => $e->getMessage()]);
 
@@ -97,17 +109,20 @@ class TrophyController extends Controller
     {
         $modelFile = TrophySeries::sourceOf($modelFile);
         abort_unless($modelFile->isReady() && $this->owns($request, $modelFile), 404);
-        $data = $request->validate($this->optionRules());
+        $data = $request->validate($this->optionRules()) + $this->sidesSaid($request);
         try {
             if (TrophyMaker::isMade($modelFile)) {
                 $new = $maker->remake($modelFile, $data + TrophyMaker::state($modelFile));
             } elseif (($pet = $changer->petState($modelFile)) !== null) {
                 $new = $changer->changePet($modelFile, ['type' => $data['pedestal'] ?? $pet['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'name_side' => $pet['name_side'], 'pedestal_h' => $data['pedestal_h'] ?? null]);
             } elseif (($fig = $changer->state($modelFile)) !== null) {
-                $new = $changer->change($modelFile, ['type' => $data['pedestal'] ?? $fig['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'pedestal_h' => $data['pedestal_h'] ?? null, 'plaque_w' => $data['plaque_w'] ?? null], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
+                // the other sides: what the request says (an empty list takes them away), else what the figure has
+                $new = $changer->change($modelFile, ['type' => $data['pedestal'] ?? $fig['type'], 'name' => $data['name'] ?? null, 'dedication' => $data['dedication'] ?? null, 'sides' => array_key_exists('sides', $data) ? $data['sides'] : $fig['sides'], 'pedestal_h' => $data['pedestal_h'] ?? null, 'plaque_w' => $data['plaque_w'] ?? null], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
             } else {
                 abort(404);
             }
+        } catch (TrophySideRefused $e) {
+            return $this->sideRefused($e);
         } catch (\RuntimeException $e) {
             return response()->json(['error' => 'trophy_failed', 'message' => __('trophy.error.failed')], 422);
         }
@@ -147,12 +162,16 @@ class TrophyController extends Controller
         $source = TrophySeries::sourceOf($base);
         $target = (float) ($data['target_mm'] ?? TrophyMaker::state($source)['target_mm'] ?? TrophyMaker::DEFAULT_MM);
         // the base the piece stands on says how wide its face may be (the plate of the round plinth, the face of the hexagon)
-        $plan = $series->plan($rows, $target, TrophyMaker::state($source)['pedestal'] ?? $source->tool_params['pedestal'] ?? null);
+        $type = TrophyMaker::state($source)['pedestal'] ?? $source->tool_params['pedestal'] ?? null;
+        // the back of the base is common to the series and as wide as the front: the base of every piece has room for both
+        $plan = $series->plan($rows, $target, $type, TrophyMaker::cleanSides(TrophyMaker::state($source)['sides'] ?? $source->tool_params['sides'] ?? null, (string) $type));
         if (! $plan['fits']) {
             return response()->json(['error' => 'name_too_long', 'message' => __('trophy.error.name_too_long', ['max' => 24, 'mm' => (int) $plan['face_max_mm']])], 422);
         }
         try {
             $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? null, isset($data['plaque_w']) ? (float) $data['plaque_w'] : $plan['plaque_w']);
+        } catch (TrophySideRefused $e) {
+            return $this->sideRefused($e);
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             Log::warning('Trophy piece failed', ['error' => $e->getMessage()]);
 
@@ -237,7 +256,40 @@ class TrophyController extends Controller
             'style' => ['nullable', 'in:smooth,lowpoly'], 'faces' => ['nullable', 'integer', 'min:'.PedestalChanger::FACES_MIN, 'max:'.PedestalChanger::FACES_MAX],
             'target_mm' => ['nullable', 'numeric', 'min:'.TrophyMaker::MIN_MM, 'max:'.TrophyMaker::MAX_MM],
             'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM],
-        ];
+        ] + $this->sideRules();
+    }
+
+    /**
+     * The lettering of the other sides of the base: `sides: {back|left|right: [first line, second line]}` (TrophyMaker::SIDES; a side the
+     * base does not have is dropped). The fit check takes longer lines (`$loose`) so that it can say they do not fit.
+     *
+     * @return array<string, mixed>
+     */
+    private function sideRules(int $loose = 0): array
+    {
+        $rules = ['sides' => ['nullable', 'array']];
+        foreach (['back', 'left', 'right'] as $side) {
+            $rules += ["sides.$side" => ['nullable', 'array', 'max:2'], "sides.$side.0" => ['nullable', 'string', 'max:'.($loose ?: 24)], "sides.$side.1" => ['nullable', 'string', 'max:'.($loose ?: 40)]];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * `sides` said with no line at all (an empty list: the page took the last one away) is a word too: the validator hands over only
+     * the lines it checked, so an empty list would read as "not said" and the trophy would keep the sides it has.
+     *
+     * @return array{sides?: array<never, never>}
+     */
+    private function sidesSaid(Request $request): array
+    {
+        return $request->has('sides') ? ['sides' => []] : [];
+    }
+
+    /** 422 `side_too_long`: the lettering of one side does not fit its real width; the message names the side. */
+    private function sideRefused(TrophySideRefused $e): JsonResponse
+    {
+        return response()->json(['error' => 'side_too_long', 'side' => $e->side, 'face_mm' => round($e->faceMm, 1), 'message' => $e->text()], 422);
     }
 
     private function session(Request $request): ?AnonymousSession

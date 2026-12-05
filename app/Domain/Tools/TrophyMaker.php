@@ -47,6 +47,13 @@ final class TrophyMaker
      */
     public const NAMED = ['square', 'plaque', 'round', 'round_plate', 'hexagon', 'column'];
 
+    /**
+     * The other sides of each base that may carry two lines of their own (docs/AX.md §16; mesh_tool.TROPHY_SIDES says the same): the
+     * square plinth has a back, a left and a right face (left and right as the viewer of the front sees them), a round base, the
+     * hexagon and the column a back only (the lines wrapped round the back of the wall, or on the hexagon's back face).
+     */
+    public const SIDES = ['square' => ['back', 'left', 'right'], 'plaque' => ['back', 'left', 'right'], 'round' => ['back'], 'round_plate' => ['back'], 'hexagon' => ['back'], 'column' => ['back']];
+
     /** The height of the base a trophy starts with (mm); 0 from the page = the automatic one. */
     public const DEFAULT_PEDESTAL_MM = 30.0;
 
@@ -80,6 +87,26 @@ final class TrophyMaker
         return self::MIN_HEIGHT[$type] ?? self::NAMED_MIN_MM;
     }
 
+    /**
+     * The lettering of the other sides cleaned to what the engine takes: {side: [first line, second line]} of the sides this base has,
+     * the lines cut like the front's (24 and 40 characters), a side with no line left out. Nothing asked = an empty array.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function cleanSides(mixed $sides, string $type): array
+    {
+        $out = [];
+        foreach (self::SIDES[$type] ?? [] as $side) {
+            $lines = array_values((array) (is_array($sides) ? ($sides[$side] ?? []) : []));
+            $one = [mb_substr(trim((string) ($lines[0] ?? '')), 0, 24), mb_substr(trim((string) ($lines[1] ?? '')), 0, 40)];
+            if ($one[0] !== '' || $one[1] !== '') {
+                $out[$side] = $one;
+            }
+        }
+
+        return $out;
+    }
+
     /** The customer's wishes cleaned to what the engine takes. */
     public static function clean(array $o): array
     {
@@ -103,7 +130,8 @@ final class TrophyMaker
             'plaque_w' => $named && is_numeric($o['plaque_w'] ?? null) && (float) $o['plaque_w'] > 0 ? round(min(TrophySeries::faceMax($type), max(30.0, (float) $o['plaque_w'])), 1) : null,
             'style' => $lowpoly ? 'lowpoly' : 'smooth',
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? self::FACES_DEFAULT))) : null,
-        ];
+            // the lettering of the other sides; a trophy without it keeps the params it always had (no key at all)
+        ] + (($sides = self::cleanSides($o['sides'] ?? null, $type)) ? ['sides' => $sides] : []);
     }
 
     /** @param  array{owner_user_id: ?int, anonymous_session_id: ?int}  $owner */
@@ -218,7 +246,7 @@ final class TrophyMaker
         $newSource = dirname($abs).'/source.stl';
         try {
             $this->normalizer->toPrintableStl($sourceStl, $abs, $o['target_mm'], false, ['pedestal', 'solid'], array_filter([
-                'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null,
+                'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null, 'sides' => $o['sides'] ?? null,
                 // the size is the height of the figure alone ("Výška figury"), the whole base comes under it: 120 mm on a 30 mm base is about
                 // 150 mm in all, and the fixed price is the one of 120 mm (StatuePrice::trophyFigure, docs/AX.md §9)
                 'height' => true, 'figure_height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
@@ -244,6 +272,11 @@ final class TrophyMaker
             File::deleteDirectory(dirname($abs));
             throw new \RuntimeException('trophy_failed');
         }
+        if (($refused = TrophySideRefused::from($report)) !== null) {
+            // a line too long for the real width of its side: nothing is made, the page names the side
+            File::deleteDirectory(dirname($abs));
+            throw $refused;
+        }
         $name = in_array($meta['figure'] ?? 'trophy', ['upload', 'text'], true) ? 'trophy' : (string) $meta['figure'];
         if (isset($report['pits_left']) && ! isset($report['pit_error'])) {
             $meta['pits_checked'] = true;
@@ -259,7 +292,7 @@ final class TrophyMaker
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'tool', 'origin_ref' => self::ORIGIN_REF, 'status' => ModelFile::STATUS_UPLOADED,
             'tool_params' => ['trophy' => $o + $meta, 'pedestal' => $o['pedestal'], 'name' => $o['name'], 'dedication' => $o['dedication'], 'pedestal_h' => $o['pedestal_h']]
-                + $measured + ($o['style'] === 'lowpoly' ? ['lowpoly' => true] : []),
+                + $measured + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($o['style'] === 'lowpoly' ? ['lowpoly' => true] : []),
         ]);
         ModelPainter::process($new, $report);
 

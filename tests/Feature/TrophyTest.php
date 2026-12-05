@@ -871,4 +871,260 @@ final class TrophyTest extends TestCase
         $this->assertNotNull($quote, 'the price does not wait for the colours');
         $this->assertEqualsWithDelta($this->tier(120.0), (float) $quote['total'], 0.01);
     }
+
+    // ── lettering on the other sides of the base (docs/AX.md §16) ───────────────────────────────────
+
+    /** @return array{0: float, 1: float} how wide (x) and how deep (y) the model is between two heights: the waist of a plinth with what stands out of it */
+    private function waist(string $stl, float $z0, float $z1): array
+    {
+        $data = (string) file_get_contents($stl);
+        $n = unpack('V', substr($data, 80, 4))[1];
+        $lo = [INF, INF];
+        $hi = [-INF, -INF];
+        for ($i = 0; $i < $n; $i++) {
+            $t = array_values(unpack('g9', substr($data, 84 + $i * 50 + 12, 36)));
+            // every edge cut to the band: a wall has its corners only at its top and bottom, the band is between them
+            foreach ([[0, 3], [3, 6], [6, 0]] as [$a, $b]) {
+                $za = $t[$a + 2];
+                $zb = $t[$b + 2];
+                if (max($za, $zb) < $z0 || min($za, $zb) > $z1) {
+                    continue;
+                }
+                foreach ([$z0, $z1, $za, $zb] as $z) {
+                    if ($z < $z0 || $z > $z1 || $z < min($za, $zb) || $z > max($za, $zb)) {
+                        continue;
+                    }
+                    $k = abs($zb - $za) < 1e-9 ? 0.0 : ($z - $za) / ($zb - $za);
+                    $x = $t[$a] + $k * ($t[$b] - $t[$a]);
+                    $y = $t[$a + 1] + $k * ($t[$b + 1] - $t[$a + 1]);
+                    $lo = [min($lo[0], $x), min($lo[1], $y)];
+                    $hi = [max($hi[0], $x), max($hi[1], $y)];
+                }
+            }
+        }
+
+        return [$hi[0] - $lo[0], $hi[1] - $lo[1]];
+    }
+
+    private function made(array $body): ModelFile
+    {
+        $r = $this->act()->postJson('/api/trophy/make', $body);
+        $this->assertSame(201, $r->status(), $r->getContent());
+        $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+
+        return $file;
+    }
+
+    /** The owner's example (5 Dec 2026): the place on the front, the club on the back; the left and the right face of the square plinth take lines too. */
+    public function test_a_square_base_carries_lines_on_its_back_left_and_right_and_all_lettering_is_one_colour(): void
+    {
+        $this->python();
+        $front = ['figure' => 'chess_3', 'name' => '1. místo', 'dedication' => 'Turnaj mladších žáků 2026', 'style' => 'smooth', 'target_mm' => 120];
+        $plain = $this->made($front);
+        $this->assertArrayNotHasKey('text_sides', (array) $plain->tool_params);
+        $onlyBack = $this->made($front + ['sides' => ['back' => ['FC Vejprnice']]]);
+        $all = $this->made($front + ['sides' => ['back' => ['FC Vejprnice', ''], 'left' => ['1.'], 'right' => ['Žáci', 'U13']]]);
+
+        $p = (array) $all->tool_params;
+        $this->assertSame(['back' => ['FC Vejprnice', ''], 'left' => ['1.', ''], 'right' => ['Žáci', 'U13']], $p['trophy']['sides']);
+        $this->assertSame(['back', 'left', 'right'], array_keys($p['text_sides']));
+        $this->assertCount(1, $p['text_sides']['back']['cap_mm']);
+        $this->assertCount(2, $p['text_sides']['right']['cap_mm']);
+        $this->assertGreaterThan($p['text_sides']['right']['cap_mm'][1], $p['text_sides']['right']['cap_mm'][0], 'the first line is the big one');
+        $this->assertGreaterThanOrEqual(10.0, $p['text_sides']['left']['cap_mm'][0], 'a short text alone on a side is set large');
+        foreach ($p['text_sides'] as $side => $about) {
+            $this->assertGreaterThanOrEqual(3.0, min($about['cap_mm']), $side);
+            $this->assertLessThanOrEqual(0.86 * $about['face_mm'] + 0.2, max($about['width_mm']), $side.': inside its face');
+        }
+        // the face of the back is the plinth's width, of the left and the right its depth
+        $this->assertEqualsWithDelta((float) $p['plinth_mm'][0], (float) $p['text_sides']['back']['face_mm'], 0.2);
+        $this->assertEqualsWithDelta((float) $p['plinth_mm'][1], (float) $p['text_sides']['left']['face_mm'], 0.2);
+        // the front is what it was without the other sides
+        $this->assertSame($plain->tool_params['text_cap_mm'], $p['text_cap_mm']);
+        $this->assertSame($plain->tool_params['plinth_mm'], $p['plinth_mm']);
+
+        // in the file: the letters stand a millimetre out of the back, the left and the right face; a side with no line stays plain
+        [$w0, $d0] = $this->waist($plain->absoluteStlPath(), 9.0, 21.0);
+        [$w1, $d1] = $this->waist($onlyBack->absoluteStlPath(), 9.0, 21.0);
+        [$w2, $d2] = $this->waist($all->absoluteStlPath(), 9.0, 21.0);
+        $this->assertEqualsWithDelta(1.0, $d1 - $d0, 0.1, 'the back lettering is raised 1 mm');
+        $this->assertEqualsWithDelta(0.0, $w1 - $w0, 0.05, 'the left and the right face stay plain');
+        $this->assertEqualsWithDelta(1.0, $d2 - $d0, 0.1);
+        $this->assertEqualsWithDelta(2.0, $w2 - $w0, 0.2, 'the left and the right lettering are raised 1 mm each');
+        // nothing is added in height and the model stays one closed body
+        $this->assertEqualsWithDelta((float) $plain->bbox['z'], (float) $all->bbox['z'], 0.01);
+        $report = app(MeshRepair::class)->check($all->absoluteStlPath());
+        $this->assertTrue($report->watertight);
+        $this->assertSame(1, $report->shells);
+
+        // still three colours: the figure, the base, and the lettering of all the sides as one part (the order's row "Nápis")
+        $twin = ModelPainter::twinOf($all);
+        $this->assertNotNull($twin);
+        $this->assertTrue($twin->refresh()->isReady(), $twin->status.' '.$twin->error);
+        $this->assertCount(3, $twin->tool_params['paint']['palette']);
+        $plainTwin = ModelPainter::twinOf($plain);
+        $this->assertTrue($plainTwin->refresh()->isReady());
+        $this->assertSame($plainTwin->tool_params['paint']['palette'], $twin->tool_params['paint']['palette']);
+
+        // another height keeps the sides; an empty list takes them away, an empty name takes the name away
+        $r = $this->act()->postJson('/api/trophy/'.$all->uuid.'/base', ['pedestal_h' => 34])->assertCreated();
+        $taller = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame($p['trophy']['sides'], $taller->tool_params['trophy']['sides']);
+        $this->assertSame(['back', 'left', 'right'], array_keys($taller->tool_params['text_sides']));
+        $r = $this->act()->postJson('/api/trophy/'.$all->uuid.'/base', ['sides' => [], 'name' => '', 'dedication' => 'Turnaj'])->assertCreated();
+        $bare = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertArrayNotHasKey('sides', $bare->tool_params['trophy']);
+        $this->assertArrayNotHasKey('text_sides', (array) $bare->tool_params);
+        $this->assertSame('', $bare->tool_params['name']);
+        $this->assertCount(1, $bare->tool_params['text_cap_mm']);
+    }
+
+    /** A round base has a front and a back: the lines of the back are wrapped round the back of the wall; a left or a right side is not there to letter. */
+    public function test_a_round_base_and_the_others_carry_lines_round_the_back_only(): void
+    {
+        $this->python();
+        $this->assertSame(['back', 'left', 'right'], TrophyMaker::SIDES['square']);
+        foreach (['round', 'round_plate', 'hexagon', 'column'] as $type) {
+            $this->assertSame(['back'], TrophyMaker::SIDES[$type], $type);
+        }
+        $this->assertArrayNotHasKey('none', TrophyMaker::SIDES);
+        $this->assertArrayNotHasKey('sides', TrophyMaker::clean(['pedestal' => 'none', 'sides' => ['back' => ['FC Vejprnice']]]));
+        $front = ['figure' => 'chess_3', 'pedestal' => 'round', 'name' => '1. místo', 'dedication' => 'Turnaj mladších žáků 2026', 'style' => 'smooth', 'target_mm' => 120];
+        $plain = $this->made($front);
+        $file = $this->made($front + ['sides' => ['back' => ['FC Vejprnice'], 'left' => ['2026']]]);
+        $p = (array) $file->tool_params;
+        $this->assertSame(['back' => ['FC Vejprnice', '']], $p['trophy']['sides'], 'a round base has no left side: the line is dropped');
+        $this->assertSame(['back'], array_keys($p['text_sides']));
+        $this->assertTrue($p['text_sides']['back']['wrapped']);
+        $this->assertGreaterThanOrEqual(3.0, min($p['text_sides']['back']['cap_mm']));
+        $this->assertSame($plain->tool_params['text_cap_mm'], $p['text_cap_mm']);
+        [$w0, $d0] = $this->waist($plain->absoluteStlPath(), 9.0, 21.0);
+        [$w1, $d1] = $this->waist($file->absoluteStlPath(), 9.0, 21.0);
+        $this->assertEqualsWithDelta(1.2, $d1 - $d0, 0.3, 'the lines stand out of the back of the wall');
+        $report = app(MeshRepair::class)->check($file->absoluteStlPath());
+        $this->assertTrue($report->watertight);
+        $this->assertSame(1, $report->shells);
+        $twin = ModelPainter::twinOf($file);
+        $this->assertTrue($twin->refresh()->isReady(), $twin->status.' '.$twin->error);
+        $this->assertCount(3, $twin->tool_params['paint']['palette']);
+
+        // the hexagon letters its back face, the column the back of its shaft
+        foreach (['hexagon' => false, 'column' => true] as $type => $wrapped) {
+            $f = $this->made(['pedestal' => $type, 'sides' => ['back' => ['FC Vejprnice', 'oddíl kopané']]] + $front);
+            $about = $f->tool_params['text_sides']['back'];
+            $this->assertSame($wrapped, $about['wrapped'], $type);
+            $this->assertCount(2, $about['cap_mm'], $type);
+            $this->assertGreaterThanOrEqual(3.0, min($about['cap_mm']), $type);
+            $this->assertTrue(app(MeshRepair::class)->check($f->absoluteStlPath())->watertight, $type);
+        }
+    }
+
+    /** A trophy without the other sides is made of the params it always had; one stored before they existed is made again as it was. */
+    public function test_a_trophy_without_other_sides_keeps_its_params_and_an_old_one_is_made_again(): void
+    {
+        $this->python();
+        $clean = TrophyMaker::clean(['pedestal' => 'square', 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny', 'target_mm' => 120]);
+        $this->assertSame(['pedestal', 'target_mm', 'pedestal_h', 'name', 'dedication', 'plaque_w', 'style', 'faces'], array_keys($clean));
+        $this->assertSame([], TrophyMaker::cleanSides(null, 'square'));
+        $this->assertSame([], TrophyMaker::cleanSides(['back' => ['', '  ']], 'square'));
+        $this->assertSame(['back' => [str_repeat('a', 24), str_repeat('b', 40)]], TrophyMaker::cleanSides(['back' => [str_repeat('a', 30), str_repeat('b', 50), 'third'], 'top' => ['x']], 'square'));
+
+        $file = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny', 'style' => 'smooth', 'target_mm' => 120]);
+        $this->assertSame(['pedestal', 'target_mm', 'pedestal_h', 'name', 'dedication', 'plaque_w', 'style', 'faces', 'figure'], array_keys($file->tool_params['trophy']));
+        $this->assertArrayNotHasKey('text_sides', (array) $file->tool_params);
+        // the request of the page before the sides (no word about them) makes the same trophy again
+        $r = $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 30, 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny'])->assertCreated();
+        $again = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame($file->tool_params['trophy'], $again->tool_params['trophy']);
+        $this->assertSame($file->tool_params['text_cap_mm'], $again->tool_params['text_cap_mm']);
+        $this->assertSame($file->tool_params['plinth_mm'], $again->tool_params['plinth_mm']);
+        foreach (['x', 'y', 'z'] as $axis) {
+            $this->assertEqualsWithDelta((float) $file->bbox[$axis], (float) $again->refresh()->bbox[$axis], 0.05, $axis);
+        }
+    }
+
+    /** A line too long for the real width of its side is refused by the name of the side; nothing is made. The back grows the base like the front. */
+    public function test_a_line_too_long_for_its_side_is_refused_by_name_and_the_back_grows_the_base(): void
+    {
+        $this->python();
+        $front = ['figure' => 'chess_3', 'name' => '1. místo', 'style' => 'smooth', 'target_mm' => 80];
+        $long = 'MISTROVSTVÍ REPUBLIKY 26';
+        $before = ModelFile::count();
+        $r = $this->act()->postJson('/api/trophy/make', $front + ['sides' => ['left' => [$long]]]);
+        $r->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'left');
+        $this->assertStringContainsString('levé straně', (string) $r->json('message'));
+        $this->assertStringContainsString((string) (int) round((float) $r->json('face_mm')).' mm', (string) $r->json('message'));
+        $this->assertSame($before, ModelFile::count(), 'nothing is made');
+        // the same words on the back without a wider base: refused too, as the back
+        $this->act()->postJson('/api/trophy/make', $front + ['sides' => ['back' => [$long]]])->assertStatus(422)->assertJsonPath('side', 'back');
+        // the fit check plans the back like a line of the front: the base grows for it, and then it is made
+        $q = http_build_query(['target_mm' => 80, 'pedestal' => 'square', 'name' => '1. místo', 'sides' => ['back' => [$long, '']]]);
+        $plan = $this->act()->getJson('/api/trophy/fit?'.$q)->assertOk()->assertJsonPath('fits', true)->assertJsonPath('sides.back.fits', true);
+        $this->assertCount(1, $plan->json('lines'), 'the back is not a piece');
+        $this->assertGreaterThan((float) $plan->json('face_mm'), (float) $plan->json('plaque_w'));
+        $file = $this->made($front + ['plaque_w' => $plan->json('plaque_w'), 'sides' => ['back' => [$long]]]);
+        $this->assertGreaterThanOrEqual(3.0, min($file->tool_params['text_sides']['back']['cap_mm']));
+        // an existing trophy: the refused side leaves it as it was (no new file), the message names the side
+        $count = ModelFile::count();
+        $r = $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['sides' => ['back' => [$long], 'right' => [$long, 'a ještě druhý řádek k tomu navíc']]]);
+        $r->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'right');
+        $this->assertStringContainsString('pravé straně', (string) $r->json('message'));
+        $this->assertSame($count, ModelFile::count());
+        // a line no face could hold is said by the fit check at once; over the limit of characters the request itself is refused
+        $q = http_build_query(['target_mm' => 80, 'pedestal' => 'square', 'sides' => ['left' => [str_repeat('W', 30), '']]]);
+        $this->act()->getJson('/api/trophy/fit?'.$q)->assertOk()->assertJsonPath('fits', false)->assertJsonPath('sides.left.fits', false);
+        $this->act()->postJson('/api/trophy/make', $front + ['sides' => ['left' => [str_repeat('W', 30)]]])->assertStatus(422)->assertJsonValidationErrors('sides.left.0');
+    }
+
+    /** In a series the name of each piece is its front; the other sides are the series' own, the same on every piece (from a ready-made figure and from a photo). */
+    public function test_the_pieces_of_a_series_share_the_other_sides(): void
+    {
+        $this->python();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120, 'sides' => ['back' => ['1.', 'místo']]]);
+        $token = 'series-token-'.uniqid();
+        $r = $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Petr Svoboda', 'dedication' => 'Nejlepší střelec'])->assertCreated();
+        $piece = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame('Petr Svoboda', $piece->tool_params['name']);
+        $this->assertSame(['back' => ['1.', 'místo']], $piece->tool_params['trophy']['sides']);
+        $this->assertCount(2, $piece->tool_params['text_sides']['back']['cap_mm']);
+        $this->assertSame($token, $piece->tool_params['trophy_series']);
+
+        // a figure from a photo made for a trophy: the other sides come with a new base and stay on the pieces
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => true, 'subject' => 'person', 'reason' => ''])]]])]);
+        $gen = $this->act()->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'figure', 'tool' => 'trophy', 'consent' => 1, 'pedestal' => 'square', 'pedestal_h' => 30,
+            'pedestal_name' => 'Jan Novák', 'style' => 'lowpoly', 'target_mm' => 120], ['Accept' => 'application/json']);
+        $gen->assertCreated()->assertJsonPath('generation.status', 'done');
+        $photo = ModelFile::where('uuid', $gen->json('generation.file.uuid'))->firstOrFail();
+        $this->assertTrue($photo->refresh()->isReady());
+        $r = $this->act()->postJson('/api/trophy/'.$photo->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 30, 'name' => 'Jan Novák', 'sides' => ['back' => ['1.', 'místo'], 'left' => ['2026']]])->assertCreated();
+        $lettered = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame(['back' => ['1.', 'místo'], 'left' => ['2026', '']], $lettered->tool_params['sides']);
+        $this->assertSame(['back', 'left'], array_keys($lettered->tool_params['text_sides']));
+        $this->assertTrue($lettered->refresh()->isReady());
+        $r = $this->act()->postJson('/api/trophy/series/piece', ['file' => $lettered->uuid, 'token' => $token, 'name' => 'Karel Dvořák'])->assertCreated();
+        $piece = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame('Karel Dvořák', $piece->tool_params['name']);
+        $this->assertSame($lettered->tool_params['sides'], $piece->tool_params['sides']);
+        $this->assertSame(['back', 'left'], array_keys($piece->tool_params['text_sides']));
+        // a base made again without a word about the sides keeps them
+        $r = $this->act()->postJson('/api/trophy/'.$lettered->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 30, 'name' => 'Jiný'])->assertCreated();
+        $this->assertSame($lettered->tool_params['sides'], ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail()->tool_params['sides']);
+    }
+
+    public function test_the_page_offers_lettering_on_another_side(): void
+    {
+        app()->setLocale('cs');
+        $html = $this->get('/tools/trophy')->assertOk()->getContent();
+        $this->assertStringContainsString('Přidat nápis na další stranu', $html);
+        foreach (['trophy-side-add', 'trophy-side-1', 'trophy-side-2', 'trophy-side-hint', 'name="trophy_side" value="back"', 'name="trophy_side" value="left"', 'name="trophy_side" value="right"'] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        // the owner's example in the placeholders: the place on the front, the club on another side
+        $this->assertStringContainsString('placeholder="1. místo"', $html);
+        $this->assertStringContainsString('placeholder="Turnaj mladších žáků 2026"', $html);
+        $this->assertStringContainsString('placeholder="FC Vejprnice"', $html);
+        $this->get('/en/tools/trophy')->assertOk()->assertSee('Add an inscription on another side');
+        $this->get('/es/tools/trophy')->assertOk()->assertSee('Añadir una inscripción en otro lado');
+    }
 }

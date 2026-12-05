@@ -1048,8 +1048,14 @@ def face_parts(m, top):
         if "bend" in n:
             # a name wrapped round a cylinder: unrolled, the arc from the front is x, the height y, the way out of the wall z
             bx, by, br, bz = n["bend"]
+            turn = float(n.get("turn", 0.0))
+
+            def round_axis(px, py, turn=turn):
+                # the angle from the middle of the name (the front, or `turn` round the axis from it), within -pi..pi
+                return (np.arctan2(px, -py) - turn + np.pi) % (2 * np.pi) - np.pi
+
             dx, dy = c[:, 0] - bx, c[:, 1] - by
-            local = np.stack([np.arctan2(dx, -dy) * br, c[:, 2] - bz, np.hypot(dx, dy) - br], 1)
+            local = np.stack([round_axis(dx, dy) * br, c[:, 2] - bz, np.hypot(dx, dy) - br], 1)
         else:
             local = c @ n["inv"][:3, :3].T + n["inv"][:3, 3]
         cand = np.where((local[:, 2] >= n["z0"] - 0.05) & (local[:, 2] <= n["z1"] + 0.15))[0]
@@ -1064,7 +1070,7 @@ def face_parts(m, top):
                 for k in range(3):
                     q = 0.5 * (tri[:, k, :] + mid)
                     qx, qy = q[:, 0] - bx, q[:, 1] - by
-                    hit[at[~inside_rings(np.stack([np.arctan2(qx, -qy) * br, q[:, 2] - bz], 1), n["rings"])]] = False
+                    hit[at[~inside_rings(np.stack([round_axis(qx, qy) * br, q[:, 2] - bz], 1), n["rings"])]] = False
             st[cand[hit]] = 2
     return st
 
@@ -1109,17 +1115,127 @@ def trophy_plinth(kind, extras):
 # the part of a round plinth's circumference that reads from the front: the lines of a trophy are wrapped over this arc
 ROUND_ARC_DEG = 120.0
 
+# the other sides of a trophy's base that may carry two lines of their own (extras "sides": {"back": [line, line], "left": …,
+# "right": …}; the owner, 5 Dec 2026: the place on the front, the club on the back). Left and right are as the viewer of the
+# front sees them (left = -X). A round base, the hexagon and the column have a back only; TrophyMaker::SIDES says the same.
+TROPHY_SIDES = {"square": ("back", "left", "right"), "plaque": ("back", "left", "right"), "round": ("back",), "round_plate": ("back",),
+                "hexagon": ("back",), "column": ("back",)}
+SIDE_TURN_DEG = {"back": 180.0, "right": 90.0, "left": -90.0}
 
-def bent_name_outline(cs, cx, cy, r, z_base, z0, z1):
+
+def side_lines(kind, extras):
+    """The lines asked for on the other sides of this trophy base: {side: [line, …]} of the sides it has, without the empty ones."""
+    sides = (extras or {}).get("sides")
+    out = {}
+    if not (isinstance(sides, dict) and (extras or {}).get("trophy")):
+        return out
+    for side in TROPHY_SIDES.get(kind, ()):
+        raw = sides.get(side)
+        raw = raw if isinstance(raw, (list, tuple)) else []
+        lines = [t for t in (str(raw[0] if len(raw) > 0 else "").strip()[:24], str(raw[1] if len(raw) > 1 else "").strip()[:40]) if t]
+        if lines:
+            out[side] = lines
+    return out
+
+
+def letter_sides(M, S, solid, kind, extras, note, faces, ped_h, zone, cx, cy, zt, proud=1.2):
+    """
+    The lettering of the other sides of a trophy's base (side_lines), raised like the front's and of the same part (face_parts 2).
+    `faces` says what each side is: ("flat", distance of the face from the axis, its width) or ("bent", radius of the wall, the
+    arc a line may take); `zone` the heights (z_lo, z_hi) between the foot and the cap of the solid, which stands on z = 0;
+    `zt` where that z = 0 is in the model. One line is set large, of two the first is the big one. A line is narrowed to its face;
+    one whose capitals would then be under the least printable (pet_kind.MIN_CAP) is not set at all and its side is named in
+    note["sides_refused"] with the width of the face: the caller refuses the trophy and says so. `proud` is how far (mm) the
+    letters stand out of their face: what the front's do on the same base. Returns the solid.
+    """
+    import math
+    import os
+    import numpy as np
+    import pet_kind
+
+    asked = side_lines(kind, extras)
+    font = extras.get("font")
+    if not (asked and font and os.path.isfile(font)):
+        return solid
+    u = float(extras.get("unit") or 1.0)
+    u = u if 0.2 <= u <= 5.0 else 1.0
+    cap_least = pet_kind.MIN_CAP / u
+    least = 1.58 * cap_least
+    z_lo, z_hi = zone
+    room = z_hi - z_lo
+    raise_mm, sunk = float(proud) / u, 0.2 / u
+    for side, lines in asked.items():
+        if side not in faces:
+            continue
+        shape, reach, width = faces[side]
+        limit = 0.86 * width if shape == "flat" else width
+        turn = SIDE_TURN_DEG[side]
+        try:
+            if len(lines) == 1:
+                bands = [min(0.66 * ped_h, room)]
+            else:
+                small = max(least, min(0.24 * ped_h, 0.38 * room))
+                bands = [max(least, min(0.42 * ped_h, room - small)), small]
+            if sum(bands) > room:
+                bands = [b * room / sum(bands) for b in bands]
+            y_top = z_hi - max(0.0, room - sum(bands)) / 2
+            made, caps, widths, small_line = [], [], [], False
+            for line, band in zip(lines, bands):
+                cap = band * 0.72
+                cs, info = S.text(M, [line], font, cap)
+                tw, th = S.size(cs)
+                if tw > limit:
+                    cap *= limit / tw
+                    cs = S.fit(cs, width_mm=limit)
+                    tw, th = S.size(cs)
+                if th > 0.9 * band:
+                    cap *= 0.9 * band / th
+                    cs = S.fit(cs, height_mm=0.9 * band)
+                    tw, th = S.size(cs)
+                small_line = small_line or cap * u < pet_kind.MIN_CAP - 0.05
+                x0, y0, _, _ = cs.bounds()
+                y_top -= band
+                made.append((cs.translate([-x0 - tw / 2, -y0]), y_top + (band - th) / 2))
+                caps.append(round(float(cap * u), 1))
+                widths.append(round(float(tw * u), 1))
+                if info.get("missing_chars"):
+                    note["missing_chars"] = sorted(set(note.get("missing_chars", [])) | set(info["missing_chars"]))
+            face_mm = round(float((width if shape == "flat" else width / 0.86) * u), 1)
+            if small_line:
+                note.setdefault("sides_refused", {})[side] = face_mm
+                continue
+            for centred, y_at in made:
+                if shape == "flat":
+                    # as on the front: up stays up, the extrusion points out of the face, 0.2 mm sits inside it; then the whole is
+                    # turned round the axis to its side
+                    solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, -reach + sunk, y_at]).rotate([0, 0, turn])
+                    name_outline(centred, _mx(("t", [cx, cy, zt]), ("z", turn), ("t", [0, -reach + sunk, y_at]), ("x", 90)), 0.0, raise_mm + sunk)
+                else:
+                    phi = math.radians(turn)
+
+                    def bend(v, y_at=y_at, phi=phi, reach=reach):
+                        ang, rho = v[0] / reach + phi, reach - 2 * sunk + v[2]
+                        return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
+
+                    solid = solid + centred.extrude(raise_mm + 2 * sunk).refine_to_length(1.0 / u).warp(bend)
+                    bent_name_outline(centred, cx, cy, reach - 2 * sunk, zt + y_at, 0.0, raise_mm + 2 * sunk, phi)
+            note.setdefault("sides", {})[side] = {"cap_mm": caps, "width_mm": widths, "face_mm": face_mm, "wrapped": shape == "bent"}
+        except Exception as e:  # noqa: BLE001 - a side that cannot be set must never lose the customer their model
+            note.setdefault("sides_error", {})[side] = str(e)[:120]
+    return solid
+
+
+def bent_name_outline(cs, cx, cy, r, z_base, z0, z1, turn=0.0):
     """
     Notes a name wrapped round a cylinder for face_parts(): `cs` its flat outline (x along the arc from the front, y up from
     `z_base`), the cylinder's axis at (cx, cy) and the radius `r` at which the outline's plane lies; raised from z0 to z1 outwards.
+    `turn` (radians) is how far round the axis from the front the middle of the name is (pi = the back).
     """
     import numpy as np
     import manifold3d as M
     rings = [np.asarray(p, dtype=np.float64) for p in cs.offset(0.1, M.JoinType.Round).to_polygons() if len(p) >= 3]
     if rings:
-        NAME_OUTLINES.append({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)})
+        NAME_OUTLINES.append(dict({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)}, **({"turn": float(turn)} if turn else {})))
 
 
 def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
@@ -1163,6 +1279,9 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
     try:
         # the face every line needs at the least capital height: the base grows for it without being asked
         for line in lines:
+            need = max(need, float(S.size(S.text(M, [line], font, cap_least)[0])[0]) / 0.86)
+        # and the lines of the back: its face (or arc) is the front's
+        for line in (side_lines(kind, extras).get("back", []) if font and os.path.isfile(font) else []):
             need = max(need, float(S.size(S.text(M, [line], font, cap_least)[0])[0]) / 0.86)
     except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
         note["text_error"] = str(e)[:120]
@@ -1223,6 +1342,9 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
         z_lo, z_hi = z3 + 0.4 / u, z4 - 0.4 / u
         note["shaft_mm"] = [round(2 * float(rs * u), 1), round(float((z4 - z3) * u), 1)]
     note["face_width_mm"] = round(float(face * u), 1)
+    # the back: the hexagon's other flat face, the wall of the round plinth behind the plate, the back of the column's shaft
+    back = {"round_plate": ("bent", R, R * arc), "hexagon": ("flat", -(front or 0.0), face), "column": ("bent", locals().get("rs", R), 0.86 * face)}[kind]
+    solid = letter_sides(M, S, solid, kind, extras, note, {"back": back}, ped_h, (z_lo, z_hi), cx, cy, zt)
     if not lines:
         return solid
     try:
@@ -1389,6 +1511,8 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 note["text_wrapped"] = True
             except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
                 note["text_error"] = str(e)[:120]
+        solid = letter_sides(M, S, solid, kind, extras, note, {"back": ("bent", R, R * arc)}, ped_h, (0.2 * ped_h, 0.86 * ped_h), cx, cy,
+                             (overlap if z_top is None else z_top) - (ped_h + overlap))
     elif plinth and kind in TROPHY_LETTERED:
         # under a trophy every base carries the lines (docs/AX.md §12); without `trophy` the hexagon and the column below are what they were
         unit = float(extras.get("unit") or 1.0)
@@ -1480,6 +1604,8 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 note["engraved_lines"] = len(lines)
             except Exception as e:  # noqa: BLE001 - a name that cannot be set must never lose the customer their model
                 note["text_error"] = str(e)[:120]
+        solid = letter_sides(M, S, solid, kind, extras, note, {"back": ("flat", d / 2, w), "left": ("flat", w / 2, d), "right": ("flat", w / 2, d)},
+                             ped_h, (0.2 * ped_h, 0.86 * ped_h), cx, cy, (overlap if z_top is None else z_top) - (ped_h + overlap), proud=1.0)
     elif not (kind == "round" and plinth):
         kind = "round"
         solid = stepped(M.CrossSection.circle(r, 128))
@@ -2755,7 +2881,7 @@ def main(argv):
                             if extras.get("trophy"):
                                 # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
                                 own = dict(own, figure_xy=[float(m.extents[0]), float(m.extents[1])])
-                                if kind in TROPHY_LETTERED:
+                                if kind in TROPHY_LETTERED or side_lines(kind, extras):
                                     # how many millimetres of the finished file one unit of the model is here: the lettered bases
                                     # say their capitals, faces and least heights in real millimetres (lettered_plinth)
                                     e = m.extents.copy()

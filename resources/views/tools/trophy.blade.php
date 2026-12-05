@@ -7,8 +7,9 @@
         'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'param.go.buy', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
         'trophy.describe.working', 'trophy.describe.failed', 'trophy.describe.need', 'trophy.done',
+        'trophy.error.side_too_long', 'trophy.error.side_long', 'trophy.side.back.on', 'trophy.side.left.on', 'trophy.side.right.on', 'trophy.side.width', 'trophy.side.hint', 'trophy.side.hint.many',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
-    $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which'])])->all()
+    $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
@@ -26,7 +27,7 @@
     window.MP_TROPHY = { api: @json(url('/api/trophy')), generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')),
         maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
         def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, defBase: @json(\App\Domain\Tools\TrophyMaker::DEFAULT_TYPE), defHeight: {{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }},
-        named: @json(\App\Domain\Tools\TrophyMaker::NAMED), textMin: {{ \App\Domain\Tools\TrophyMaker::TEXT_MIN }}, textMax: {{ \App\Domain\Tools\TrophyMaker::TEXT_MAX }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
+        named: @json(\App\Domain\Tools\TrophyMaker::NAMED), sides: @json(\App\Domain\Tools\TrophyMaker::SIDES), textMin: {{ \App\Domain\Tools\TrophyMaker::TEXT_MIN }}, textMax: {{ \App\Domain\Tools\TrophyMaker::TEXT_MAX }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
         go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
 </script>
 @endpush
@@ -48,6 +49,34 @@
     <label class="lbl">{{ __('trophy.text.dedication') }}
         <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
     </label>
+    {{-- the other sides of the base (docs/AX.md §16; the owner, 5 Dec 2026: the place on the front, the club on the back): one side at a time, two lines each --}}
+    <div id="trophy-sides" class="space-y-2">
+        <button type="button" id="trophy-side-add" class="btn-secondary !min-h-9 px-3 !py-1.5 text-sm" aria-expanded="false" aria-controls="trophy-side-box"><x-icon name="plus" class="h-4 w-4" /> {{ __('trophy.side.add') }}</button>
+        <div id="trophy-side-box" class="hidden space-y-2 rounded-lg border border-line p-3">
+            <fieldset>
+                <legend class="text-sm font-semibold text-ink">{{ __('trophy.side.pick') }}</legend>
+                <div class="mt-1 grid grid-cols-3 gap-2" role="radiogroup">
+                    @foreach(['back', 'left', 'right'] as $k)
+                        <label class="{{ $choice }} p-2 text-xs" data-side-for="{{ $k }}"><input type="radio" name="trophy_side" value="{{ $k }}" @checked($k === 'back') class="sr-only"><div class="font-medium">{{ __('trophy.side.'.$k) }} <span data-side-mark class="hidden text-action-dark" aria-hidden="true">●</span></div></label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <p id="trophy-side-only" class="hidden text-xs text-muted">{{ __('trophy.side.only_back') }}</p>
+            <label class="lbl">{{ __('trophy.side.line1') }}
+                <input id="trophy-side-1" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.side.line1.ph') }}" autocomplete="off">
+            </label>
+            <label class="lbl">{{ __('trophy.side.line2') }}
+                <input id="trophy-side-2" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.side.line2.ph') }}" autocomplete="off">
+            </label>
+            <p id="trophy-side-msg" class="hidden text-xs font-medium text-danger" role="alert"></p>
+            <p class="text-xs text-muted">{{ __('trophy.side.note') }} <span id="trophy-side-width"></span></p>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="trophy-side-show" class="btn-secondary !min-h-8 px-2 !py-1 text-xs">{{ __('trophy.side.show') }}</button>
+                <button type="button" id="trophy-side-front" class="btn-secondary !min-h-8 px-2 !py-1 text-xs">{{ __('trophy.side.front') }}</button>
+                <button type="button" id="trophy-side-clear" class="btn-secondary !min-h-8 px-2 !py-1 text-xs">{{ __('trophy.side.clear') }}</button>
+            </div>
+        </div>
+    </div>
     <p id="trophy-text-limit" class="text-xs text-muted">{{ __('trophy.text.limit', ['mm' => (int) \App\Domain\Tools\TrophySeries::FACE_MAX_MM]) }}</p>
     <p class="text-xs text-muted">{{ __('trophy.colors.note') }}</p>
 </x-tool-section>
@@ -95,6 +124,7 @@
         <textarea id="trophy-names" rows="4" class="field mt-1 font-mono text-sm" placeholder="{{ __('trophy.series.placeholder') }}" aria-describedby="trophy-names-note"></textarea>
     </label>
     <p id="trophy-names-note" class="text-xs text-muted">{{ __('trophy.series.hint', ['max' => \App\Domain\Tools\TrophySeries::MAX_PIECES]) }}</p>
+    <p id="trophy-series-sides" class="hidden text-xs text-muted">{{ __('trophy.series.sides') }}</p>
     <label class="lbl">{{ __('trophy.series.pieces') }}
         <input id="trophy-count" type="number" min="1" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}" value="1" class="field mt-1 !w-24">
     </label>
@@ -119,6 +149,11 @@
 <div id="trophy-hint" class="absolute bottom-3 left-1/2 z-10 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
     <x-icon name="arrow-up" class="h-4 w-4 text-action-dark" /><span class="max-lg:hidden">{{ __('trophy.hint.here') }}</span><span class="lg:hidden">{{ __('trophy.hint.here.phone') }}</span>
     <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="{{ __('trophy.hint.close') }}"><x-icon name="x" class="h-4 w-4" /></button>
+</div>
+{{-- lettering on another side of the base: the hint says where it is and turns the model there and back (trophy.ts moves it over the viewer) --}}
+<div id="trophy-side-hint" class="absolute left-1/2 top-14 z-10 lg:top-3 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
+    <span data-side-hint-text></span>
+    <button type="button" class="inline-flex min-h-8 items-center rounded-full bg-ink px-3 text-xs font-semibold text-white hover:opacity-90">{{ __('trophy.side.hint.turn') }}</button>
 </div>
 {{-- what the series says while its pieces are made, and the orders once they exist --}}
 <div id="trophy-work" class="card hidden p-4 text-sm" role="status" aria-live="polite"><p id="trophy-work-text" class="text-ink"></p></div>

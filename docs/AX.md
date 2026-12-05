@@ -283,3 +283,67 @@ at the two holes that look at the pin a low pad towards the pin. Not verified by
 
 `tests/Feature/TrophyPitsTest.php` (real Python: the made figure with blind holes, a hole through, a dish and a touching ball;
 the bowling trophy in both styles; a figure without pits; the customer's own model).
+
+## 17. Lettering on the other sides of the base (5 Dec 2026, `feature/trophy-sides`)
+
+The owner: real trophies carry lettering on more than one side of the base. His example: the front "1. místo" with "Turnaj
+mladších žáků 2026" under it, the back "FC Vejprnice" (the club or the organiser); the left and the right are the customer's.
+
+### 16.1 The sides
+
+| base | other sides | how |
+| --- | --- | --- |
+| square (and the old `plaque` key) | back, left, right | raised 1 mm on the flat face of the waist, like the front |
+| round | back | wrapped round the back of the wall over the same 120° as the front |
+| round with a plate | back | wrapped round the wall behind the plate |
+| hexagon | back | raised on the back face (the corners are left and right: no side faces) |
+| column | back | wrapped round the back of the shaft |
+
+`TrophyMaker::SIDES` and `mesh_tool.TROPHY_SIDES` say the same. Left and right are as the viewer of the front sees them (left
+is the file's -X). Every side takes two lines (24 and 40 characters, as the front); one line alone is set large (two thirds of
+the base's height, so "1." on a 30 mm base has capitals of about 14 mm), of two the first is the big one. A side with no line
+stays plain. The front is built by the code it always was: a trophy without other sides is the same file as before, and its
+stored params have no new key (`trophy.sides` exists only when a side carries something; what the engine set is
+`text_sides: {side: {cap_mm, width_mm, face_mm, wrapped}}`).
+
+All the lettering is one part: `letter_sides()` notes its outlines for `face_parts()` like the front's (a wrapped name of the
+back carries its `turn` round the axis), so the order still has three rows (figure, base, "Nápis") and the automatic colours
+gold / black / gold hold.
+
+### 16.2 The limits
+
+* The back is as wide as the front: `TrophySeries::plan()` plans its lines like a piece's and the base grows for them too
+  (`plaque_w`; the lettered bases of §12 grow by themselves in the engine).
+* The left and the right face of the square plinth are as deep as what stands on it needs: they do not grow. A line is
+  narrowed to 86 % of its face; when its capitals would then be under 3 mm, the engine sets nothing on that side and says so
+  (`sides_refused`), `TrophyMaker` / `PedestalChanger::change` throw `TrophySideRefused`, nothing is stored and the API
+  answers 422 `side_too_long` with the side and its real width ("Nápis na levé straně se nevejde: strana je široká 53 mm…").
+  The same for a back made without the planned `plaque_w`.
+* The fit check (`GET api/trophy/fit?…&sides[back][0]=…`) refuses at once only what no face could hold (`sides.<side>.fits`).
+
+### 16.3 The page
+
+Under the two fields of the front: "Přidat nápis na další stranu" opens a tile with the side picker (Zadní / Levá / Pravá; only
+the sides the base has), two fields and the width of that side on the trophy that stands on the stage. The viewer turns to the
+side being typed (`Viewer.lookAtSide`, round the model, not over its top); a pill over the stage says "Další nápis je na zadní
+straně" with "Otočit" (through the lettered sides and back to the front). A refused side is said at its fields and over the
+viewer, the trophy on the stage stays, the order button waits. The page now always sends the lines of the front, empty ones
+too (a line that was deleted stayed on the base: what a request does not say is kept).
+
+### 16.4 The series
+
+The name of each piece is its front; the other sides are the series' own, the same on every piece (the pieces are re-makes of
+the trophy on the page, which carries them; a figure from a photo keeps them in `tool_params.sides`). The rows of a series have
+no field of their own beyond "name; second line", so a place that differs per piece is not there: it would be a third field of
+the row.
+
+### 16.5 Printing
+
+The trophy stands on the bed on its base, as before: every side is a vertical wall and its letters stand 1 mm out of it,
+exactly as the front's do (the underside of a letter is a 1 mm ledge, printed without supports). Nothing new lies on the bed.
+
+### 16.6 Tests
+
+`TrophyTest`: the sides of the square base in the file (1 mm out of the back, left and right; a side without a line plain),
+one colour part, the round base and the others with the back only, the params of a trophy without sides and a re-make of an
+old one, the refusal by the name of the side and the back that grows the base, the series, the page.

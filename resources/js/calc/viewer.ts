@@ -94,7 +94,7 @@ export class Viewer {
     private frameWithin: ((change: FrameChange) => FrameChange) | null = null;      // what a drag of the frame is held to (the face of a product)
     private framing: { mode: 'move' | 'size' | 'turn'; from: Vector3; change: FrameChange; x: number; y: number; moved: boolean } | null = null;
     private listening = false;
-    private anim: { from: Vector3; to: Vector3; t0: number; ms: number } | null = null;
+    private anim: { from: Vector3; to: Vector3; t0: number; ms: number; next?: Vector3 } | null = null;
 
     constructor(private canvas: HTMLCanvasElement) {
         this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -1147,6 +1147,28 @@ export class Viewer {
         this.anim = { from: this.camera.position.clone(), to, t0: performance.now(), ms: Math.max(1, ms) };
     }
 
+    /**
+     * The camera goes round the model to look at it from a side of the file (the front of a figure is the file's -Y), a little from
+     * above; the distance and what is looked at stay. The trophy page turns the model to the side whose lettering is being typed.
+     */
+    lookAtSide(side: 'front' | 'back' | 'left' | 'right', ms = 500): void {
+        const dirs = { front: [0, 0.22, 1], back: [0, 0.22, -1], left: [-1, 0.22, 0], right: [1, 0.22, 0] } as const;
+        const target = this.controls.target;
+        const dist = this.camera.position.distanceTo(target) || 100;
+        const to = new Vector3(...dirs[side]).normalize().multiplyScalar(dist).add(target);
+        const from = this.camera.position.clone();
+        // to the opposite side the camera goes round the model, not over its top: first a quarter of the way round, then the rest
+        const a = from.clone().sub(target).setY(0);
+        const b = to.clone().sub(target).setY(0);
+        if (a.lengthSq() > 0 && a.angleTo(b) > 2.1) {
+            const turn = a.clone().cross(new Vector3(0, 1, 0)).normalize();          // the side to the camera's left
+            const mid = turn.setY(0.22).normalize().multiplyScalar(dist).add(target);
+            this.anim = { from, to: mid, t0: performance.now(), ms: Math.max(1, ms / 2), next: to };
+            return;
+        }
+        this.anim = { from, to, t0: performance.now(), ms: Math.max(1, ms) };
+    }
+
     /** The print bed under the model (mm, the margin the farm keeps free); null takes it away. What hangs over turns red. */
     setBed(bed: { x: number; y: number; margin: number } | null): void {
         this.bed = bed;
@@ -1374,7 +1396,8 @@ export class Viewer {
             const dist = this.anim.to.distanceTo(target);
             // along the sphere round the target, not through the model
             this.camera.position.lerpVectors(this.anim.from, this.anim.to, e).sub(target).setLength(dist).add(target);
-            if (k >= 1) this.anim = null;
+            // a way round to the opposite side goes in two legs (lookAtSide): the second starts where the first ends
+            if (k >= 1) this.anim = this.anim.next ? { from: this.camera.position.clone(), to: this.anim.next, t0: performance.now(), ms: this.anim.ms } : null;
         }
         for (const h of this.handles) h.group.scale.setScalar(this.camera.position.distanceTo(h.group.position) * 0.055);
         if (this.marker) this.marker.group.scale.setScalar(this.camera.position.distanceTo(this.marker.group.position) * 0.055);

@@ -5,6 +5,7 @@ namespace App\Domain\Generation;
 use App\Engines\Exceptions\EngineException;
 use App\Engines\Mesh\StlFile;
 use App\Engines\Repair\PythonTool;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Generated meshes come unit-sized and Y-up (GLB). Printing needs millimetres and Z-up, standing on the bed.
@@ -97,7 +98,7 @@ final class ModelNormalizer
         $ext = strtolower(pathinfo($inPath, PATHINFO_EXTENSION));
 
         if ($this->python->available()) {
-            if (! empty($extras['name']) || ! empty($extras['dedication'])) {
+            if (! empty($extras['name']) || ! empty($extras['dedication']) || ! empty($extras['sides'])) {
                 // Montserrat at its boldest (shape2d.text reads a variable family so): sturdy strokes for a 0.4 mm nozzle
                 // and the Czech accents; DejaVu stays as the spare when the file is not there
                 $font = base_path('engines/fonts/Montserrat-wght.ttf');
@@ -109,7 +110,7 @@ final class ModelNormalizer
 
                 return $outPath;
             }
-            \Illuminate\Support\Facades\Log::warning('Normalisation by python failed', ['error' => $r['error'] ?? 'unknown', 'in' => $inPath, 'out' => $outPath, 'extras' => json_encode($extras)]);
+            Log::warning('Normalisation by python failed', ['error' => $r['error'] ?? 'unknown', 'in' => $inPath, 'out' => $outPath, 'extras' => json_encode($extras)]);
             if ($ext !== 'stl') {
                 throw new EngineException('Normalisation failed: '.($r['error'] ?? 'unknown'));
             }
