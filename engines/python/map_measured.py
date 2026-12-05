@@ -543,7 +543,10 @@ def build(params, dst):
     cB = no_pinch(ndimage.binary_opening(cB, two))
     cR = no_pinch(ndimage.binary_closing(cR, two) & ~cB)
     cW = no_pinch(cW & ~cB & ~cR)
-    cT = no_pinch(ndimage.binary_opening(cT, two) & ~cR & ~cW & ~cB)
+    # trees keep one cell away from houses, roads and water: a tree's wall never stands in a house's wall or on a bank
+    # (two walls in one place leave edges with four faces once the file's corners are welded: the farm reads it as open)
+    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cR | cW, np.ones((3, 3), bool))
+    cT = no_pinch(ndimage.binary_opening(cT, two))
 
     # straight edges: a corner of the grid on the edge of a house, a road or water moves onto the true outline (read
     # between the picture's points), so the edge is a line and not stairs of cells
@@ -585,12 +588,13 @@ def build(params, dst):
     Ztop_house = np.maximum(Zr, Zg + 0.6)
     Ztop_tree = np.maximum(Zt, Zg + 0.3)
     saved = {}
+    LMAX = 4 if p.get("squares", True) else 0             # squares off: the grid cell by cell (for measuring what the squares cost)
 
     def body(cells, ztop, zbot, tol=QUAD_TOL, what=None):
         """A closed body over the cells: top and bottom on the corner heights, walls where the cells end. (V, F) or None."""
         if not cells.any():
             return None
-        F, sv = sheet(cells, (ztop, zbot), tol, moved)
+        F, sv = sheet(cells, (ztop, zbot), tol, moved, lmax=LMAX)
         if what:
             saved[what] = int(sv) * 2
         off = W_ * W_
@@ -610,7 +614,7 @@ def build(params, dst):
     runs, at = [], 0
     Ft = []
     for what, cells, tol in (("ground", ~(sunk | hidden), QUAD_TOL), ("hidden", hidden, HIDDEN_TOL), ("roads", cR, QUAD_TOL), ("water", cW, QUAD_TOL)):
-        F, sv = sheet(cells, (Zs,), tol, moved)
+        F, sv = sheet(cells, (Zs,), tol, moved, lmax=LMAX)
         saved[what] = int(sv)
         Ft.append(F)
         runs.append((what, at, at + len(F)))
@@ -654,7 +658,7 @@ def build(params, dst):
     if tb is not None:
         tree_m = manifold(tb[0], tb[1], [(ID["trees"], 0, len(tb[1]))], "trees")
         before = tree_m.num_tri()
-        thin = tree_m.simplify(TREE_TOL)
+        thin = tree_m.simplify(float(p.get("tree_tol", TREE_TOL))) if float(p.get("tree_tol", TREE_TOL)) > 0 else tree_m
         if thin.status() == MF.Error.NoError and 0 < thin.num_tri() < before:
             tree_m = thin
         saved["trees"] = before - tree_m.num_tri()
@@ -691,6 +695,24 @@ def build(params, dst):
     cls = np.zeros(len(F), np.int8)
     for a, b, oid in zip(ri[:-1], ri[1:], ro):
         cls[a:b] = CLASS.get(int(oid), 3 if int(oid) in monument_ids else 0)
+    # the file keeps single precision: corners that fall together there are joined here, and the slivers between
+    # them go (a reader that welds the file would otherwise find edges with four faces)
+    V32 = V.astype(np.float32)
+    for _ in range(4):
+        W, back = np.unique(V32, axis=0, return_inverse=True)
+        Fw = back.reshape(-1)[F]
+        whole = (Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])
+        e = np.sort(np.vstack((Fw[whole][:, [0, 1]], Fw[whole][:, [1, 2]], Fw[whole][:, [2, 0]])), axis=1)
+        uq, cnt = np.unique(e[:, 0] * len(W) + e[:, 1], return_counts=True)
+        pinched = np.unique(np.concatenate((uq[cnt != 2] // len(W), uq[cnt != 2] % len(W))))
+        if not len(pinched):
+            break
+        # two sheets that only meet in single precision (a monument's thin wall): their corners stay apart by a hair
+        for w in pinched:
+            for k, i in enumerate(np.flatnonzero(back.reshape(-1) == w)[1:], 1):
+                for _n in range(k):
+                    V32[i, 0] = np.nextafter(V32[i, 0], np.float32(np.inf))
+    V, F, cls = W.astype(np.float64), Fw[whole], cls[whole]
     order = np.argsort(cls, kind="stable")
     F, cls = F[order], cls[order]
     groups, at = [], 0
@@ -784,8 +806,9 @@ def lay_monument(MF, mo, px, N, M, q, lab, above, ground, to_x, SIDE, scale, mm)
     g = trimesh.load(mo["stl"], force="mesh")
     g.apply_translation([0, 0, -g.bounds[0, 2]])
     V0, F0 = np.asarray(g.vertices, float), np.asarray(g.faces, np.int64)
-    pts = V0[:: max(1, len(V0) // 200000)]
-    qm = rect4(pts[pts[:, 2] < np.percentile(pts[:, 2], 35)][:, :2])
+    # points all over the model: a generated one has hundreds of thousands of corners, a plain one is sampled
+    pts = V0[:: max(1, len(V0) // 200000)] if len(V0) >= 20000 else np.asarray(trimesh.sample.sample_surface(g, 60000, seed=7)[0], float)
+    qm = rect4(pts[pts[:, 2] <= np.percentile(pts[:, 2], 35)][:, :2])
     if mo.get("kind") == "building":
         w_ = int(round(12 * q))
         near = lab[max(int(pr) - w_, 0):int(pr) + w_ + 1, max(int(pc) - w_, 0):int(pc) + w_ + 1]
