@@ -125,7 +125,7 @@ return [
         'by_parts_auto' => 'Tisknout barevně (:n barvy)',
         'by_parts_auto_hint' => 'Figura, podstavec a jméno každé ve své barvě, vše na jedné podložce – tiskárna sama mění cívky. Barvy můžete změnit níže. Bez zaškrtnutí se vytiskne celé v jedné barvě. Po změně cenu přepočítejte.',
         'by_parts_auto_hint_quote' => 'Figura, podstavec a jméno každé ve své barvě, vše na jedné podložce – tiskárna sama mění cívky. Barvy můžete změnit níže. Bez zaškrtnutí se vytiskne celé v jedné barvě. Cena se změní hned.',
-        'auto_part' => ['Figura', 'Podstavec', 'Jméno'],
+        'auto_part' => ['Figura', 'Podstavec', 'Nápis'],
         'by_parts_hint' => 'Každý díl se vytiskne zvlášť ze své cívky na téže tiskárně. Barev může být tolik, kolik má tiskárna pozic (dnes nejvýš :max). Bez zaškrtnutí se díly tisknou spolu na jedné podložce v jedné barvě. Po změně cenu přepočítejte.',
         'by_parts_hint_quote' => 'Každý díl se vytiskne zvlášť ze své cívky na téže tiskárně. Barev může být tolik, kolik má tiskárna pozic (dnes nejvýš :max). Bez zaškrtnutí se díly tisknou spolu na jedné podložce v jedné barvě. Cena se změní hned.',
         'step_order' => 'Objednávka',
