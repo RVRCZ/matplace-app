@@ -151,7 +151,7 @@
     <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="{{ __('trophy.hint.close') }}"><x-icon name="x" class="h-4 w-4" /></button>
 </div>
 {{-- lettering on another side of the base: the hint says where it is and turns the model there and back (trophy.ts moves it over the viewer) --}}
-<div id="trophy-side-hint" class="absolute left-1/2 top-3 z-10 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
+<div id="trophy-side-hint" class="absolute left-1/2 top-14 z-10 lg:top-3 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
     <span data-side-hint-text></span>
     <button type="button" class="inline-flex min-h-8 items-center rounded-full bg-ink px-3 text-xs font-semibold text-white hover:opacity-90">{{ __('trophy.side.hint.turn') }}</button>
 </div>
