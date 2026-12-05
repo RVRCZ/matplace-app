@@ -36,6 +36,7 @@ final class VisionDescriber
         $bytes = (string) file_get_contents($imagePath);
         $info = @getimagesizefromstring($bytes);
         $mime = $info['mime'] ?? 'image/jpeg';
+        [$bytes, $mime] = self::legible($bytes, $info ?: null, $mime);
         $system = 'You screen photos for a service that turns a photo into a 3D-printable figure or bust. '
             .'Answer ONLY with JSON: {"ok": <bool>, "subject": "person|pet|object|character|other", "reason": "<short English reason when ok=false, else empty>"}. '
             .'Set ok=false for nudity or sexual content, violence or gore, hate symbols, weapons presented as the main subject, '
@@ -122,6 +123,38 @@ final class VisionDescriber
         $d = json_decode($text, true);
 
         return ['ok' => (bool) ($d['ok'] ?? true), 'subject' => (string) ($d['subject'] ?? 'other'), 'reason' => (string) ($d['reason'] ?? '')];
+    }
+
+    /**
+     * A small picture is shown to the check larger and on white: a whole boy of 300 × 400 px (a cut-out on a clear
+     * background) was refused as "cropped" six times of six, the same picture three times larger passed six of six
+     * (Roman's photo, 5 Dec 2026). Pictures of 900 px and more go as they are.
+     *
+     * @param  array<int|string, mixed>|null  $info
+     * @return array{0: string, 1: string}
+     */
+    private static function legible(string $bytes, ?array $info, string $mime): array
+    {
+        $w = (int) ($info[0] ?? 0);
+        $h = (int) ($info[1] ?? 0);
+        if ($w < 1 || $h < 1 || max($w, $h) >= 900 || ! function_exists('imagecreatefromstring')) {
+            return [$bytes, $mime];
+        }
+        $src = @imagecreatefromstring($bytes);
+        if (! $src) {
+            return [$bytes, $mime];
+        }
+        $k = 1200 / max($w, $h);
+        $tw = max(1, (int) round($w * $k));
+        $th = max(1, (int) round($h * $k));
+        $out = imagecreatetruecolor($tw, $th);
+        imagefill($out, 0, 0, (int) imagecolorallocate($out, 255, 255, 255));
+        imagecopyresampled($out, $src, 0, 0, 0, 0, $tw, $th, $w, $h);
+        ob_start();
+        imagejpeg($out, null, 90);
+        $jpeg = (string) ob_get_clean();
+
+        return $jpeg !== '' ? [$jpeg, 'image/jpeg'] : [$bytes, $mime];
     }
 
     /**
