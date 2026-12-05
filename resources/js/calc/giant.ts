@@ -6,7 +6,7 @@
  * pieces replaces the range. The button into the order says "Objednat za X Kč" only then. When the cut cannot be made the page says why at once
  * and offers another model or an e-mail, never a person. Every number (heights, pieces, deposit share) comes from the server's config.
  */
-import { focusCalm } from '../site/sticky';
+import { focusCalm, revealIfHidden } from '../site/sticky';
 import type { Stage } from './tool_page';
 import type { FileInfo } from './api';
 import { uploadFile } from './api';
@@ -14,6 +14,7 @@ import { loadGeometryFromUrl } from './loaders';
 import { shrinkPhoto, overLimit } from './photo';
 import { pickColor, paintSwatch } from './colors';
 import { price as money } from '../site/money';
+import { startParticles, viewerBox, type Particles } from './particles';
 
 interface GiantCfg {
     plan: string; mine: string; cut: string; later: string; quote: string; generate: string; show: string; files: string; home: string; maxMb: number; register: string | null; generator: boolean;
@@ -171,16 +172,17 @@ export function bootGiant(stage: Stage): void {
     const soonPlan = (): void => { window.clearTimeout(planTimer); planTimer = window.setTimeout(() => { void replan(); }, 250); };
 
     /** The model on the stage: the window goes, the model stands there at the height of the slider. */
-    const useSource = async (info: FileInfo): Promise<void> => {
+    const useSource = async (info: FileInfo): Promise<boolean> => {
         say(''); failBox.classList.add('hidden'); cutBox.classList.add('hidden'); made = null; quote = null; running = false;
         const ready = await stage.untilReady(info, 120);
-        if (ready.status !== 'ready' || !ready.stl_url || !ready.bbox) { stage.busy(false); say(t('giant.upload.failed')); stage.error(t('giant.upload.failed')); return; }
+        if (ready.status !== 'ready' || !ready.stl_url || !ready.bbox) { stage.busy(false); say(t('giant.upload.failed')); stage.error(t('giant.upload.failed')); return false; }
         source = ready as Info;
         stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null });
         stage.busy(false);
         stage.revealStage();
         await replan();
         wantCut();
+        return true;
     };
 
     // ── the cut ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -326,6 +328,21 @@ export function bootGiant(stage: Stage): void {
         });
     })();
 
+    // ── the generator at work (minutes): the logo of dots over the viewer with the phase and the percent, as on the bust's page ──
+    let dots: Particles | null = null;
+    const showWork = (text: string, percent: number | null = 0): void => {
+        const box = viewerBox();
+        if (box && !dots) { dots = startParticles(box); requestAnimationFrame(() => { stage.revealStage(); }); }
+        if (dots) dots.say(text, percent); else stage.busy(true, text);
+    };
+    /** The work failed: the dots scatter, the window is back and says why (the page goes to that line when it is out of sight). */
+    const failWork = (text: string): void => {
+        const had = dots;
+        dots = null; stage.busy(false);
+        say(text);
+        void (had ? had.fail() : Promise.resolve()).then(() => { revealIfHidden(msgEl, 'center'); });
+    };
+
     // the photo: a whole person, made into a figure by the generator of the bust
     if (photoInput && photoGo && consent) {
         const input = photoInput; const go = photoGo; const box = consent;
@@ -364,7 +381,7 @@ export function bootGiant(stage: Stage): void {
             let g: Generation | null = first;
             while (g && g.status !== 'done' && g.status !== 'failed') {
                 const now: Generation = g;
-                stage.busy(true, `${t('giant.photo.working')} ${Math.max(5, Math.round(now.progress ?? 0))} %`);
+                showWork(t('giant.photo.working'), Math.max(5, Math.round(now.progress ?? 0)));
                 await new Promise((r) => setTimeout(r, 2000));
                 const res: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
                 g = res?.ok ? res.body.generation : null;
@@ -375,22 +392,25 @@ export function bootGiant(stage: Stage): void {
             const f = input.files?.[0];
             if (!f) { say(t('giant.need_photo')); return; }
             if (!consentOk()) { say(t('giant.need_consent')); return; }
-            busyPhoto = true; update(); say(''); stage.busy(true, t('giant.photo.working')); stage.revealStage();
+            busyPhoto = true; update(); say(''); stage.error(null); showWork(t('giant.photo.working'));
             try {
                 const small = await shrinkPhoto(f);
-                if (overLimit(small, cfg.maxMb)) { say(t('photo.too_big')); return; }
+                if (overLimit(small, cfg.maxMb)) { failWork(t('photo.too_big')); return; }
                 const data = new FormData();
                 data.set('image', small); data.set('kind', 'figure'); data.set('pedestal', cfg.pedestal); data.set('target_mm', String(cfg.target_mm));
                 if (consentOk()) data.set('consent', '1');
                 const res = await post(cfg.generate, data);
                 const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string; reason?: string };
-                if (res.status === 429) { say(b.message ?? t('figure.limit.tomorrow')); stage.error(b.message ?? t('figure.limit.tomorrow')); return; }
-                if (res.status === 422 && b.error === 'photo_rejected') { input.value = ''; showPhoto(); say(t('giant.photo.rejected')); return; }
-                if (!res.ok || !b.generation) { say(b.message ?? t('giant.photo.failed')); return; }
+                if (res.status === 429) { failWork(b.message ?? t('figure.limit.tomorrow')); stage.error(b.message ?? t('figure.limit.tomorrow')); return; }
+                if (res.status === 422 && b.error === 'photo_rejected') { input.value = ''; showPhoto(); failWork(t('giant.photo.rejected')); return; }
+                if (!res.ok || !b.generation) { failWork(b.message ?? t('giant.photo.failed')); return; }
                 const done = await follow(b.generation);
-                if (!done?.file) { say(t('giant.photo.failed')); return; }
-                await useSource(done.file);
-            } catch { say(t('giant.photo.failed')); } finally { busyPhoto = false; stage.busy(false); update(); }
+                if (!done?.file) { failWork(t('giant.photo.failed')); return; }
+                // the figure is drawn under the dots, which fade only when it stands on the stage
+                if (!(await useSource(done.file))) { failWork(t('giant.upload.failed')); return; }
+                dots?.say(t('giant.photo.done'), 100);
+                await dots?.finish(); dots = null;
+            } catch { failWork(t('giant.photo.failed')); } finally { busyPhoto = false; stage.busy(false); update(); }
         });
     }
 

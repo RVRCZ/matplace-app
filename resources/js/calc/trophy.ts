@@ -14,7 +14,7 @@ import { uploadFile } from './api';
 import { loadGeometryFromUrl, loadView } from './loaders';
 import { shrinkPhoto, overLimit } from './photo';
 import { price as money } from '../site/money';
-import { focusCalm } from '../site/sticky';
+import { focusCalm, revealIfHidden } from '../site/sticky';
 import { paintGroups } from './painted';
 import { startParticles, viewerBox, type Particles } from './particles';
 
@@ -45,9 +45,11 @@ export function bootTrophy(stage: Stage): void {
         drop.parentElement?.classList.add('max-lg:relative', 'max-lg:!p-2', 'max-lg:!pt-14');
         document.getElementById('tool-sample')?.classList.add('max-lg:absolute', 'max-lg:inset-0');
         canvasEl.classList.add('max-lg:hidden');
+        // both ways: the window goes (the dots, the model) and the canvas is there; the window is back (the work failed) and the canvas gives way again
         new MutationObserver(() => {
-            if (!emptyBox.classList.contains('hidden') || !canvasEl.classList.contains('max-lg:hidden')) return;
-            canvasEl.classList.remove('max-lg:hidden');
+            const windowShown = !emptyBox.classList.contains('hidden');
+            if (canvasEl.classList.contains('max-lg:hidden') === windowShown) return;
+            canvasEl.classList.toggle('max-lg:hidden', windowShown);
             window.dispatchEvent(new Event('resize'));
         }).observe(emptyBox, { attributes: true, attributeFilter: ['class'] });
     }
@@ -272,24 +274,32 @@ export function bootTrophy(stage: Stage): void {
     const remake = async (): Promise<void> => {
         if (!file) return;
         working = true; goState(); stage.busy(true, t('trophy.making'));
+        // a second or two is the small badge over the model (the card stays at the top of a phone's window, so it is in view); a re-make that
+        // takes longer gets the whole show of dots, as the first make does
+        let mine = false;        // the dots are this re-make's own (not a generation's that runs beside it)
+        const long = window.setTimeout(() => { if (busyPhoto || dots) return; mine = true; stage.busy(false); showWork(t('trophy.making'), null); }, LONG_MS);
+        let shown = false;
         try {
             const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(options()), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
-            if (!res.ok || !b.file) { say(b.message ?? t('trophy.error.failed')); stage.busy(false); return; }
-            await useFile(b.file);
-        } catch { say(t('trophy.error.failed')); stage.busy(false); } finally { working = false; goState(); }
+            if (!res.ok || !b.file) { remakeFailed(b.message ?? t('trophy.error.failed')); return; }
+            shown = await useFile(b.file);
+        } catch { remakeFailed(t('trophy.error.failed')); } finally { window.clearTimeout(long); stage.busy(false); if (mine && dots) await endWork(shown); working = false; goState(); }
     };
+    /** A re-make failed: the model on the stage stays as it was, the reason goes over the viewer (the window with its own line is gone). */
+    const remakeFailed = (text: string): void => { say(text); stage.error(text); revealIfHidden($('tool-error'), 'center'); };
     const soonRemake = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { void remake(); }, 500); };
 
     // ── the three ways in ───────────────────────────────────────────────────────────────────────────────────────
+    /** A ready-made figure or a model of the visitor's own gets its base: the window gives way to the dots until the trophy stands on the stage (as for a photo). */
     const makeFrom = async (body: Record<string, unknown>): Promise<void> => {
-        say(''); stage.busy(true, t('trophy.making')); stage.revealStage();
+        say(''); stage.error(null); showWork(t('trophy.making'), null);
         try {
             const res = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), ...body }), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
-            if (!res.ok || !b.file) { stage.busy(false); say(b.message ?? t('trophy.error.failed')); return; }
-            await useFile(b.file);
-        } catch { stage.busy(false); say(t('trophy.error.failed')); }
+            if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); return; }
+            if (await useFile(b.file)) await endWork(true); else failWork(t('trophy.upload.failed'));
+        } catch { failWork(t('trophy.error.failed')); }
     };
 
     // ── the question every way ends with: what is to be written on the trophy (the owner, 3 Dec 2026: "vybere trofej a hned se ho to zeptá na nápis
@@ -367,26 +377,32 @@ export function bootTrophy(stage: Stage): void {
         document.getElementById('trophy-figure-none')?.classList.toggle('hidden', shown > 0);
     });
     const uploadModel = async (f: File): Promise<void> => {
-        say(''); stage.busy(true, t('trophy.upload.working'));
-        try { const up = await uploadFile(f); const ready = await stage.untilReady(up, 120); if (ready.status !== 'ready') { stage.busy(false); say(t('trophy.upload.failed')); return; } kind = 'file'; await makeFrom({ file: ready.uuid }); } catch (e) { stage.busy(false); say((e as Error).message || t('trophy.upload.failed')); }
+        say(''); stage.error(null); showWork(t('trophy.upload.working'), null);
+        try { const up = await uploadFile(f); const ready = await stage.untilReady(up, 120); if (ready.status !== 'ready') { failWork(t('trophy.upload.failed')); return; } kind = 'file'; await makeFrom({ file: ready.uuid }); } catch (e) { failWork((e as Error).message || t('trophy.upload.failed')); }
     };
     $('trophy-file-pick').addEventListener('click', () => $('trophy-file').click());
     $('trophy-file').addEventListener('change', () => { const el = $('trophy-file') as HTMLInputElement; const f = el.files?.[0]; el.value = ''; if (f) ask(() => { void uploadModel(f); }); });
 
     // ── the generator at work (a photo, a description): the logo of dots over the viewer with the phase and the percent ──
     let dots: Particles | null = null;
+    const LONG_MS = 4000;        // a re-make longer than this shows the dots instead of the small badge
     /** The dots come (once) and say what is going on; the window of the ways is under them and comes back if the work fails. */
-    const showWork = (text: string, percent = 0): void => {
+    const showWork = (text: string, percent: number | null = 0): void => {
         const box = viewerBox();
-        if (box && !dots) { dots = startParticles(box); stage.revealStage(); }
+        // the page goes to the dots once the window has given way to them (a phone: the window is as tall as its tiles, the dots take its place)
+        if (box && !dots) { dots = startParticles(box); requestAnimationFrame(() => { stage.revealStage(); }); }
         if (dots) dots.say(text, percent); else stage.busy(true, text);
     };
     /** The work failed: the dots scatter, the window is back and says why. */
     const failWork = (text: string, loud = false): void => {
-        void dots?.fail(); dots = null; stage.busy(false);
+        const had = dots;
+        dots = null; stage.busy(false);
         say(text);
         // with a model already on the stage the window (and its line) is gone: the reason goes over the viewer
-        if (loud || !!file) stage.error(text);
+        const over = loud || !!file;
+        if (over) stage.error(text);
+        // the reason is said where the visitor looks: the page goes to it once the window is back (on a phone it is taller than the screen)
+        void (had ? had.fail() : Promise.resolve()).then(() => { revealIfHidden(over ? $('tool-error') : msgEl, 'center'); });
     };
     /** Waits for a generation to end, telling its percent; null when it did not end with a model. */
     const follow = async (first: Generation, text: string): Promise<Generation | null> => {
@@ -596,7 +612,7 @@ export function bootTrophy(stage: Stage): void {
     // opened with a file of this visitor (?from=<uuid>): a figure made here or a trophy, straight on the stage
     const from = new URLSearchParams(location.search).get('from');
     if (from && /^[0-9a-f-]{36}$/.test(from)) {
-        stage.busy(true, t('trophy.upload.working'));
-        void stage.fetchFile(from).then((f) => { kind = 'figure'; return useFile(f); }).catch(() => { stage.busy(false); });
+        showWork(t('trophy.upload.working'), null);
+        void stage.fetchFile(from).then((f) => { kind = 'figure'; return useFile(f); }).then((shown) => (shown ? endWork(true) : failWork(t('trophy.upload.failed')))).catch(() => { failWork(t('trophy.upload.failed')); });
     }
 }

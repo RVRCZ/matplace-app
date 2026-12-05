@@ -4,7 +4,7 @@
      resources/js/calc/giant.ts drives it. Every number (the heights, the limit of pieces, the share of the deposit) comes from config/farm.php `giant`. --}}
 @php
     $giant = config('farm.giant');
-    $keys = ['giant.need_photo', 'giant.need_consent', 'giant.photo.working', 'giant.photo.failed', 'giant.photo.rejected', 'giant.upload.working', 'giant.upload.failed', 'giant.mine.pick',
+    $keys = ['giant.need_photo', 'giant.need_consent', 'giant.photo.working', 'giant.photo.done', 'giant.photo.failed', 'giant.photo.rejected', 'giant.upload.working', 'giant.upload.failed', 'giant.mine.pick',
         'giant.status.parts.one', 'giant.status.parts.few', 'giant.status.parts.other', 'giant.status.cut.one', 'giant.status.cut.few', 'giant.status.cut.other', 'giant.status.days.one', 'giant.status.days.few', 'giant.status.days.other',
         'giant.status.kg', 'giant.status.cutting', 'giant.stage.loading', 'giant.stage.thinning', 'giant.stage.repairing', 'giant.stage.cutting', 'giant.stage.joints', 'giant.stage.numbers', 'giant.stage.layout',
         'giant.stage.hollowing', 'giant.stage.measuring', 'giant.stage.done', 'giant.price.range', 'giant.price.note.range', 'giant.price.note.fixed', 'giant.go.price', 'giant.go.preparing',
