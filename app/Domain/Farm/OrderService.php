@@ -656,7 +656,12 @@ final class OrderService
         if ($file && $file->origin !== 'tool' && in_array($part, PaintedColors::partNames($file), true)) {
             // a generated bust or pet painted by its parts (ModelPainter::auto): its colour says which part it is
             $palette = ! empty($file->tool_params['paint']['auto']) ? array_map('strtolower', (array) ($file->tool_params['paint']['palette'] ?? [])) : [];
-            $at = $palette ? array_search(strtolower((string) PaintedColors::partHex($file, $part)), $palette, true) : false;
+            $hex = strtolower((string) PaintedColors::partHex($file, $part));
+            // two parts may share a colour (a gold figure with a gold name): the part's own place in the palette comes first,
+            // so the name does not read "Figura" a second time
+            $same = array_values(array_filter(PaintedColors::partNames($file), fn (string $p) => strtolower((string) PaintedColors::partHex($file, $p)) === $hex));
+            $places = array_keys($palette, $hex, true);
+            $at = $places[(int) array_search($part, $same, true)] ?? ($places[0] ?? false);
             $word = $at !== false ? (trans('farm.order.auto_part')[$at] ?? null) : null;
 
             return is_string($word) ? $word : __('edit.colors.part.color', ['n' => $n]);   // a painted upload's parts: "Barva 2" as on /tools/colors
