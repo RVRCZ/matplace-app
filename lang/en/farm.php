@@ -125,7 +125,7 @@ return [
         'by_parts_auto' => 'Print in colours (:n colours)',
         'by_parts_auto_hint' => 'The figure, the base and the name each in its own colour, all on one plate – the printer changes the spools itself. You can change the colours below. Unticked, it prints all in one colour. Recalculate the price after a change.',
         'by_parts_auto_hint_quote' => 'The figure, the base and the name each in its own colour, all on one plate – the printer changes the spools itself. You can change the colours below. Unticked, it prints all in one colour. The price changes at once.',
-        'auto_part' => ['Figure', 'Base', 'Name'],
+        'auto_part' => ['Figure', 'Base', 'Lettering'],
         'by_parts_hint' => 'Every part prints on its own from its own spool on the same printer. There can be as many colours as the printer has positions (today at most :max). Unticked, the parts print together on one plate in one colour. Recalculate the price after a change.',
         'by_parts_hint_quote' => 'Every part prints on its own from its own spool on the same printer. There can be as many colours as the printer has positions (today at most :max). Unticked, the parts print together on one plate in one colour. The price changes at once.',
         'step_order' => 'Order',

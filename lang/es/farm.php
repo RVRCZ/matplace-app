@@ -125,7 +125,7 @@ return [
         'by_parts_auto' => 'Imprimir en colores (:n colores)',
         'by_parts_auto_hint' => 'La figura, la base y el nombre, cada uno en su color, todo en una placa: la impresora cambia las bobinas sola. Puede cambiar los colores abajo. Sin marcar, se imprime todo en un color. Tras un cambio, recalcule el precio.',
         'by_parts_auto_hint_quote' => 'La figura, la base y el nombre, cada uno en su color, todo en una placa: la impresora cambia las bobinas sola. Puede cambiar los colores abajo. Sin marcar, se imprime todo en un color. El precio cambia al instante.',
-        'auto_part' => ['Figura', 'Base', 'Nombre'],
+        'auto_part' => ['Figura', 'Base', 'Texto'],
         'by_parts_hint' => 'Cada pieza se imprime aparte desde su bobina en la misma impresora. Puede haber tantos colores como posiciones tiene la impresora (hoy como máximo :max). Sin marcar, las piezas se imprimen juntas en una placa y en un color. Tras un cambio, recalcule el precio.',
         'by_parts_hint_quote' => 'Cada pieza se imprime aparte desde su bobina en la misma impresora. Puede haber tantos colores como posiciones tiene la impresora (hoy como máximo :max). Sin marcar, las piezas se imprimen juntas en una placa y en un color. El precio cambia al instante.',
         'step_order' => 'Pedido',

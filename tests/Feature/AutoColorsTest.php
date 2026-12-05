@@ -140,13 +140,13 @@ class AutoColorsTest extends TestCase
         $res->assertJsonPath('file.print_uuid', $named->uuid);
     }
 
-    public function test_a_gold_name_beside_a_gold_figure_is_named_a_name(): void
+    public function test_a_gold_name_beside_a_gold_figure_is_named_lettering(): void
     {
         // the faceted trophy: figure and name both gold (auto_palette_lowpoly); the third part read "Figura" a second time
         $file = new ModelFile(['origin' => 'paint', 'origin_ref' => 'x',
             'tool_params' => ['paint' => ['auto' => true, 'palette' => ['#d4a531', '#1b1b1d', '#d4a531']]]]);
         $file->colors = ['status' => 'done', 'count' => 3, 'colors' => [['hex' => '#D4A531'], ['hex' => '#1B1B1D'], ['hex' => '#D4A531']]];
-        $this->assertSame(['Figura', 'Podstavec', 'Jméno'], array_map(fn ($p) => OrderService::partLabel($file, $p), ['color_1', 'color_2', 'color_3']));
+        $this->assertSame(['Figura', 'Podstavec', 'Nápis'], array_map(fn ($p) => OrderService::partLabel($file, $p), ['color_1', 'color_2', 'color_3']));
     }
 
     public function test_the_twin_orders_by_its_colours_and_switched_on_again_picks_the_nearest_spools(): void
