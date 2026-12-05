@@ -3,6 +3,7 @@
 // Texts of the 3D map of a city or a landscape (/tools/map, session B, docs/W.md). Flat keys with dots: __('map.f.size').
 return [
     'lead' => 'Zadejte adresu, obec nebo město a dostanete 3D mapu k tisku: v Česku přesný model místa podle měření ČÚZK se střechami, stromy a terénem (i celou obec z dílů), jinde město z OpenStreetMap nebo reliéf krajiny. Z dat, ne odhadem, zdarma a bez účtu.',
+    'lead.window' => 'Zadejte adresu, obec nebo město a dostanete 3D mapu k tisku: v Česku přesný model místa podle měření ČÚZK se střechami, stromy a terénem, jinde město z OpenStreetMap nebo reliéf krajiny. Z dat, ne odhadem, zdarma a bez účtu.',
     'tip' => 'Mapa se tiskne naplocho bez podpěr. Město má tři barvy nad sebou: podklad, silnice a budovy; u nás na farmě se filament vymění sám, projekt pro vaši tiskárnu má výměny v sobě. Snímek mapy nahrát nejde, zadejte místo.',
     'unavailable' => 'Tenhle nástroj teď není dostupný. Zkuste to později.',
     'step.place' => 'Místo',
@@ -149,6 +150,7 @@ return [
     'tiles.part' => 'Díl :l',
     'one_colour' => 'Tiskneme v jedné barvě; barvy v návrhu ukazují, co na místě opravdu je (podle leteckého snímku).',
     'more' => 'Podrobnosti: barvy, díly a zdroje dat',
+    'more.window' => 'Podrobnosti: barvy a zdroje dat',
     'colors.hint.place' => 'Barvu tisku si vyberete v dalším kroku u zakázky. Cesty a voda jsou v tisku koryta zapuštěná 0,4 mm, domy a stromy vystupují.',
     'tip.place' => 'Model se tiskne naplocho bez podpěr jako jedno těleso v jedné barvě. Kdo má vícebarevnou tiskárnu, stáhne si barevný projekt 3MF s tělesy podle barev.',
     'project.colours' => 'Stáhnout barevný projekt 3MF (tělesa podle barev, pro vícebarevnou tiskárnu)',

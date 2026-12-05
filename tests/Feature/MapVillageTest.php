@@ -9,15 +9,19 @@ use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapMonuments;
 use App\Domain\Tools\MapVillage;
+use App\Jobs\BuildMap;
 use App\Models\FarmOrder;
 use App\Models\ModelFile;
 use App\Models\User;
+use App\Support\LandingPage;
+use App\Support\ToolSeo;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
@@ -52,7 +56,8 @@ class MapVillageTest extends TestCase
     {
         parent::setUp();
         config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com',
-            'engines.repair' => 'trimesh', 'maps.monuments.per_day' => 0]);
+            'engines.repair' => 'trimesh', 'maps.monuments.per_day' => 0,
+            'maps.compositions' => true]);      // maps of tiles are off by default (MAP_COMPOSITIONS): these tests are about them
         Storage::fake('models');
         Storage::fake('farm');
         Mail::fake();
@@ -382,5 +387,76 @@ class MapVillageTest extends TestCase
         $r = $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1', 'lat' => 48.2082, 'lon' => 16.3738] + self::PLACE])->assertCreated();
         $info = $this->actingAs($this->user)->getJson('/api/files/'.$r->json('file.uuid'))->assertOk()->json('file');
         $this->assertSame('failed', $info['status']);
+    }
+
+    /** The switch (config maps.compositions, off by default): no choice of tiles on the page, no promise of them in its texts, the API refuses. */
+    public function test_maps_of_tiles_are_not_offered_while_the_switch_is_off(): void
+    {
+        $this->assertFalse((bool) (require config_path('maps.php'))['compositions'], 'off unless MAP_COMPOSITIONS says otherwise');
+        $words = ['cs' => 'z dílů', 'en' => 'tiles', 'es' => 'piezas'];
+        $said = function (string $locale): array {
+            app()->setLocale($locale);
+
+            return [json_encode(ToolSeo::texts('map', $locale), JSON_UNESCAPED_UNICODE), json_encode([LandingPage::order('map'), LandingPage::who('map')], JSON_UNESCAPED_UNICODE)];
+        };
+
+        // on: the page offers the three extents and its texts speak of tiles
+        $html = $this->get('/tools/map')->assertOk()->getContent();
+        foreach (['window', 'village', 'rect'] as $area) {
+            $this->assertStringContainsString('data-choice="area" value="'.$area.'"', $html);
+        }
+        $this->assertStringContainsString(e(__('map.lead')), $html);
+        foreach ($words as $locale => $word) {
+            [$seo, $landing] = $said($locale);
+            $this->assertStringContainsString($word, $seo, $locale);
+            $this->assertStringContainsString($word, $landing, $locale);
+            $this->assertCount(4, ToolSeo::texts('map', $locale)['steps'], $locale);
+            $this->assertCount(7, ToolSeo::texts('map', $locale)['faq'], $locale);
+        }
+        app()->setLocale('cs');
+
+        config(['maps.compositions' => false]);
+        foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $locale => $prefix) {
+            $html = $this->get($prefix.'/tools/map')->assertOk()->getContent();
+            $this->assertSame(1, substr_count($html, 'data-choice="area"'), "$locale: the one window, kept for the form");
+            $this->assertStringContainsString('data-choice="area" value="window"', $html);
+            foreach (['map.o.area.village', 'map.o.area.rect', 'map.o.area.window.hint', 'map.c.area', 'map.lead', 'map.more'] as $key) {
+                $this->assertStringNotContainsString('>'.e(__($key, [], $locale)).'<', $html, "$locale $key");
+            }
+            $this->assertStringContainsString(e(__('map.lead.window', [], $locale)), $html);
+            $this->assertStringNotContainsString($words[$locale], __('map.lead.window', [], $locale).__('map.more.window', [], $locale));
+            [$seo, $landing] = $said($locale);
+            $this->assertStringNotContainsString($words[$locale], $seo, $locale);
+            $this->assertStringNotContainsString($words[$locale], $landing, $locale);
+            // the texts under the tool as the page prints them (the steps, the questions, who it is for)
+            foreach (array_merge(array_column(ToolSeo::texts('map', $locale)['steps'], 'name'), array_column(ToolSeo::texts('map', $locale)['faq'], 'q'), array_column(LandingPage::who('map'), 't')) as $line) {
+                $this->assertStringContainsString(e($line), $html, $locale);
+            }
+            $this->assertCount(3, ToolSeo::texts('map', $locale)['steps'], $locale);
+            $this->assertCount(6, ToolSeo::texts('map', $locale)['faq'], $locale);
+            $this->assertCount(2, ToolSeo::texts('map', $locale)['intro'], $locale);
+            $this->assertCount(3, LandingPage::who('map'), $locale);
+            foreach (ToolSeo::texts('map', $locale)['intro'] as $paragraph) {
+                $this->assertIsString($paragraph);
+            }
+        }
+        app()->setLocale('cs');
+
+        // the API: a composition is refused and nothing is made of it; one window goes on as before
+        Queue::fake();
+        RateLimiter::clear('map:u'.$this->user->id);
+        $tiles = ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1'] + self::PLACE];
+        $this->actingAs($this->user)->postJson('/api/tools/map/preview', $tiles)->assertStatus(404);
+        $this->actingAs($this->user)->postJson('/api/tools/map', $tiles)->assertStatus(404);
+        $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => ['area' => 'village'] + self::PLACE])->assertStatus(404);
+        $this->assertSame(0, ModelFile::count());
+        $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => self::PLACE])->assertCreated();
+        Queue::assertPushed(BuildMap::class, 1);
+
+        // a composition made while the switch was on: its price and its order are closed too
+        $file = ModelFile::firstOrFail();
+        $this->actingAs($this->user)->postJson('/api/tools/map/'.$file->uuid.'/tiles/quote')->assertStatus(404);
+        $this->actingAs($this->user)->postJson('/api/tools/map/'.$file->uuid.'/tiles/order')->assertStatus(404);
+        $this->assertSame(0, FarmOrder::count());
     }
 }

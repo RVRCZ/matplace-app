@@ -3,6 +3,7 @@
 // Texts of the 3D map of a city or a landscape (/tools/map, session B, docs/W.md). Flat keys with dots: __('map.f.size').
 return [
     'lead' => 'Escriba una dirección, un pueblo o una ciudad y obtenga un mapa 3D para imprimir: en Chequia el modelo exacto del lugar según las mediciones oficiales, con tejados, árboles y terreno (incluso todo un pueblo en piezas); en otros países, ciudad de OpenStreetMap o relieve del paisaje. Con datos, no con suposiciones, gratis y sin cuenta.',
+    'lead.window' => 'Escriba una dirección, un pueblo o una ciudad y obtenga un mapa 3D para imprimir: en Chequia el modelo exacto del lugar según las mediciones oficiales, con tejados, árboles y terreno; en otros países, ciudad de OpenStreetMap o relieve del paisaje. Con datos, no con suposiciones, gratis y sin cuenta.',
     'tip' => 'El mapa se imprime en plano y sin soportes. La ciudad tiene tres colores superpuestos: la base, las calles y los edificios; en nuestra granja el filamento se cambia solo, el proyecto para su impresora lleva los cambios. No se puede subir una imagen de mapa: indique el lugar.',
     'unavailable' => 'Esta herramienta no está disponible ahora. Inténtelo más tarde.',
     'step.place' => 'Lugar',
@@ -148,6 +149,7 @@ return [
     'tiles.part' => 'Pieza :l',
     'one_colour' => 'Imprimimos en un solo color; los colores del diseño muestran lo que hay realmente en el lugar (según la fotografía aérea).',
     'more' => 'Detalles: colores, piezas y fuentes de datos',
+    'more.window' => 'Detalles: colores y fuentes de datos',
     'colors.hint.place' => 'El color de la impresión lo eliges en el paso siguiente, con el pedido. Los caminos y el agua son cauces hundidos 0,4 mm, las casas y los árboles sobresalen.',
     'tip.place' => 'El modelo se imprime plano sin soportes, un solo cuerpo en un color. Con una impresora multicolor, descarga el proyecto 3MF en color, un cuerpo por color.',
     'project.colours' => 'Descargar el proyecto 3MF en color (un cuerpo por color, para impresora multicolor)',

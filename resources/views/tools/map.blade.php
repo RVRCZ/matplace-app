@@ -15,9 +15,11 @@
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
 @endphp
 
-@extends('tools.page', ['tool' => 'map', 'module' => 'map', 'lead' => __('map.lead'), 'sections' => $sections, 'available' => $available, 'unavailable' => __('map.unavailable'), 'goLabel' => __('map.go')])
+@extends('tools.page', ['tool' => 'map', 'module' => 'map', 'lead' => \App\Domain\Tools\MapVillage::text('map.lead'), 'sections' => $sections, 'available' => $available, 'unavailable' => __('map.unavailable'), 'goLabel' => __('map.go')])
 
 @push('head')
+{{-- the viewer keeps a height from lg when the notes under the actions are unfolded (the stage then scrolls): a strip of 61 px at 1280 × 650 otherwise --}}
+<style>@media (min-width: 1024px) { #tool-stage { overflow-y: auto; } #tool-viewer-card { min-height: 300px; } }</style>
 <script>
     window.MP_MAP = {
         places: @json(route('api.tools.map.places')),
@@ -53,7 +55,7 @@
         <ul id="map-tiles-orders" class="hidden space-y-1"></ul>
     </div>
     <details id="map-more" class="rounded-xl border border-line bg-white px-3 py-2 text-sm" open>
-        <summary class="cursor-pointer text-xs font-medium text-muted">{{ __('map.more') }}</summary>
+        <summary class="cursor-pointer text-xs font-medium text-muted">{{ \App\Domain\Tools\MapVillage::text('map.more') }}</summary>
         <div class="mt-2 max-h-[30vh] space-y-1.5 overflow-y-auto">
             <p id="map-method" class="hidden text-sm text-ink"></p>
             {{-- a place from measurements: what each colour of the design is --}}
@@ -123,6 +125,9 @@
             </div>
         </fieldset>
         {{-- a place from measurements: one window, or a composition of tiles (the whole village, a rectangle) --}}
+        {{-- maps of tiles switched off (config maps.compositions): no choice is shown, the one window stays picked (the
+             blocks marked area=window read it) --}}
+        @unless($compositions)<input type="radio" name="c-area" data-choice="area" value="window" class="hidden" checked>@else
         <fieldset class="!max-h-none" data-when="type=place">
             <legend class="lbl">{{ __('map.c.area') }}</legend>
             <div class="mt-2 grid gap-2" role="radiogroup">
@@ -146,6 +151,7 @@
                 @endforeach
             </div>
         </fieldset>
+        @endunless
 
         {{-- the area from above, drawn by the server from the same data the model is built from --}}
         <div id="map-preview-box" class="hidden">

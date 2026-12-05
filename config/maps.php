@@ -12,6 +12,10 @@ return [
     'providers' => [
         MapCuzk::class,
     ],
+    // a map made of tiles (the whole village, a rectangle; docs/W.md sections 11–12): offered only once the inquiry → offer
+    // flow for such orders exists (the owner, 5 Dec 2026). Off = the page offers one window only, its texts do not promise
+    // tiles and the API refuses a composition (preview, build, tiles quote and order answer 404).
+    'compositions' => (bool) env('MAP_COMPOSITIONS', false),
     'measured' => [
         // off = a place is built from OpenStreetMap everywhere, as outside Czechia
         'enabled' => (bool) env('MAP_MEASURED', true),

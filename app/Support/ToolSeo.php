@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ParametricGenerator;
 use App\Domain\Tools\ToolVisibility;
 use Illuminate\Support\Facades\Lang;
@@ -31,6 +32,12 @@ final class ToolSeo
             return null;
         }
         $texts = Lang::get($key, [], $locale);
+        // the map's texts about maps of tiles follow the switch (config maps.compositions): one of each marked pair
+        if ($tool === 'map' && is_array($texts)) {
+            foreach (['intro', 'steps', 'faq'] as $block) {
+                $texts[$block] = MapVillage::textsFor((array) ($texts[$block] ?? []));
+            }
+        }
 
         return is_array($texts) && ! empty($texts['h1']) ? $texts + ['intro' => [], 'steps' => [], 'faq' => [], 'examples' => []] : null;
     }
