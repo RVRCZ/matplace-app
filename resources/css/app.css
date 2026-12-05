@@ -268,3 +268,13 @@
     .flash-change { animation: mp-flash 1.2s ease-out; }
     @keyframes mp-flash { from { box-shadow: 0 0 0 3px rgb(201 71 20 / 0.55); } to { box-shadow: 0 0 0 3px rgb(201 71 20 / 0); } }
 }
+
+/* Phones: an iPhone zooms the page when a field with letters under 16 px gets the cursor and leaves it zoomed, so
+   the page no longer fits the width and the bar at the bottom runs out of the screen (Roman, 5 Dec 2026, trophy
+   page). Fields on touch screens therefore always have 16 px. Outside the layers on purpose: it must win over
+   text-sm / text-xs on the field itself. */
+@media (hover: none) and (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']),
+    textarea,
+    select { font-size: 16px; }
+}
