@@ -1,0 +1,424 @@
+{
+    "refusal.title.photo": [
+        "Tuhle fotku jsme nepřijali",
+        "We did not accept this photo",
+        "No hemos aceptado esta foto"
+    ],
+    "refusal.title.wish": [
+        "Tohle přání neumíme splnit",
+        "We cannot do this wish",
+        "No podemos cumplir este deseo"
+    ],
+    "refusal.title.unfit": [
+        "Model se z této fotky nepovedl",
+        "The model of this photo did not come out",
+        "El modelo de esta foto no ha salido bien"
+    ],
+    "refusal.title.limit": [
+        "Dnes už další model nevytvoříme",
+        "No more models today",
+        "Hoy ya no podemos crear más modelos"
+    ],
+    "refusal.title.input": [
+        "Ještě něco chybí",
+        "Something is still missing",
+        "Aún falta algo"
+    ],
+    "refusal.title.failed": [
+        "Model se nezačal vytvářet",
+        "The model was not started",
+        "El modelo no ha empezado a crearse"
+    ],
+
+    "refusal.bust.unclear": [
+        "Na fotce jsme nenašli jednu jasnou tvář. Vyberte fotku jednoho člověka zepředu, s celou hlavou a rameny a bez dalších lidí v záběru. Vaše volby zůstaly.",
+        "We did not find one clear face on the photo. Choose a photo of one person from the front, with the whole head and shoulders and nobody else in the frame. Your choices are kept.",
+        "No hemos encontrado una cara clara en la foto. Elija una foto de una sola persona de frente, con toda la cabeza y los hombros y sin nadie más en la imagen. Sus opciones se mantienen."
+    ],
+    "refusal.bust.content": [
+        "Z téhle fotky model neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte prosím jinou fotku. Vaše volby zůstaly.",
+        "We do not make a model of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Please choose another photo. Your choices are kept.",
+        "No hacemos un modelo de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, por favor. Sus opciones se mantienen."
+    ],
+    "refusal.bust.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte prosím jinou: jeden člověk zepředu, celá hlava a ramena, dobré světlo. Vaše volby zůstaly.",
+        "We could not use this photo. Please choose another one: one person from the front, the whole head and shoulders, good light. Your choices are kept.",
+        "No hemos podido usar esta foto. Elija otra, por favor: una persona de frente, toda la cabeza y los hombros, buena luz. Sus opciones se mantienen."
+    ],
+
+    "refusal.figure.cropped": [
+        "Na fotce není celá postava. Pro sošku vyberte fotku od hlavy aspoň po kolena, nejlépe až k patě. Nebo nahoře přepněte na Bustu: ta se dělá právě z fotky obličeje a ramen a tahle fotka pro ni zůstala vybraná.",
+        "The photo does not show the whole figure. For a figure choose a photo from the head down to the knees at least, best down to the feet. Or switch to Bust above: a bust is made of a photo of the face and shoulders, and this photo stays chosen for it.",
+        "En la foto no está la figura entera. Para una figura elija una foto desde la cabeza hasta las rodillas como mínimo, mejor hasta los pies. O cambie arriba a Busto: se hace con una foto de la cara y los hombros, y esta foto sigue elegida."
+    ],
+    "refusal.figure.unclear": [
+        "Na fotce jsme nepoznali, co má být soškou. Vyberte fotku, na které je jedna postava nebo jeden předmět celý a dobře vidět. Vaše volby zůstaly.",
+        "We could not tell what the figure should be. Choose a photo where one person or one object is whole and well seen. Your choices are kept.",
+        "No hemos reconocido qué debe ser la figura. Elija una foto en la que una persona o un objeto se vea entero y con claridad. Sus opciones se mantienen."
+    ],
+    "refusal.figure.content": [
+        "Z téhle fotky model neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte prosím jinou fotku. Vaše volby zůstaly.",
+        "We do not make a model of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Please choose another photo. Your choices are kept.",
+        "No hacemos un modelo de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, por favor. Sus opciones se mantienen."
+    ],
+    "refusal.figure.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte prosím jinou: celá postava nebo celý předmět, dobré světlo, klidné pozadí. Vaše volby zůstaly.",
+        "We could not use this photo. Please choose another one: a whole figure or a whole object, good light, a calm background. Your choices are kept.",
+        "No hemos podido usar esta foto. Elija otra, por favor: una figura entera o un objeto entero, buena luz, fondo tranquilo. Sus opciones se mantienen."
+    ],
+
+    "refusal.pet.no_animal": [
+        "Na fotce jsme nenašli zvíře. Vyberte prosím fotku, na které je mazlíček dobře vidět. Jméno a ostatní volby zůstaly.",
+        "We did not find an animal on the photo. Please choose a photo where the pet is well seen. The name and your other choices are kept.",
+        "No hemos encontrado un animal en la foto. Elija una foto en la que la mascota se vea bien. El nombre y sus demás opciones se mantienen."
+    ],
+    "refusal.pet.several": [
+        "Na fotce je víc zvířat a soška je z jednoho. Vyberte fotku, na které je mazlíček sám. Jméno a ostatní volby zůstaly.",
+        "There are several animals on the photo and the figurine is of one. Choose a photo where the pet is alone. The name and your other choices are kept.",
+        "En la foto hay varios animales y la figura es de uno. Elija una foto en la que la mascota esté sola. El nombre y sus demás opciones se mantienen."
+    ],
+    "refusal.pet.cropped": [
+        "Zvíře není na fotce celé. Vyberte fotku, na které je vidět celé tělo i s nohama; samotná hlava nestačí. Jméno a ostatní volby zůstaly.",
+        "The animal is not whole on the photo. Choose a photo that shows the whole body with the legs; the head alone is not enough. The name and your other choices are kept.",
+        "El animal no está entero en la foto. Elija una foto en la que se vea todo el cuerpo con las patas; solo la cabeza no basta. El nombre y sus demás opciones se mantienen."
+    ],
+    "refusal.pet.unclear": [
+        "Mazlíčka jsme na fotce nepoznali dost jasně. Vyberte fotku, kde je vidět celý, nejlépe zblízka a před klidným pozadím. Jméno a ostatní volby zůstaly.",
+        "We could not see the pet clearly enough. Choose a photo where it is whole, best from close up and against a calm background. The name and your other choices are kept.",
+        "No hemos visto la mascota con suficiente claridad. Elija una foto en la que se vea entera, mejor de cerca y con un fondo tranquilo. El nombre y sus demás opciones se mantienen."
+    ],
+    "refusal.pet.content": [
+        "Z téhle fotky sošku neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte prosím jinou fotku mazlíčka.",
+        "We do not make a figurine of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Please choose another photo of the pet.",
+        "No hacemos una figura de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto de la mascota, por favor."
+    ],
+    "refusal.pet.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte prosím jinou: jedno zvíře, celé tělo, klidné pozadí. Jméno a ostatní volby zůstaly.",
+        "We could not use this photo. Please choose another one: one animal, the whole body, a calm background. The name and your other choices are kept.",
+        "No hemos podido usar esta foto. Elija otra, por favor: un animal, todo el cuerpo, fondo tranquilo. El nombre y sus demás opciones se mantienen."
+    ],
+
+    "refusal.pet_owner.no_animal": [
+        "Na fotce jsme nenašli zvíře. Pro sošku mazlíčka s páníčkem vyberte fotku, na které jsou oba.",
+        "We did not find an animal on the photo. For a figurine of a pet with its owner choose a photo with both of them.",
+        "No hemos encontrado un animal en la foto. Para una figura de la mascota con su dueño elija una foto en la que estén los dos."
+    ],
+    "refusal.pet_owner.no_person": [
+        "Na fotce nikdo není, a zvolili jste mazlíčka s páníčkem. Vyberte fotku, na které je i člověk, nebo přepněte na „Jen mazlíček“: tahle fotka pro něj zůstala vybraná.",
+        "There is nobody on the photo, and you chose the pet with its owner. Choose a photo with a person too, or switch to “Just the pet”: this photo stays chosen for it.",
+        "En la foto no hay nadie, y eligió la mascota con su dueño. Elija una foto en la que también haya una persona, o cambie a «Solo la mascota»: esta foto sigue elegida."
+    ],
+    "refusal.pet_owner.several": [
+        "Na fotce je víc zvířat. Soška s páníčkem má jedno zvíře a jednoho člověka; vyberte prosím takovou fotku.",
+        "There are several animals on the photo. A figurine with the owner has one animal and one person; please choose such a photo.",
+        "En la foto hay varios animales. La figura con el dueño tiene un animal y una persona; elija una foto así, por favor."
+    ],
+    "refusal.pet_owner.several_people": [
+        "Na fotce je víc lidí. Soška má jednoho člověka a jedno zvíře; vyberte prosím takovou fotku.",
+        "There are several people on the photo. The figurine has one person and one animal; please choose such a photo.",
+        "En la foto hay varias personas. La figura tiene una persona y un animal; elija una foto así, por favor."
+    ],
+    "refusal.pet_owner.cropped": [
+        "Zvíře nebo člověk nejsou na fotce celí, nebo člověk drží zvíře v náručí. Vyberte fotku, kde je člověk od hlavy k nohám a zvíře stojí nebo sedí na zemi vedle něj.",
+        "The animal or the person is not whole on the photo, or the person holds the animal in their arms. Choose a photo where the person is seen from head to feet and the animal stands or sits on the ground beside them.",
+        "El animal o la persona no están enteros en la foto, o la persona tiene al animal en brazos. Elija una foto en la que la persona se vea de la cabeza a los pies y el animal esté de pie o sentado en el suelo a su lado."
+    ],
+    "refusal.pet_owner.unclear": [
+        "Na fotce jsme nepoznali jasně jedno zvíře a jednoho člověka. Vyberte fotku, kde jsou oba celí, vedle sebe a dobře vidět.",
+        "We could not clearly see one animal and one person on the photo. Choose a photo where both are whole, side by side and well seen.",
+        "No hemos visto con claridad un animal y una persona en la foto. Elija una foto en la que los dos estén enteros, uno al lado del otro y se vean bien."
+    ],
+    "refusal.pet_owner.content": [
+        "Z téhle fotky sošku neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte prosím jinou fotku.",
+        "We do not make a figurine of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Please choose another photo.",
+        "No hacemos una figura de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, por favor."
+    ],
+    "refusal.pet_owner.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte prosím jinou: jedno zvíře a jeden člověk, oba celí, vedle sebe.",
+        "We could not use this photo. Please choose another one: one animal and one person, both whole, side by side.",
+        "No hemos podido usar esta foto. Elija otra, por favor: un animal y una persona, los dos enteros, uno al lado del otro."
+    ],
+
+    "refusal.trophy.cropped": [
+        "Na fotce není celá postava. Figura na trofej se dělá z fotky od hlavy aspoň po kolena; samotný obličej nestačí. Vyberte fotku celé postavy, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "The photo does not show the whole figure. A trophy figure is made of a photo from the head down to the knees at least; a face alone is not enough. Choose a photo of the whole figure, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "En la foto no está la figura entera. La figura del trofeo se hace con una foto desde la cabeza hasta las rodillas como mínimo; solo la cara no basta. Elija una foto de la figura entera, o una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+    "refusal.trophy.unclear": [
+        "Na fotce jsme nepoznali, kdo má stát na trofeji. Vyberte fotku jedné celé postavy, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "We could not tell who should stand on the trophy. Choose a photo of one whole figure, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "No hemos reconocido quién debe estar en el trofeo. Elija una foto de una figura entera, o una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+    "refusal.trophy.content": [
+        "Z téhle fotky figuru neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte jinou fotku, nebo hotovou figuru z nabídky nahoře.",
+        "We do not make a figure of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Choose another photo, or a ready-made figure from the gallery above.",
+        "No hacemos una figura de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, o una figura ya hecha de la galería de arriba."
+    ],
+    "refusal.trophy.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Zkuste jinou fotku celé postavy, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "We could not use this photo. Try another photo of the whole figure, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "No hemos podido usar esta foto. Pruebe con otra foto de la figura entera, o elija una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+
+    "refusal.trophy_pet.no_animal": [
+        "Na fotce jsme nenašli zvíře. Vyberte fotku zvířete, nebo u fotky přepněte na „Osoba“, když je na ní člověk: fotka zůstala vybraná.",
+        "We did not find an animal on the photo. Choose a photo of an animal, or switch to “Person” at the photo when it shows a person: the photo stays chosen.",
+        "No hemos encontrado un animal en la foto. Elija una foto de un animal, o cambie a «Persona» junto a la foto si en ella hay una persona: la foto sigue elegida."
+    ],
+    "refusal.trophy_pet.several": [
+        "Na fotce je víc zvířat a na trofeji stojí jedno. Vyberte fotku s jedním zvířetem, nebo zvolte hotovou figuru z nabídky nahoře.",
+        "There are several animals on the photo and one stands on the trophy. Choose a photo with one animal, or pick a ready-made figure from the gallery above.",
+        "En la foto hay varios animales y en el trofeo va uno. Elija una foto con un animal, o una figura ya hecha de la galería de arriba."
+    ],
+    "refusal.trophy_pet.cropped": [
+        "Zvíře není na fotce celé. Vyberte fotku s celým tělem i s nohama, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "The animal is not whole on the photo. Choose a photo with the whole body and the legs, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "El animal no está entero en la foto. Elija una foto con todo el cuerpo y las patas, o una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+    "refusal.trophy_pet.unclear": [
+        "Zvíře jsme na fotce nepoznali dost jasně. Vyberte fotku, kde je vidět celé, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "We could not see the animal clearly enough. Choose a photo where it is whole, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "No hemos visto el animal con suficiente claridad. Elija una foto en la que se vea entero, o una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+    "refusal.trophy_pet.content": [
+        "Z téhle fotky figuru neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte jinou fotku, nebo hotovou figuru z nabídky nahoře.",
+        "We do not make a figure of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Choose another photo, or a ready-made figure from the gallery above.",
+        "No hacemos una figura de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, o una figura ya hecha de la galería de arriba."
+    ],
+    "refusal.trophy_pet.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Zkuste jinou fotku celého zvířete, nebo zvolte hotovou figuru z nabídky nahoře, nebo figuru popište slovy.",
+        "We could not use this photo. Try another photo of the whole animal, or pick a ready-made figure from the gallery above, or describe the figure in words.",
+        "No hemos podido usar esta foto. Pruebe con otra foto del animal entero, o elija una figura ya hecha de la galería de arriba, o describa la figura con palabras."
+    ],
+
+    "refusal.giant.cropped": [
+        "Na fotce není celá postava. Velká socha se dělá z fotky od hlavy k patě: vyberte takovou fotku, nebo nahrajte vlastní 3D model.",
+        "The photo does not show the whole figure. A big statue is made of a photo from head to feet: choose such a photo, or upload your own 3D model.",
+        "En la foto no está la figura entera. Una estatua grande se hace con una foto de la cabeza a los pies: elija una foto así, o suba su propio modelo 3D."
+    ],
+    "refusal.giant.unclear": [
+        "Na fotce jsme nepoznali, co má být sochou. Vyberte fotku jedné celé postavy, nebo nahrajte vlastní 3D model.",
+        "We could not tell what the statue should be. Choose a photo of one whole figure, or upload your own 3D model.",
+        "No hemos reconocido qué debe ser la estatua. Elija una foto de una figura entera, o suba su propio modelo 3D."
+    ],
+    "refusal.giant.content": [
+        "Z téhle fotky sochu neuděláme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte jinou fotku, nebo nahrajte vlastní 3D model.",
+        "We do not make a statue of this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Choose another photo, or upload your own 3D model.",
+        "No hacemos una estatua de esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra foto, o suba su propio modelo 3D."
+    ],
+    "refusal.giant.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte jinou, na které je celá postava, nebo nahrajte vlastní 3D model.",
+        "We could not use this photo. Choose another one that shows the whole figure, or upload your own 3D model.",
+        "No hemos podido usar esta foto. Elija otra en la que esté la figura entera, o suba su propio modelo 3D."
+    ],
+
+    "refusal.part.unclear": [
+        "Na fotce jsme díl nepoznali. Vyfoťte ho zblízka, samotný a ostře, nebo ho popište slovy s rozměry. Ostatní fotky a popis zůstaly.",
+        "We could not make out the part on the photo. Take a sharp close-up of the part alone, or describe it in words with its dimensions. The other photos and the description are kept.",
+        "No hemos reconocido la pieza en la foto. Fotografíela de cerca, sola y nítida, o descríbala con palabras y medidas. Las demás fotos y la descripción se mantienen."
+    ],
+    "refusal.part.content": [
+        "Tuhle fotku použít nemůžeme: nepřijímáme fotky s nahotou, násilím, zbraněmi nebo nenávistnými symboly. Vyberte jinou, ať je na ní jen díl nebo místo, kam patří.",
+        "We cannot use this photo: we do not accept photos with nudity, violence, weapons or hate symbols. Choose another one that shows only the part or the place it belongs to.",
+        "No podemos usar esta foto: no aceptamos fotos con desnudos, violencia, armas o símbolos de odio. Elija otra en la que solo se vea la pieza o el lugar al que pertenece."
+    ],
+    "refusal.part.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte jinou, ať je na ní vidět jen díl nebo místo, kam patří. Ostatní fotky a popis zůstaly.",
+        "We could not use this photo. Choose another one that shows only the part or the place it belongs to. The other photos and the description are kept.",
+        "No hemos podido usar esta foto. Elija otra en la que solo se vea la pieza o el lugar al que pertenece. Las demás fotos y la descripción se mantienen."
+    ],
+
+    "refusal.bust.wish": [
+        "Tohle přání neumíme splnit. Napište, co má na člověku vypadat jinak (např. bez brýlí, zavřená ústa, jiný účes).",
+        "We cannot do this wish. Write what should look different on the person (e.g. without glasses, mouth closed, another hairstyle).",
+        "No podemos cumplir este deseo. Escriba qué debe verse distinto en la persona (p. ej. sin gafas, boca cerrada, otro peinado)."
+    ],
+    "refusal.figure.wish": [
+        "Tohle přání neumíme splnit. Napište, co má na postavě vypadat jinak (např. bez brýlí, bez čepice, ruce podél těla).",
+        "We cannot do this wish. Write what should look different on the figure (e.g. without glasses, without a cap, arms at the sides).",
+        "No podemos cumplir este deseo. Escriba qué debe verse distinto en la figura (p. ej. sin gafas, sin gorra, brazos a los lados)."
+    ],
+    "refusal.pet.wish": [
+        "Tohle přání neumíme splnit. Napište, co má na zvířeti vypadat jinak (např. uši nahoru, zavřená tlama, bez obojku).",
+        "We cannot do this wish. Write what should look different on the animal (e.g. ears up, mouth closed, without the collar).",
+        "No podemos cumplir este deseo. Escriba qué debe verse distinto en el animal (p. ej. orejas levantadas, boca cerrada, sin collar)."
+    ],
+    "refusal.pet_owner.wish": [
+        "Tohle přání neumíme splnit. Napište, co má na zvířeti nebo na člověku vypadat jinak (např. uši nahoru, bez obojku, bez brýlí).",
+        "We cannot do this wish. Write what should look different on the animal or on the person (e.g. ears up, without the collar, without glasses).",
+        "No podemos cumplir este deseo. Escriba qué debe verse distinto en el animal o en la persona (p. ej. orejas levantadas, sin collar, sin gafas)."
+    ],
+    "refusal.any.wish": [
+        "Tohle přání neumíme splnit. Napište, co má na zvířeti nebo osobě vypadat jinak (např. uši, výraz, obojek, brýle).",
+        "We cannot do this wish. Write what should look different on the animal or the person (e.g. ears, expression, collar, glasses).",
+        "No podemos cumplir este deseo. Escriba qué debe verse distinto en el animal o en la persona (p. ej. orejas, expresión, collar, gafas)."
+    ],
+    "refusal.any.wish_keep": [
+        "Fotka i vaše volby zůstaly: přání upravte, nebo ho smažte a vytvořte model bez něj.",
+        "The photo and your choices are kept: change the wish, or delete it and create the model without it.",
+        "La foto y sus opciones se mantienen: cambie el deseo, o bórrelo y cree el modelo sin él."
+    ],
+
+    "refusal.figure.unfit": [
+        "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celou postavu zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
+        "The figure of this photo did not come out: the model differed from the photo, the second time too. So we do not offer it for an order. Please try another photo, best the whole figure from close up against a calm background. This attempt does not count towards the daily limit.",
+        "La figura de esta foto no ha salido bien: el modelo era distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor la figura entera de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.pet.unfit": [
+        "Z této fotky se nám soška nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Objednat ji proto nenabízíme. Zkuste prosím jinou fotku, nejlépe celého mazlíčka zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
+        "The figurine of this photo did not come out: the model differed from the photo, the second time too. So we do not offer it for an order. Please try another photo, best the whole pet from close up against a calm background. This attempt does not count towards the daily limit.",
+        "La figura de esta foto no ha salido bien: el modelo era distinto de la foto, también la segunda vez. Por eso no la ofrecemos para pedir. Pruebe con otra foto, mejor la mascota entera de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy.unfit": [
+        "Z této fotky se nám figura nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Zkuste jinou fotku celé postavy před klidným pozadím, nebo zvolte hotovou figuru z nabídky nahoře. Tento pokus se do denního limitu nepočítá.",
+        "The figure of this photo did not come out: the model differed from the photo, the second time too. Try another photo of the whole figure against a calm background, or pick a ready-made figure from the gallery above. This attempt does not count towards the daily limit.",
+        "La figura de esta foto no ha salido bien: el modelo era distinto de la foto, también la segunda vez. Pruebe con otra foto de la figura entera con un fondo tranquilo, o elija una figura ya hecha de la galería de arriba. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy_pet.unfit": [
+        "Z této fotky se nám figura nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Zkuste jinou fotku celého zvířete před klidným pozadím, nebo zvolte hotovou figuru z nabídky nahoře. Tento pokus se do denního limitu nepočítá.",
+        "The figure of this photo did not come out: the model differed from the photo, the second time too. Try another photo of the whole animal against a calm background, or pick a ready-made figure from the gallery above. This attempt does not count towards the daily limit.",
+        "La figura de esta foto no ha salido bien: el modelo era distinto de la foto, también la segunda vez. Pruebe con otra foto del animal entero con un fondo tranquilo, o elija una figura ya hecha de la galería de arriba. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.giant.unfit": [
+        "Z této fotky se nám postava nepovedla: model vyšel jinak, než co je na fotce, a to i napodruhé. Zkuste jinou fotku celé postavy před klidným pozadím, nebo nahrajte vlastní 3D model. Tento pokus se do denního limitu nepočítá.",
+        "The figure of this photo did not come out: the model differed from the photo, the second time too. Try another photo of the whole figure against a calm background, or upload your own 3D model. This attempt does not count towards the daily limit.",
+        "La figura de esta foto no ha salido bien: el modelo era distinto de la foto, también la segunda vez. Pruebe con otra foto de la figura entera con un fondo tranquilo, o suba su propio modelo 3D. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.any.unfit": [
+        "Z této fotky se nám model nepovedl: vyšel jinak, než co je na fotce, a to i napodruhé. Zkuste prosím jinou fotku, nejlépe zblízka a před klidným pozadím. Tento pokus se do denního limitu nepočítá.",
+        "The model of this photo did not come out: it differed from the photo, the second time too. Please try another photo, best from close up against a calm background. This attempt does not count towards the daily limit.",
+        "El modelo de esta foto no ha salido bien: era distinto de la foto, también la segunda vez. Pruebe con otra foto, mejor de cerca y con un fondo tranquilo. Este intento no cuenta para el límite diario."
+    ],
+
+    "refusal.any.failed": [
+        "Nepovedlo se to a chyba je na naší straně. Fotka i vaše volby zůstaly: zkuste to prosím za chvíli znovu.",
+        "It did not work and the fault is on our side. The photo and your choices are kept: please try again in a moment.",
+        "No ha funcionado y el fallo es nuestro. La foto y sus opciones se mantienen: inténtelo de nuevo en un momento, por favor."
+    ],
+    "refusal.trophy.failed": [
+        "Figuru se nepodařilo vytvořit a chyba je na naší straně. Fotka, popis i nápis zůstaly: zkuste to za chvíli znovu, nebo zatím zvolte hotovou figuru z nabídky nahoře.",
+        "The figure could not be made and the fault is on our side. The photo, the description and the lettering are kept: try again in a moment, or pick a ready-made figure from the gallery above for now.",
+        "No se ha podido crear la figura y el fallo es nuestro. La foto, la descripción y la inscripción se mantienen: inténtelo de nuevo en un momento, o elija por ahora una figura ya hecha de la galería de arriba."
+    ],
+    "refusal.trophy_pet.failed": [
+        "Figuru se nepodařilo vytvořit a chyba je na naší straně. Fotka i nápis zůstaly: zkuste to za chvíli znovu, nebo zatím zvolte hotovou figuru z nabídky nahoře.",
+        "The figure could not be made and the fault is on our side. The photo and the lettering are kept: try again in a moment, or pick a ready-made figure from the gallery above for now.",
+        "No se ha podido crear la figura y el fallo es nuestro. La foto y la inscripción se mantienen: inténtelo de nuevo en un momento, o elija por ahora una figura ya hecha de la galería de arriba."
+    ],
+    "refusal.giant.failed": [
+        "Postavu se nepodařilo vytvořit a chyba je na naší straně. Fotka zůstala vybraná: zkuste to za chvíli znovu, nebo nahrajte vlastní 3D model.",
+        "The figure could not be made and the fault is on our side. The photo stays chosen: try again in a moment, or upload your own 3D model.",
+        "No se ha podido crear la figura y el fallo es nuestro. La foto sigue elegida: inténtelo de nuevo en un momento, o suba su propio modelo 3D."
+    ],
+    "refusal.part.failed": [
+        "Návrh dílu se nepodařilo spustit a chyba je na naší straně. Popis i fotky zůstaly: zkuste to prosím za chvíli znovu.",
+        "The design of the part could not be started and the fault is on our side. The description and the photos are kept: please try again in a moment.",
+        "No se ha podido iniciar el diseño de la pieza y el fallo es nuestro. La descripción y las fotos se mantienen: inténtelo de nuevo en un momento, por favor."
+    ],
+    "refusal.home.failed": [
+        "Model se nepodařilo začít vytvářet a chyba je na naší straně. Zkuste to prosím za chvíli znovu.",
+        "The model could not be started and the fault is on our side. Please try again in a moment.",
+        "No se ha podido empezar a crear el modelo y el fallo es nuestro. Inténtelo de nuevo en un momento, por favor."
+    ],
+
+    "refusal.any.unknown": [
+        "Tuhle fotku se nám nepodařilo použít. Vyberte prosím jinou, na které je to, z čeho má model být, celé a dobře vidět.",
+        "We could not use this photo. Please choose another one where what the model should be is whole and well seen.",
+        "No hemos podido usar esta foto. Elija otra en la que lo que debe ser el modelo se vea entero y con claridad."
+    ],
+    "refusal.any.limit": [
+        "Dnešní limit modelů zdarma (:n) je vyčerpaný.",
+        "Today's limit of free models (:n) is used up.",
+        "El límite de modelos gratis de hoy (:n) está agotado."
+    ],
+    "refusal.any.limit.account": [
+        "S účtem zdarma jich máte :m denně: přihlaste se nebo si účet založte a pokračujte.",
+        "With a free account you have :m a day: sign in or create an account and go on.",
+        "Con una cuenta gratuita tiene :m al día: inicie sesión o cree una cuenta y continúe."
+    ],
+    "refusal.any.limit.tomorrow": [
+        "Další modely můžete vytvořit zítra.",
+        "You can create more models tomorrow.",
+        "Mañana podrá crear más modelos."
+    ],
+    "refusal.trophy.limit.else": [
+        "Hotové figury z nabídky a vlastní model můžete použít i dnes.",
+        "The ready-made figures of the gallery and your own model can be used today as well.",
+        "Las figuras ya hechas de la galería y su propio modelo se pueden usar también hoy."
+    ],
+    "refusal.trophy_pet.limit.else": [
+        "Hotové figury z nabídky a vlastní model můžete použít i dnes.",
+        "The ready-made figures of the gallery and your own model can be used today as well.",
+        "Las figuras ya hechas de la galería y su propio modelo se pueden usar también hoy."
+    ],
+    "refusal.giant.limit.else": [
+        "Vlastní 3D model můžete nahrát i dnes.",
+        "Your own 3D model can be uploaded today as well.",
+        "Su propio modelo 3D se puede subir también hoy."
+    ],
+    "refusal.any.global_limit": [
+        "Dnes jsme už vytvořili maximum modelů. Zkuste to prosím zítra.",
+        "We have made the maximum of models for today. Please try again tomorrow.",
+        "Hoy ya hemos creado el máximo de modelos. Inténtelo mañana, por favor."
+    ],
+    "refusal.any.credit": [
+        "Dnešní modely zdarma jsou vyčerpané. Další model stojí :price a na kreditu vám chybí :missing. Dobijte kredit ve svém účtu, nebo to zkuste zítra.",
+        "Today's free models are used up. Another model costs :price and your credit is :missing short. Top up the credit in your account, or try again tomorrow.",
+        "Los modelos gratis de hoy están agotados. Otro modelo cuesta :price y a su crédito le faltan :missing. Recargue el crédito en su cuenta, o inténtelo mañana."
+    ],
+    "refusal.any.throttled": [
+        "Zkoušíte to moc rychle za sebou. Počkejte prosím minutu a zkuste to znovu; fotka i volby zůstaly.",
+        "Too many tries in a short time. Please wait a minute and try again; the photo and your choices are kept.",
+        "Demasiados intentos seguidos. Espere un minuto e inténtelo de nuevo; la foto y sus opciones se mantienen."
+    ],
+    "refusal.any.consent": [
+        "Zaškrtněte prosím souhlas s použitím fotky. Bez něj z ní model udělat nesmíme.",
+        "Please tick the consent to the use of the photo. Without it we may not make a model of it.",
+        "Marque el consentimiento para usar la foto, por favor. Sin él no podemos hacer un modelo con ella."
+    ],
+    "refusal.any.too_big": [
+        "Fotka je větší než :mb MB. Zmenšete ji prosím, nebo vyberte jinou.",
+        "The photo is larger than :mb MB. Please make it smaller, or choose another one.",
+        "La foto pesa más de :mb MB. Redúzcala, o elija otra, por favor."
+    ],
+    "refusal.any.not_image": [
+        "Tohle není fotka. Vyberte obrázek JPG, PNG nebo WebP.",
+        "This is not a photo. Choose a JPG, PNG or WebP picture.",
+        "Esto no es una foto. Elija una imagen JPG, PNG o WebP."
+    ],
+    "refusal.any.prompt": [
+        "Popis je moc krátký nebo moc dlouhý. Napište 3 až 500 znaků o tom, co má model být.",
+        "The description is too short or too long. Write 3 to 500 characters about what the model should be.",
+        "La descripción es demasiado corta o demasiado larga. Escriba de 3 a 500 caracteres sobre lo que debe ser el modelo."
+    ],
+    "refusal.any.wish_long": [
+        "Přání je moc dlouhé. Zkraťte ho prosím na :max znaků; fotka i volby zůstaly.",
+        "The wish is too long. Please shorten it to :max characters; the photo and your choices are kept.",
+        "El deseo es demasiado largo. Acórtelo a :max caracteres, por favor; la foto y sus opciones se mantienen."
+    ],
+    "refusal.any.name_long": [
+        "Nápis je moc dlouhý: jméno má nejvýš 24 znaků, druhý řádek 40. Zkraťte ho prosím a zkuste to znovu.",
+        "The lettering is too long: the name has 24 characters at most, the second line 40. Please shorten it and try again.",
+        "La inscripción es demasiado larga: el nombre tiene 24 caracteres como máximo, la segunda línea 40. Acórtela e inténtelo de nuevo, por favor."
+    ],
+    "refusal.any.validation": [
+        "Některá volba na stránce nesedí. Načtěte prosím stránku znovu a zkuste to ještě jednou.",
+        "One of the choices on the page does not fit. Please reload the page and try once more.",
+        "Alguna opción de la página no encaja. Recargue la página e inténtelo otra vez, por favor."
+    ],
+    "refusal.any.unavailable": [
+        "Tvorba modelů je teď vypnutá. Zkuste to prosím později.",
+        "Making models is switched off right now. Please try again later.",
+        "La creación de modelos está desactivada ahora. Inténtelo más tarde, por favor."
+    ],
+    "refusal.any.network": [
+        "Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu; fotka i volby zůstaly.",
+        "The server could not be reached. Check your connection and try again; the photo and your choices are kept.",
+        "No se ha podido conectar con el servidor. Compruebe la conexión e inténtelo de nuevo; la foto y sus opciones se mantienen."
+    ],
+    "refusal.close": [
+        "Zavřít hlášení",
+        "Close the message",
+        "Cerrar el mensaje"
+    ]
+}

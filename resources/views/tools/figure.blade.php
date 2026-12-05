@@ -10,6 +10,8 @@
 
 @push('head')
 <script>
+    {{-- the sentences of a model that was not started, in the words of this page (App\Domain\Generation\Refusals, resources/js/calc/refusal.ts) --}}
+    window.MP_REFUSALS = @json(\App\Domain\Generation\Refusals::forPage('figure'));
     window.MP_FIGURE = { generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), home: @json(route('home')), files: @json(url('/api/files')), maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, register: @json(auth()->guest() && \Illuminate\Support\Facades\Route::has('register') ? route('register') : null), i18n: @json($i18n) };
 </script>
 @endpush

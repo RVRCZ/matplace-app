@@ -17,6 +17,7 @@ import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
 import { bindLook } from './look_controls';
+import { refusalOf, showRefusal, clearRefusals, type Refusal } from './refusal';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -397,7 +398,7 @@ export function bootFigure(stage: Stage): void {
     const calm = () => { viewsMsg.textContent = ''; viewsMsg.classList.add('hidden'); };
     inputs.forEach((input) => {
         const view = input.dataset.view ?? '';
-        input.onchange = () => { mark(view, false); calm(); msg.textContent = ''; show(input); if (input.files?.length) step('photo'); lookAgain(); };
+        input.onchange = () => { mark(view, false); calm(); clearRefusals(); msg.textContent = ''; show(input); if (input.files?.length) step('photo'); lookAgain(); };
         input.addEventListener('click', () => step('pick'));
         const remove = part<HTMLButtonElement>('data-view-remove', view);
         if (remove) remove.onclick = () => { step('photo_off'); clear(view); mark(view, false); calm(); msg.textContent = ''; };
@@ -430,7 +431,21 @@ export function bootFigure(stage: Stage): void {
         moved = false;
         stale();
     };
+    // A model that was not started (refusal.ts; the owner's phone, 5 Dec 2026: the small red line at the bottom of the photo
+    // dialog was missed): one lasting box with why and what next, on top of the photo dialog when that is back on the viewer
+    // and above the panel's button, brought into view. The photo, the wish and the choices stay for another try.
+    const refuse = (r: Refusal): HTMLElement => {
+        idle('');
+        clearRefusals();
+        // no model on the stage yet: the photo dialog comes back to the viewer once the dots have gone, and the box is its first line
+        const inDrop = !!drop && made === null;
+        const inPanel = showRefusal(msg, 'before', r, !inDrop);
+        if (!inDrop) return inPanel;
+        drop!.scrollTop = 0;
+        return showRefusal(drop!, 'prepend', r);
+    };
     const working = (text: string): void => {
+        clearRefusals();
         busy = true;
         stage.secondary(null);
         busyWords(true);
@@ -570,8 +585,8 @@ export function bootFigure(stage: Stage): void {
         notifyBox(null);
         // a failed model leaves the address: a reload starts from the form (kept), not from the failure
         // a model that did not come out like the photo, twice: said plainly, with what to do (docs/X.md §10)
-        if (g && g.status === 'failed' && g.error === 'photo_unfit') { step('unfit'); address(null); clear('front'); mark('front', true); return idle(say('figure.unfit', 'figure.failed')); }
-        if (!g || g.status === 'failed' || !g.file) { address(null); return idle(say('figure.failed', 'figure.failed')); }
+        if (g && g.status === 'failed' && g.error === 'photo_unfit') { step('unfit'); address(null); clear('front'); mark('front', true); refuse({ ...refusalOf(0, { code: 'unfit' }), text: say('figure.unfit', 'figure.failed') }); return; }
+        if (!g || g.status === 'failed' || !g.file) { address(null); refuse({ ...refusalOf(0, { code: 'failed' }), text: say('figure.failed', 'figure.failed') }); return; }
         await present(g.file, note ? `${note} ${t('figure.done')}` : t('figure.done'));
     };
 
@@ -717,40 +732,38 @@ export function bootFigure(stage: Stage): void {
         // on a phone the panel is under the viewer: the page goes up to where the model is being made
         stage.revealStage();
         try {
-            const res = await fetch(cfg.generate, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: data });
-            const body = await res.json();
-            if (res.status === 429) {
+            let res: Response;
+            try {
+                res = await fetch(cfg.generate, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: data });
+            } catch { step('error'); refuse(refusalOf(0, null)); return; }
+            const body = await res.json().catch(() => null);
+            if (res.status === 429 && body?.error) {
                 step('limit');
                 // said where it is seen, under the model too (Roman, 24 Nov 2026: in the panel under the button it was missed and
                 // the page looked broken); an account is offered only when it really gives more models than today's limit
                 const more = body.error !== 'global_limit' && !!cfg.register && Number(body.login_limit) > Number(body.limit);
                 const text = body.error === 'global_limit' ? t('figure.global_limit')
                     : `${t('figure.limit', { n: body.limit })} ${say(more ? 'figure.limit.account' : 'figure.limit.tomorrow', 'figure.limit.tomorrow', { m: body.login_limit })}`;
-                idle(text);
+                const box = refuse({ ...refusalOf(429, body), text });
                 stage.error(text);
                 // a visitor without an account gets more models with one: the way there is in the message itself
                 if (more) {
                     const a = document.createElement('a');
                     a.href = cfg.register ?? ''; a.className = 'font-medium text-ink underline'; a.textContent = t('figure.limit.register');
-                    msg.append(' ', a);
+                    box.querySelector('[data-refusal-text]')?.append(' ', a);
                 }
                 return;
             }
             // more than one person or animal on the photo: the question, then the same submit with the answer
-            if (res.status === 409 && body.error === 'ask_subjects' && subjectsBox && subjectsField) { step('ask_subjects'); askSubjects(body.question ?? {}); return; }
-            // the server's own refusal of a field (a photo too big, not a picture) is a sentence in the page's language
-            if (res.status === 422 && body.error !== 'photo_rejected' && typeof body.message === 'string') return idle(body.message);
-            if (res.status === 422 && body.error === 'photo_rejected') {
-                step('rejected');
-                // only the front photo stops the work; it leaves the form, so the next try does not send it again
-                clear('front');
-                mark('front', true);
-                // a pet with its owner has words of its own for what is wrong with the picture; the rest is the pet's
-                const why = String(body.reason ?? '');
-                const owner = form.querySelector<HTMLInputElement>('input[name="with_person"]:checked')?.value === '1';
-                return idle(say(owner && cfg.i18n[`figure.rejected.owner.${why}`] ? `figure.rejected.owner.${why}` : `figure.rejected.${why}`, 'figure.rejected'));
+            if (res.status === 409 && body?.error === 'ask_subjects' && subjectsBox && subjectsField) { step('ask_subjects'); askSubjects(body.question ?? {}); return; }
+            // refused or failed: the server's own sentence for this page (the photo, the wish, a field, the limit of tries a minute),
+            // else what the page knows itself (no JSON came). The front photo stays chosen, framed red: the advice may be to use it
+            // another way (a bust of a face photo, "just the pet")
+            if (!res.ok || !body?.generation) {
+                if (body?.error === 'photo_rejected') { step('rejected'); mark('front', true); } else if (res.status !== 422) step('error');
+                refuse(refusalOf(res.status, body));
+                return;
             }
-            if (!res.ok) throw new Error(body.message ?? 'generate');
             // refused sides were left out: the model is made from the rest, and the visitor is told which ones
             const skipped: string[] = Array.isArray(body.skipped_views) ? body.skipped_views.map(String) : [];
             const note = skipped.map((view) => t('figure.skipped_view', { view: t(`figure.view.${view}`) })).join(' ');
@@ -763,7 +776,7 @@ export function bootFigure(stage: Stage): void {
             await follow(body.generation as Generation, note);
         } catch {
             step('error');
-            idle(t('figure.failed'));
+            refuse({ ...refusalOf(0, { code: 'failed' }), text: t('figure.failed') });
         }
     };
 

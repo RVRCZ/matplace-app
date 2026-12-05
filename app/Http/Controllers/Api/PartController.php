@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Design\PartDesign;
 use App\Domain\Farm\OrderService;
+use App\Domain\Generation\PassLog;
+use App\Domain\Generation\Refusals;
 use App\Domain\Intake\IntakeDesign;
 use App\Domain\Intake\IntakeService;
 use App\Http\Controllers\Controller;
@@ -56,8 +58,43 @@ class PartController extends Controller
         }
     }
 
+    /**
+     * The call with its texts kept (PassLog, docs/X.md §11): the sentence as typed, what was asked back or why it was refused.
+     *
+     * @param  \Closure(): JsonResponse  $run
+     */
+    private function logged(Request $request, string $step, \Closure $run): JsonResponse
+    {
+        $pass = PassLog::begin($request, $step)->page('part', 'scad');
+        try {
+            $response = $run();
+        } catch (\Throwable $e) {
+            $pass->crashed($e);
+            throw $e;
+        }
+        $body = (array) $response->getData(true);
+        if ($step === 'part_ask' && $response->isSuccessful()) {
+            $pass->understood(array_intersect_key($body, array_flip(['ok', 'why', 'questions', 'note'])));
+        }
+        $pass->option('intake', $body['intake'] ?? null)->close($response);
+
+        return $response;
+    }
+
+    /** A refused photo in the words of this page (Refusals): the part itself, its place, the part beside a ruler. */
+    private static function photoRefused(array $refused, string $intake): JsonResponse
+    {
+        return response()->json(['error' => 'photo_rejected', 'reason' => $refused['reason'], 'view' => $refused['view'], 'intake' => $intake]
+            + Refusals::answer('part', Refusals::photoCode((string) $refused['reason'])), 422);
+    }
+
     /** POST /api/part/ask {text?, intake?, image?, image_place?, image_ruler?, consent?} → the questions with estimates */
     public function ask(Request $request, PartDesign $part): JsonResponse
+    {
+        return $this->logged($request, 'part_ask', fn () => $this->asked($request, $part));
+    }
+
+    private function asked(Request $request, PartDesign $part): JsonResponse
     {
         if ($off = $this->unavailable()) {
             return $off;
@@ -69,7 +106,7 @@ class PartController extends Controller
         $this->rememberConsent($request);
         $intake = $part->intake($request, $request->input('intake'), (string) $request->input('text'));
         if ($refused = $part->photos($intake, $request)) {
-            return response()->json(['error' => 'photo_rejected', 'reason' => $refused['reason'], 'view' => $refused['view'], 'intake' => $intake->token], 422);
+            return self::photoRefused($refused, $intake->token);
         }
         $clean = $part->ask($intake->refresh());
 
@@ -78,6 +115,11 @@ class PartController extends Controller
 
     /** POST /api/part/design {text?, intake?, answers?: {key: number}, images…, pay?} → 201 {generation, intake} */
     public function design(Request $request, PartDesign $part, IntakeDesign $design): JsonResponse
+    {
+        return $this->logged($request, 'part_design', fn () => $this->designed($request, $part, $design));
+    }
+
+    private function designed(Request $request, PartDesign $part, IntakeDesign $design): JsonResponse
     {
         if ($off = $this->unavailable()) {
             return $off;
@@ -89,7 +131,7 @@ class PartController extends Controller
         $this->rememberConsent($request);
         $intake = $part->intake($request, $request->input('intake'), (string) $request->input('text'));
         if ($refused = $part->photos($intake, $request)) {
-            return response()->json(['error' => 'photo_rejected', 'reason' => $refused['reason'], 'view' => $refused['view'], 'intake' => $intake->token], 422);
+            return self::photoRefused($refused, $intake->token);
         }
         $intake->refresh();
         $reason = $design->startParam($intake, PartDesign::answers($intake, (array) $request->input('answers', [])), $request->ip(), $request->attributes->get('anon_session'), $request->user(), $request->boolean('pay'), 'part');

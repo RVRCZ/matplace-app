@@ -17,6 +17,7 @@ import { price as money } from '../site/money';
 import { focusCalm } from '../site/sticky';
 import { paintGroups } from './painted';
 import { startParticles, viewerBox, type Particles } from './particles';
+import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface Cfg {
     api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; textMin: number; textMax: number; maxPieces: number;
@@ -388,6 +389,22 @@ export function bootTrophy(stage: Stage): void {
         // with a model already on the stage the window (and its line) is gone: the reason goes over the viewer
         if (loud || !!file) stage.error(text);
     };
+    /**
+     * A figure that was not started or did not come out (refusal.ts; the owner's phone, 5 Dec 2026: the reason was one small line
+     * under the whole window): the window is back, the way that was used is open and a lasting box right above its button says why
+     * and what to do here (a whole-body photo, a ready-made figure, a description). The photo, the words and the lettering stay.
+     */
+    const refuse = (way: 'photo' | 'describe', status: number, body: RefusalBody | null): void => {
+        const r = refusalOf(status, body);
+        failWork('');
+        if (file) { stage.error(r.text); return; }        // a model already stands on the stage: the window is gone, the reason goes over the viewer
+        const box = drop.querySelector<HTMLDetailsElement>(`details[data-way="${way}"]`);
+        const go = way === 'photo' ? photoGo : describeGo;
+        if (!box || !go) { say(r.text); return; }
+        box.open = true;
+        showRefusal(go, 'before', r);
+    };
+    let failedWith: string | null = null;         // the error of the generation `follow` last saw fail (photo_unfit: the model did not match the photo)
     /** Waits for a generation to end, telling its percent; null when it did not end with a model. */
     const follow = async (first: Generation, text: string): Promise<Generation | null> => {
         let g: Generation | null = first;
@@ -398,6 +415,7 @@ export function bootTrophy(stage: Stage): void {
             const next: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
             g = next?.ok ? next.body.generation : null;
         }
+        failedWith = g?.status === 'failed' ? (g.error ?? null) : null;
         return g && g.status === 'done' && g.file ? g : null;
     };
     /** The model is here: it is drawn under the dots, which fade only when it stands on the stage. */
@@ -409,7 +427,7 @@ export function bootTrophy(stage: Stage): void {
     // the photo: a person or an animal, made into a figure by the generator of the figure page
     let photoFile: File | null = null;
     const generate = async (f: File): Promise<void> => {
-        busyPhoto = true; say(''); stage.error(null); showWork(t('trophy.photo.working')); updateDescribe();
+        busyPhoto = true; say(''); clearRefusals(drop); stage.error(null); showWork(t('trophy.photo.working')); updateDescribe();
         try {
             const small = await shrinkPhoto(f);
             if (overLimit(small, cfg.maxMb)) { failWork(t('photo.too_big')); return; }
@@ -422,18 +440,17 @@ export function bootTrophy(stage: Stage): void {
             if (o.name) data.set('pedestal_name', String(o.name));
             if (o.dedication) data.set('pedestal_dedication', String(o.dedication));
             if (consent?.checked || drop.querySelector('[data-consent-row]:not(.hidden)')) data.set('consent', '1');
-            const res = await post(cfg.generate, data);
-            const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string };
-            if (res.status === 429) { failWork(b.message ?? t('figure.limit.tomorrow'), true); return; }
-            if (res.status === 422 && b.error === 'photo_rejected') { failWork(t('trophy.photo.rejected')); return; }
-            if (!res.ok || !b.generation) { failWork(b.message ?? t('trophy.photo.failed')); return; }
+            const res = await post(cfg.generate, data).catch(() => null);
+            if (!res) { refuse('photo', 0, null); return; }
+            const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
+            if (!res.ok || !b?.generation) { refuse('photo', res.status, b); return; }
             const g = await follow(b.generation, t('trophy.photo.working'));
-            if (!g?.file) { failWork(t('trophy.photo.failed')); return; }
+            if (!g?.file) { refuse('photo', 0, { code: failedWith === 'photo_unfit' ? 'unfit' : 'failed' }); return; }
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
             const shown = await useFile(g.file);
             await endWork(shown);
-        } catch { failWork(t('trophy.photo.failed')); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); updateDescribe(); }
+        } catch { refuse('photo', 0, { code: 'failed' }); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); updateDescribe(); }
     };
 
     // the description: the generator makes a statuette from the words (the server leads them with "a trophy statuette"), then it gets its
@@ -446,14 +463,14 @@ export function bootTrophy(stage: Stage): void {
         const text = words();
         if (text.length < cfg.textMin || text.length > cfg.textMax) { say(t('trophy.describe.need', { min: cfg.textMin, max: cfg.textMax })); return; }
         if (busyPhoto) return;
-        busyPhoto = true; say(''); stage.error(null); showWork(t('trophy.describe.working')); updateDescribe(); updatePhoto();
+        busyPhoto = true; say(''); clearRefusals(drop); stage.error(null); showWork(t('trophy.describe.working')); updateDescribe(); updatePhoto();
         try {
-            const res = await post(cfg.generate, JSON.stringify({ prompt: text, tool: 'trophy', target_mm: Number(sizeEl.value) }), true);
-            const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string };
-            if (res.status === 429) { failWork(b.message ?? t('figure.limit.tomorrow'), true); return; }
-            if (!res.ok || !b.generation) { failWork(b.message ?? t('trophy.describe.failed')); return; }
+            const res = await post(cfg.generate, JSON.stringify({ prompt: text, tool: 'trophy', target_mm: Number(sizeEl.value) }), true).catch(() => null);
+            if (!res) { refuse('describe', 0, null); return; }
+            const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
+            if (!res.ok || !b?.generation) { refuse('describe', res.status, b); return; }
             const g = await follow(b.generation, t('trophy.describe.working'));
-            if (!g) { failWork(t('trophy.describe.failed')); return; }
+            if (!g) { refuse('describe', 0, { code: 'failed', error: 'failed', message: t('trophy.describe.failed') }); return; }
             showWork(t('trophy.making'), 100);
             const made = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), generation: g.token }), true);
             const m = await made.json().catch(() => ({})) as { file?: FileInfo; message?: string };
@@ -463,7 +480,7 @@ export function bootTrophy(stage: Stage): void {
             await endWork(shown);
         } catch { failWork(t('trophy.describe.failed')); } finally { busyPhoto = false; stage.busy(false); updateDescribe(); updatePhoto(); }
     };
-    describeEl?.addEventListener('input', () => { say(''); updateDescribe(); });
+    describeEl?.addEventListener('input', () => { say(''); clearRefusals(drop); updateDescribe(); });
     const askDescribe = (): void => {
         const text = words();
         if (text.length < cfg.textMin || text.length > cfg.textMax) { say(t('trophy.describe.need', { min: cfg.textMin, max: cfg.textMax })); return; }
@@ -497,7 +514,7 @@ export function bootTrophy(stage: Stage): void {
         box.addEventListener('change', updatePhoto);
         $('trophy-photo-pick').addEventListener('click', () => input.click());
         document.getElementById('trophy-photo-shot')?.addEventListener('change', (e) => { const s = e.target as HTMLInputElement; const f = s.files?.[0]; s.value = ''; if (f) put(f); });
-        input.addEventListener('change', () => { say(''); photoFile = input.files?.[0] ?? null; showPhoto(); updatePhoto(); });
+        input.addEventListener('change', () => { say(''); clearRefusals(drop); photoFile = input.files?.[0] ?? null; showPhoto(); updatePhoto(); });
         document.querySelectorAll<HTMLInputElement>('input[name="trophy_subject"]').forEach((r) => r.addEventListener('change', () => { showBases(); }));
         const touch = coarse;
         drop.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));

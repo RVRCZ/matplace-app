@@ -14,6 +14,7 @@ import { loadGeometryFromUrl } from './loaders';
 import { shrinkPhoto, overLimit } from './photo';
 import { pickColor, paintSwatch } from './colors';
 import { price as money } from '../site/money';
+import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface GiantCfg {
     plan: string; mine: string; cut: string; later: string; quote: string; generate: string; show: string; files: string; home: string; maxMb: number; register: string | null; generator: boolean;
@@ -354,7 +355,7 @@ export function bootGiant(stage: Stage): void {
         box.addEventListener('change', () => { try { sessionStorage.setItem('mp_photo_consent_giant', box.checked ? '1' : '0'); } catch { /* nothing to keep it in */ } update(); });
         $('giant-photo-pick').addEventListener('click', () => input.click());
         document.getElementById('giant-photo-shot')?.addEventListener('change', (e) => { const s = e.target as HTMLInputElement; const f = s.files?.[0]; s.value = ''; if (f) put(f); });
-        input.addEventListener('change', () => { say(''); showPhoto(); update(); });
+        input.addEventListener('change', () => { say(''); clearRefusals(drop); showPhoto(); update(); });
         const touch = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
         drop.querySelectorAll<HTMLElement>('[data-touch-only]').forEach((el) => el.classList.toggle('hidden', !touch));
         drop.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
@@ -375,22 +376,23 @@ export function bootGiant(stage: Stage): void {
             const f = input.files?.[0];
             if (!f) { say(t('giant.need_photo')); return; }
             if (!consentOk()) { say(t('giant.need_consent')); return; }
-            busyPhoto = true; update(); say(''); stage.busy(true, t('giant.photo.working')); stage.revealStage();
+            busyPhoto = true; update(); say(''); clearRefusals(drop); stage.busy(true, t('giant.photo.working')); stage.revealStage();
+            // not started or not made (refusal.ts): a lasting box right above the button with why and what to do on this page; the photo stays chosen
+            const refuse = (status: number, body: RefusalBody | null): void => { stage.busy(false); showRefusal(go, 'before', refusalOf(status, body)); };
             try {
                 const small = await shrinkPhoto(f);
                 if (overLimit(small, cfg.maxMb)) { say(t('photo.too_big')); return; }
                 const data = new FormData();
-                data.set('image', small); data.set('kind', 'figure'); data.set('pedestal', cfg.pedestal); data.set('target_mm', String(cfg.target_mm));
+                data.set('image', small); data.set('kind', 'figure'); data.set('page', 'giant'); data.set('pedestal', cfg.pedestal); data.set('target_mm', String(cfg.target_mm));
                 if (consentOk()) data.set('consent', '1');
-                const res = await post(cfg.generate, data);
-                const b = await res.json().catch(() => ({})) as { generation?: Generation; error?: string; message?: string; reason?: string };
-                if (res.status === 429) { say(b.message ?? t('figure.limit.tomorrow')); stage.error(b.message ?? t('figure.limit.tomorrow')); return; }
-                if (res.status === 422 && b.error === 'photo_rejected') { input.value = ''; showPhoto(); say(t('giant.photo.rejected')); return; }
-                if (!res.ok || !b.generation) { say(b.message ?? t('giant.photo.failed')); return; }
+                const res = await post(cfg.generate, data).catch(() => null);
+                if (!res) { refuse(0, null); return; }
+                const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
+                if (!res.ok || !b?.generation) { refuse(res.status, b); return; }
                 const done = await follow(b.generation);
-                if (!done?.file) { say(t('giant.photo.failed')); return; }
+                if (!done?.file) { refuse(0, { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); return; }
                 await useSource(done.file);
-            } catch { say(t('giant.photo.failed')); } finally { busyPhoto = false; stage.busy(false); update(); }
+            } catch { refuse(0, { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); } finally { busyPhoto = false; stage.busy(false); update(); }
         });
     }
 

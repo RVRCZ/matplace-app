@@ -70,6 +70,7 @@ return [
                 'Photos for 3D models (bust, figure, pet) – the side photos, and the picture made of the photo before the model is built, are deleted as soon as the model is created; the front photo within 24 hours of the model being made, and if you order a print of the model, a copy stays with the order for 14 days for the video of your print and is then deleted. Only people with the link see the finished model; for visitors without an account it is deleted after 30 days.',
                 'Time-lapse videos – with the order while your account exists (the copy of the front photo of a model made from a photo only 14 days, see section 5); on YouTube until you refuse publishing, take the consent back or we delete them.',
                 'E-mail for a model from a photo – 180 days; meanwhile the model is not deleted even when it is not ordered. Once you unsubscribe we send nothing more.',
+                'Texts typed into the model tools (a wish for the photo, a description, the lettering of the base) and the reason a photo or a wish was refused – 90 days, so that we can improve the service. The photo itself is not stored with them.',
                 'Technical logs – at most 12 months.',
                 'Partner programme data – for as long as you take part; records of commissions paid out for 5 years (accounting and tax rules).',
             ],

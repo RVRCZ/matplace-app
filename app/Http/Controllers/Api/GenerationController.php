@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Design\ScadDesigner;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\GenerationService;
+use App\Domain\Generation\PassLog;
 use App\Domain\Generation\PedestalChanger;
 use App\Domain\Generation\PhotoPrep;
 use App\Domain\Generation\QuotaExceeded;
+use App\Domain\Generation\Refusals;
 use App\Domain\Generation\WishReader;
 use App\Domain\Intake\IntakeDesign;
 use App\Domain\Tools\TrophyMaker;
@@ -24,6 +26,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Rough 3D model from a photo (after /api/describe) or from text. Free, limited per day by count. */
@@ -53,11 +56,54 @@ class GenerationController extends Controller
         return $out;
     }
 
-    /** POST /api/generate {describe: token, target_mm?} | {prompt, target_mm?} */
+    /**
+     * POST /api/generate {describe: token, target_mm?} | {prompt, target_mm?} | {image, kind, …}
+     *
+     * Every attempt leaves a row with its texts (PassLog, docs/X.md §11), the refused ones too; an answer that refuses says why
+     * and what to do next in the words of the page that asked (Refusals: `code`, `title`, `message`).
+     */
     public function store(Request $request, GenerationService $service): JsonResponse
     {
+        $pass = PassLog::begin($request);
+        try {
+            $response = $this->attempt($request, $service, $pass);
+        } catch (ValidationException $e) {
+            $response = self::invalid($e, Refusals::page($request->only(['page', 'tool', 'kind', 'with_person'])));
+        } catch (\Throwable $e) {
+            $pass->crashed($e);
+            throw $e;
+        }
+        $pass->close($response);
+
+        return $response;
+    }
+
+    /**
+     * A field the request did not pass, as the page's sentence (Laravel's own is English: "The consent field must be accepted.");
+     * `errors` stay as they were for anybody who reads them.
+     */
+    public static function invalid(ValidationException $e, string $page): JsonResponse
+    {
+        $failed = $e->validator->failed();
+        $field = (string) array_key_first($failed);
+        $rules = array_keys($failed[$field] ?? []);
+        $code = match (true) {
+            $field === 'consent' => 'consent',
+            str_starts_with($field, 'image') => in_array('Image', $rules, true) ? 'not_image' : 'too_big',
+            $field === 'prompt' => 'prompt',
+            $field === 'wish' => 'wish_long',
+            in_array($field, ['pedestal_name', 'pedestal_dedication'], true) => 'name_long',
+            default => 'validation',
+        };
+
+        return response()->json(['error' => 'validation', 'field' => $field, 'errors' => $e->errors()] + Refusals::answer($page, $code), 422);
+    }
+
+    private function attempt(Request $request, GenerationService $service, PassLog $pass): JsonResponse
+    {
+        $page = Refusals::page($request->only(['page', 'tool', 'kind', 'with_person']));
         if (! $service->enabled()) {
-            return response()->json(['error' => 'generator_unavailable'], 503);
+            return response()->json(['error' => 'generator_unavailable'] + Refusals::answer($page, 'unavailable'), 503);
         }
         $data = $request->validate([
             'describe' => ['nullable', 'string', 'max:16', 'required_without_all:prompt,image'],
@@ -89,6 +135,8 @@ class GenerationController extends Controller
             // the page that asks, when it changes what is made: the trophy page (docs/AX.md §8) gets a statuette from the words
             // (TrophyMaker::textPrompt) and, from a photo of a person, its square plinth with the two lines
             'tool' => ['nullable', 'in:trophy'],
+            // the page that asks, when nothing else tells it (the giant statue sends a plain figure): only for the words of a refusal and the pass log
+            'page' => ['nullable', 'in:giant'],
             // what the customer wants changed on the photo (docs/AU.md §9): read by the assistant before anything is stored
             'wish' => ['nullable', 'string', 'max:'.WishReader::MAX],
             // the box must be ticked; a signed-in customer who ticked it before (users.photo_consent_at) needs no tick again, except for a
@@ -108,14 +156,19 @@ class GenerationController extends Controller
             $data['wish'] = mb_scrub((string) $data['wish'], 'UTF-8');   // broken bytes were a 500 in the assistant's JSON (27 Nov 2026)
         }
         if ($request->hasFile('image') && trim((string) ($data['wish'] ?? '')) !== '') {
+            $since = microtime(true);
             try {
                 $read = app(WishReader::class)->read((string) $data['wish'], (string) $data['kind'], app()->getLocale(), $request->file('image')->getRealPath() ?: null);
+                $pass->took('wish', $since)->understood($read);
                 if (! $read['ok']) {
-                    return response()->json(['error' => 'wish_rejected', 'message' => $read['reason'] !== '' ? $read['reason'] : __('figure.wish.rejected')], 422);
+                    // the reader's own sentence when it wrote one, else the page's; the photo and the choices stay on the page (`advice`)
+                    return response()->json(['error' => 'wish_rejected', 'message' => $read['reason'] !== '' ? $read['reason'] : Refusals::message($page, 'wish'),
+                        'code' => 'wish', 'title' => Refusals::title('wish'), 'advice' => __('refusal.any.wish_keep')], 422);
                 }
                 $wish = ['wish' => trim((string) $data['wish']), 'wish_en' => $read['instruction']];
             } catch (EngineException $e) {
                 // the assistant is down: the model is made as before, the words stay with the request for the admin
+                $pass->took('wish', $since)->understood(['unread' => true])->serviceError('wish reader', $e->getMessage());
                 Log::warning('The wish could not be read, the model is made without it', ['error' => mb_substr($e->getMessage(), 0, 200)]);
                 $wish = ['wish' => trim((string) $data['wish']), 'wish_unread' => true];
             }
@@ -138,9 +191,11 @@ class GenerationController extends Controller
                     }
                     $rel = 'photos/figures/'.Str::uuid().'.'.(strtolower($request->file($field)->getClientOriginalExtension()) ?: 'jpg');
                     $disk->put($rel, file_get_contents($request->file($field)->getRealPath()));
+                    $since = microtime(true);
                     $check = app(VisionDescriber::class)->moderate($disk->path($rel), $view, match ($data['kind'] ?? null) {
                         'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', default => null
                     });
+                    $pass->took('check', $since)->checked($view, $check);
                     if ($check['ok']) {
                         $stored[$view] = $rel;
 
@@ -153,14 +208,17 @@ class GenerationController extends Controller
                     // activity stream (Roman, 28 Nov 2026: "why were some photos refused?"). The photo itself is gone.
                     Track::event('photo_rejected', null, array_filter(['step' => $view, 'code' => self::reasonCode((string) $check['reason']), 'kind' => $withPerson ? 'pet_owner' : ($data['kind'] ?? null)]));
                     if ($view === 'front') {
-                        return response()->json(['error' => 'photo_rejected', 'reason' => $check['reason'], 'view' => $view], 422);
+                        return response()->json(['error' => 'photo_rejected', 'reason' => $check['reason'], 'view' => $view]
+                            + Refusals::answer($page, Refusals::photoCode((string) $check['reason'])), 422);
                     }
                     $skipped[] = $view;
                 }
                 if ($subjects === 'ask') {
                     // one cheap look at the front photo: more than one subject = the page asks who is to be on the statuette and
                     // sends the photo again with the answer. Nothing is kept and nothing is counted until then
+                    $since = microtime(true);
                     $question = PhotoPrep::question((string) $data['kind'], app(PhotoPrep::class)->subjects($disk->path($stored['front'])));
+                    $pass->took('count', $since)->option('question', $question);
                     if ($question !== null) {
                         $disk->delete(array_values($stored));
 
@@ -198,7 +256,7 @@ class GenerationController extends Controller
                         'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
                         : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish
                         // the answer to "who is to be on the statuette": only "all" changes what the clean picture keeps
-                        + ['subjects' => $subjects === 'all' ? 'all' : null]);
+                        + ['subjects' => $subjects === 'all' ? 'all' : null, 'page' => ($data['page'] ?? null) === 'giant' ? 'giant' : null]);
                 } catch (QuotaExceeded $e) {
                     $disk->delete(array_values($stored));
                     throw $e;
@@ -217,7 +275,7 @@ class GenerationController extends Controller
                     $trophy ? ['trophy_words' => mb_substr(trim($data['prompt']), 0, TrophyMaker::TEXT_MAX)] : []);
             }
         } catch (QuotaExceeded $e) {
-            return response()->json(self::quotaAnswer($e, $request), 429);
+            return response()->json(self::quotaAnswer($e, $request, $page), 429);
         }
 
         // the generation is the subject: the admin's activity stream links its model (ActivityStream)
@@ -227,13 +285,16 @@ class GenerationController extends Controller
     }
 
     /** Why a generation was not started; with the price and what is missing as texts in the account's currency. */
-    private static function quotaAnswer(QuotaExceeded $e, Request $request): array
+    private static function quotaAnswer(QuotaExceeded $e, Request $request, ?string $page = null): array
     {
-        return [
+        $answer = [
             'error' => $e->reason, 'limit' => $e->limit, 'login_limit' => (int) config('ai.daily_limits.generate_user'),
             'price' => Money::of($e->price, $e->currency)->format(), 'missing' => Money::of($e->missing, $e->currency)->format(),
             'topup_url' => $request->user() ? route('account.credit', ['need' => ceil($e->missing * 10) / 10]) : null,
         ];
+
+        // the sentence of the limit for the pages that show the answer's own words (the trophy, the giant statue)
+        return $page === null ? $answer : $answer + Refusals::limit($page, $e->reason, $e->limit, $answer['login_limit'], $request->user() === null, $answer['price'], $answer['missing']);
     }
 
     /**
@@ -249,6 +310,21 @@ class GenerationController extends Controller
 
     /** POST /api/generate/{token}/refine {instruction} → a new generation: the same subject changed in words */
     public function refine(Request $request, GenerationRequest $generation, GenerationService $service): JsonResponse
+    {
+        // the words of the change and how it ended, beside the first attempt's row (PassLog)
+        $pass = PassLog::begin($request, 'refine')->page(Refusals::pageOf($generation), (string) ($generation->description['kind'] ?? $generation->type))->option('source', $generation->token);
+        try {
+            $response = $this->refined($request, $generation, $service);
+        } catch (\Throwable $e) {
+            $pass->crashed($e);
+            throw $e;
+        }
+        $pass->close($response);
+
+        return $response;
+    }
+
+    private function refined(Request $request, GenerationRequest $generation, GenerationService $service): JsonResponse
     {
         abort_unless(in_array($generation->type, ['image', 'text', 'scad'], true), 404);
         // a technical part is changed by the AI designer (docs/AV.md), not by the model generator
