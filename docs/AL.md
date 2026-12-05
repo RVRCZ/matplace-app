@@ -538,7 +538,7 @@ zakázky je po první volbě nabídka jen z téže tiskárny (`farm.ts`, `main` 
    (ověřeno CLI; `--load-filament-ids` CLI odmítá kódem -2).
 3. `SliceParams::withFilaments()`: pole filamentů (profil + přepisy z `PrintProfile::for(tiskárna, druh cívky, cívka)`
    – teploty po filamentu jsou tedy už v řezu – a objem dílů na filament), `project` = 3MF, do procesu
-   `ONE_PLATE_PROCESS` = `enable_prime_tower 1, prime_tower_width 25, flush_into_infill 1, flush_into_objects 0,
+   `ONE_PLATE_PROCESS` = `enable_prime_tower 1, prime_tower_width 25, flush_into_infill 0 (od 5. 12. 2026), flush_into_objects 0,
    flush_into_support 1` (přepíše tiskárnino `enable_prime_tower 0`). `OrcaSlicer::slice()` při `project`:
    `--load-filaments f1;f2;…` (každý patchnutý o párování se strojem jako dosud), `--arrange 0`, vstup 3MF; po řezu
    kontrola, že hlavička má gramy na tolik filamentů, kolik jich bylo (jinak výjimka → po dílech). Profily farmy
@@ -625,8 +625,9 @@ GcodeColorChanges, SupportLines, StlFile, MarketplaceSwitch, FarmManualOnlyKinds
 - Věž stojí tam, kam ji Orca dá (levý horní roh); u modelu přes celou podložku může kolidovat → slicer selže → po
   dílech. `prime_tower_width 25` a objemy proplachu z profilu (280 mm³ cizí, `wiping_volumes_extruders 70`) nebyly
   laděny na skutečném tisku – první tisk na S1 + ACE ukáže, zda stačí (zbytky barvy ve vložce) nebo je moc.
-- `flush_into_infill` posílá proplach do výplně dílů: u vložky v jiné barvě viditelné jen zevnitř; u průsvitných
-  materiálů vypnout.
+- `flush_into_infill` posílal proplach do výplně dílů. Od 5. 12. 2026 vypnuto: u trofejí a bust se barva nápisu
+  na dvou vrstvách vytiskla jako rastr uvnitř těla a vyšla jako přelitek jinde na obvodě (Roman, Kobra X). Celý
+  proplach jde do věže a podpěr; spotřeba na věži je o to vyšší.
 - Zákazník bez zvolené barvy při vzniku zakázky: každý díl svůj filament (profil hlavního druhu); správné druhy a
   seskupení přijdou novým řezem při platbě.
 - Session 1 zapne `inlay` u medaile až po sloučení; Kobra X ověří session 4 (ams_box_mapping z hlavičky).

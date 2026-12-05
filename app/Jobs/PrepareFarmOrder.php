@@ -872,8 +872,12 @@ class PrepareFarmOrder implements ShouldQueue
         return ['max' => $max, 'per' => $per, 'plates' => $plates, 'rest' => $rest === $per ? null : $rest, 'full' => $layout($per), 'last' => $rest === $per ? null : $layout($rest)];
     }
 
-    /** The process settings of a plate that changes filaments: the prime tower on, the purge into the infill where it can go. */
-    public const ONE_PLATE_PROCESS = ['enable_prime_tower' => '1', 'prime_tower_width' => '25', 'flush_into_infill' => '1', 'flush_into_objects' => '0', 'flush_into_support' => '1'];
+    /**
+     * The process settings of a plate that changes filaments: the prime tower on, the whole purge into the tower (and the
+     * supports). Not into the infill: on trophies and busts the lettering's colour made a raster inside the body for two
+     * layers and came out as a blot elsewhere on the outer wall (Roman, Kobra X, 5 Dec 2026).
+     */
+    public const ONE_PLATE_PROCESS = ['enable_prime_tower' => '1', 'prime_tower_width' => '25', 'flush_into_infill' => '0', 'flush_into_objects' => '0', 'flush_into_support' => '1'];
 
     /**
      * The same on a tool changer (Prusa INDX): no prime tower, the machine purges every tool it picks on its cleaning
