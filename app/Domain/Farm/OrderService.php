@@ -7,6 +7,7 @@ use App\Domain\Affiliate\Coupons;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Generation\SourcePhotos;
 use App\Domain\Tools\ArtGenerator;
+use App\Domain\Tools\GiantInquiries;
 use App\Domain\Tools\GiantStatue;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
@@ -1094,8 +1095,10 @@ final class OrderService
         $share = (float) config('farm.giant.deposit_share', 0.6);
         $czk = (float) ($breakdown['czk']['print_total'] ?? $breakdown['print_total']);
         $total = (float) $breakdown['total'];
+        // a statue sold by an offer (above the inquiry line, GiantInquiries) is always 60 % in advance and 40 % after the delivery
+        $inquiry = app(GiantInquiries::class)->asks($total, (string) ($breakdown['currency'] ?? Money::CZK));
         $deposit = null;
-        if ($from > 0 && $czk >= $from && $share > 0 && $share < 1) {
+        if (($inquiry || ($from > 0 && $czk >= $from)) && $share > 0 && $share < 1) {
             $amount = min($total, (float) ceil($total * $share - 1e-9));
             $deposit = ['share' => $share, 'amount' => $amount, 'rest' => round($total - $amount, 2), 'rest_paid_at' => $order->price['giant']['deposit']['rest_paid_at'] ?? null];
         }

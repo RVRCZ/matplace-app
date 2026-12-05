@@ -57,7 +57,7 @@ class GiantFarmTest extends TestCase
         Storage::fake('farm');
         Mail::fake();
         $this->seed(FarmSeeder::class);
-        config(['farm.settings.admin_email' => 'farm@example.com']);
+        config(['farm.settings.admin_email' => 'farm@example.com', 'farm.settings.giant_inquiry_from' => 0]);   // ordered straight, not by an inquiry (GiantInquiryTest)
         app()->setLocale('cs');
         $this->user = User::factory()->create(['email' => 'customer@example.com']);
         $this->admin = User::factory()->create();
@@ -232,11 +232,12 @@ class GiantFarmTest extends TestCase
         }
         $this->assertSame(FarmOrder::STATUS_DONE, $order->status);
         $this->assertSame(3, $order->plates_done);
-        // the deposit is paid, the rest is not: it does not leave yet
+        // the deposit is paid, the rest is not: the rest is paid after the delivery (Roman, 5 Dec 2026), so it leaves anyway
         $this->assertGreaterThan(0, $order->restDue());
-        $this->assertFalse($order->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
-        app(OrderFlow::class)->payRest($order);
-        $this->assertTrue($order->refresh()->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
+        $this->assertTrue($order->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
+        app(OrderFlow::class)->move($order, FarmOrder::STATUS_HANDED_OVER, 'admin', $this->admin->id);
+        app(OrderFlow::class)->payRest($order->refresh());
+        $this->assertSame(0.0, $order->refresh()->restDue());
     }
 
     public function test_the_settings_of_the_giant_statues_are_saved(): void

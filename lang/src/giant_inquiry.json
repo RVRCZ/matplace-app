@@ -1,0 +1,157 @@
+{
+    "giant.inquiry.price": [
+        "Cenu pošleme v nabídce",
+        "Price in our offer",
+        "El precio va en nuestra oferta"
+    ],
+    "giant.inquiry.note": [
+        "U takhle velké sochy posíláme nabídku e-mailem, obvykle do 1 pracovního dne: 60 % předem, 40 % po dodání.",
+        "For a statue this big we send an offer by e-mail, usually within 1 working day: 60 % in advance, 40 % after delivery.",
+        "Para una estatua tan grande enviamos una oferta por e-mail, normalmente en 1 día laborable: 60 % por adelantado, 40 % tras la entrega."
+    ],
+    "giant.inquiry.go": [
+        "Poslat poptávku",
+        "Send an inquiry",
+        "Enviar solicitud"
+    ],
+    "giant.inquiry.sending": [
+        "Posílám…",
+        "Sending…",
+        "Enviando…"
+    ],
+    "giant.inquiry.sent": [
+        "Poptávka odeslána. Nabídku vám pošleme e-mailem, obvykle do 1 pracovního dne.",
+        "Inquiry sent. We will e-mail you an offer, usually within 1 working day.",
+        "Solicitud enviada. Te enviaremos una oferta por e-mail, normalmente en 1 día laborable."
+    ],
+    "giant.inquiry.failed": [
+        "Poptávku se nepodařilo odeslat, zkuste to prosím znovu.",
+        "The inquiry could not be sent, please try again.",
+        "No se pudo enviar la solicitud, inténtalo de nuevo."
+    ],
+    "giant.inquiry.done_go": [
+        "Poptávka odeslána",
+        "Inquiry sent",
+        "Solicitud enviada"
+    ],
+    "giant.inquiry.lead": [
+        "Pošlete nám poptávku, nic tím neobjednáváte. Nabídku s cenou a termínem pošleme e-mailem.",
+        "Send us an inquiry, it does not order anything. We will e-mail you an offer with the price and the date.",
+        "Envíanos una solicitud, no pides nada con ello. Te enviaremos por e-mail una oferta con el precio y el plazo."
+    ],
+    "giant.inquiry.email": [
+        "E-mail pro nabídku",
+        "E-mail for the offer",
+        "E-mail para la oferta"
+    ],
+    "giant.inquiry.name": [
+        "Jméno (nepovinné)",
+        "Name (optional)",
+        "Nombre (opcional)"
+    ],
+    "giant.inquiry.phone": [
+        "Telefon (nepovinné)",
+        "Phone (optional)",
+        "Teléfono (opcional)"
+    ],
+    "giant.inquiry.note_label": [
+        "Poznámka (nepovinné)",
+        "Note (optional)",
+        "Nota (opcional)"
+    ],
+    "giant.inquiry.note_ph": [
+        "Termín, místo, doprava…",
+        "Date, place, delivery…",
+        "Fecha, lugar, entrega…"
+    ],
+    "giant.inquiry.consent": [
+        "Souhlasím, abyste mě kvůli této poptávce kontaktovali e-mailem nebo telefonem.",
+        "I agree to be contacted by e-mail or phone about this inquiry.",
+        "Acepto que me contactéis por e-mail o teléfono sobre esta solicitud."
+    ],
+    "giant.inquiry.send": [
+        "Odeslat poptávku",
+        "Send the inquiry",
+        "Enviar la solicitud"
+    ],
+    "giant.inquiry.needed": [
+        "Tuhle sochu objednáte přes poptávku: na stránce sochy nám pošlete e-mail a my vám pošleme nabídku.",
+        "This statue is ordered through an inquiry: send us your e-mail on the statue page and we will send you an offer.",
+        "Esta estatua se pide mediante una solicitud: envíanos tu e-mail en la página de la estatua y te enviaremos una oferta."
+    ],
+    "giant.inquiry.mail.hello": [
+        "Dobrý den,",
+        "Hello,",
+        "Hola:"
+    ],
+    "giant.inquiry.mail.received.subject": [
+        "Poptávka sochy :cm cm přijata",
+        "Your inquiry for a :cm cm statue",
+        "Solicitud de estatua de :cm cm recibida"
+    ],
+    "giant.inquiry.mail.received.body": [
+        "děkujeme za poptávku sochy vysoké :cm cm. Připravíme nabídku s cenou a termínem a pošleme vám ji e-mailem, obvykle do 1 pracovního dne. Zatím jste nic neobjednali ani nezaplatili.",
+        "thank you for your inquiry for a statue :cm cm tall. We will prepare an offer with the price and the date and e-mail it to you, usually within 1 working day. You have not ordered or paid anything yet.",
+        "gracias por tu solicitud de una estatua de :cm cm. Prepararemos una oferta con el precio y el plazo y te la enviaremos por e-mail, normalmente en 1 día laborable. Todavía no has pedido ni pagado nada."
+    ],
+    "giant.inquiry.mail.offer.subject": [
+        "Nabídka: socha :cm cm",
+        "Offer: a :cm cm statue",
+        "Oferta: estatua de :cm cm"
+    ],
+    "giant.inquiry.mail.offer.body": [
+        "posíláme nabídku na sochu vysokou :cm cm. Vytiskneme ji po dílech, které dostanete očíslované s kolíky a plánem sestavení.",
+        "here is our offer for a statue :cm cm tall. We print it in pieces that you get numbered, with pins and an assembly plan.",
+        "te enviamos la oferta de una estatua de :cm cm. La imprimimos por piezas que recibes numeradas, con clavijas y un plano de montaje."
+    ],
+    "giant.inquiry.mail.offer.price": [
+        "Cena: :total",
+        "Price: :total",
+        "Precio: :total"
+    ],
+    "giant.inquiry.mail.offer.terms": [
+        "Platí se :percent % předem (:deposit), zbylých :rest_percent % (:rest) po dodání.",
+        "You pay :percent % in advance (:deposit) and the remaining :rest_percent % (:rest) after delivery.",
+        "Se paga el :percent % por adelantado (:deposit) y el :rest_percent % restante (:rest) tras la entrega."
+    ],
+    "giant.inquiry.mail.offer.not_taken": [
+        "Záloha pokrývá materiál a tisk. Pokud si hotovou sochu nepřevezmete, záloha se nevrací.",
+        "The deposit covers the material and the printing. If you do not take the finished statue, the deposit is not returned.",
+        "El anticipo cubre el material y la impresión. Si no recoges la estatua terminada, el anticipo no se devuelve."
+    ],
+    "giant.inquiry.mail.offer.facts": [
+        "{1} :parts dílů, tisk asi :days den.|[2,4] :parts dílů, tisk asi :days dny.|[5,*] :parts dílů, tisk asi :days dnů.",
+        "{1} :parts pieces, about :days day of printing.|[2,*] :parts pieces, about :days days of printing.",
+        "{1} :parts piezas, unos :days día de impresión.|[2,*] :parts piezas, unos :days días de impresión."
+    ],
+    "giant.inquiry.mail.offer.button": [
+        "Prohlédnout nabídku a zaplatit zálohu",
+        "See the offer and pay the deposit",
+        "Ver la oferta y pagar el anticipo"
+    ],
+    "giant.inquiry.mail.offer.reply": [
+        "Chcete něco změnit (výšku, barvu, termín nebo dopravu)? Stačí odpovědět na tento e-mail.",
+        "Want to change something (the height, the colour, the date or the delivery)? Just reply to this e-mail.",
+        "¿Quieres cambiar algo (la altura, el color, el plazo o la entrega)? Responde a este e-mail."
+    ],
+    "giant.deposit": [
+        "Nyní záloha :percent % = :amount, zbytek :rest po dodání.",
+        "Now a :percent % deposit = :amount, the rest, :rest, after delivery.",
+        "Ahora un anticipo del :percent % = :amount, el resto, :rest, tras la entrega."
+    ],
+    "farm.giant.deposit": [
+        "Zaplatíte zálohu :amount, zbytek :rest po dodání.",
+        "You pay a deposit of :amount, the rest, :rest, after delivery.",
+        "Pagas un anticipo de :amount y el resto, :rest, tras la entrega."
+    ],
+    "giant.go.hint": [
+        "Zatím nic neobjednáváte ani neplatíte. U dražší sochy vám cenu pošleme v nabídce e-mailem, jinak ji zkontrolujete na další stránce. Potvrdíme do 1 pracovního dne, materiál na vás objednáme.",
+        "You are not ordering or paying anything yet. For a dearer statue we e-mail you the price in an offer, otherwise you check it on the next page. We confirm within 1 working day and order the material for you.",
+        "Todavía no pides ni pagas nada. Para una estatua más cara te enviamos el precio en una oferta por e-mail; si no, lo revisas en la página siguiente. Confirmamos en 1 día laborable y pedimos el material para ti."
+    ],
+    "giant.lead": [
+        "Zvolte výšku od 50 cm do 3 metrů. Postavu zvětšíme a rozřežeme na díly, které se vejdou na tiskárnu. U velké sochy vám cenu pošleme v nabídce. Díly dostanete očíslované s kolíky a plánem sestavení.",
+        "Choose a height from 50 cm to 3 metres. We enlarge the figure and cut it into pieces that fit the printer. For a big statue we send you the price in an offer. You get the pieces numbered, with pins and an assembly plan.",
+        "Elige una altura de 50 cm a 3 metros. Ampliamos la figura y la cortamos en piezas que caben en la impresora. Para una estatua grande te enviamos el precio en una oferta. Recibes las piezas numeradas, con clavijas y un plano de montaje."
+    ]
+}

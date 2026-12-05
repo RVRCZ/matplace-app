@@ -27,6 +27,8 @@ use App\Domain\Farm\Wallet;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
+use App\Domain\Tools\GiantInquiries;
+use App\Domain\Tools\GiantStatue;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
 use App\Engines\Mesh\PreviewMesh;
@@ -53,6 +55,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Lang;
@@ -61,7 +64,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -186,7 +188,7 @@ class OrderController extends Controller
      * @param  array{color?: int|null, changes?: list<int|null>|null, by_parts?: bool|null, parts?: array<string, int|null>|null, cap?: bool}  $wish
      * @return array{color: ?int, changes: list<int>, by_parts: bool, parts: array<string, int>}
      */
-    private function preselect(ModelFile $file, string $quality, ?string $material, array $wish): array
+    public function preselect(ModelFile $file, string $quality, ?string $material, array $wish): array
     {
         // a plate with a code or a text prints in two colours: the second one has to sit in the same machine (its ACE
         // changes the spool), so every colour lists the other spools of its machine that go with it
@@ -567,6 +569,14 @@ class OrderController extends Controller
             // file stays with its owner (a guest got a silent 403 from a shared /c/ link, 22 Nov 2026)
             if (! $calc || $this->ownsFile($request, $file)) {
                 $this->claim($request, $file);
+            }
+        }
+        // a giant statue above the inquiry line is sold by an offer (GiantInquiries, Roman 5 Dec 2026): never ordered straight
+        if (! $card && GiantStatue::isGiantFile($file)) {
+            $inquiries = app(GiantInquiries::class);
+            $czk = $inquiries->threshold() > 0 ? $inquiries->calculated($file, $request->user(), $this->session($request), $data['material'] ?? null) : null;
+            if ($czk === null ? $inquiries->threshold() > 0 : $inquiries->asks($czk)) {
+                return $request->expectsJson() ? response()->json(['error' => 'giant_inquiry', 'message' => __('giant.inquiry.needed')], 422) : back()->with('error', __('giant.inquiry.needed'));
             }
         }
         // a design changed in its tool and sent again: the visitor's waiting order of that tool takes the new file

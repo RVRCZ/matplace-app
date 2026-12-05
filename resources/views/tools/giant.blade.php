@@ -10,7 +10,8 @@
         'giant.stage.hollowing', 'giant.stage.measuring', 'giant.stage.done', 'giant.price.range', 'giant.price.note.range', 'giant.price.note.fixed', 'giant.go.price', 'giant.go.preparing',
         'giant.days.one', 'giant.days.few', 'giant.days.other', 'giant.days.range.one', 'giant.days.range.few', 'giant.days.range.other', 'giant.days.note', 'giant.deposit', 'giant.ship.parcel', 'giant.ship.pallet',
         'giant.warn.thin_parts', 'giant.warn.small_pieces_dropped', 'giant.error.too_many_pieces', 'giant.error.too_big', 'giant.error.edit_failed', 'giant.error.thin', 'giant.error.price',
-        'giant.later.sent', 'giant.later.failed', 'toolpage.status.empty', 'figure.limit.tomorrow'];
+        'giant.later.sent', 'giant.later.failed', 'toolpage.status.empty', 'figure.limit.tomorrow',
+        'giant.inquiry.price', 'giant.inquiry.note', 'giant.inquiry.go', 'giant.inquiry.sending', 'giant.inquiry.sent', 'giant.inquiry.failed', 'giant.inquiry.done_go'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'kg' => ':kg', 'd' => ':d', 'price' => ':price', 'from' => ':from', 'to' => ':to', 'amount' => ':amount', 'rest' => ':rest', 'percent' => ':percent', 'max' => ':max', 'cm' => ':cm'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $bust = app(\App\Domain\Generation\BustStyles::class);
@@ -83,7 +84,20 @@
     <p id="giant-deposit" class="mt-1 hidden text-sm font-medium text-ink"></p>
     <p id="giant-ship" class="mt-1 hidden text-xs text-muted"></p>
     <p id="giant-warn" class="mt-1 hidden text-xs text-muted"></p>
-    <p class="mt-2 text-xs text-muted">{{ __('giant.price.approval') }}</p>
+    <p id="giant-approval" class="mt-2 text-xs text-muted">{{ __('giant.price.approval') }}</p>
+    {{-- above the inquiry line no price is shown (App\Domain\Tools\GiantInquiries, Roman 5 Dec 2026): the visitor leaves an e-mail and gets the offer --}}
+    <div id="giant-inquiry" class="mt-3 hidden space-y-2 border-t border-line pt-3">
+        <p class="text-sm text-ink">{{ __('giant.inquiry.lead') }}</p>
+        <label class="block text-xs font-medium text-ink">{{ __('giant.inquiry.email') }}<input id="giant-inquiry-email" type="email" maxlength="190" autocomplete="email" class="field !mt-1 text-sm" value="{{ auth()->user()?->email }}"></label>
+        <div class="grid grid-cols-2 gap-2">
+            <label class="block text-xs font-medium text-ink">{{ __('giant.inquiry.name') }}<input id="giant-inquiry-name" type="text" maxlength="120" autocomplete="name" class="field !mt-1 text-sm" value="{{ auth()->user()?->name }}"></label>
+            <label class="block text-xs font-medium text-ink">{{ __('giant.inquiry.phone') }}<input id="giant-inquiry-phone" type="tel" maxlength="40" autocomplete="tel" class="field !mt-1 text-sm"></label>
+        </div>
+        <label class="block text-xs font-medium text-ink">{{ __('giant.inquiry.note_label') }}<textarea id="giant-inquiry-note" rows="2" maxlength="2000" class="field !mt-1 text-sm" placeholder="{{ __('giant.inquiry.note_ph') }}"></textarea></label>
+        <label class="flex items-start gap-2 text-xs text-ink"><input id="giant-inquiry-consent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-ink"><span>{{ __('giant.inquiry.consent') }}</span></label>
+        <button type="button" id="giant-inquiry-send" class="btn-primary w-full text-sm">{{ __('giant.inquiry.send') }}</button>
+        <p id="giant-inquiry-msg" class="text-xs" aria-live="polite"></p>
+    </div>
 </div>
 @endsection
 

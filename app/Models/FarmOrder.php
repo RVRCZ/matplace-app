@@ -539,11 +539,6 @@ class FarmOrder extends Model
             return false;
         }
 
-        // paid by a deposit: it leaves once the rest is paid
-        if ($status === self::STATUS_HANDED_OVER && $this->restDue() > 0) {
-            return false;
-        }
-
         return in_array($status, self::TRANSITIONS[$this->status] ?? [], true);
     }
 

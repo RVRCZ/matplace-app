@@ -486,6 +486,7 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('giant/later', [\App\Http\Controllers\Api\GiantController::class, 'later'])->middleware('throttle:10,60,giant-later')->name('giant.later');
     Route::post('giant/{modelFile}/color', [\App\Http\Controllers\Api\GiantController::class, 'color'])->middleware('throttle:60,1,giant-color')->name('giant.color');
     Route::get('giant/{modelFile}/quote', [\App\Http\Controllers\Api\GiantController::class, 'quote'])->middleware('throttle:60,1,giant-quote')->name('giant.quote');
+    Route::post('giant/{modelFile}/inquiry', [\App\Http\Controllers\Api\GiantController::class, 'inquiry'])->middleware('throttle:6,60,giant-inquiry')->name('giant.inquiry');
     // the trophy page (docs/AX.md): a ready-made figure or the customer's model with a base, another base/name/height, the price of a piece or a series, the series
     Route::get('trophy/fit', [\App\Http\Controllers\Api\TrophyController::class, 'fit'])->middleware('throttle:120,1,trophy-fit')->name('trophy.fit');
     Route::post('trophy/make', [\App\Http\Controllers\Api\TrophyController::class, 'make'])->middleware('throttle:20,60,trophy-make')->name('trophy.make');
@@ -562,6 +563,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     // what happened on the web, newest first (Roman 28 Nov 2026, App\Domain\Stats\ActivityStream)
     Route::get('/activity', \App\Http\Controllers\Admin\ActivityController::class)->name('activity');
     Route::get('/exits', \App\Http\Controllers\Admin\ExitAnswersController::class)->name('exits');
+    // inquiries for a giant statue above the inquiry line and the offer sent by one button (App\Domain\Tools\GiantInquiries)
+    Route::get('/giant-inquiries', [\App\Http\Controllers\Admin\GiantInquiryController::class, 'index'])->name('giant.inquiries');
+    Route::post('/giant-inquiries/{inquiry}/offer', [\App\Http\Controllers\Admin\GiantInquiryController::class, 'offer'])->name('giant.inquiries.offer');
+    Route::post('/giant-inquiries/{inquiry}/close', [\App\Http\Controllers\Admin\GiantInquiryController::class, 'close'])->name('giant.inquiries.close');
     Route::post('/attention/clear', [$orders, 'clearAttention'])->name('attention.clear');
     Route::post('/orders/{order}/attention/clear', [$orders, 'clearAttention'])->name('attention.clear.one');
     Route::get('/orders', [$orders, 'index'])->name('orders');

@@ -7,6 +7,8 @@
             <a href="{{ route('admin.farm.activity') }}" class="chip {{ request()->routeIs('admin.farm.activity') ? 'chip-on' : '' }}">Aktivita na webu</a>
             {{-- the answers of visitors asked why they leave (App\Http\Controllers\Admin\ExitAnswersController) --}}
             <a href="{{ route('admin.farm.exits') }}" class="chip {{ request()->routeIs('admin.farm.exits') ? 'chip-on' : '' }}">Proč odcházejí</a>
+            {{-- inquiries for a giant statue (App\Domain\Tools\GiantInquiries): the count of new ones in the chip --}}
+            <a href="{{ route('admin.farm.giant.inquiries') }}" class="chip {{ request()->routeIs('admin.farm.giant.inquiries') ? 'chip-on' : '' }}">Poptávky soch{{ ($giantNew = \App\Models\GiantInquiry::where('status', 'new')->count()) ? ' ('.$giantNew.')' : '' }}</a>
         @endif
     @endforeach
     {{-- partners and discount codes (docs/AT.md) --}}

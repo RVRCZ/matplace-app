@@ -55,6 +55,8 @@ final class GiantStatueTest extends TestCase
         $this->user = User::factory()->create(['email' => 'customer@example.com']);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com']);
+        // these tests order a statue straight; above the inquiry line it is an inquiry instead (GiantInquiryTest)
+        config(['farm.settings.giant_inquiry_from' => 0]);
     }
 
     private function upload(float $size = 20.0): ModelFile
