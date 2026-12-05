@@ -746,9 +746,11 @@ def build(params, dst):
         mc, mr = np.clip((mv[:, 0] / SIDE * m).astype(int), 0, m - 1), np.clip(((SIDE - mv[:, 1]) / SIDE * m).astype(int), 0, m - 1)
         top = np.zeros((m, m))
         np.maximum.at(top, (mr, mc), mv[:, 2])
-        top = ndimage.grey_closing(top, size=3)
-        Zc = np.where(top > 0, np.maximum(Zc, top), Zc)
-        mono_cells |= top > 0
+        top = ndimage.grey_closing(top, size=5)             # a thinned model has few corners: the cells between them are filled
+        whole_m = ndimage.binary_fill_holes(ndimage.binary_closing(top > 0, iterations=2))
+        top = np.where(whole_m & (top <= 0), ndimage.maximum_filter(top, size=7), top)
+        Zc = np.where(whole_m & (top > 0), np.maximum(Zc, top), Zc)
+        mono_cells |= whole_m
     gy, gx = np.gradient(Zc)
     sh = np.clip(0.78 + (-gx + gy) * 1.6 * (CELL / 0.3) ** -1, 0.35, 1.15)
     col = np.zeros((m, m, 3))

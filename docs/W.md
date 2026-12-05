@@ -322,3 +322,122 @@ jako farma: `wasWatertight`, bez opravy, 0 otevřených hran, 1 těleso, žádn�
 **Neověřené:** tisk. Mapy s obcemi/zelení přes celé okno (krajina) mají `grid_mask`, ne booleany, takže se jich změna
 netýká. Miniatura bez rámu: budovy u zaoblených rohů mohou desku přečnívat (jako dřív).
 
+
+## 10. Přesný model místa z měření ČÚZK (5. 12. 2026, `feature/map-measured`)
+
+Třetí druh mapy na `/tools/map`: **„Přesný model místa“** (`type: place`, na stránce první a předvolený). Dům, ulice
+nebo náves podle měření státní správy: skutečné střechy, stromy, cesty a voda. Mimo Česko, nebo když ČÚZK neodpovídá,
+postaví se mapa starou cestou z OpenStreetMap (oddíly 1–9, beze změny) a stránka to řekne.
+
+### Jak to funguje
+
+1. **Místo.** Hledání vrací nejdřív adresy z RÚIAN (`MapCuzk::addresses`: „Akátová 435 Štěnovice“), pak Nominatim jako
+   dřív; jdou i souřadnice. Náhled okna je letecký snímek ČÚZK; klik do snímku posune střed.
+2. **Data stahuje PHP** (`app/Domain/Tools/MapCuzk.php`), Python na síť nesahá. Výšky povrchu (DMP 1G) a terénu
+   (DMR 5G) jako F32 TIFF po 0,5 m, ortofoto, obrysy budov (RÚIAN + ZABAGED včetně kůlen), cesty, toky a vodní plochy
+   (ZABAGED). Dlaždice nejvýš 2048 px, nejvýš 4 dotazy za sekundu, časové limity, mezipaměť
+   `storage/app/maps/cuzk/<hash>` 30 dní (okno 250 m asi 1 MB, 1 km asi 35 MB). Chyba = `MapDataUnavailable('cuzk_down')`
+   a `BuildMap` přejde na OSM (`notes.method: 'osm'`, `notes.fallback`).
+3. **Stavba** (`engines/python/map_measured.py build <params.json> <out.stl>`), fáze pro stránku: čtení, střechy,
+   památky, cesty, stromy, síť, těleso, zápis. Střechy z měření (rovná / sedlová / valbová, jinak přímo změřený
+   povrch), stromy z rozdílu povrch − terén, cesty a voda zapuštěné 0,4 mm, podstava 3 mm. Vše se sjednotí
+   (manifold3d) do **jednoho uzavřeného tělesa**.
+4. **Výstupy:** `model.stl` (jedno těleso, jedna barva: to se tiskne a objednává), `model.stl.design.3mf` (pět dílů
+   s barvami po způsobu Bambu/Orca: podklad, cesty, voda, domy, stromy; ke stažení pro vlastní vícebarevnou tiskárnu),
+   `model.stl.top.png` (obrázek shora). Trojúhelníky STL jsou seřazené podle toho, co ukazují, a `notes.groups`
+   (`part, from, to, hex`) říká prohlížeči, jak je obarvit: návrh na stránce je barevný, soubor jednobarevný. Stránka
+   píše: „Tiskneme v jedné barvě; barvy v návrhu ukazují, co je co.“
+5. **Objednávka** jako u ostatních nástrojů (`stage.go` → `/?open=<uuid>`).
+
+### Volby na stránce
+
+Okno 150 / 250 / 500 / 1000 m; deska 180 / 250 / 350 mm; převýšení terénu 1× / 1,5× / 2× (domy a stromy zůstávají
+v poměru); stromy ano/ne; památky ano/ne; název (pruh 12 mm před mapou s vystouplým písmem, mapa je pak o 12 mm kratší).
+
+### Jak je soubor lehký a co to stojí (měřeno)
+
+- Buňka sítě `max(0,3 mm; deska/670)`: 180 mm → 0,3 mm, 350 mm → 0,52 mm.
+- „Čtverce“: rovné kusy podkladu, cest, vody a ploch schovaných pod domy a stromy se skládají z bloků 2–16 buněk
+  (odchylka nejvýš 0,02 mm viditelně, 0,2 mm pod domy). Hrany domů, cest a vody se neředí vůbec.
+- Stromy se ředí (`Manifold.simplify`, 0,05 mm). Domy, podklad a cesty kvadrikou nikdy.
+- Útušice 250 m / 180 mm: plná síť 751 674 trojúhelníků → 322 968 (43 %); průměrná odchylka 0,006 mm, 99 % bodů pod
+  0,10 mm, 0,075 % bodů nad 0,2 mm (jen ve stromech). Samotné čtverce: 0,002 mm průměr, nejvýš 0,08 mm.
+  Ředění stromů 0,1 mm by ušetřilo dalších 8 %, 0,15 mm už dělá hrany se 4 stěnami: zamítnuto.
+- Plzeň 1 km / 350 mm: proti síti 0,3 mm bez ředění (3 039 950 trojúhelníků, 152 MB) má výsledek 946 804 (31 %,
+  47 MB). Cena: průměrná odchylka 0,11 mm, medián 0,008 mm, 8,9 % bodů se liší o víc než 0,2 mm (hrany stěn a korun
+  posunuté nejvýš o půl buňky, tj. 0,26 mm). Síť 0,3 mm se čtverci by měla 2,34 mil. trojúhelníků a 117 MB (a barevný
+  návrh přes hranici 2 mil., do které web čte barvy 3MF): proto buňka roste s deskou.
+- Soubor se píše v jednoduché přesnosti; vrcholy, které v ní splynou, se spojí a zdegenerované trojúhelníky vyhodí
+  ještě před kontrolou uzavřenosti (Plzeň měla po svaření u čtenáře 56 hran se 4 stěnami, teď 0).
+
+### Památky (`app/Domain/Tools/MapMonuments.php`)
+
+Kostel, věž, sloup: prvky OSM s položkou Wikidata v okně (Overpass), u nich fotografie z Wikimedia Commons (P18),
+pořadí podle známosti (počet odkazů na Wikipedii). Model se dělá jednou: fotografie → čistý obrázek (Gemini) → Tripo
+(40 kreditů, bez textury) → `mesh_tool.py normalize` → knihovna `storage/app/maps/monuments/<Qid>/model.stl + meta.json`.
+Příště se bere z knihovny zadarmo. Na mapu se položí na skutečný půdorys (8 poloh, vybere se nejlepší shoda se
+změřeným povrchem) a nahradí změřenou střechu. **Nikdy Google Maps / Street View / Google 3D.**
+Stropy: `per_map` 2 nové na mapu (nejznámější první), `per_day` 6 za den, čekání nejvýš 420 s, po neúspěchu se
+památka 14 dní nezkouší. Když cokoli selže, zůstane změřená střecha a mapa se postaví. Volání se zapisují do
+`ai_calls` (`AiUsage::record`).
+
+### Přepínače (`config/maps.php`)
+
+| .env | výchozí | co dělá |
+|---|---|---|
+| `MAP_MEASURED` | true | false = „místo“ se staví starou cestou z OSM |
+| `MAP_MONUMENTS` | true | false = žádné památky (ani z knihovny) |
+| `MAP_MONUMENTS_PER_MAP` | 2 | kolik nových modelů smí vzniknout pro jednu mapu |
+| `MAP_MONUMENTS_PER_DAY` | 6 | kolik nových modelů za den celkem (0 = jen knihovna) |
+| `MAP_MONUMENTS_WAIT` | 420 | kolik sekund smí stavba mapy čekat na nové modely |
+| `MAP_MONUMENTS_RETRY_DAYS` | 14 | za kolik dní se neúspěšná památka zkusí znovu |
+| `GEMINI_IMAGE_MODEL` | gemini-2.5-flash-image | model pro čistý obrázek památky |
+
+Příkaz pro zkoušku a pro vložení hotového modelu do knihovny (na tabulky webu nesahá):
+`php artisan matplace:map-place <lat> <lon> <okno m> --plate=180 --ground=1.5 [--library|--monuments] --out=<složka>`,
+`php artisan matplace:map-place --keep=Q1124051 --stl=<soubor> --name="…"`.
+
+### Server potřebuje
+
+Python balíky jako dosud (numpy, scipy, Pillow, trimesh, manifold3d, fontTools); `manifold3d` musí umět
+`Manifold.simplify` a `reserve_ids` (řada 3.x; **verzi na serveru je třeba ověřit**). Ven: `ags.cuzk.cz`,
+`overpass-api.de`, `www.wikidata.org`, `commons.wikimedia.org`, Gemini, Tripo. Fronta: `BuildMap` má časový limit
+900 s (pracovník fronty `interactive` nesmí mít kratší). Disk: mezipaměť ČÚZK (viz výše), knihovna památek asi
+60–110 MB na památku včetně `raw.glb`.
+
+### Čísla z ostrých běhů produktovou cestou (lokálně, Windows, 5. 12. 2026)
+
+| místo | stažení / stavba | trojúhelníky | STL | návrh 3MF | rozměr | měřítko |
+|---|---|---|---|---|---|---|
+| Útušice E42, 250 m / 180 mm ×1,5 | 6,8 s (poprvé) / 6,2 s | 322 968 | 16,1 MB | 4,9 MB (513 366) | 180 × 180 × 30,1 mm | 1 : 1 400 |
+| Štěnovice, Akátová 435, 250 m / 180 mm ×1,5 | 6,0 s / 7,4 s | 390 438 | 19,5 MB | 6,3 MB (668 912) | 180 × 180 × 31,3 mm | 1 : 1 400 |
+| Plzeň centrum, 1000 m / 350 mm ×1,5, tři památky | 58 s (poprvé) / 24,9 s | 984 696 | 49,2 MB | 18,7 MB (1 843 926) | 350 × 350 × 39,7 mm | 1 : 2 900 |
+
+Všechny tři: uzavřené, 0 špatných hran, 1 těleso. Plzeň s katedrálou sv. Bartoloměje (Q1124051) a morovým sloupem
+(Q15935721), vloženými do knihovny ručně, a s Velkou synagogou (Q1548449), kterou nástroj udělal sám (fotografie
+z Commons → obrázek → Tripo, 40 kreditů, 110 s; shoda s půdorysem 0,67, vrchol 42,9 m, skutečných 45 m).
+Měření odlehčení výše je z běhu se dvěma památkami (946 804 trojúhelníků). Kontaktní listy (letecký snímek | barevný návrh | předloha): `C:\tmp\map_tool\*_sheet.jpg`.
+Kontrolní řez Útušic v OrcaSlicer 2.x (Kobra S1 0,4, 0,20 mm Standard, PLA, výplň 15 %): 7 h 44 min, 201 g, 150 vrstev.
+
+**Průchod prohlížečem** (Playwright, lokální server, vlastní prázdná databáze; snímky `C:\tmp\map_tool\walk\`):
+hledání „Akátová 435 Štěnovice“ → adresa z RÚIAN první → okno 250 m, letecký náhled za 1,7 s → „Vytvořit mapu“ →
+fáze na tlačítku (stahuji půdorysy… stavím střechy… spojuji… zapisuji) → barevný návrh s legendou a větou o jedné
+barvě → „Spočítat cenu a možnosti tisku“ → kalkulace (168 × 180 × 29 mm s pruhem názvu, 3 h 50 min, 168 g, orientačně
+480 Kč). Od stisku po návrh asi 40 s (z toho ~30 s stahování včetně dotazu na památky), bez chyb v konzoli.
+Pracovník fronty musí brát frontu `interactive`.
+
+### Testy (`tests/Feature/MapMeasuredTest.php`, bez sítě)
+
+Uložená data okna 150 m v Útušicích (`tests/fixtures/maps/cuzk`, 695 kB). Pět testů: jedno uzavřené jednobarevné
+těleso + pětibarevný návrh + verdikt farmy; mimo Česko / výpadek ČÚZK → stará cesta; památka vznikne jednou, je
+v knihovně a leží na půdorysu; stropy a neúspěch nechají změřenou střechu; stránka ve třech jazycích, letecký náhled,
+hledání adresy.
+
+### Co není ověřené a slabá místa
+
+- Tisk. Server (verze manifold3d, rychlost, dostupnost ČÚZK ze serveru). Zápis do `ai_calls` (lokálně není databáze).
+- Zpevněné plochy (dvory, parkoviště) jsou zelené jako podklad; nízké sklony střech vyjdou jako rovné; řadové domy
+  bez dělení v RÚIAN splývají; les je plný blok s korunami.
+- Katedrála z knihovny má vrchol 86,5 m (skutečná věž 102 m): výška se bere z měřeného povrchu po 0,5 m.
+- Mapa 1 km má 47 MB: prohlížeč ji načte, ale na telefonu to trvá.
+- Texty pod stránkou (SEO, časté otázky) stále popisují jen město a krajinu z OSM.
