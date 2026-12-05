@@ -71,6 +71,7 @@ return [
                 'Fotos para modelos 3D (busto, figura, mascota) – las fotos laterales, y la imagen que se crea de la foto antes de construir el modelo, se borran en cuanto se crea el modelo; la foto frontal en un plazo de 24 horas desde que se crea el modelo, y si encarga la impresión, una copia queda 14 días con el pedido para el vídeo de su impresión y después se borra. Solo quien tenga el enlace ve el modelo terminado; a los visitantes sin cuenta se les borra a los 30 días.',
                 'Vídeos time-lapse – con el pedido mientras exista su cuenta (la copia de la foto frontal de un modelo hecho a partir de una foto solo 14 días, véase el punto 5); en YouTube hasta que rechace la publicación, retire el consentimiento o los borremos.',
                 'Correo para un modelo a partir de una foto – 180 días; durante ese tiempo no borramos el modelo aunque no esté pedido. Si se da de baja, no le enviamos nada más.',
+                'Textos escritos en las herramientas de creación de modelos (el deseo para la foto, la descripción, la inscripción de la base) y el motivo por el que rechazamos una foto o un deseo – 90 días, para poder mejorar el servicio. La foto en sí no se guarda con ellos.',
                 'Registros técnicos – como máximo 12 meses.',
                 'Datos del programa de socios – mientras participe; los registros de comisiones pagadas, 5 años (normas contables y fiscales).',
             ],

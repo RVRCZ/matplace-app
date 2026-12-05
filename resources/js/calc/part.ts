@@ -18,6 +18,7 @@ import { pickColor, paintSwatch } from './colors';
 import { estimate, price, profilesFor, range, rangeFactors, shapeOf } from './rough';
 import { price as money } from '../site/money';
 import { exitBusy, exitDone, exitStage } from './exit_survey';
+import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface PartCfg { ask: string; design: string; later: string; color: string; show: string; home: string; maxMb: number; register: string | null; color_default: string; i18n: Record<string, string> }
 interface Question { key: string; label: string; estimate: number; unit: string; min: number; max: number; step: number; source: string }
@@ -183,10 +184,12 @@ export function bootPart(stage: Stage): void {
         }
         return true;
     };
-    const rejected = (b: { view?: string }): void => {
+    const rejected = (b: RefusalBody & { view?: string }): void => {
         const role = (ROLES as readonly string[]).includes(b.view ?? '') ? b.view as Role : 'part';
         input(role).value = ''; sent.delete(role); showSlot(role); mark(role, true);
-        say(t('part.rejected'));
+        // the server's sentence for this page in a box that stays, right above the button (refusal.ts)
+        clearRefusals(drop);
+        showRefusal(create, 'before', refusalOf(422, { error: 'photo_rejected', ...b }));
     };
     const renderAsked = (a: Asked): void => {
         const box = $('part-asked');
@@ -280,7 +283,7 @@ export function bootPart(stage: Stage): void {
     async function submit(): Promise<void> {
         const why = blocker();
         if (why) { blockerEl.textContent = why; return; }
-        say(''); failBox.classList.add('hidden'); stage.error(null);
+        say(''); clearRefusals(drop); failBox.classList.add('hidden'); stage.error(null);
         const data = body();
         Object.entries(answers()).forEach(([k, v]) => data.set(`answers[${k}]`, String(v)));
         if (!(await addPhotos(data))) return;

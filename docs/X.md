@@ -397,3 +397,99 @@ out of the trials); its positive cases are the cut puppy (real) and the faked an
 locally); the colour part of the front match inside the app (no gltfpack locally, so no light copy; verified by hand with the limit
 raised); the dialog against the real server (walked in headless Chromium on a static copy of the pages with `/api/generate` faked:
 the question, both answers, the person's consent); a real retry and a real refusal end to end; anything on production.
+
+## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
+
+**The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`
+answered 422 `{"error":"photo_rejected","reason":"cropped","view":"front"}` three times and a longer 422 twice. To him the page
+"crashed". Two causes: (1) the trophy page said one sentence for every refused photo ("Tuto fotku nemůžeme použít. Zkuste jinou.") in a
+small red line under the whole window, below the fold on a phone, and the figure page's line sat at the bottom of the photo dialog,
+which scrolls inside the viewer; (2) nothing on the server kept the reason: the owner is an admin, the `photo_rejected` event is not
+written for staff (`Track::staff`), and `Log::info` leaves nothing in production.
+
+### 11.1 What the customer is told (`App\Domain\Generation\Refusals`, `resources/js/calc/refusal.ts`)
+
+- Every answer of `POST /api/generate` that starts no model now carries `code`, `title` and `message` (and `advice` for a refused
+  wish) beside the old fields (`error`, `reason`, `view`, `limit`…), in the words of the **page that asked**. The page is known from the
+  request: `page=giant` (new optional field, the giant statue sends it), `tool=trophy` (+ `kind=pet` → `trophy_pet`), else the kind
+  (`bust`, `figure`, `pet`, `pet` + `with_person=1` → `pet_owner`); a request with words or a description only is `home`.
+  `/api/part/ask` and `/api/part/design` answer a refused photo the same way (page `part`).
+- **Codes.** The photo check's own words `cropped`, `no_animal`, `no_person`, `several`, `several_people` (`Refusals::CHECK_WORDS`); a
+  free sentence of the content rules is sorted by `Refusals::photoCode()` into `content` (nudity, violence, weapons, hate), `unclear`
+  ("no clear single subject…") or `unknown`. Others: `wish`, `unfit`, `failed`, `limit`, `global_limit`, `credit`, `throttled`,
+  `consent`, `too_big`, `not_image`, `prompt`, `wish_long`, `name_long`, `validation`, `unavailable`, `network`.
+- **Texts.** `refusal.<page>.<code>`, else `refusal.any.<code>`, else the page's `unknown` (lang/src/pass_log.json → cs/en/es, 82 keys).
+  `Refusals::ON_PAGE` lists what the check can answer on which page; each of those has the page's own sentence. Examples for
+  `cropped`: figure page "…nebo nahoře přepněte na Bustu…", trophy page "…Vyberte fotku celé postavy, nebo zvolte hotovou figuru z
+  nabídky nahoře, nebo figuru popište slovy.", giant statue "…nebo nahrajte vlastní 3D model." The old keys (`figure.rejected.*`,
+  `pet.rejected.*`, `trophy.photo.rejected`, `giant.photo.rejected`, `part.rejected`) stay in the files but the pages no longer read them.
+- **Validation** of `/api/generate` no longer answers in the framework's English ("The consent field must be accepted."): 422
+  `{error: validation, field, errors, code, title, message}` with `code` = `consent` | `too_big` | `not_image` | `prompt` | `wish_long` |
+  `name_long` | `validation`. `errors` is as before.
+- **A reached limit** (429) carries the sentence too: how many free models, then "with an account :m a day" (a guest whose account
+  would have more) or "tomorrow", then what the page still offers today (`refusal.<page>.limit.else`: trophy "Hotové figury z nabídky a
+  vlastní model můžete použít i dnes.").
+- **On the page** (`refusal.ts`): one box that stays (red frame, title, sentence; `role=alert`, `data-refusal=<code>`), put at the
+  input that was used and brought into view once the window is back (the window of the ways is hidden while the dots are over the
+  viewer). It goes away with the next try or another photo. Where: figure / pet page – first line of the photo dialog in the viewer and
+  above the panel's line under the button; trophy – above "Vytvořit z fotky" / "Vytvořit figuru" inside the opened way; giant statue –
+  above its photo button; part – above "Navrhnout díl". What only the browser knows (no connection, an answer that is no JSON, the
+  framework's 429 of ten tries a minute) is read from `window.MP_REFUSALS`, printed by the page from `Refusals::forPage()`.
+- **The input stays.** A refused front photo is no longer taken out of the form on the figure, pet, trophy and giant pages (it is framed
+  red): the advice may be to use it another way (a bust of a face photo, "Jen mazlíček", "Osoba" instead of "Zvíře"). The wish, the
+  name, the description and the choices were kept before and still are. The part page still takes the refused photo out (its other
+  photos and the sentence stay).
+- Not changed: the home page's search box (`search.ts`: it sends a description token or words, never a photo or a wish; its limit and
+  failure texts sit beside its button). Its attempts are in the pass log (page `home`).
+
+### 11.2 The texts of every pass (`App\Domain\Generation\PassLog`, table `generation_passes`)
+
+One row for every attempt and every step after it, **the refused ones and the admin's own included**:
+
+| step | written by | outcome |
+|---|---|---|
+| `request` | `GenerationController::store` (every exit: validation, wish, photo check, question, limit, exception, 201) | accepted / refused / asked (409) / failed |
+| `refine` | `GenerationController::refine` | accepted / refused / failed |
+| `part_ask`, `part_design` | `PartController` | accepted / refused / failed |
+| `prep` | `GenerationRequest` `updated`, when `description.prep` changed (clean picture, front, check, retry) | step |
+| `result` | `GenerationRequest` `created`/`updated`, when the status became done or failed | finished / failed |
+
+Columns: `page`, `kind`, `step`, `outcome`, `anonymous_session_id`, `user_id`, `is_admin` (`Track::staff`: an admin, an admin's browser,
+our test runs), `locale`, `http_status`, `error` (photo_rejected, wish_rejected, daily_limit, validation, an exception's class; for a
+result our code or `engine_error`), `reason_code` (the code the sentence was chosen by; for prep/result the fault of the check),
+`reason_text` (**the check's own words as they came**, the validation errors, the check's note), `wish`, `prompt` (description / refine
+instruction / the part's sentence), `pedestal_name`, `pedestal_dedication` (as typed), `understood` (JSON: the wish reader's answer
+`{ok, instruction, reason}`, `{unread: true}` when it was down; the part designer's questions), `message` (what the customer was
+told), `options` (JSON: style, faces, pedestal, target_mm, subjects, tool, the verdict of the check per side `checks`, the question
+`question`, for a result the engine, cost and what the description keeps), `prep` (JSON as in §10: `clean`, `cut`, `clean_error`,
+`front {turn_deg, score, matched…}`, `check`, `check_note`, `retries`, `first_fault`, `judge_ms`), `timings` (JSON: `wish_ms`,
+`check_ms`, `count_ms`), `service_error` (an outside service's own error text: the wish reader, the engine, the clean picture),
+`generation_token`, `duration_ms` (the request; for a result the time since the generation was created).
+
+- **Never stored:** the photo, the IP address, an e-mail. `PassLog::text()` cuts every text at 2 000 characters and blots out an e-mail,
+  an IPv4 address and a `key=` / `token=` value of an address typed or returned inside a text.
+- **Never breaks the request:** every write is wrapped; a failure is one warning (`Pass log: the row was not written`).
+- **Production's log** (level warning): every refused or failed row is one line,
+  `generation refused: photo_rejected/cropped on trophy (request, pass 123)`.
+- **90 days:** `matplace:prune` (daily 03:30) deletes older rows (`GenerationPass::KEEP_DAYS`); the privacy page says so in section 7
+  (`lang/*/privacy.php`, a new list item – the wording waits for the owner's approval).
+- **Admin:** `/admin/farm/passes` ("Průchody nástroji", linked beside "Aktivita na webu" and "Proč odcházejí"): newest first, 100 a
+  page, filters by page, outcome and who (everybody / customers only / the admin's own), a row opens to the full texts; links to all
+  steps of one model and all attempts of one visitor.
+- **Not in the log:** an attempt stopped by the route's own throttle (10 a minute) never reaches the controller; the steps of a bust's
+  own cleaning are not `prep` (only `PhotoPrep` writes `description.prep`), its result row is there.
+
+### 11.3 Tests and what was looked at
+
+`tests/Feature/RefusalMessagesTest.php` (every page × every reason × cs/en/es has a sentence; a new word in `VisionDescriber`'s
+prompts, a new page that posts to `/api/generate` or a script that does not use `refusal.ts` fails it; the answers of the endpoint per
+page) and `tests/Feature/PassLogTest.php` (rows for refused photo, free reason, refused wish, accepted + result, prep step, engine
+error, admin, validation, limit, 404, refine; nothing of the photo/IP/e-mail; the write may fail; cut and blotted texts; prune; the
+admin page and its filters). The services are fakes (`Http::fake`, `FakeAssistant`, `FakeGenerator`).
+
+Rendered: headless Chromium at 390×844 and 1440×900 against the local server, `/api/generate` (and `/api/part/ask`) stubbed with the
+answers the server builds; for each case the box had to be whole inside the window and the photo and texts still in the form
+(`C:\tmp\passlog\tools\walk.py`, screenshots in `C:\tmp\passlog\`).
+
+**Not verified:** a real phone; Safari; the real photo check's wording (its sentences are sorted by keywords: a sentence sorted wrongly
+gets the page's general text, and its raw words are in the row); anything on production.

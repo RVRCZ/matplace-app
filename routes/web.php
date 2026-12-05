@@ -562,6 +562,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     // what happened on the web, newest first (Roman 28 Nov 2026, App\Domain\Stats\ActivityStream)
     Route::get('/activity', \App\Http\Controllers\Admin\ActivityController::class)->name('activity');
     Route::get('/exits', \App\Http\Controllers\Admin\ExitAnswersController::class)->name('exits');
+    // the texts of every pass through the model tools (App\Domain\Generation\PassLog, docs/X.md §11)
+    Route::get('/passes', \App\Http\Controllers\Admin\GenerationPassesController::class)->name('passes');
     Route::post('/attention/clear', [$orders, 'clearAttention'])->name('attention.clear');
     Route::post('/orders/{order}/attention/clear', [$orders, 'clearAttention'])->name('attention.clear.one');
     Route::get('/orders', [$orders, 'index'])->name('orders');

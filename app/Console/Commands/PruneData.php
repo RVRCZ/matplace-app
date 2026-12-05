@@ -11,6 +11,7 @@ use App\Domain\Intake\IntakeService;
 use App\Domain\Tools\Artwork;
 use App\Jobs\BuildFarmTimelapse;
 use App\Models\FarmOrder;
+use App\Models\GenerationPass;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Console\Command;
@@ -24,7 +25,8 @@ use Illuminate\Support\Facades\Storage;
  *  - farm orders of big models whose customer never asked for the exact price (awaiting_choices for a week),
  *  - guests' farm orders nobody paid within a week (docs/AO.md),
  *  - print files of farm orders closed for farm.files_retention_days (docs/AL.md §16),
- *  - photos of the home page's router older than 30 days (docs/AN.md §22).
+ *  - photos of the home page's router older than 30 days (docs/AN.md §22),
+ *  - the texts of the passes through the model tools older than 90 days (GenerationPass::KEEP_DAYS, docs/X.md §11).
  */
 class PruneData extends Command
 {
@@ -144,6 +146,11 @@ class PruneData extends Command
         // photos of the home page's router stay 30 days too (docs/AN.md §22); the rows with the words and the decision stay
         $intakes = app(IntakeService::class)->prunePhotos($dry);
         $this->line("router photos removed: {$intakes}");
+
+        // the texts typed into the model tools and the reasons of refusals (PassLog): 90 days, as the privacy page says
+        $old = GenerationPass::where('created_at', '<', now()->subDays(GenerationPass::KEEP_DAYS));
+        $passes = $dry ? $old->count() : $old->delete();
+        $this->line("tool pass texts removed: {$passes}");
 
         // a big model's order waits for the customer's choices (docs/AL.md §11); one nobody came back to is closed
         // like any unpaid order the customer walked away from: cancelled, nothing was held

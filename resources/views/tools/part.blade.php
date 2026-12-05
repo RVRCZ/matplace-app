@@ -17,6 +17,8 @@
 
 @push('head')
 <script>
+    {{-- the sentences of a model that was not started, in the words of this page (App\Domain\Generation\Refusals, resources/js/calc/refusal.ts) --}}
+    window.MP_REFUSALS = @json(\App\Domain\Generation\Refusals::forPage('part'));
     window.MP_PART = { ask: @json(route('api.part.ask')), design: @json(route('api.part.design')), later: @json(route('api.part.later')), color: @json(url('/api/part')), show: @json(url('/api/generate')),
         home: @json(route('home')), maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, register: @json(auth()->guest() && \Illuminate\Support\Facades\Route::has('register') ? route('register') : null),
         color_default: @json((string) config('farm.figure_color.hex', '#a9713f')), i18n: @json($i18n) };

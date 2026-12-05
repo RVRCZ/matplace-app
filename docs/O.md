@@ -104,6 +104,12 @@ php artisan matplace:stats-report --to=nekdo@example.com  # pošle jinam
 - `crawl` se po 30 dnech skládá do denních součtů (`events_daily`), ostatní po 13 měsících
   (`matplace:events-rollup`, nově denně ve 3:50).
 - `missing_pages`: adresa, počty, poslední odkazující web. Nic o návštěvníkovi.
+- `generation_passes` (od 5. 12. 2026, docs/X.md §11): texty z průchodů nástroji na modely. Na rozdíl od `events` tu **texty
+  jsou** (přání k fotce, popis, nápis na podstavec, slova kontroly fotky, věta, kterou zákazník dostal) a jsou tu i
+  pokusy admina (`is_admin`), které se do `events` nezapisují. Neukládá se fotka, IP adresa ani e‑mail; e‑mail nebo IP
+  napsané do textu se začerní. Řádky maže `matplace:prune` po 90 dnech; zásady ochrany údajů to říkají v bodě 7.
+  V administraci: `/admin/farm/passes` („Průchody nástroji“, vedle „Aktivita na webu“ a „Proč odcházejí“), nejnovější
+  nahoře, filtr podle stránky, výsledku a „jen moje (admin)“ / „jen zákazníci“; řádek se rozklikne na plné texty.
 - Veřejné texty (stránka Cookies, Zásady) platí beze změny: vlastní statistika na našem serveru, bez dalších
   cookies. Volání `/api/seen` posílá jen adresu stránky.
 

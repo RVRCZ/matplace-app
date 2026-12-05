@@ -71,6 +71,7 @@ return [
                 'Fotky pro 3D modely (busta, figurka, mazlíček) – boční fotky a obrázek, který z fotky vznikne před stavbou modelu, mažeme hned po vytvoření modelu; přední fotku do 24 hodin po vytvoření modelu, a když model objednáte k tisku, zůstane její kopie 14 dní u zakázky pro video z vašeho tisku a pak ji smažeme. Hotový model vidí jen ten, kdo má odkaz; návštěvníkům bez účtu ho po 30 dnech mažeme.',
                 'Časosběrná videa – u zakázky po dobu trvání účtu (kopie přední fotky u modelu z fotky jen 14 dní, viz bod 5); na YouTube do odmítnutí zveřejnění, odvolání souhlasu nebo do našeho smazání.',
                 'E-mail k modelu z fotky – 180 dní; po tu dobu model nesmažeme, ani když není objednaný. Odhlášením už nic dalšího neposíláme.',
+                'Texty zadané do nástrojů pro tvorbu modelu (přání k fotce, popis, nápis na podstavec) a důvod, proč jsme fotku nebo přání odmítli – 90 dní, abychom mohli službu zlepšovat. Samotnou fotku k nim neukládáme.',
                 'Technické záznamy – nejvýše 12 měsíců.',
                 'Údaje partnerského programu – po dobu vaší účasti; záznamy o vyplacených provizích 5 let (účetní a daňové předpisy).',
             ],

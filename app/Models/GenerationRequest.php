@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Generation\PassLog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,13 @@ class GenerationRequest extends Model
     ];
 
     protected $casts = ['description' => 'array', 'views' => 'array', 'target_mm' => 'int', 'progress' => 'int', 'cost_cents' => 'int', 'notified_at' => 'datetime'];
+
+    /** Every step of the photo's preparation and the end of the generation leave a row with their texts (PassLog, docs/X.md §11). */
+    protected static function booted(): void
+    {
+        static::created(fn (GenerationRequest $g) => PassLog::generationSaved($g, true));
+        static::updated(fn (GenerationRequest $g) => PassLog::generationSaved($g, false));
+    }
 
     /** Every stored photo of this request: front (image_path) plus the extra sides, view → relative path on the local disk. */
     public function photoPaths(): array

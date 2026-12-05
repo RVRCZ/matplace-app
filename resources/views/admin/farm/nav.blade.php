@@ -7,6 +7,8 @@
             <a href="{{ route('admin.farm.activity') }}" class="chip {{ request()->routeIs('admin.farm.activity') ? 'chip-on' : '' }}">Aktivita na webu</a>
             {{-- the answers of visitors asked why they leave (App\Http\Controllers\Admin\ExitAnswersController) --}}
             <a href="{{ route('admin.farm.exits') }}" class="chip {{ request()->routeIs('admin.farm.exits') ? 'chip-on' : '' }}">Proč odcházejí</a>
+            {{-- the texts of every attempt at a model, the refused ones too (App\Http\Controllers\Admin\GenerationPassesController) --}}
+            <a href="{{ route('admin.farm.passes') }}" class="chip {{ request()->routeIs('admin.farm.passes') ? 'chip-on' : '' }}">Průchody nástroji</a>
         @endif
     @endforeach
     {{-- partners and discount codes (docs/AT.md) --}}
