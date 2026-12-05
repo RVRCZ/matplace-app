@@ -74,6 +74,7 @@
                     @foreach(\App\Models\FarmPrinter::where('enabled', true)->orderBy('name')->get() as $p)<option value="{{ $p->key }}" @selected(old('giant_bed', $settings['giant_bed'] ?? '') === $p->key)>{{ $p->name }} ({{ (int) $p->bed_x }} × {{ (int) $p->bed_y }} × {{ (int) $p->bed_z }})</option>@endforeach
                 </select></label>
             <label class="{{ $lb }}">Záloha {{ round(100 * (float) config('farm.giant.deposit_share', 0.6)) }} % od ceny ({{ $czk }}, 0 = nikdy)<input type="number" step="1" min="0" name="giant_deposit_from" value="{{ old('giant_deposit_from', $settings['giant_deposit_from'] ?? 15000) }}" class="{{ $in }}"></label>
+            <label class="{{ $lb }}">Poptávka místo ceny nad ({{ $czk }}, 0 = nikdy; nabídka {{ round(100 * (float) config('farm.giant.deposit_share', 0.6)) }} % předem, zbytek před odesláním nebo při osobním převzetí)<input type="number" step="1" min="0" name="giant_inquiry_from" value="{{ old('giant_inquiry_from', $settings['giant_inquiry_from'] ?? 3000) }}" class="{{ $in }}"></label>
         </div>
     </section>
 

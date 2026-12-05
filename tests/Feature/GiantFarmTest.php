@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Farm\Dispatcher;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\FarmSettings;
+use App\Domain\Farm\GiantMap;
 use App\Domain\Farm\GiantPlan;
 use App\Domain\Farm\GiantPrints;
 use App\Domain\Farm\OrderFlow;
@@ -25,6 +26,8 @@ use App\Models\ModelFile;
 use App\Models\User;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -57,7 +60,7 @@ class GiantFarmTest extends TestCase
         Storage::fake('farm');
         Mail::fake();
         $this->seed(FarmSeeder::class);
-        config(['farm.settings.admin_email' => 'farm@example.com']);
+        config(['farm.settings.admin_email' => 'farm@example.com', 'farm.settings.giant_inquiry_from' => 0]);   // ordered straight, not by an inquiry (GiantInquiryTest)
         app()->setLocale('cs');
         $this->user = User::factory()->create(['email' => 'customer@example.com']);
         $this->admin = User::factory()->create();
@@ -183,10 +186,10 @@ class GiantFarmTest extends TestCase
     public function test_from_the_payment_to_the_last_part(): void
     {
         config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true]);
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
         $path = sys_get_temp_dir().'/mp_giantfarm_'.uniqid().'.stl';
         MeshFixtures::cubeStl($path, 20);
-        $uuid = $this->actingAs($this->user)->postJson('/api/uploads', ['file' => new \Illuminate\Http\UploadedFile($path, 'cube.stl', null, null, true)])->assertCreated()->json('file.uuid');
+        $uuid = $this->actingAs($this->user)->postJson('/api/uploads', ['file' => new UploadedFile($path, 'cube.stl', null, null, true)])->assertCreated()->json('file.uuid');
         $file = ModelFile::where('uuid', $uuid)->firstOrFail();
         $parts = $map = [];
         foreach (['piece_1' => 60.0, 'piece_2' => 50.0, 'pins' => 20.0] as $name => $size) {
@@ -232,11 +235,12 @@ class GiantFarmTest extends TestCase
         }
         $this->assertSame(FarmOrder::STATUS_DONE, $order->status);
         $this->assertSame(3, $order->plates_done);
-        // the deposit is paid, the rest is not: it does not leave yet
+        // the deposit is paid, the rest is not: it does not leave yet (the rest before shipping or at pickup, Roman 5 Dec 2026)
         $this->assertGreaterThan(0, $order->restDue());
         $this->assertFalse($order->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
         app(OrderFlow::class)->payRest($order);
-        $this->assertTrue($order->refresh()->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
+        $this->assertSame(0.0, $order->refresh()->restDue());
+        $this->assertTrue($order->canMoveTo(FarmOrder::STATUS_HANDED_OVER));
     }
 
     public function test_the_settings_of_the_giant_statues_are_saved(): void
@@ -514,7 +518,7 @@ class GiantFarmTest extends TestCase
         foreach (['cs', 'en', 'es'] as $locale) {
             app()->setLocale($locale);
             $this->assertStringStartsWith('%PDF', app(GiantPlan::class)->pdf($order));
-            $html = view('farm.giant_plan', ['order' => $order, 'front' => \App\Domain\Farm\GiantMap::front($order->modelFile), 'layers' => \App\Domain\Farm\GiantMap::layers($order->modelFile),
+            $html = view('farm.giant_plan', ['order' => $order, 'front' => GiantMap::front($order->modelFile), 'layers' => GiantMap::layers($order->modelFile),
                 'report' => [], 'joint' => 'pins', 'pins' => 3, 'keys' => 0, 'drains' => true, 'boxes' => GiantPlan::boxesOf($order)])->render();
             $this->assertStringNotContainsString('giant_farm.', $html);
             $this->assertStringContainsString('#1 + #3', $html);

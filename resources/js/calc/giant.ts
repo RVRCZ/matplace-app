@@ -22,12 +22,13 @@ interface GiantCfg {
     min: number; max: number; def: number; max_parts: number; pedestal: string; target_mm: number; color_default: string; go: string; i18n: Record<string, string>;
 }
 interface Deposit { share: number; amount: number; rest: number; rest_paid_at?: string | null }
-interface Range { parts: number; grams: [number, number]; minutes: [number, number]; days: [number, number]; total: [number, number]; parcel: boolean; boxes: number; deposit: Deposit | null }
+// `inquiry`: above the farm's inquiry line the server sends no money at all (GiantInquiries::shown): the page asks for an inquiry instead
+interface Range { parts: number; grams: [number, number]; minutes: [number, number]; days: [number, number]; total?: [number, number]; parcel: boolean; boxes: number; deposit?: Deposit | null; inquiry?: boolean }
 interface Plan {
     planes: { x: number[]; y: number[]; z: number[] } | null; cells: number[] | null; parts_max: number | null; too_many: boolean; too_big: boolean; max_parts: number; wall: number;
     height_cm: number; factor: number; scaled: number[]; base_d: number | null; range: Range | null;
 }
-interface Quote { total: number; currency: string; parts: number; grams: number; minutes: number; days: number; boxes: number; parcel: boolean; deposit: Deposit | null; warnings: string[]; material: string }
+interface Quote { inquiry?: boolean; total?: number; currency: string; parts: number; grams: number; minutes: number; days: number; boxes: number; parcel: boolean; deposit: Deposit | null; warnings: string[]; material: string }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
 interface EditReport { pieces?: number; pieces_tris?: { name: string; tris: [number, number]; bbox?: number[] }[]; stage?: string; warnings?: string[]; thin_share?: number }
 type Info = FileInfo & { edit?: EditReport | null };
@@ -88,7 +89,7 @@ export function bootGiant(stage: Stage): void {
     const lines = (o: { days?: string; deposit?: string; ship?: string; warn?: string }): void => {
         [['giant-days', o.days], ['giant-deposit', o.deposit], ['giant-ship', o.ship], ['giant-warn', o.warn]].forEach(([id, text]) => { const el = $(id!); el.textContent = text ?? ''; el.classList.toggle('hidden', !text); });
     };
-    const depositLine = (d: Deposit | null): string => (d ? t('giant.deposit', { percent: Math.round(d.share * 100), amount: money(d.amount), rest: money(d.rest) }) : '');
+    const depositLine = (d: Deposit | null | undefined): string => (d ? t('giant.deposit', { percent: Math.round(d.share * 100), amount: money(d.amount), rest: money(d.rest) }) : '');
     const shipLine = (parcel: boolean): string => t(parcel ? 'giant.ship.parcel' : 'giant.ship.pallet');
     const daysLine = (lo: number, hi: number): string => (lo === hi ? many('giant.days', lo) : many('giant.days.range', hi, { from: lo }));
     /** "11 400–16 900 Kč": the short form of a range, for the bar of a phone (the card says it in a sentence) */
@@ -97,14 +98,30 @@ export function bootGiant(stage: Stage): void {
         const unit = b.replace(/^[\d\s  .,]+/, '');
         return unit && unit !== b && a.endsWith(unit) ? `${a.slice(0, a.length - unit.length).trim()}–${b}` : `${a}–${b}`;
     };
+    // ── a statue above the inquiry line: no price, the form that sends an inquiry (the offer comes by e-mail) ──
+    let asked = false;                           // the inquiry of this cut is sent
+    const inquiryBox = $('giant-inquiry');
+    const inquiryMode = (on: boolean): void => {
+        $('giant-approval').classList.toggle('hidden', on);
+        inquiryBox.classList.toggle('hidden', !on || !made);
+        if (on) { $('giant-price-amount').textContent = t('giant.inquiry.price'); $('giant-price-note').textContent = t('giant.inquiry.note'); }
+    };
     const priceRange = (r: Range | null): void => {
         const amount = $('giant-price-amount');
         $('giant-price-note').textContent = t('giant.price.note.range');
+        inquiryMode(false);
         if (!r) { amount.textContent = '–'; lines({}); return; }
+        if (r.inquiry || !r.total) { inquiryMode(true); lines({ days: `${daysLine(r.days[0], r.days[1])} ${t('giant.days.note')}`, ship: shipLine(r.parcel) }); return; }
         amount.textContent = r.total[0] === r.total[1] ? money(r.total[0]) : shortRange(r.total[0], r.total[1]);
         lines({ days: `${daysLine(r.days[0], r.days[1])} ${t('giant.days.note')}`, deposit: depositLine(r.deposit), ship: shipLine(r.parcel) });
     };
     const priceFixed = (q: Quote): void => {
+        if (q.inquiry || q.total === undefined) {
+            inquiryMode(true);
+            lines({ days: `${many('giant.days', q.days)} ${t('giant.days.note')}`, ship: shipLine(q.parcel), warn: q.warnings.map((w) => t(`giant.warn.${w}`)).join(' ') });
+            return;
+        }
+        inquiryMode(false);
         $('giant-price-amount').textContent = money(q.total);
         $('giant-price-note').textContent = t('giant.price.note.fixed');
         lines({ days: `${many('giant.days', q.days)} ${t('giant.days.note')}`, deposit: depositLine(q.deposit), ship: shipLine(q.parcel), warn: q.warnings.map((w) => t(`giant.warn.${w}`)).join(' ') });
@@ -114,7 +131,13 @@ export function bootGiant(stage: Stage): void {
         const ready = !!made && !!quote;
         const farm = !!stage.cfg.order;
         // the shared word of the button while there is nothing to prepare; "preparing" only while a cut really runs
-        stage.go({ disabled: !made || (!quote && farm) || running, label: quote ? t('param.go.buy', { price: money(quote.total) }) : (running ? t('giant.go.preparing') : cfg.go), run: order });
+        if (quote?.inquiry) {
+            // the way on is the inquiry: the button brings the form into view (sent: it says so and does nothing more)
+            stage.go({ disabled: asked || running, label: asked ? t('giant.inquiry.done_go') : t('giant.inquiry.go'), run: openInquiry });
+            if (stageGoBar) stageGoBar.hidden = !source;
+            return;
+        }
+        stage.go({ disabled: !made || (!quote && farm) || running, label: quote && quote.total !== undefined ? t('param.go.buy', { price: money(quote.total) }) : (running ? t('giant.go.preparing') : cfg.go), run: order });
         if (stageGoBar) stageGoBar.hidden = !source;
         if (!ready && !made) stage.go({ disabled: true });
     };
@@ -209,7 +232,7 @@ export function bootGiant(stage: Stage): void {
     }
     async function runCut(): Promise<void> {
         while (source) {
-            again = false; running = true; made = null; quote = null;
+            again = false; running = true; made = null; quote = null; asked = false;
             priceRange(plan && !plan.too_many ? plan.range : null);
             stage.viewer.setPlanes(null); showPlanes();
             failBox.classList.add('hidden'); goState();
@@ -284,6 +307,41 @@ export function bootGiant(stage: Stage): void {
     ['giant-wall', 'giant-joint', 'giant-numbers'].forEach((id) => $(id).addEventListener('change', () => { wantCut(); }));
     ['param-material'].forEach((id) => document.getElementById(id)?.addEventListener('change', () => { if (made) void priceFixedNow(); else soonPlan(); }));
     cm();
+
+    function openInquiry(): void {
+        inquiryBox.classList.remove('hidden');
+        focusCalm($('giant-inquiry-email'));
+        // a phone's viewer sticks over the top of the panel: the form goes just under it, not under the viewer
+        let sticky = document.getElementById('tool-viewer') as HTMLElement | null;
+        while (sticky && getComputedStyle(sticky).position !== 'sticky') sticky = sticky.parentElement;
+        const below = sticky ? sticky.getBoundingClientRect().bottom : 0;
+        const top = inquiryBox.getBoundingClientRect().top;
+        if (top < below + 8 || top > window.innerHeight * 0.6) window.scrollBy({ top: top - below - 8, behavior: 'smooth' });
+    }
+    const inquiryMsg = $('giant-inquiry-msg');
+    $('giant-inquiry-send').addEventListener('click', async () => {
+        if (!made || asked) return;
+        const val = (id: string): string => ($(id) as HTMLInputElement).value.trim();
+        const send = $('giant-inquiry-send') as HTMLButtonElement;
+        send.disabled = true; inquiryMsg.className = 'text-xs text-muted'; inquiryMsg.textContent = t('giant.inquiry.sending');
+        try {
+            const res = await post(`${cfg.quote}/${made.uuid}/inquiry`, JSON.stringify({ email: val('giant-inquiry-email'), name: val('giant-inquiry-name'), phone: val('giant-inquiry-phone'),
+                note: val('giant-inquiry-note'), material: stage.material(), consent: ($('giant-inquiry-consent') as HTMLInputElement).checked }), true);
+            const b = await res.json().catch(() => ({})) as { message?: string; errors?: Record<string, string[]> };
+            if (res.ok) {
+                asked = true;
+                inquiryBox.querySelectorAll('input, textarea, button').forEach((el) => { (el as HTMLInputElement).disabled = true; });
+                inquiryMsg.className = 'text-sm font-medium text-ok'; inquiryMsg.textContent = b.message ?? t('giant.inquiry.sent');
+                goState();
+                return;
+            }
+            inquiryMsg.className = 'text-xs text-danger';
+            inquiryMsg.textContent = Object.values(b.errors ?? {})[0]?.[0] ?? b.message ?? t('giant.inquiry.failed');
+        } catch {
+            inquiryMsg.className = 'text-xs text-danger'; inquiryMsg.textContent = t('giant.inquiry.failed');
+        }
+        send.disabled = false;
+    });
 
     // ── the order ──
     async function order(): Promise<void> {

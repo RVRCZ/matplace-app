@@ -149,6 +149,9 @@ return [
         'bed_margin_mm' => 2.0,             // kept free on each side of the plate
         'giant_bed' => '',                  // the machine a giant statue is cut for (its key); empty = the farm's largest bed
         'giant_deposit_from' => 15000,      // a giant statue dearer than this (CZK) is paid 60 % in advance; 0 = never
+        // a giant statue whose whole calculated price (CZK) is above this is never priced on the page: the visitor sends an inquiry, the
+        // farm sends an offer by e-mail, 60 % in advance, the rest before shipping or at pickup (Roman, 5 Dec 2026); 0 = every statue is ordered straight
+        'giant_inquiry_from' => 3000,
 
         // ── customer presets: quality = process profile key + layer, strength = infill ──
         'qualities' => [

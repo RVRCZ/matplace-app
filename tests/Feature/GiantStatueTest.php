@@ -15,9 +15,11 @@ use App\Domain\Tools\ModelEditor;
 use App\Jobs\PrepareFarmOrder;
 use App\Models\AnonymousSession;
 use App\Models\CreditTransaction;
+use App\Models\FarmColor;
 use App\Models\FarmMaterial;
 use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
+use App\Models\FarmPrinterSlot;
 use App\Models\IntakeRequest;
 use App\Models\ModelFile;
 use App\Models\User;
@@ -55,6 +57,8 @@ final class GiantStatueTest extends TestCase
         $this->user = User::factory()->create(['email' => 'customer@example.com']);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com']);
+        // these tests order a statue straight; above the inquiry line it is an inquiry instead (GiantInquiryTest)
+        config(['farm.settings.giant_inquiry_from' => 0]);
     }
 
     private function upload(float $size = 20.0): ModelFile
@@ -494,11 +498,11 @@ final class GiantStatueTest extends TestCase
         $this->assertSame([], $state['parts']);
 
         $color = collect($state['colors'])->firstWhere('slot', $state['slot']) ?? $state['colors'][0];
-        $main = \App\Models\FarmPrinterSlot::findOrFail($color['slot']);
+        $main = FarmPrinterSlot::findOrFail($color['slot']);
         // a second spool of another colour in the same machine, the kind of choice the page offered per part
         $other = $main->replicate();
-        $other->forceFill(['slot' => (int) \App\Models\FarmPrinterSlot::where('farm_printer_id', $main->farm_printer_id)->max('slot') + 1,
-            'farm_color_id' => \App\Models\FarmColor::where('id', '!=', $main->farm_color_id)->where('farm_material_id', $main->color->farm_material_id)->value('id')])->save();
+        $other->forceFill(['slot' => (int) FarmPrinterSlot::where('farm_printer_id', $main->farm_printer_id)->max('slot') + 1,
+            'farm_color_id' => FarmColor::where('id', '!=', $main->farm_color_id)->where('farm_material_id', $main->color->farm_material_id)->value('id')])->save();
         $this->assertNotNull($other->farm_color_id);
         $parts = collect($order->partPlates())->mapWithKeys(fn ($p, $i) => [$p['part'] => $i === 1 ? $other->id : $main->id])->all();
 
