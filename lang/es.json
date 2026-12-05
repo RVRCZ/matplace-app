@@ -3619,5 +3619,6 @@
     "trophy.hint.here": "Aquí irá tu inscripción: escríbela a la izquierda",
     "trophy.hint.here.phone": "Aquí irá tu inscripción: escríbela más abajo",
     "trophy.hint.close": "Cerrar",
-    "trophy.base.round_plate": "Redonda con placa"
+    "trophy.base.round_plate": "Redonda con placa",
+    "farm.giant.days_map": "La impresión tardará unos :n días. Recibirá las piezas juntas, cada una con la marca de su lugar en el mapa hundida por debajo."
 }

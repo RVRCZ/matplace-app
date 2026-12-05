@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\RateLimiter;
  * One request at a time from the whole application (a slot, like Overpass), a User-Agent that names us, answers kept
  * 30 days under storage/app/maps/cuzk/<sha1 of the window>. Tests never come here: Http::fake().
  */
-final class MapCuzk
+final class MapCuzk implements MapProvider
 {
     public const IMAGE = 'https://ags.cuzk.cz/arcgis2/rest/services/%s/ImageServer/exportImage';
 
@@ -31,8 +31,14 @@ final class MapCuzk
 
     public const ATTRIBUTION = '© ČÚZK';
 
+    /** the credit as the files carry it */
+    public const CREDIT = '© ČÚZK (DMP 1G, DMR 5G, Ortofoto, RÚIAN, ZABAGED®), CC BY 4.0';
+
     /** metres a pixel of the measured heights */
     public const PX = 0.5;
+
+    /** metres above the sea a point in Czechia can lie at (115 m at Hřensko, 1 603 m on Sněžka, roofs and masts on top): anything else is no measurement */
+    public const HEIGHTS = [90.0, 1900.0];
 
     /** the largest picture asked for in one request, pixels a side (the services allow 4096) */
     public const TILE = 2048;
@@ -42,7 +48,32 @@ final class MapCuzk
         'ruian' => ['RUIAN', 3], 'buildings' => ['ZABAGED_POLOHOPIS', 99], 'sheds' => ['ZABAGED_POLOHOPIS', 105],
         'road_79' => ['ZABAGED_POLOHOPIS', 79], 'road_80' => ['ZABAGED_POLOHOPIS', 80], 'road_84' => ['ZABAGED_POLOHOPIS', 84], 'road_83' => ['ZABAGED_POLOHOPIS', 83],
         'streams' => ['ZABAGED_POLOHOPIS', 93], 'water' => ['ZABAGED_POLOHOPIS', 132],
+        // how the land is used (docs/W.md section 12): what the ground's colour starts from, the photograph corrects it
+        'land_138' => ['ZABAGED_POLOHOPIS', 138], 'land_139' => ['ZABAGED_POLOHOPIS', 139], 'land_134' => ['ZABAGED_POLOHOPIS', 134], 'land_135' => ['ZABAGED_POLOHOPIS', 135],
+        'land_142' => ['ZABAGED_POLOHOPIS', 142], 'land_123' => ['ZABAGED_POLOHOPIS', 123], 'land_115' => ['ZABAGED_POLOHOPIS', 115],
     ];
+
+    /**
+     * The land-use layers by what they say of the ground: arable land (138), grass, kept greenery, gardens and woods
+     * (139, 134, 135, 142), car parks (123), other ground inside settlements (115: yards, squares; paved more often than not).
+     * A layer that does not answer is left out: the photograph alone then decides (never a reason to fail a map).
+     */
+    public const LAND = ['field' => ['land_138'], 'grass' => ['land_139', 'land_134', 'land_135', 'land_142'], 'paved' => ['land_123'], 'built' => ['land_115']];
+
+    public function key(): string
+    {
+        return 'cuzk';
+    }
+
+    public function resolution(): float
+    {
+        return self::PX;
+    }
+
+    public function attribution(): string
+    {
+        return self::CREDIT;
+    }
 
     private const EARTH = 6378137.0;
 
@@ -115,15 +146,25 @@ final class MapCuzk
         $stage && $stage('outlines');
         $layers = [];
         foreach (self::LAYERS as $name => [$service, $layer]) {
+            if (str_starts_with($name, 'land_')) {
+                try {
+                    $layers[$name] = $this->layer($dir, $name, $service, $layer, $box);
+                } catch (MapDataUnavailable) {
+                    $layers[$name] = null;                       // the ground's colour then comes from the photograph alone
+                }
+
+                continue;
+            }
             $layers[$name] = $this->layer($dir, $name, $service, $layer, $box);
         }
+        $land = array_map(fn (array $names) => array_values(array_filter(array_map(fn (string $n) => $layers[$n], $names))), self::LAND);
 
         return [
-            'raster_px' => $n, 'dmp' => $dmp, 'dmr' => $dmr, 'orto' => ['px' => $photoPx, 'tiles' => $photo],
+            'raster_px' => $n, 'px_m' => self::PX, 'provider' => $this->key(), 'attribution' => $this->attribution(), 'height_range' => self::HEIGHTS, 'dmp' => $dmp, 'dmr' => $dmr, 'orto' => ['px' => $photoPx, 'tiles' => $photo],
             'layers' => [
                 'ruian' => $layers['ruian'], 'buildings' => $layers['buildings'], 'sheds' => $layers['sheds'],
                 'roads' => ['79' => $layers['road_79'], '80' => $layers['road_80'], '84' => $layers['road_84'], '83' => $layers['road_83']],
-                'streams' => $layers['streams'], 'water' => $layers['water'],
+                'streams' => $layers['streams'], 'water' => $layers['water'], 'land' => $land,
             ],
         ];
     }

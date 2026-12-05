@@ -98,13 +98,14 @@ class MapMonuments
         foreach ($landmarks as $l) {
             if ($stl = self::modelOf($l['id'])) {
                 $credit = self::creditOf($l['id']);
-                if ($credit && empty($credit['derivatives'])) {
-                    // made after a photograph whose licence does not allow reworking: the measured roof stays
+                if ($credit && (empty($credit['derivatives']) || ! self::free((string) ($credit['licence'] ?? '')))) {
+                    // made after a photograph whose licence does not allow reworking, or asks that the licence be passed
+                    // on (share-alike; the stored verdict may be older than that rule): the measured roof stays
                     $report[] = ['id' => $l['id'], 'name' => $l['name'], 'from' => 'library', 'skipped' => 'licence'];
 
                     continue;
                 }
-                $models[] = $l + ['stl' => $stl] + ($credit ? ['credit' => $credit] : []);
+                $models[] = self::known($l) + ['stl' => $stl] + ($credit ? ['credit' => $credit] : []);
                 $report[] = ['id' => $l['id'], 'name' => $l['name'], 'from' => 'library'] + ($credit ? ['credit' => $credit] : []);
             } else {
                 $missing[] = $l;
@@ -203,6 +204,8 @@ class MapMonuments
             $out[$qid] = [
                 'id' => $qid, 'name' => mb_substr((string) ($tags['name'] ?? $tags['name:cs'] ?? $qid), 0, 80), 'lat' => round((float) $at['lat'], 7), 'lon' => round((float) $at['lon'], 7),
                 'kind' => $building ? 'building' : 'point', 'size_m' => round(max(3.0, min(25.0, $size)), 1), 'height_m' => $building ? null : $height,
+                // a building's known height (OpenStreetMap's `height`): the survey's points are too far apart for the tip of a spire
+                'top_m' => $building && $height !== null && $height >= 10 && $height <= 250 ? $height : null,
                 'what' => self::what($tags),
             ];
         }
@@ -506,7 +509,7 @@ class MapMonuments
     /**
      * Whose the photographs of Wikimedia Commons are and what may be done with them (one request for up to 40 files):
      * file name → {author, licence, licence_url, url, derivatives}. `derivatives` says the licence allows a reworked
-     * piece that is sold (not -ND, not -NC, not "all rights reserved"); a file the service does not describe is left out.
+     * piece that is sold with no share-alike duty (CC0, public domain, CC BY: free()); a file the service does not describe is left out.
      *
      * @param  list<string>  $files  Commons file names as Wikidata gives them
      * @return array<string, array{author: string, licence: string, licence_url: string, url: string, derivatives: bool}>
@@ -549,10 +552,31 @@ class MapMonuments
         return $out;
     }
 
-    /** Does a licence's short name allow a reworked piece that is sold? An unknown or empty one does not. */
+    /**
+     * Does a licence's short name allow a reworked piece that is sold, with no duty to pass the licence on? Only CC0, the
+     * public domain and CC BY (attribution alone) do. Share-alike (CC BY-SA, GFDL, the Free Art License) is passed
+     * over since round 3 (docs/W.md section 12): a model made after such a photograph would have to carry its licence.
+     * -ND, -NC, "all rights reserved", an unknown or an empty name never did.
+     */
     public static function free(string $licence): bool
     {
-        return $licence !== '' && ! preg_match('/\bND\b|no ?deriv|\bNC\b|non-?commercial|all rights reserved|fair use|copyrighted(?! free)/i', $licence);
+        $l = trim($licence);
+        if ($l === '' || preg_match('/\bND\b|no ?deriv|\bNC\b|non-?commercial|\bSA\b|share-?\s?alike|GFDL|\bGNU\b|free art|\bFAL\b|copyleft|all rights reserved|fair use|copyrighted(?! free)/i', $l)) {
+            return false;
+        }
+
+        return (bool) preg_match('/^(CC0|CC[- ]?zero|CC[- ]BY\b|public domain|PD\b|PDM\b|no restrictions|attribution\b|copyrighted free use)/i', $l);
+    }
+
+    /** A landmark with what its library record knows better: the true height of its top (`top_m` in meta.json, put in by hand). */
+    private static function known(array $l): array
+    {
+        $meta = is_file($p = self::root().'/'.$l['id'].'/meta.json') ? json_decode((string) file_get_contents($p), true) : null;
+        if (is_numeric($meta['top_m'] ?? null) && (float) $meta['top_m'] > 0) {
+            $l['top_m'] = (float) $meta['top_m'];
+        }
+
+        return $l;
     }
 
     /** The credit of the photograph a library model was made after (meta.json), or null. */

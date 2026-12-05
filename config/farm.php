@@ -42,6 +42,10 @@ return [
         // a model whose share nobody measured counts half
         'overhang_share' => [0.05, 0.3],
         'supports_unknown' => 0.5,
+        // a map of a place from measurements (/tools/map, docs/W.md section 12): a flat plate with hundreds of small walls and
+        // a large top surface prints longer than the formula fitted on figures says. A control slice of Útušice 180 mm took
+        // 7 h 44 min against 4 h 33 min – 5 h 21 min estimated (31–41 % low): the minutes of such a map are multiplied by this
+        'map_minutes_factor' => (float) env('FARM_QUOTE_MAP_MINUTES', 1.5),
         // a model nobody could print on one plate is not priced before the slice (PreSliceQuote::printable): longest side in
         // mm and volume in cm³ as it prints; over either the order waits for the slice as before the quote. Order 599
         // (1 Dec 2026): a life-size statue cut into 42 pieces in one file, a mesh of 199 shells, 185 m³ by the volume, 38 tons

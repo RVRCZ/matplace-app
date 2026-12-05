@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Farm\GiantMap;
+use App\Domain\Farm\GiantPrints;
+use App\Domain\Farm\OrderService;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapMonuments;
@@ -251,7 +254,7 @@ class MapVillageTest extends TestCase
         $this->postJson('/api/tools/map/preview', ['params' => ['area' => 'village', 'lat' => 48.2082, 'lon' => 16.3738] + self::PLACE])->assertStatus(422)->assertJsonPath('error', 'no_village');
     }
 
-    public function test_two_tiles_meet_on_their_edge_and_are_ordered_as_a_series(): void
+    public function test_two_tiles_meet_on_their_edge_and_are_one_order_with_the_tiles_as_its_pieces(): void
     {
         $this->needsPython();
         $this->fakeSurvey();
@@ -298,20 +301,54 @@ class MapVillageTest extends TestCase
         }
         $this->assertLessThan(0.02, $worst, 'neighbours agree along their edge (mm)');
         $this->assertGreaterThan(min($east) + 3.0, max($east), 'a house and a tree stand on the edge');
-        // the price: every tile through the farm's usual price before the slice, and their sum
+        // the composition's file knows its tiles as pieces (as a giant statue knows its parts): a file a tile, named
+        // tile_NN, with the tile's mark
+        $parent->refresh();
+        $this->assertTrue(MapVillage::isCompositionFile($parent));
+        $this->assertFalse(MapVillage::isCompositionFile($tiles[0]['file']));
+        $this->assertSame(['tile_01', 'tile_02'], $parent->tool_params['parts']);
+        $this->assertSame(['A1', 'B1'], array_column($parent->tool_params['pieces'], 'label'));
+        foreach ($parent->tool_params['pieces'] as $i => $piece) {
+            $path = Storage::disk(ModelFile::DISK)->path(dirname($parent->storage_path).'/parts/'.$piece['name'].'.stl');
+            $this->assertFileExists($path);
+            $this->assertSame(filesize($paths[$i]), filesize($path), 'the very solid of the tile');
+            $this->assertGreaterThan(0, $piece['volume_mm3']);
+        }
+        $this->assertTrue(OrderService::inPieces($parent));
+
+        // the price: ONE price for the whole composition before any slice: the tiles' minutes and grams, half as long
+        // again (a map's estimate), sparse inside and without supports
         $quote = $this->actingAs($this->user)->postJson($info['map']['quote_url'])->assertOk()->json('quote');
         $this->assertSame(2, $quote['count']);
-        $this->assertEqualsWithDelta(array_sum(array_column($quote['tiles'], 'total')), $quote['total'], 0.01);
+        $this->assertSame(['A1', 'B1'], array_column($quote['tiles'], 'label'));
+        $this->assertGreaterThan(0, $quote['total']);
         $this->assertGreaterThan(0, $quote['grams']);
+        $this->assertEqualsWithDelta(array_sum(array_column($quote['tiles'], 'grams')), $quote['grams'], 1.0);
+        $this->assertGreaterThanOrEqual(1, $quote['days']);
 
-        // the order: one order a tile, each saying which tile of which map it is
-        $made = $this->actingAs($this->user)->postJson($info['map']['order_url'])->assertCreated()->json('orders');
-        $this->assertSame(['A1', 'B1'], array_column($made, 'tile'));
+        // the order: ONE order for the composition; the customer is sent to it
+        $made = $this->actingAs($this->user)->postJson($info['map']['order_url'])->assertCreated()->json();
+        $this->assertSame(2, $made['order']['tiles']);
         $orders = FarmOrder::where('user_id', $this->user->id)->orderBy('id')->get();
-        $this->assertCount(2, $orders);
-        $this->assertStringContainsString('A1', (string) $orders[0]->note);
-        $this->assertStringContainsString('B1', (string) $orders[1]->note);
-        $this->assertSame([$tiles[0]['file']->id, $tiles[1]['file']->id], $orders->pluck('model_file_id')->all());
+        $this->assertCount(1, $orders);
+        $order = $orders[0];
+        $this->assertStringEndsWith('/'.$order->token, $made['order']['url']);
+        $this->assertSame([$parent->id, true, 'low', 'off', 1], [$order->model_file_id, $order->isGiant(), $order->strength, $order->supports, (int) $order->copies]);
+        $this->assertStringContainsString('2 × 1', (string) $order->note);
+        $this->assertFalse(GiantMap::has($order), 'the assembly plan of a statue cut in pieces is not for a map of tiles');
+        $this->assertSame(['tile_01', 'tile_02'], array_column((array) $order->part_plates, 'part'));
+        $this->assertNull($order->price['giant']['deposit'] ?? null, 'a map is paid whole, no deposit');
+        $this->assertSame(2, $order->price['giant']['parts']);
+        $this->assertEqualsWithDelta($quote['total'], (float) $order->price_total, 0.01, 'the price shown is the price ordered');
+
+        // when the farm starts it, the tiles become its child orders, one a tile, each sliced on its own
+        app(GiantPrints::class)->start($order);
+        $pieces = $order->pieces()->orderBy('piece')->get();
+        $this->assertCount(2, $pieces);
+        $this->assertSame(['tile_01', 'tile_02'], $pieces->map(fn ($p) => $p->piecePart())->all());
+        $this->assertSame([$order->number.'-01', $order->number.'-02'], $pieces->pluck('number')->all());
+        $this->assertSame(['low', 'off'], [$pieces[0]->strength, $pieces[0]->supports]);
+        $this->assertSame(1, FarmOrder::where('user_id', $this->user->id)->count(), 'the customer still sees one order');
 
         // a tile is no composition
         $this->actingAs($this->user)->postJson('/api/tools/map/'.$tiles[0]['file']->uuid.'/tiles/quote')->assertStatus(404);

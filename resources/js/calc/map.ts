@@ -291,7 +291,7 @@ export function bootMap(stage: Stage): void {
         const panel = $('map-tiles');
         panel.classList.toggle('hidden', !tiles.length);
         if (tiles.length) {
-            // a composition: the picture shows the whole, every tile is a print of its own and the order is a series of them
+            // a composition: the picture shows the whole, every tile is a print of its own and all of them are ONE order
             const mm = n.tile_mm ?? 180;
             stage.status({ bbox: n.assembled ?? file.bbox, pieces: tiles.length, colors: 1, each: tiles.map(() => [mm, mm, n.assembled?.z ?? 30]) });
             $('map-tiles-list').innerHTML = tiles.map((tl) => `<li><a class="inline-block rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink" href="${esc(`${cfg.home}?open=${tl.uuid}`)}" title="${esc(t('map.tiles.open', { l: tl.label }))}">${esc(tl.label)}</a></li>`).join('');
@@ -344,7 +344,7 @@ export function bootMap(stage: Stage): void {
         facts.classList.remove('hidden');
         stage.warnings({ place: (n.warnings ?? []).map((w) => cfg.i18n[`map.warn.${w}`] ? t(`map.warn.${w}`) : w) });
     };
-    /** The tiles of a composition ordered: one order a tile (the series of the trophy tool), each opened from the list. */
+    /** The composition ordered: ONE order for all its tiles (the farm prints them as its parts); the page goes to it. */
     const orderTiles = async (file: MapFile): Promise<void> => {
         const url = file.map?.order_url; if (!url) return;
         stage.go({ disabled: true, label: t('map.tiles.ordering') });
@@ -352,12 +352,13 @@ export function bootMap(stage: Stage): void {
         try {
             const res = await post(url, { material: stage.material() });
             if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.tiles.go', { n: file.map?.tiles?.length ?? 0 }) }); return; }
-            const b = (await res.json()) as { orders: { tile: string; url: string }[] };
-            const done = $('map-tiles-done'); done.textContent = t('map.tiles.ordered', { n: b.orders.length }); done.classList.remove('hidden');
+            const b = (await res.json()) as { order: { url: string; tiles: number } };
+            const done = $('map-tiles-done'); done.textContent = t('map.tiles.ordered', { n: b.order.tiles }); done.classList.remove('hidden');
             const list = $('map-tiles-orders');
-            list.innerHTML = b.orders.map((o) => `<li><a class="underline" href="${esc(o.url)}">${esc(t('map.tiles.open', { l: o.tile }))}</a></li>`).join('');
+            list.innerHTML = `<li><a class="underline" href="${esc(b.order.url)}">${esc(t('map.tiles.order'))}</a></li>`;
             list.classList.remove('hidden');
-            if (b.orders[0]) stage.go({ href: b.orders[0].url, run: null, disabled: false, label: t('map.tiles.open', { l: b.orders[0].tile }) });
+            stage.go({ href: b.order.url, run: null, disabled: false, label: t('map.tiles.order') });
+            window.location.assign(b.order.url);
         } catch {
             stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.tiles.go', { n: file.map?.tiles?.length ?? 0 }) });
         } finally {

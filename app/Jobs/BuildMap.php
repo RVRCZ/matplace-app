@@ -93,6 +93,10 @@ class BuildMap implements ShouldQueue
             // the colours by height: what the farm ticks its spools by and the slicer project stops the printer for
             $params['color_changes'] = array_values((array) ($notes['color_changes'] ?? []));
             $params['multi_material'] = false;
+            // a composition of tiles: its tiles as the parts the one order prints (MapVillage::build)
+            foreach ((array) ($built['params'] ?? []) as $key => $value) {
+                $params[$key] = $value;
+            }
             $file->tool_params = $params;
             $file->size_bytes = filesize($dst);
             $file->sha256 = hash_file('sha256', $dst);

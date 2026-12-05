@@ -11,6 +11,13 @@ return [
     'map_label' => 'The statue from the front, divided into parts',
     'map_legend' => 'Front view. Filled parts are printed, yellow ones are printing now. The numbers are engraved on the parts.',
     'plan_link' => 'Assembly plan (PDF)',
+    // a map composed of tiles (/tools/map) is ordered the same way: one order, its tiles the parts
+    'map' => [
+        'title' => "Progress of the map's print",
+        'delivery_heavy' => 'The map is too heavy for a parcel. You can pick it up in person, or we will agree on a delivery on a pallet.',
+        'map_label' => 'The map from above, divided into tiles',
+        'map_legend' => 'Seen from above, north is up. Filled tiles are printed, yellow ones are printing now. The mark is sunk under every tile.',
+    ],
     'plan' => [
         'title' => 'Assembly plan of the statue',
         'intro' => 'The statue is put together from the bottom up, layer by layer. The number of every part is engraved on its joining face and disappears once glued. Put everything together dry first.',

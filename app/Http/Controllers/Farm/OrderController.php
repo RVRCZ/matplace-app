@@ -27,6 +27,7 @@ use App\Domain\Farm\Wallet;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
+use App\Domain\Tools\MapVillage;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
 use App\Engines\Mesh\PreviewMesh;
@@ -53,6 +54,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Lang;
@@ -61,7 +63,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -931,7 +932,8 @@ class OrderController extends Controller
 
         return [
             'deposit' => is_array($g['deposit'] ?? null) ? $g['deposit'] : null,
-            'giant_quote' => ['parts' => (int) ($g['parts'] ?? $order->plates), 'grams' => (float) ($g['grams'] ?? $order->est_grams), 'days' => (int) ($g['days'] ?? 0), 'approval' => true, 'parcel' => (bool) ($g['parcel'] ?? false)],
+            'giant_quote' => ['parts' => (int) ($g['parts'] ?? $order->plates), 'grams' => (float) ($g['grams'] ?? $order->est_grams), 'days' => (int) ($g['days'] ?? 0), 'approval' => true, 'parcel' => (bool) ($g['parcel'] ?? false),
+                'kind' => MapVillage::isCompositionFile($order->modelFile) ? 'map' : 'statue'],
         ];
     }
 
@@ -1068,6 +1070,9 @@ class OrderController extends Controller
         $parts = app(GiantPrints::class)->parts($order);
         $state = array_column($parts, 'state', 'part');
         $front = GiantMap::front($order->modelFile);
+        // a map composed of tiles is ordered the same way (docs/W.md section 12): its grid from above, the tiles by their marks
+        $map = MapVillage::isCompositionFile($order->modelFile);
+        $marks = $map ? array_column((array) ($order->modelFile->tool_params['report']['map'] ?? []), 'label', 'n') : [];
         $done = count(array_filter($parts, fn ($p) => $p['state'] === 'done'));
         $printing = count(array_filter($parts, fn ($p) => $p['state'] === 'printing'));
         $total = count($parts) ?: count((array) $order->part_plates);
@@ -1081,11 +1086,11 @@ class OrderController extends Controller
                 $finish !== null && $finish['blocked'] === null => __('giant_farm.finish', ['date' => now()->addMinutes($finish['finish_in'])->setTimezone((string) config('farm.operator_timezone', 'Europe/Prague'))->isoFormat('LL')]),
                 default => null,
             },
-            'front' => $front ? ['w' => $front['w'], 'h' => $front['h'], 'cells' => array_map(fn ($c) => ['x' => $c['x'], 'y' => $c['y'], 'w' => $c['w'], 'h' => $c['h'], 'n' => implode(', ', $c['n']),
+            'front' => $front ? ['w' => $front['w'], 'h' => $front['h'], 'cells' => array_map(fn ($c) => ['x' => $c['x'], 'y' => $c['y'], 'w' => $c['w'], 'h' => $c['h'], 'n' => implode(', ', array_map(fn ($n) => $marks[$n] ?? $n, $c['n'])),
                 'done' => count(array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'done')) / max(1, count($c['parts'])),
                 'printing' => array_filter($c['parts'], fn ($p) => ($state[$p] ?? null) === 'printing') !== []], $front['cells'])] : null,
             'plan_url' => $order->paid_at !== null && GiantMap::has($order) ? route('farm.orders.assembly', $order) : null,
-            'delivery' => Shipping::parcelTooHeavy($order) ? __('giant_farm.delivery_heavy') : null,
+            'delivery' => Shipping::parcelTooHeavy($order) ? __($map ? 'giant_farm.map.delivery_heavy' : 'giant_farm.delivery_heavy') : null,
         ];
     }
 

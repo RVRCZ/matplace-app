@@ -24,7 +24,7 @@ class MapPlace extends Command
         {--plate=180 : the plate in mm} {--ground=1.5 : the ground enlarged this many times} {--cell= : the grid cell in mm (default: by the plate)}
         {--name= : the name on the strip in front} {--no-trees : without trees} {--monuments : lay the monuments (library, and new ones within the caps)}
         {--library : lay only monuments already in the library (nothing is generated)} {--out= : folder for the files (default storage/app/tmp/map-place)}
-        {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)}
+        {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)} {--top= : the true height of the top in metres (for --keep: a spire the survey measures too low)}
         {--credits : fill in the credits of the photographs in the monuments library (Wikimedia Commons) and stop}
         {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}';
 
@@ -46,7 +46,7 @@ class MapPlace extends Command
 
                 return self::FAILURE;
             }
-            $this->line('kept: '.MapMonuments::keep($qid, $stl, ['name' => (string) $this->option('name'), 'kind' => (string) $this->option('kind'), 'source' => 'put in by hand']));
+            $this->line('kept: '.MapMonuments::keep($qid, $stl, ['name' => (string) $this->option('name'), 'kind' => (string) $this->option('kind'), 'source' => 'put in by hand'] + (is_numeric($this->option('top')) ? ['top_m' => (float) $this->option('top')] : [])));
 
             return self::SUCCESS;
         }
@@ -78,6 +78,8 @@ class MapPlace extends Command
         $t = microtime(true);
         $sources = $maps->measuredSources($clean, fn (string $s) => $this->line('  fetching: '.$s));
         $fetch = microtime(true) - $t;
+        // what the builder is given, kept beside the model: the same build can be run again by hand (map_measured.py build)
+        File::put($out.'/params.json', (string) json_encode(array_diff_key($sources, ['monument_report' => 1]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $t = microtime(true);
         $built = $maps->buildMeasured($sources, $out.'/model.stl');
         $build = microtime(true) - $t;

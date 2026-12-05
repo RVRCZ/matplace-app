@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Tools\MapBuilder;
-use App\Domain\Tools\MapCuzk;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapProviders;
 use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
 use App\Http\Controllers\Controller;
@@ -27,12 +27,12 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class MapApiController extends Controller
 {
     /** POST /api/tools/map/places {q} → {places: [{name, kind, country, display, lat, lon}]} the places a name may mean */
-    public function places(Request $request, MapData $data, MapCuzk $cuzk): JsonResponse
+    public function places(Request $request, MapData $data, MapProviders $providers): JsonResponse
     {
         $q = (string) $request->validate(['q' => ['required', 'string', 'min:2', 'max:120']])['q'];
         // a Czech address with a house number ("Akátová 435 Štěnovice") is looked up in the register of addresses first:
         // its point is the house itself, where the geocoder often knows the street only
-        $addresses = config('maps.measured.enabled', true) ? $cuzk->addresses($q) : [];
+        $addresses = config('maps.measured.enabled', true) ? $providers->addresses($q) : [];
         try {
             return response()->json(['places' => array_slice(array_merge($addresses, $data->places($q, app()->getLocale())), 0, 8)]);
         } catch (MapDataUnavailable $e) {
@@ -45,7 +45,7 @@ class MapApiController extends Controller
     }
 
     /** POST /api/tools/map/preview {params} → PNG of the area from above (600 × 600) + X-Map-Meta {buildings, roads_m, scale} */
-    public function preview(Request $request, MapBuilder $maps, MapCuzk $cuzk): BinaryFileResponse|JsonResponse
+    public function preview(Request $request, MapBuilder $maps, MapProviders $providers): BinaryFileResponse|JsonResponse
     {
         if (! $maps->available()) {
             return response()->json(['error' => 'tool_unavailable'], 503);
@@ -72,7 +72,7 @@ class MapApiController extends Controller
             // outside Czechia, or when the survey does not answer, the picture of the city OpenStreetMap would make
             if (MapBuilder::measured($clean)) {
                 try {
-                    $jpg = $cuzk->aerial((float) $clean['lat'], (float) $clean['lon'], (int) $clean['side']);
+                    $jpg = $providers->for((float) $clean['lat'], (float) $clean['lon'])->aerial((float) $clean['lat'], (float) $clean['lon'], (int) $clean['side']);
                     $mm = (int) $clean['size'] - (trim((string) $clean['name']) !== '' ? MapBuilder::STRIP : 0);
 
                     return response()->file($jpg, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'no-store',
@@ -143,8 +143,8 @@ class MapApiController extends Controller
     }
 
     /**
-     * POST /api/tools/map/{uuid}/tiles/quote {material?} → {quote: {count, total, currency, minutes, grams, tiles}} what the
-     * tiles of a composition cost together (each through the farm's usual price before the slice); quote null when the
+     * POST /api/tools/map/{uuid}/tiles/quote {material?} → {quote: {count, total, currency, minutes, grams, days, boxes, tiles}}
+     * what the composition costs as the one order it is (the farm's price before the slice); quote null when the
      * farm cannot name it.
      */
     public function tilesQuote(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
@@ -157,8 +157,9 @@ class MapApiController extends Controller
     }
 
     /**
-     * POST /api/tools/map/{uuid}/tiles/order {material?} → 201 {orders: [{tile, url}], quote}: one order a tile, as the
-     * series of the trophy tool (docs/AX.md). Nothing is paid here: every order waits for its colour and its payment.
+     * POST /api/tools/map/{uuid}/tiles/order {material?} → 201 {order: {url, number, tiles}, quote}: ONE order for the whole
+     * composition, its tiles the parts (as a giant statue's, docs/W.md section 12). Nothing is paid here: the order waits
+     * for its colour and its payment.
      */
     public function tilesOrder(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
     {
@@ -170,14 +171,14 @@ class MapApiController extends Controller
             return response()->json(['error' => 'closed', 'message' => __('farm.refuse.closed')], 403);
         }
         try {
-            $orders = $village->orders($modelFile, $request->user(), $request->user() ? null : $this->session($request), $material);
+            $order = $village->order($modelFile, $request->user(), $request->user() ? null : $this->session($request), $material);
         } catch (FarmRefusal $e) {
             return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
         }
-        Track::event('map_tiles', $modelFile, ['tiles' => count($orders)]);
+        Track::event('map_tiles', $modelFile, ['tiles' => count($tiles)]);
 
         return response()->json(['quote' => $village->quote($modelFile, $request->user(), $this->session($request), $material),
-            'orders' => array_map(fn ($o, $t) => ['tile' => $t['label'], 'url' => route('farm.orders.show', $o), 'note' => (string) $o->note], $orders, $tiles)], 201);
+            'order' => ['url' => route('farm.orders.show', $order), 'tiles' => count($tiles), 'note' => (string) $order->note]], 201);
     }
 
     private function session(Request $request): ?AnonymousSession

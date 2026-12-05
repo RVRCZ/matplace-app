@@ -2,6 +2,7 @@
 
 namespace App\Domain\Tools;
 
+use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\OrderService;
 use App\Engines\Exceptions\EngineException;
 use App\Engines\Repair\PythonTool;
@@ -22,8 +23,10 @@ use Illuminate\Support\Str;
  * rim away). Underneath every tile its place is sunk ("B3": column B from the west, row 3 from the north).
  *
  * The page's file is the picture of the whole composition (light builds of the tiles side by side); every tile is a
- * model file of its own, and the order is a series of orders, one a tile, as the series of the trophy tool
- * (docs/AX.md): OrderService::create with `series`, a note that names the composition and the tile.
+ * model file of its own (downloaded and looked at one by one). The composition is ordered as ONE order (docs/W.md
+ * section 12), the way a giant statue is (App\Domain\Farm\GiantPrints): the composition's file names its tiles as
+ * parts (`tool_params.parts` = tile_01…, their solids in `parts/`), the customer sees one order, one price and one
+ * delivery, and when it is paid every tile becomes a child order the farm slices and prints on its own.
  *
  * "The whole village" is its built-up part: the municipality's outline of the register takes in fields and woods
  * (Útušice: 4 × 8 km for a village of 800 m), so the tiles are those of the grid that hold buildings of the group of
@@ -51,7 +54,27 @@ final class MapVillage
 
     private const EARTH = 6378137.0;
 
-    public function __construct(private readonly MapCuzk $cuzk, private readonly MapBuilder $maps, private readonly MapMonuments $monuments, private readonly PythonTool $python, private readonly OrderService $orders) {}
+    public function __construct(private readonly MapProviders $providers, private readonly MapBuilder $maps, private readonly MapMonuments $monuments, private readonly PythonTool $python, private readonly OrderService $orders) {}
+
+    /** The file of a built composition: what is ordered as one order with its tiles as parts (OrderService::inPieces). */
+    public static function isCompositionFile(?ModelFile $f): bool
+    {
+        return $f !== null && $f->origin === 'tool' && $f->origin_ref === MapBuilder::KIND && ! empty($f->tool_params['notes']['tiles']) && ! empty($f->tool_params['parts']);
+    }
+
+    /** The name of a tile as a part of its composition's file: tile_01, tile_02… in the order of the tiles. */
+    public static function partName(int $i): string
+    {
+        return sprintf('tile_%02d', $i + 1);
+    }
+
+    /** The mark of a part of a composition ("B3"), as it is sunk under the tile. */
+    public static function labelOf(?ModelFile $f, string $part): string
+    {
+        $piece = collect((array) ($f?->tool_params['pieces'] ?? []))->firstWhere('name', $part);
+
+        return (string) ($piece['label'] ?? $part);
+    }
 
     /** Whether a design is a composition of tiles. */
     public static function isComposition(array $params): bool
@@ -97,19 +120,21 @@ final class MapVillage
         $tileM = in_array((int) $clean['side'], self::SIDES, true) ? (int) $clean['side'] : 250;
         $plate = (int) $clean['size'];
         $k = 1 / cos(deg2rad($lat));
-        $px = MapCuzk::PX * $k;                                   // one measured point in Web Mercator
+        $provider = $this->provider($lat, $lon);
+        $res = $provider->resolution();
+        $px = $res * $k;                                          // one measured point in Web Mercator
         $w = $tileM * $k;
         $cx = self::EARTH * deg2rad($lon);
         $cy = self::EARTH * log(tan(M_PI / 4 + deg2rad($lat) / 2));
         $name = '';
         $counts = [];
         if (($clean['area'] ?? '') === 'village') {
-            $obec = $this->cuzk->municipality($lat, $lon);
+            $obec = $provider->municipality($lat, $lon);
             if (! $obec) {
                 throw new MapDataUnavailable('no_village', 'no municipality at the point');
             }
             $name = (string) $obec['name'];
-            $points = self::group($this->cuzk->buildingPoints($obec), $cx, $cy, self::JOIN_M * $k);
+            $points = self::group($provider->buildingPoints($obec), $cx, $cy, self::JOIN_M * $k);
             if (count($points) < self::MIN_BUILDINGS) {
                 throw new MapDataUnavailable('no_village', 'no buildings round the point');
             }
@@ -178,10 +203,16 @@ final class MapVillage
         $rows = max(array_column($tiles, 'row')) + 1;
 
         return [
-            'area' => (string) $clean['area'], 'name' => $name, 'k' => $k, 'tile_m' => $tileM, 'n0' => (int) round($tileM / MapCuzk::PX), 'plate' => $plate, 'cols' => $cols, 'rows' => $rows,
+            'area' => (string) $clean['area'], 'name' => $name, 'k' => $k, 'tile_m' => $tileM, 'px_m' => $res, 'center' => [$lat, $lon], 'n0' => (int) round($tileM / $res), 'plate' => $plate, 'cols' => $cols, 'rows' => $rows,
             'origin' => [$ox + $c0 * $w, $top - $r0 * $w], 'tiles' => $tiles, 'scale' => MapBuilder::scaleOf($tileM, $plate), 'assembled' => ['x' => $cols * $plate, 'y' => $rows * $plate],
             'buildings' => array_sum(array_column($tiles, 'buildings')),
         ];
+    }
+
+    /** The provider of measurements that serves the composition's point (MapProviders). */
+    private function provider(float $lat, float $lon): MapProvider
+    {
+        return $this->providers->for($lat, $lon) ?? throw new MapDataUnavailable('no_village', 'no provider covers the point');
     }
 
     /** "B3": column B from the west, row 3 from the north. */
@@ -249,7 +280,7 @@ final class MapVillage
         $w = $plan['tile_m'] * $plan['k'];
         $box = [$plan['origin'][0], $plan['origin'][1] - $plan['rows'] * $w, $plan['origin'][0] + $plan['cols'] * $w, $plan['origin'][1]];
         $cell = (int) floor(900 / max($plan['cols'], $plan['rows']));
-        $jpg = $this->cuzk->aerialOfBox($box, $cell * $plan['cols'], $cell * $plan['rows']);
+        $jpg = $this->provider((float) $plan['center'][0], (float) $plan['center'][1])->aerialOfBox($box, $cell * $plan['cols'], $cell * $plan['rows']);
         $img = imagecreatefromjpeg($jpg);
         $out = dirname($jpg).'/'.pathinfo($jpg, PATHINFO_FILENAME).'_'.substr(sha1((string) json_encode(array_column($plan['tiles'], 'label'))), 0, 10).'_grid.jpg';
         $white = imagecolorallocate($img, 255, 255, 255);
@@ -299,6 +330,29 @@ final class MapVillage
                 'triangles' => (int) $one['built']['triangles'], 'bytes' => (int) $file->size_bytes, 'z' => (float) $one['built']['bbox']['z'], 'buildings' => (int) ($n_['tile']['buildings'] ?? $n_['buildings']), 'trees' => (int) ($n_['tile']['trees'] ?? $n_['trees']),
                 'closed' => (bool) ($n_['mesh']['closed'] ?? false), 'seconds' => (float) $n_['seconds']];
         }
+        // the tiles as the parts of the composition's own file: what the one order prints (the tile files keep their solids;
+        // the parts are links to them where the disk allows, copies elsewhere)
+        $partsDir = dirname($dst).'/parts';
+        File::ensureDirectoryExists($partsDir);
+        $parts = $pieces = $boxes = $grid = [];
+        foreach ($made as $i => $one) {
+            $part = self::partName($i);
+            $src = Storage::disk(ModelFile::DISK)->path('files/'.$tiles[$i]['uuid'].'/original.stl');
+            @unlink($partsDir.'/'.$part.'.stl');
+            if (! @link($src, $partsDir.'/'.$part.'.stl')) {
+                File::copy($src, $partsDir.'/'.$part.'.stl');
+            }
+            $b = $one['built']['bbox'];
+            $x = $one['tile']['col'] * $plan['plate'];
+            $y = ($plan['rows'] - 1 - $one['tile']['row']) * $plan['plate'];
+            $parts[] = $part;
+            $pieces[] = ['name' => $part, 'label' => $one['tile']['label'], 'volume_mm3' => (float) $one['built']['volume_mm3'], 'area_mm2' => (float) $one['built']['area_mm2'],
+                'triangles' => (int) $one['built']['triangles'], 'bbox' => [$x, $y, 0.0, $x + (float) $b['x'], $y + (float) $b['y'], (float) $b['z']]];
+            $boxes[$part] = [(float) $b['x'], (float) $b['y'], (float) $b['z']];
+            // the grid of the tiles as the order page draws it (GiantMap::front reads x and z: columns from the west, rows from the north down)
+            $grid[] = ['n' => $i + 1, 'part' => $part, 'label' => $one['tile']['label'], 'cell' => [$one['tile']['col'], 0, $plan['rows'] - 1 - $one['tile']['row']],
+                'lo' => [$x, 0.0, $y], 'hi' => [$x + $plan['plate'], 1.0, $y + $plan['plate']]];
+        }
         @rmdir(dirname($dst).'/tiles');
         $placed = [];
         foreach ($made as $one) {
@@ -312,6 +366,8 @@ final class MapVillage
 
         return [
             'bbox' => $whole['bbox'], 'volume_mm3' => 0.0, 'area_mm2' => 0.0, 'triangles' => (int) $whole['triangles'],
+            // kept in the file's tool_params (BuildMap): the file is ordered by these parts
+            'params' => ['parts' => $parts, 'pieces' => $pieces, 'parts_bbox' => $boxes, 'report' => ['map' => $grid]],
             'notes' => [
                 'type' => 'place', 'method' => 'measured', 'area' => $plan['area'], 'village' => $plan['name'], 'scale' => $plan['scale'], 'groups' => $whole['groups'],
                 'parts' => array_column($whole['groups'], 'part'), 'colors' => $first['colors'], 'exaggeration' => $first['exaggeration'],
@@ -337,7 +393,8 @@ final class MapVillage
     {
         $plan = $this->plan($clean);
         $grid = self::grid($plan['n0'], $plan['plate']);
-        $px = MapCuzk::PX * $plan['k'];
+        $px = (float) $plan['px_m'] * $plan['k'];
+        $provider = $this->provider((float) $plan['center'][0], (float) $plan['center'][1]);
         $h = $grid['halo_px'] * $px;
         $n = $plan['n0'] + 2 * $grid['halo_px'];
         $count = count($plan['tiles']);
@@ -346,7 +403,7 @@ final class MapVillage
         foreach ($plan['tiles'] as $i => $tile) {
             $stage('tile_data:'.($i + 1).'/'.$count);
             [$x0, $y0, $x1, $y1] = $tile['box'];
-            $sources[$i] = $this->cuzk->sourcesOfBox([$x0 - $h, $y0 - $h, $x1 + $h, $y1 + $h], $n);
+            $sources[$i] = $provider->sourcesOfBox([$x0 - $h, $y0 - $h, $x1 + $h, $y1 + $h], $n);
         }
         $monuments = ['models' => [], 'report' => []];
         if (! empty($clean['monuments'])) {
@@ -357,7 +414,7 @@ final class MapVillage
         }
         $dir = dirname($dst).'/tiles';
         File::ensureDirectoryExists($dir);
-        $zero = $this->run('zero', ['windows' => array_map(fn ($s) => ['dmr' => $s['dmr'], 'raster_px' => $s['raster_px']], $sources)], null, 120)['zero_m'];
+        $zero = $this->run('zero', ['height_range' => $sources[array_key_first($sources)]['height_range'] ?? null, 'windows' => array_map(fn ($s) => ['dmr' => $s['dmr'], 'raster_px' => $s['raster_px']], $sources)], null, 120)['zero_m'];
         $params = ['name' => '', 'size' => $plan['plate']] + $clean;
         $made = [];
         $light = [];
@@ -439,45 +496,40 @@ final class MapVillage
     }
 
     /**
-     * What the composition costs: every tile through the farm's usual price before the slice, and their sum.
+     * What the composition costs: ONE price for the one order it is (the farm's price before the slice over the sum of
+     * its tiles, each estimated as the map it is: PreSliceQuote::tileRows), with the tiles' own minutes and grams.
      *
-     * @return array{count: int, total: float, currency: string, minutes: int, grams: float, tiles: list<array{label: string, total: float, minutes: int, grams: float}>}|null null when the farm cannot name a price
+     * @return array{count: int, total: float, currency: string, minutes: int, grams: float, days: int, boxes: int, tiles: list<array{label: string, minutes: int, grams: float}>}|null null when the farm cannot name a price
      */
     public function quote(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): ?array
     {
-        $rows = [];
-        foreach (self::tilesOf($parent) as $t) {
-            $q = $this->orders->quoteForFile($t['file'], $user, $session, 1, $material);
-            if (! $q) {
-                return null;
-            }
-            $rows[] = ['label' => $t['label'], 'total' => (float) $q['total'], 'minutes' => (int) $q['minutes'], 'grams' => (float) $q['grams']];
-        }
-        if (! $rows) {
+        if (! self::isCompositionFile($parent)) {
             return null;
         }
+        $q = $this->orders->quoteForFile($parent, $user, $session, 1, $material);
+        if (! $q) {
+            return null;
+        }
+        $rows = array_map(fn (array $r) => ['label' => self::labelOf($parent, (string) $r['part']), 'minutes' => (int) $r['minutes'], 'grams' => (float) $r['grams']], (array) ($q['parts'] ?? []));
 
-        return ['count' => count($rows), 'total' => round(array_sum(array_column($rows, 'total')), 2), 'currency' => 'CZK', 'minutes' => (int) array_sum(array_column($rows, 'minutes')),
-            'grams' => round(array_sum(array_column($rows, 'grams')), 1), 'tiles' => $rows];
+        return ['count' => count($rows), 'total' => (float) $q['total'], 'currency' => (string) $q['currency'], 'minutes' => (int) $q['minutes'], 'grams' => (float) $q['grams'],
+            'days' => (int) ($q['giant']['days'] ?? 0), 'boxes' => (int) ($q['giant']['boxes'] ?? 1), 'tiles' => $rows];
     }
 
     /**
-     * One order a tile, made together (one request: the daily limit counts the composition once). The note names the
-     * composition, the tile and how many there are.
+     * The composition as ONE order: the customer sees one order, one price and one delivery; when it is paid, its tiles
+     * become child orders the farm slices and prints one by one (GiantPrints, as the parts of a giant statue). The
+     * note names the composition and its grid.
      *
-     * @return list<FarmOrder>
+     * @throws FarmRefusal
      */
-    public function orders(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): array
+    public function order(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): FarmOrder
     {
-        $tiles = self::tilesOf($parent);
         $notes = (array) ($parent->tool_params['notes'] ?? []);
-        $made = [];
-        foreach ($tiles as $t) {
-            $note = __('map.order.note', ['tile' => $t['label'], 'of' => count($tiles), 'name' => ($notes['village'] ?? '') ?: (string) ($parent->tool_params['place'] ?? ''), 'grid' => ($notes['cols'] ?? 1).' × '.($notes['rows'] ?? 1), 'token' => substr($parent->uuid, 0, 8)]);
-            $made[] = $this->orders->create($user, $t['file'], 'standard', 'standard', null, 1, 1.0, null, 'auto', null, null, null, null, null, $material, null, $session, ['note' => $note, 'series' => true]);
-        }
+        $note = __('map.order.note', ['n' => count((array) ($notes['tiles'] ?? [])), 'name' => ($notes['village'] ?? '') ?: (string) ($parent->tool_params['place'] ?? ''),
+            'grid' => ($notes['cols'] ?? 1).' × '.($notes['rows'] ?? 1), 'mm' => (int) ($notes['tile_mm'] ?? 180)]);
 
-        return $made;
+        return $this->orders->create($user, $parent, 'standard', MapBuilder::PRINT['strength'], 'mm', 1, 1.0, null, MapBuilder::PRINT['supports'], null, null, null, null, null, $material, null, $session, ['note' => $note]);
     }
 
     /** @return array<string, mixed> */

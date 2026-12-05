@@ -6,7 +6,10 @@ use App\Domain\Farm\ModelValidator;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapCuzk;
 use App\Domain\Tools\MapData;
+use App\Domain\Tools\MapDataUnavailable;
 use App\Domain\Tools\MapMonuments;
+use App\Domain\Tools\MapProvider;
+use App\Domain\Tools\MapProviders;
 use App\Engines\DTO\Dimensions;
 use App\Engines\Farm\PythonPrintPreparer;
 use App\Engines\Repair\PythonTool;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /**
@@ -79,14 +83,14 @@ class MapMeasuredTest extends TestCase
      * The services as the fixtures answer them. `$cuzk` false: the survey is down. `$landmarks`: the Overpass answer
      * to the question for landmarks (null = none in the window).
      */
-    private function fakeServices(bool $cuzk = true, ?array $landmarks = null, ?string $city = null, array $photos = ['Kostel.jpg' => 'CC BY-SA 4.0']): void
+    private function fakeServices(bool $cuzk = true, ?array $landmarks = null, ?string $city = null, array $photos = ['Kostel.jpg' => 'CC BY 4.0'], ?array $land = null, array $files = []): void
     {
         $down = Http::response('<html>503</html>', 503);
         $layer = fn (string $name) => $cuzk ? Http::response(self::fixture($name.'.json'), 200, ['Content-Type' => 'application/geo+json']) : $down;
         Http::fake([
-            'ags.cuzk.cz/arcgis2/rest/services/dmp/*' => $cuzk ? Http::response(self::fixture('dmp.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
-            'ags.cuzk.cz/arcgis2/rest/services/dmr5g/*' => $cuzk ? Http::response(self::fixture('dmr.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
-            'ags.cuzk.cz/arcgis1/*' => $cuzk ? Http::response(self::fixture('orto.jpg'), 200, ['Content-Type' => 'image/jpeg']) : $down,
+            'ags.cuzk.cz/arcgis2/rest/services/dmp/*' => $cuzk ? Http::response($files['dmp.tif'] ?? self::fixture('dmp.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
+            'ags.cuzk.cz/arcgis2/rest/services/dmr5g/*' => $cuzk ? Http::response($files['dmr.tif'] ?? self::fixture('dmr.tif'), 200, ['Content-Type' => 'image/tiff']) : $down,
+            'ags.cuzk.cz/arcgis1/*' => $cuzk ? Http::response($files['orto.jpg'] ?? self::fixture('orto.jpg'), 200, ['Content-Type' => 'image/jpeg']) : $down,
             'ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/1/*' => Http::response((string) json_encode(['features' => [
                 ['geometry' => ['type' => 'Point', 'coordinates' => [13.391476, 49.677782]], 'properties' => ['adresa' => 'č.ev. 42, 33209 Útušice', 'cislodomovni' => 42, 'psc' => 33209]],
             ]]), 200),
@@ -99,6 +103,9 @@ class MapMeasuredTest extends TestCase
             'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/83/*' => $layer('road_83'),
             'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/93/*' => $layer('streams'),
             'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/132/*' => $layer('water'),
+            // what the ground is used for (round 3): arable land as `$land` gives it, nothing else is drawn
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/138/*' => $cuzk ? Http::response((string) json_encode(['type' => 'FeatureCollection', 'features' => $land ?? []]), 200) : $down,
+            'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/*' => $cuzk ? Http::response('{"type":"FeatureCollection","features":[]}', 200) : $down,
             'nominatim.openstreetmap.org/*' => Http::response('[]', 200, ['Content-Type' => 'application/json']),
             // Overpass: the question for landmarks (it asks for "wikidata"), else the city of the old method
             'overpass-api.de/*' => fn ($request) => str_contains((string) $request['data'], '"wikidata"')
@@ -153,7 +160,7 @@ class MapMeasuredTest extends TestCase
         return [$file, $this->getJson('/api/files/'.$file->uuid)->assertOk()->json('file')];
     }
 
-    public function test_a_place_in_czechia_is_one_closed_solid_in_one_colour_with_a_design_in_five_colours(): void
+    public function test_a_place_in_czechia_is_one_closed_solid_in_one_colour_with_a_design_in_the_colours_of_the_place(): void
     {
         $this->needsPython();
         $this->fakeServices();
@@ -183,10 +190,22 @@ class MapMeasuredTest extends TestCase
         $this->assertSame([0, 1], [$mesh->openEdges, $mesh->shells]);
         $this->assertSame([], ModelValidator::judge($mesh, $bed, ['min_model_mm' => 5.0, 'bed_margin_mm' => 5.0])['errors']);
 
-        // the design in colours: the five parts as runs of the very file, one after the other, covering every triangle
+        // the design in colours: the parts the place has as runs of the very file, in the palette's order, one after
+        // the other, covering every triangle; the ground by what it is, the roofs by their colour in the photograph
         $groups = $notes['groups'];
-        $this->assertSame(['ground', 'roads', 'water', 'houses', 'trees'], array_column($groups, 'part'));
-        $this->assertSame(array_values(MapBuilder::DESIGN), array_column($groups, 'hex'));
+        $palette = array_keys(MapBuilder::DESIGN);
+        $shown = array_column($groups, 'part');
+        $this->assertSame(array_values(array_intersect($palette, $shown)), $shown);
+        $this->assertNotContains('houses', $shown);
+        foreach (['ground', 'roads', 'trees'] as $part) {
+            $this->assertContains($part, $shown);
+        }
+        $this->assertNotEmpty(array_intersect(['roof_red', 'roof_brown', 'roof_dark', 'roof_light'], $shown), 'the houses have roofs of some colour');
+        $this->assertSame(array_map(fn (string $p) => MapBuilder::DESIGN[$p], $shown), array_column($groups, 'hex'));
+        $this->assertEqualsWithDelta(1.0, array_sum($notes['ground_share']), 0.002);
+        $this->assertSame(['field', 'paved', 'ground'], array_keys($notes['ground_share']));
+        $this->assertSame($notes['buildings'], array_sum($notes['roof_colours']), 'every house has one roof colour');
+        $this->assertSame(['cuzk', 0.0], [$notes['provider'], (float) $notes['no_data']]);
         $at = 0;
         foreach ($groups as $g) {
             $this->assertSame($at, $g['from']);
@@ -203,19 +222,27 @@ class MapMeasuredTest extends TestCase
         // what the page gets: the runs, the address of the painted solid and of the colour project
         $this->assertSame('measured', $info['map']['method']);
         $this->assertSame($groups, $info['map']['groups']);
-        $this->assertSame(['ground', 'roads', 'water', 'houses', 'trees'], $info['map']['parts']);
+        $this->assertSame($shown, array_column($info['map']['groups'], 'part'));
         $design = $this->get($info['map']['design_url'])->assertOk();
         $this->assertSame(filesize($stl), (int) $design->headers->get('X-Mesh-Bytes'));
         $project = $this->get($info['map']['project_url'])->assertOk();
         $zip = new \ZipArchive;
         $this->assertTrue($zip->open($project->baseResponse->getFile()->getPathname()));
         $settings = (string) $zip->getFromName('Metadata/model_settings.config');
-        foreach (['ground', 'roads', 'water', 'houses', 'trees'] as $i => $part) {
-            $this->assertStringContainsString('<metadata key="name" value="'.$part.'"/><metadata key="extruder" value="'.($i + 1).'"/>', $settings);
-        }
-        $this->assertSame(array_map('strtoupper', array_values(MapBuilder::DESIGN)), json_decode((string) $zip->getFromName('Metadata/project_settings.config'), true)['filament_colour']);
+        // a body a colour class, each with its own filament in the palette's colour
+        preg_match_all('~<part id="\d+" subtype="normal_part"><metadata key="name" value="([a-z_]+)"/><metadata key="extruder" value="(\d+)"/>~', $settings, $m);
+        $bodies = $m[1];
+        $this->assertSame(range(1, count($bodies)), array_map('intval', $m[2]));
+        $this->assertSame([], array_values(array_diff($bodies, $palette)));
+        $this->assertSame(count($bodies), count(array_unique($bodies)));
+        $this->assertEqualsCanonicalizing($shown, $bodies, 'the bodies of the project are the colours of the picture');
+        $this->assertSame(array_map(fn (string $p) => strtoupper(MapBuilder::DESIGN[$p]), $bodies), array_map('strtoupper', json_decode((string) $zip->getFromName('Metadata/project_settings.config'), true)['filament_colour']));
         $this->assertStringContainsString('© ČÚZK', (string) $zip->getFromName('3D/3dmodel.model'));
         $zip->close();
+
+        // how it is printed and priced: sparse inside, no supports, and the estimate before the slice half as long again
+        $this->assertTrue(MapBuilder::isMeasured($file));
+        $this->assertSame(['strength' => 'low', 'supports' => 'off'], MapBuilder::PRINT);
 
         // monuments off: nobody was asked for landmarks, no model was made
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'overpass') || str_contains($request->url(), 'wikidata'));
@@ -228,6 +255,74 @@ class MapMeasuredTest extends TestCase
         [, $again] = $this->make(['monuments' => false, 'ground' => '2']);
         $this->assertSame('ready', $again['status']);
         $this->assertSame($before, count(Http::recorded()));
+    }
+
+    public function test_a_window_over_the_edge_of_the_survey_is_built_flat_there_and_says_so(): void
+    {
+        $this->needsPython();
+        // the east third of the window lies "abroad": the survey's server answers it as it does at Český Těšín (zeros and
+        // 1e32 instead of heights, a white photograph)
+        $dir = MapData::root().'/holed';
+        File::ensureDirectoryExists($dir);
+        $files = [];
+        foreach (['dmp.tif', 'dmr.tif'] as $name) {
+            File::put($dir.'/in_'.$name, self::fixture($name));
+            $code = 'import sys, numpy as np; from PIL import Image; a = np.array(Image.open(sys.argv[1])).astype(np.float32); w = a.shape[1]; '
+                .'a[:, 2 * w // 3:] = 0.0; a[::2, 2 * w // 3 + 4:] = 1e32; Image.fromarray(a).save(sys.argv[2])';
+            (new Process([(string) config('engines.python.bin'), '-c', $code, $dir.'/in_'.$name, $dir.'/'.$name]))->mustRun();
+            $files[$name] = (string) file_get_contents($dir.'/'.$name);
+        }
+        $im = imagecreatefromstring(self::fixture('orto.jpg'));
+        imagefilledrectangle($im, intdiv(2 * imagesx($im), 3), 0, imagesx($im), imagesy($im), imagecolorallocate($im, 255, 255, 255));
+        ob_start();
+        imagejpeg($im, null, 92);
+        $files['orto.jpg'] = (string) ob_get_clean();
+        $this->fakeServices(files: $files);
+
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame('measured', $notes['method']);
+        $this->assertContains('partly_outside', $notes['warnings']);
+        $this->assertEqualsWithDelta(0.35, $notes['no_data'], 0.06);
+        // no cliff at the edge and no spike of 1e32 metres: the solid is about as low as the whole window's (some 40 mm)
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertLessThan(60.0, (float) $info['bbox']['z']);
+        $this->assertGreaterThanOrEqual(5, $notes['buildings'], 'the measured part keeps its houses');
+        foreach (['cs', 'en', 'es'] as $locale) {
+            $this->assertNotSame('map.warn.partly_outside', __('map.warn.partly_outside', [], $locale));
+        }
+    }
+
+    public function test_the_survey_is_one_provider_behind_an_interface(): void
+    {
+        // today the Czech survey alone, asked for points it covers
+        $providers = app(MapProviders::class);
+        $this->assertSame([MapCuzk::class], array_map(fn ($p) => $p::class, $providers->all()));
+        $cuzk = $providers->for(49.7475, 13.3776);
+        $this->assertInstanceOf(MapProvider::class, $cuzk);
+        $this->assertSame(['cuzk', 0.5, MapCuzk::CREDIT], [$cuzk->key(), $cuzk->resolution(), $cuzk->attribution()]);
+        $this->assertNull($providers->for(48.2082, 16.3738));
+        $this->assertFalse(MapBuilder::measured(MapBuilder::clean(['lat' => 48.2082, 'lon' => 16.3738] + self::PLACE)));
+
+        // what the builder gets of it says whose it is and how fine, so the builder asks nothing of the survey itself
+        $this->fakeServices();
+        $sources = $cuzk->sources(self::PLACE['lat'], self::PLACE['lon'], 150);
+        foreach (['center', 'side_m', 'raster_px', 'px_m', 'provider', 'attribution', 'height_range', 'dmp', 'dmr', 'orto', 'layers'] as $key) {
+            $this->assertArrayHasKey($key, $sources);
+        }
+        $this->assertSame(['cuzk', 0.5, MapCuzk::CREDIT, MapCuzk::HEIGHTS], [$sources['provider'], $sources['px_m'], $sources['attribution'], $sources['height_range']]);
+        $this->assertSame(['field', 'grass', 'paved', 'built'], array_keys($sources['layers']['land']));
+
+        // another country is another class named in the config: the first provider that covers the point serves it
+        config(['maps.providers' => [MapMeasuredTestProvider::class, MapCuzk::class, \stdClass::class]]);
+        $this->assertSame([MapMeasuredTestProvider::class, MapCuzk::class], array_map(fn ($p) => $p::class, $providers->all()));
+        $this->assertSame('test', $providers->for(48.2082, 16.3738)->key());
+        $this->assertSame('cuzk', $providers->for(49.7475, 13.3776)->key());
+        $this->assertTrue(MapBuilder::measured(MapBuilder::clean(['lat' => 48.2082, 'lon' => 16.3738] + self::PLACE)));
+        $this->assertSame('Wien 1', $providers->addresses('Wien 1')[0]['name']);
+        config(['maps.providers' => []]);
+        $this->assertFalse(MapBuilder::measured(MapBuilder::clean(self::PLACE)));
     }
 
     public function test_outside_czechia_and_when_the_survey_is_down_the_old_method_builds_the_map(): void
@@ -289,7 +384,7 @@ class MapMeasuredTest extends TestCase
         $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
         $this->assertSame('kostel svaté Zkoušky', $meta['name']);
         // whose photograph the model was made after is kept with it and goes with the map (the page shows it)
-        $credit = ['author' => 'Jan Fotograf', 'licence' => 'CC BY-SA 4.0', 'licence_url' => 'https://creativecommons.org/licenses/', 'url' => 'https://commons.wikimedia.org/wiki/File:Kostel.jpg', 'derivatives' => true];
+        $credit = ['author' => 'Jan Fotograf', 'licence' => 'CC BY 4.0', 'licence_url' => 'https://creativecommons.org/licenses/', 'url' => 'https://commons.wikimedia.org/wiki/File:Kostel.jpg', 'derivatives' => true];
         $this->assertSame(['Kostel.jpg', $credit], [$meta['photo'], $meta['credit']]);
         $this->assertSame($credit, $laid['credit']);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'overpass-api.de') && str_contains((string) $request['data'], 'nwr["wikidata"]["amenity"="place_of_worship"]'));
@@ -318,7 +413,8 @@ class MapMeasuredTest extends TestCase
         $this->assertSame([], $file->tool_params['notes']['monuments']);
         $this->assertSame('licence', $file->tool_params['notes']['monuments_made'][0]['skipped']);
 
-        foreach (['CC BY 4.0' => true, 'CC BY-SA 3.0' => true, 'CC0' => true, 'Public domain' => true, 'CC BY-ND 2.0' => false, 'CC BY-NC-SA 4.0' => false, 'CC BY-NC-ND 4.0' => false, '' => false, 'All rights reserved' => false] as $licence => $free) {
+        // only what asks for the author's name at most: share-alike (and the like) is passed over too (round 3)
+        foreach (['CC BY 4.0' => true, 'CC BY 2.0' => true, 'CC0' => true, 'CC0 1.0' => true, 'Public domain' => true, 'PD-old' => true, 'CC BY-SA 3.0' => false, 'CC BY-SA 4.0' => false, 'CC-BY-SA-4.0' => false, 'GFDL' => false, 'FAL' => false, 'CC BY-ND 2.0' => false, 'CC BY-NC-SA 4.0' => false, 'CC BY-NC-ND 4.0' => false, '' => false, 'All rights reserved' => false] as $licence => $free) {
             $this->assertSame($free, MapMonuments::free((string) $licence), (string) $licence);
         }
     }
@@ -326,7 +422,8 @@ class MapMeasuredTest extends TestCase
     public function test_a_landmark_with_no_free_photograph_keeps_its_measured_roof(): void
     {
         $this->needsPython();
-        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-NC-ND 4.0']);
+        // share-alike is not free enough either: with only such photographs nothing is made
+        $this->fakeServices(landmarks: self::church(), photos: ['Kostel.jpg' => 'CC BY-NC-ND 4.0', 'Kostel 2.jpg' => 'CC BY-SA 4.0']);
         [$file, $info] = $this->make();
         $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
         $this->assertSame([0, []], [$this->made, $file->tool_params['notes']['monuments']]);
@@ -377,7 +474,7 @@ class MapMeasuredTest extends TestCase
         foreach (['cs' => '', 'en' => '/en', 'es' => '/es'] as $locale => $prefix) {
             $html = $this->get($prefix.'/tools/map')->assertOk()->getContent();
             app()->setLocale($locale);
-            foreach (['o.type.place', 'o.type.place.hint', 'c.plate', 'c.ground', 'flag.trees', 'flag.monuments', 't.name.place', 'one_colour', 'colors.hint.place', 'attribution.cuzk', 'part.ground', 'part.houses', 'part.trees'] as $key) {
+            foreach (['o.type.place', 'o.type.place.hint', 'c.plate', 'c.ground', 'flag.trees', 'flag.monuments', 't.name.place', 'one_colour', 'colors.hint.place', 'attribution.cuzk', 'part.ground', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_dark', 'part.monuments', 'part.trees'] as $key) {
                 $this->assertNotSame('map.'.$key, __('map.'.$key), $locale.' '.$key);
                 $this->assertStringContainsString(e(__('map.'.$key)), $html, $locale.' '.$key);
             }
@@ -399,7 +496,7 @@ class MapMeasuredTest extends TestCase
             $this->assertDoesNotMatchRegularExpression('/>\s*map\.[a-z_.]+\s*</', $html);
         }
         app()->setLocale('cs');
-        $this->assertSame('Tiskneme v jedné barvě; barvy v návrhu ukazují, co je co.', __('map.one_colour'));
+        $this->assertStringStartsWith('Tiskneme v jedné barvě', __('map.one_colour'));
 
         // the picture of a place's window: the survey's aerial photograph, with the scale
         $r = $this->post('/api/tools/map/preview', ['params' => self::PLACE])->assertOk();
@@ -423,5 +520,64 @@ class MapMeasuredTest extends TestCase
         $this->postJson('/api/tools/map/places', ['q' => '49.6777, 13.3911'])->assertOk();
         $this->postJson('/api/tools/map/places', ['q' => 'Plzeň'])->assertOk();
         $this->assertSame($before, count(Http::recorded(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1'))));
+    }
+}
+
+/** A provider of another country as the test imagines it: it covers Vienna, knows one address and has no measurements. */
+final class MapMeasuredTestProvider implements MapProvider
+{
+    public function key(): string
+    {
+        return 'test';
+    }
+
+    public static function covers(float $lat, float $lon): bool
+    {
+        return $lat < 48.5;
+    }
+
+    public function resolution(): float
+    {
+        return 1.0;
+    }
+
+    public function attribution(): string
+    {
+        return '© Test';
+    }
+
+    public function sources(float $lat, float $lon, int $sideM, ?callable $stage = null): array
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function sourcesOfBox(array $box, int $n, ?callable $stage = null): array
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function aerial(float $lat, float $lon, int $sideM, int $px = 600): string
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function aerialOfBox(array $box, int $w, int $h): string
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
+    public function addresses(string $q): array
+    {
+        return [['name' => $q, 'kind' => 'address', 'country' => 'AT', 'display' => $q, 'lat' => 48.2082, 'lon' => 16.3738]];
+    }
+
+    public function municipality(float $lat, float $lon): ?array
+    {
+        return null;
+    }
+
+    public function buildingPoints(array $obec): array
+    {
+        return [];
     }
 }

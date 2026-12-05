@@ -65,8 +65,12 @@ QUAD_TOL = 0.02          # mm: a square of cells replaces them when every height
 HIDDEN_TOL = 0.2         # mm: the same for ground that lies inside a house or a tree (never seen, never printed as a surface)
 TREE_TOL = 0.05          # mm: how far a tree's surface may move when the trees are thinned
 MONUMENT_TOL = 0.03
-PARTS = ("ground", "roads", "water", "houses", "trees")
-COLOURS = {"ground": "#8DB870", "roads": "#5F5F64", "water": "#3F7FD0", "houses": "#EDEAE0", "trees": "#2E6E37"}
+# what the design shows, each in one colour of a small fixed palette (docs/W.md section 12); "ground" is grass
+PARTS = ("ground", "field", "paved", "roads", "water", "roof_red", "roof_brown", "roof_dark", "roof_light", "monuments", "trees")
+COLOURS = {"ground": "#70A554", "field": "#CDB978", "paved": "#A8A8A2", "roads": "#5F5F64", "water": "#3F7FD0", "roof_red": "#B2543A", "roof_brown": "#765244",
+           "roof_dark": "#545860", "roof_light": "#C4C4C0", "monuments": "#D9CFB8", "trees": "#2E6E37"}
+ROOF0 = PARTS.index("roof_red")
+SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 ATTRIBUTION = "© ČÚZK (DMP 1G, DMR 5G, Ortofoto, RÚIAN, ZABAGED®), CC BY 4.0"
 
 
@@ -112,14 +116,26 @@ def mosaic(tiles, n, colour=False):
     return a
 
 
-def heights(tiles, n, what):
+def heights(tiles, n, what, span=None):
+    """
+    Heights of the window and where they are missing. A window over the state border (or over a hole in the survey) is
+    still built when at least 40 % of it is measured: the rest takes the height of the nearest measured point, so
+    there is no cliff, and nothing stands on it (the caller keeps houses and trees off `bad`).
+    """
+    from scipy import ndimage
     a = mosaic(tiles, n)
-    bad = ~np.isfinite(a) | (a < -1000) | (a > 9000)
-    if bad.mean() > 0.3:
+    lo, hi = (float(span[0]), float(span[1])) if span else (-1000.0, 9000.0)
+    bad = ~np.isfinite(a) | (a < lo) | (a > hi)
+    if bad.any() and not bad.all():
+        # the survey's server blends its "nothing here" into the last measured points (at Český Těšín the band holds zeros,
+        # 45 m and 1e32 m beside the true 271 m): three points next to a hole are not believed either
+        bad = ndimage.binary_dilation(bad, iterations=3)
+    if bad.mean() > 0.6:
         raise Invalid("no_measurements", "%s: %d %% of the window has no height" % (what, round(100 * bad.mean())))
     if bad.any():
-        a[bad] = np.median(a[~bad])
-    return a
+        idx = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True)
+        a = a[idx[0], idx[1]]
+    return a, bad
 
 
 def features(path):
@@ -194,6 +210,196 @@ def no_pinch(cells):
         r, c_ = np.nonzero(two)
         cells[r + 1, c_] = False
     return cells
+
+
+# ── colours by what is really there (docs/W.md section 12): a small fixed palette, the photograph and the land-use map ──
+
+def hsv(rgb):
+    """Hue (0..1), saturation, value of colours 0..1, any shape (..., 3)."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    v = rgb.max(-1)
+    d = v - rgb.min(-1)
+    dd = np.maximum(d, 1e-6)
+    h = np.where(v == r, ((g - b) / dd) % 6, np.where(v == g, (b - r) / dd + 2, (r - g) / dd + 4)) / 6.0
+    return np.where(d < 1e-6, 0.0, h), d / np.maximum(v, 1e-6), v
+
+
+def polygons_mask(paths, px, N):
+    """The polygons of some layers drawn into one picture of the window (holes cut out); None when there are no layers."""
+    from PIL import Image, ImageDraw
+    paths = [p_ for p_ in (paths or []) if p_ and os.path.exists(p_)]
+    if not paths:
+        return None
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    for path in paths:
+        for kind, rings in features(path):
+            if kind != "poly":
+                continue
+            for r, ring in enumerate(rings):
+                pts = [px(a_, b_) for a_, b_ in ring]
+                if len(pts) >= 3:
+                    d.polygon(pts, fill=255 if r == 0 else 0)
+    return np.array(im) > 0
+
+
+def drop_small(cls, k, least, into=255):
+    """Patches of class k smaller than `least` pixels are given to `into` (255 = undecided)."""
+    from scipy import ndimage
+    lab_, n_ = ndimage.label(cls == k)
+    if n_:
+        size = np.bincount(lab_.ravel())
+        small = size < least
+        small[0] = False
+        cls[small[lab_]] = into
+    return cls
+
+
+def ground_classes(rgb, land, M, skip, tall=None):
+    """
+    What the bare ground is, pixel by pixel: 0 grass, 1 field, 2 paved. `rgb` is the aerial photograph (N × N × 3,
+    0..255), `land` the land-use map as masks {field, grass, paved, built} (any may be None), `skip` what is not
+    ground at all (houses with a margin, roads, water): it neither votes nor lends its colour to its neighbours.
+
+    The photograph says: green by its colour (an index like the one made with infra-red, here from red, green and blue:
+    2g − r − b over the sum) is grass whatever its brightness; grey (hardly any colour, and not green) is paved; the
+    colour of dry soil or sand is a field. A shadow is none of them: it is left undecided and takes the class of the
+    nearest ground that is lit, so the shadow of a house is not paving and the shadow of a wood is not a road.
+    The land-use map is believed first where it speaks: arable land is a field (green in June, brown in March: the
+    same field), a garden, a meadow, kept greenery and a wood are grass unless a large paved patch shows in them,
+    a car park is paved, and only ground the map says nothing about is left to the photograph alone. Small patches
+    go to what surrounds them: paving under 40 m² (150 m² inside a garden), a field under 300 m².
+    """
+    from scipy import ndimage
+    G, F, P, U = 0, 1, 2, 255
+    w = (~skip).astype(np.float32)
+    sig = max(1.0, 1.5 / M)
+    den = np.maximum(ndimage.gaussian_filter(w, sig), 1e-3)
+    sm = np.stack([ndimage.gaussian_filter(rgb[:, :, k_].astype(np.float32) * w, sig) / den for k_ in range(3)], axis=2) / 255.0
+    r, g, b = sm[..., 0], sm[..., 1], sm[..., 2]
+    tot = r + g + b + 1e-6
+    v = sm.max(2)
+    s = (v - sm.min(2)) / np.maximum(v, 1e-6)
+    exg = (2 * g - r - b) / tot
+    wide = ndimage.gaussian_filter(v, 12.0 / M)
+    shadow = (v < 0.2) | (v < 0.55 * wide)
+    veg = (v > 0.07) & ((exg > 0.035) | ((g >= r) & (g > b) & (s > 0.10)))
+    grey = ~veg & ~shadow & (s < 0.17) & (exg < 0.03) & (v > 0.3)
+    soil = ~veg & ~shadow & ~grey & (r > g) & (g >= b) & (s >= 0.17)
+    cls = np.full(rgb.shape[:2], U, np.uint8)
+    cls[veg] = G
+    cls[grey] = P
+    cls[soil] = F
+    none = np.zeros(cls.shape, bool)
+    pf, pg, pp, pb = (land.get(k_) if land.get(k_) is not None else none for k_ in ("field", "grass", "paved", "built"))
+    spoken = pf | pg | pp | pb
+    cls[pg & (cls == F)] = G                                 # dry grass in a meadow or a garden is still grass
+    cls[pb & (cls == F)] = P                                 # sand and gravel inside a settlement: a yard
+    cls[pp & (cls != G)] = P                                 # a car park, but for the green in it
+    # paving must be a patch of some size, a larger one where the map says garden or meadow
+    lab_, n_ = ndimage.label(cls == P)
+    if n_:
+        size = np.bincount(lab_.ravel(), minlength=n_ + 1).astype(np.float64)
+        in_green = np.bincount(lab_.ravel(), weights=pg.ravel().astype(np.float64), minlength=n_ + 1)
+        least = np.where(in_green > 0.5 * size, 150.0, 40.0) / (M * M)
+        small = size < least
+        small[0] = False
+        cls[small[lab_] & ~pp] = U
+    # arable land is a field whatever grows on it. The map's layer also holds "other ground not named": a piece of it
+    # counts as arable when it is large and nothing stands on it (no trees, no sheds: `tall`)
+    lab_, n_ = ndimage.label(pf)
+    for i in range(1, n_ + 1):
+        piece = lab_ == i
+        open_ = piece & ~skip
+        if open_.sum() * M * M >= 3000 and (tall is None or float(tall[open_].mean()) < 0.05):
+            cls[piece & (cls != P)] = F
+    cls = drop_small(cls, F, int(300 / (M * M)))             # a field outside arable land: only a large one
+    cls[skip] = U
+    if (cls != U).any():
+        idx = ndimage.distance_transform_edt(cls == U, return_distances=False, return_indices=True)
+        cls = cls[idx[0], idx[1]]
+    else:
+        cls[:] = G
+    # no speckle: the commonest class around wins, then what is still too small to print as a patch goes to its surroundings
+    size = int(3.0 / M) | 1
+    votes = np.stack([ndimage.uniform_filter((cls == k_).astype(np.float32), size) for k_ in (G, F, P)], axis=0)
+    cls = votes.argmax(0).astype(np.uint8)
+    for k_, least in ((P, 25), (F, 150), (G, 25)):
+        cls = drop_small(cls, k_, int(least / (M * M)))
+    if (cls == U).any() and (cls != U).any():
+        idx = ndimage.distance_transform_edt(cls == U, return_distances=False, return_indices=True)
+        cls = cls[idx[0], idx[1]]
+    cls[cls == U] = G
+    return cls
+
+
+def roof_class(pix):
+    """
+    One of four roof colours for the pixels of one roof (n × 3, 0..255): 0 red tile, 1 brown, 2 dark, 3 light.
+    The pixels vote one by one by their hue and saturation, not by their brightness: a sunlit red roof is pale and a
+    shaded one dark, both are red. Pixels in shadow do not vote (unless hardly anything else is left), nor do the few
+    brightest ones (skylights, sheet metal, glare).
+    """
+    c = pix.astype(np.float32) / 255.0
+    h, s, v = hsv(c)
+    top = float(np.percentile(v, 90))
+    lit = (v > 0.16) & (v > 0.4 * top)
+    if lit.sum() < max(4, 0.25 * len(v)):
+        lit = v > 0.08                                       # a roof all in shadow: the whole of it
+    if lit.sum() < 3:
+        return 2
+    h, s, v, c = h[lit], s[lit], v[lit], c[lit]
+    warm = ((h < 0.105) | (h > 0.93)) & (c[:, 0] - c[:, 2] > 0.07)       # red to orange-brown
+    red = warm & (s > 0.24)
+    if red.mean() > 0.3 or (warm.mean() > 0.5 and float(np.median(s[warm])) > 0.2):
+        m_ = red if red.sum() >= 3 else warm
+        vv, ss = float(np.median(v[m_])), float(np.median(s[m_]))
+        return 0 if (vv > 0.42 and ss > 0.3) or ss > 0.42 else 1
+    if warm.mean() > 0.45 and float(np.median(v)) < 0.55:
+        return 1
+    return 3 if float(np.median(v)) > 0.56 else 2
+
+
+def roof_classes(rgb, lab, M):
+    """The roof colour of every outline of `lab` (1..n): an array of classes by label (index 0 unused)."""
+    from scipy import ndimage
+    n_ = int(lab.max())
+    out = np.full(n_ + 1, 3, np.int8)
+    inner = ndimage.binary_erosion(lab > 0, iterations=max(1, int(round(0.75 / M))))      # the photograph leans a little: keep off the edges
+    for i, sl in enumerate(ndimage.find_objects(lab)):
+        if sl is None:
+            continue
+        b = lab[sl] == i + 1
+        bi = b & inner[sl]
+        pick = bi if bi.sum() >= max(6, 0.3 * b.sum()) else b
+        if pick.sum() >= 1:
+            out[i + 1] = roof_class(rgb[sl][pick])
+    return out
+
+
+def class_no_pinch(k, inside):
+    """
+    Roof classes on cells (`inside` = the cells of houses): no two cells of one class may touch by a corner only while
+    the other two cells of that corner are of other classes (each class is a closed body of its own in the colour file).
+    The cell between them takes their class.
+    """
+    k = k.copy()
+    for _ in range(12):
+        a, b, c, d = k[:-1, :-1], k[:-1, 1:], k[1:, :-1], k[1:, 1:]
+        ia, ib, ic, id_ = inside[:-1, :-1], inside[:-1, 1:], inside[1:, :-1], inside[1:, 1:]
+        one = ia & id_ & (a == d) & ~(ib & (b == a)) & ~(ic & (c == a))
+        two = ib & ic & (b == c) & ~(ia & (a == b)) & ~(id_ & (d == b))
+        if not one.any() and not two.any():
+            break
+        r, c_ = np.nonzero(one & ib)
+        k[r, c_ + 1] = k[r, c_]
+        r, c_ = np.nonzero(one & ~ib & ic)
+        k[r + 1, c_] = k[r, c_]
+        r, c_ = np.nonzero(two & ia)
+        k[r, c_] = k[r, c_ + 1]
+        r, c_ = np.nonzero(two & ~ia & id_)
+        k[r + 1, c_ + 1] = k[r, c_ + 1]
+    return k
 
 
 # ── light surfaces: squares of cells where the surface allows, met corner to corner ───────────────────────────
@@ -298,12 +504,14 @@ def build(params, dst):
     # two neighbours are the same surface along their common edge
     tile = params.get("tile") or None
     strip = STRIP if (name and font and os.path.exists(font) and not tile) else 0.0
-    n = int(params.get("raster_px") or round(WIN / PX))
+    PXM = float(params.get("px_m") or PX)                # metres a measured point: the provider says (0.5 m in Czechia)
+    credit = str(params.get("attribution") or ATTRIBUTION)
+    n = int(params.get("raster_px") or round(WIN / PXM))
     halo = int(tile["halo_px"]) if tile else 0
     SIDE = (PLATE - strip) * n / (n - 2 * halo)          # the map itself, a square (a tile: with its rim)
     scale = SIDE / WIN                                   # mm a metre
-    S = 2 if PX * scale > 0.25 else 1                    # the pictures are worked on twice as fine where the plate shows it
-    M = PX / S
+    S = 2 if PXM * scale > 0.25 else 1                   # the pictures are worked on twice as fine where the plate shows it
+    M = PXM / S
     N = n * S
     NN = N if tile else N - 1                            # a tile counts its points by their edges, so tiles agree
     q = 0.25 / M                                         # the method's pixel sizes were found at 0.25 m a pixel
@@ -328,13 +536,34 @@ def build(params, dst):
 
     stage(dst, "reading")
     t = time.time()
-    dmp, dmr = heights(params["dmp"], n, "dmp"), heights(params["dmr"], n, "dmr5g")
+    span = params.get("height_range")                    # the heights the country can have at all: the provider says
+    (dmp, bad_s), (dmr, bad_g) = heights(params["dmp"], n, "dmp", span), heights(params["dmr"], n, "dmr5g", span)
+    if bad_g.any():                                      # a surface without ground under it says nothing: the nearest measured ground
+        dmr = dmr[tuple(ndimage.distance_transform_edt(bad_g, return_distances=False, return_indices=True))]
+    dmp[bad_s | bad_g] = dmr[bad_s | bad_g]              # no surface measured: the bare ground, nothing on it
+    nodata = float((bad_s | bad_g).mean())
     zk = {"grid_mode": True, "mode": "nearest"} if tile else {}     # a tile: finer points that do not depend on the window
     surf = ndimage.zoom(dmp, S, order=1, **zk) if S > 1 else dmp
     ground = ndimage.gaussian_filter(ndimage.zoom(dmr, S, order=3, **zk) if S > 1 else dmr, 6 * q)
     opx = int(params["orto"]["px"])
     orto = mosaic(params["orto"]["tiles"], opx, colour=True)
+    ortN = np.asarray(Image.fromarray(orto).resize((N, N), Image.BILINEAR), dtype=np.float32)
     above = surf - ground
+    # beyond the edge of the survey (the state border): where no height was measured, and where the photograph is blank
+    # (a large white piece reaching the window's rim; heights sometimes go on a little further than the photograph and the
+    # outlines do, and houses without outlines would come out as clumps of trees). Nothing stands there, the ground is grass.
+    outside = ndimage.zoom((bad_s | bad_g).astype(np.uint8), S, order=0, **zk).astype(bool) if S > 1 else (bad_s | bad_g)
+    blank, nblank = ndimage.label(ortN.min(2) >= 250)
+    if nblank:
+        size = np.bincount(blank.ravel())
+        rim = np.zeros(nblank + 1, bool)
+        for edge in (blank[0], blank[-1], blank[:, 0], blank[:, -1]):
+            rim[edge] = True
+        keep = rim & (size * M * M >= 2000)
+        keep[0] = False
+        outside = outside | ndimage.binary_dilation(keep[blank], iterations=qp(8))
+    nodata = float(outside.mean())
+    above[outside] = 0
     layers = params.get("layers") or {}
     t = lap("read", t)
 
@@ -458,6 +687,12 @@ def build(params, dst):
             count["hipped"] += 1
     t = lap("roofs", t)
 
+    # the colour of every roof (one of four) by what the photograph shows, and where any building stands at all
+    roof_k = roof_classes(ortN, lab, M)
+    foot = lab > 0
+    mono_foot = np.zeros((N, N), bool)
+    mono_roof = {}                                         # a laid monument's id → the part its roof is painted as
+
     # ---- monuments: a model of its own laid on the real footprint; its house is not built
     stage(dst, "monuments")
     g0 = float(ground.min())
@@ -479,9 +714,19 @@ def build(params, dst):
             continue
         monuments.append(solid)
         if said.get("label"):
-            mk = lab == said.pop("label")
+            label = said.pop("label")
+            mk = lab == label
             roof[mk] = np.nan
             lab[mk] = 0
+            mono_foot |= mk
+            mono_roof[solid.original_id()] = ROOF0 + int(roof_k[label])      # walls of stone, the roof as the photograph shows it
+            said["roof"] = PARTS[ROOF0 + int(roof_k[label])]
+        else:
+            # a column or a statue on its point: all of stone; its square is nobody else's ground
+            pc_, pr_ = px(float(mo["lat"]), float(mo["lon"]))
+            rad = int(round((float(mo.get("size_m") or 8.0) / 2 + 1.0) / M))
+            yy_, xx_ = np.ogrid[:N, :N]
+            mono_foot |= (yy_ - pr_) ** 2 + (xx_ - pc_) ** 2 <= rad * rad
     B = np.isfinite(roof)
     own_houses = 0
     if tile:
@@ -535,6 +780,11 @@ def build(params, dst):
     info["water_areas"], info["streams"] = wc, c
     roads &= ~B
     water &= ~B & ~roads
+    # the ground's colour: grass, field or paved, from the land-use map and the photograph (ground_classes)
+    land = {k_: polygons_mask(v_, px, N) for k_, v_ in (layers.get("land") or {}).items()}
+    built = foot | mono_foot
+    ground_k = ground_classes(ortN, land, M, ndimage.binary_dilation(built, iterations=qp(4)) | roads | water | outside, above > 2.0)
+    ground_k[outside] = 0
     t = lap("roads", t)
 
     # ---- trees: every measured crown as its own little tree
@@ -543,7 +793,9 @@ def build(params, dst):
     ntrees = 0
     own_trees = 0
     if p.get("trees", True):
-        can = np.where(ndimage.binary_dilation(B, iterations=qp(5)) | roads | water, 0, above)
+        # no tree on a house or a monument: every outline of the cadastre counts, built or not, and every monument's footprint
+        # (a cathedral taken out of the houses used to come back as a clump of tall trees)
+        can = np.where(ndimage.binary_dilation(B | built, iterations=qp(5)) | roads | water, 0, above)
         can = np.where(can > 3.0, can, 0)
         can = ndimage.gaussian_filter(can, 3 * q)
         peak = (can == ndimage.maximum_filter(can, size=max(3, int(4.0 / M)))) & (can > 3.0)
@@ -577,7 +829,7 @@ def build(params, dst):
             st = h * np.clip(1 - dd0 / rad, 0, 1) ** 0.75
             r0, r1, c0, c1 = max(r_ - K, 0), min(r_ + K + 1, N), max(c_ - K, 0), min(c_ + K + 1, N)
             trees[r0:r1, c0:c1] = np.maximum(trees[r0:r1, c0:c1], st[r0 - r_ + K:r1 - r_ + K, c0 - c_ + K:c1 - c_ + K])
-        trees[B | roads | water] = 0
+        trees[B | built | roads | water] = 0
         ntrees = int(len(tr))
         if tile:
             # the tile's own trees (the rim's belong to the neighbours)
@@ -611,8 +863,19 @@ def build(params, dst):
     cW = no_pinch(cW & ~cB & ~cR)
     # trees keep one cell away from houses, roads and water: a tree's wall never stands in a house's wall or on a bank
     # (two walls in one place leave edges with four faces once the file's corners are welded: the farm reads it as open)
-    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cR | cW, np.ones((3, 3), bool))
+    cM = mono_foot[np.ix_(ci, ci)]
+    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cR | cW | cM, np.ones((3, 3), bool))
     cT = no_pinch(ndimage.binary_opening(cT, two))
+    # the ground's classes on cells: a field and paving are patches at least two cells wide, the rest is grass
+    gC = ground_k[np.ix_(ci, ci)]
+    free = ~(cB | cR | cW | cT)
+    cF = no_pinch(ndimage.binary_opening((gC == 1) & free, two))
+    cP = no_pinch(ndimage.binary_opening((gC == 2) & free & ~cF, two))
+    # the roofs' classes on cells, and the corners where two colours meet (no square of a roof may run across them)
+    kC = class_no_pinch(np.where(cB, roof_k[lab[np.ix_(ci, ci)]], -1).astype(np.int8), cB)
+    kp = np.pad(kC, 1, constant_values=-1)
+    q4 = np.stack((kp[:-1, :-1], kp[:-1, 1:], kp[1:, :-1], kp[1:, 1:]))
+    k_edge = (q4.max(0) >= 0) & (np.where(q4 < 0, 99, q4).min(0) != q4.max(0))
 
     # straight edges: a corner of the grid on the edge of a house, a road or water moves onto the true outline (read
     # between the picture's points), so the edge is a line and not stairs of cells
@@ -656,30 +919,48 @@ def build(params, dst):
     saved = {}
     LMAX = 4 if p.get("squares", True) else 0             # squares off: the grid cell by cell (for measuring what the squares cost)
 
-    def body(cells, ztop, zbot, tol=QUAD_TOL, what=None):
-        """A closed body over the cells: top and bottom on the corner heights, walls where the cells end. (V, F) or None."""
+    def body(cells, ztop, zbot, tol=QUAD_TOL, what=None, fixed=None, classes=None):
+        """
+        A closed body over the cells: top and bottom on the corner heights, walls where the cells end. (V, F) or None.
+        With `classes` (a class a cell): (V, F, runs), the triangles sorted by the class of the cell they belong to and
+        `runs` = [(class, first, one past the last)], so each class keeps a colour of its own through the union.
+        """
         if not cells.any():
             return None
-        F, sv = sheet(cells, (ztop, zbot), tol, moved, lmax=LMAX)
+        F, sv = sheet(cells, (ztop, zbot), tol, moved if fixed is None else fixed, lmax=LMAX)
         if what:
             saved[what] = int(sv) * 2
         off = W_ * W_
         r, c = np.nonzero(cells)
         v00, v01, v10, v11 = r * W_ + c, r * W_ + c + 1, (r + 1) * W_ + c, (r + 1) * W_ + c + 1
         Fs = [F, F[:, ::-1] + off]
+        ks = []
+        if classes is not None:
+            # a triangle of the top belongs to the cell its middle lies in (a square never runs across two classes)
+            kt = classes[np.minimum((F // W_).sum(1) // 3, m - 1), np.minimum((F % W_).sum(1) // 3, m - 1)]
+            ks = [kt, kt]
         pad = np.pad(cells, 1)
         for d_r, d_c, a, b in ((-1, 0, v00, v01), (1, 0, v11, v10), (0, -1, v10, v00), (0, 1, v01, v11)):
             e = ~pad[r + 1 + d_r, c + 1 + d_c]
             a_, b_ = a[e], b[e]
             Fs += [np.column_stack((a_, b_, off + a_)), np.column_stack((b_, off + b_, off + a_))]
+            if classes is not None:
+                ks += [classes[r[e], c[e]]] * 2
         V = np.vstack((np.column_stack((GX, GY, ztop.ravel())), np.column_stack((GX, GY, zbot.ravel()))))
-        return compact(V, np.vstack(Fs))
+        if classes is None:
+            return compact(V, np.vstack(Fs))
+        Fa, ka = np.vstack(Fs), np.concatenate(ks)
+        order_ = np.argsort(ka, kind="stable")
+        Fa, ka = Fa[order_], ka[order_]
+        cut = np.flatnonzero(np.r_[True, ka[1:] != ka[:-1], True])
+        Vc, Fc = compact(V, Fa)
+        return Vc, Fc, [(int(ka[a_]), int(a_), int(b_)) for a_, b_ in zip(cut[:-1], cut[1:])]
 
     # the ground: one surface over the whole plate (beds cut in), drawn class by class so each run of triangles is one colour
     hidden = ndimage.binary_erosion(cB | cT, np.ones((3, 3), bool))       # ground no one sees: inside a house or under a tree
     runs, at = [], 0
     Ft = []
-    for what, cells, tol in (("ground", ~(sunk | hidden), QUAD_TOL), ("hidden", hidden, HIDDEN_TOL), ("roads", cR, QUAD_TOL), ("water", cW, QUAD_TOL)):
+    for what, cells, tol in (("ground", ~(sunk | hidden | cF | cP), QUAD_TOL), ("field", cF, QUAD_TOL), ("paved", cP, QUAD_TOL), ("hidden", hidden, HIDDEN_TOL), ("roads", cR, QUAD_TOL), ("water", cW, QUAD_TOL)):
         F, sv = sheet(cells, (Zs,), tol, moved, lmax=LMAX)
         saved[what] = int(sv)
         Ft.append(F)
@@ -696,9 +977,10 @@ def build(params, dst):
     runs.append(("rim", at, at + len(rim)))
     Vt, Ftall = compact(Vt, np.vstack(Ft))
 
-    first = MF.Manifold.reserve_ids(8)
-    ID = {"ground": first, "hidden": first, "rim": first, "roads": first + 1, "water": first + 2, "houses": first + 3, "trees": first + 4}
-    CLASS = {first: 0, first + 1: 1, first + 2: 2, first + 3: 3, first + 4: 4}
+    first = MF.Manifold.reserve_ids(len(PARTS) + 1)
+    ID = {what: first + i for i, what in enumerate(PARTS)}
+    ID["hidden"] = ID["rim"] = ID["ground"]
+    CLASS = {first + i: i for i in range(len(PARTS))}
 
     def manifold(V, F, ids=None, what=""):
         """A body of the solid. `ids`: [(original id, first triangle, one past the last)] in the order of F."""
@@ -713,10 +995,11 @@ def build(params, dst):
     terrain = manifold(Vt, Ftall, [(ID[w], a, b) for w, a, b in runs], "ground")
     bodies = [terrain]
     part = {"ground": (Vt, Ftall)}
-    hb = body(cB, Ztop_house, Zg - 0.3, what="houses")
+    # the houses: one body, every roof (and its walls) a run of triangles in its roof's colour
+    hb = body(cB, Ztop_house, Zg - 0.3, what="houses", fixed=moved | k_edge, classes=kC)
     houses = None
     if hb is not None:
-        houses = manifold(hb[0], hb[1], [(ID["houses"], 0, len(hb[1]))], "houses")
+        houses = manifold(hb[0], hb[1], [(first + ROOF0 + k_, a_, b_) for k_, a_, b_ in hb[2]], "houses")
         bodies.append(houses)
     bodies += monuments
     tb = body(cT, Ztop_tree, Zg - 0.3, tol=QUAD_TOL)
@@ -777,8 +1060,19 @@ def build(params, dst):
     ri, ro = np.asarray(mesh.run_index, np.int64) // 3, np.asarray(mesh.run_original_id, np.int64)
     monument_ids = {mf_.original_id() for mf_ in monuments}
     cls = np.zeros(len(F), np.int8)
+    STONE = PARTS.index("monuments")
     for a, b, oid in zip(ri[:-1], ri[1:], ro):
-        cls[a:b] = CLASS.get(int(oid), 3 if int(oid) in monument_ids else 0)
+        oid = int(oid)
+        if oid in monument_ids:
+            # a monument: what faces up is its roof (the colour the photograph shows), the rest is stone
+            cls[a:b] = STONE
+            if oid in mono_roof:
+                tri_ = V[F[a:b]]
+                nrm = np.cross(tri_[:, 1] - tri_[:, 0], tri_[:, 2] - tri_[:, 0])
+                up = nrm[:, 2] > 0.42 * np.maximum(np.linalg.norm(nrm, axis=1), 1e-12)
+                cls[a:b][up] = mono_roof[oid]
+        else:
+            cls[a:b] = CLASS.get(oid, 0)
     # the file keeps single precision: corners that fall together there are joined here, and the slivers between
     # them go (a reader that welds the file would otherwise find edges with four faces)
     V32 = V.astype(np.float32)
@@ -821,19 +1115,55 @@ def build(params, dst):
                 return None
         return body_.translate([-x0, -y0, -z0])
 
-    named = [("ground", placed_part(terrain))]
+    # the ground is the whole plate in the colour of grass; a field and paving lie in it as thin bodies of their own (a
+    # later part takes the place where two overlap, as roads and water always did), every roof colour is a body
+    cG = no_pinch(free & ~cF & ~cP)
+    over = {"ground": cG, "field": cF, "paved": cP}
+    plate = max(over, key=lambda w_: int(over[w_].sum()))  # the commonest ground is the plate itself: the least is drawn twice
+    named = [(plate, placed_part(terrain))]
+    for what in ("ground", "field", "paved"):
+        bd = body(over[what], Zs, Zs - 0.6, tol=0.05) if what != plate else None
+        if bd is not None:
+            named.append((what, placed_part(bd)))
     for what, cells, ztop, zbot in (("roads", cR, Zg, Zg - DEPTH - 0.2), ("water", cW, Zg - 0.15, Zg - DEPTH - 0.2)):
         bd = body(cells, ztop, zbot)
         if bd is not None:
             named.append((what, placed_part(bd)))
-    if houses is not None or monuments:
-        hs = [h_ for h_ in [houses] + monuments if h_ is not None]
-        named.append(("houses", placed_part(hs[0] if len(hs) == 1 else MF.Manifold.compose(hs))))
+    by_roof = {k_: [] for k_ in range(4)}
+    stone = []
+    try:
+        for k_ in range(4):
+            bd = body(cB & (kC == k_), Ztop_house, Zg - 0.3)
+            if bd is not None:
+                by_roof[k_].append(manifold(bd[0], bd[1], None, "roof"))
+    except Invalid:
+        by_roof = {0: [], 1: [], 2: [], 3: [houses]}       # the colours cannot be parted cleanly here: the houses in one
+    for mono in monuments:
+        part = mono_roof.get(mono.original_id())
+        skin = core = None
+        if part is not None:
+            try:
+                low = mono.translate([0, 0, -SKIN])
+                skin, core = mono - low, mono ^ low
+                if skin.status() != MF.Error.NoError or core.status() != MF.Error.NoError or skin.is_empty() or core.is_empty():
+                    skin = core = None
+            except Exception:  # noqa: BLE001 - the monument stays one body of stone
+                skin = core = None
+        if skin is None:
+            stone.append(mono)
+        else:
+            by_roof[part - ROOF0].append(skin)
+            stone.append(core)
+    for k_ in range(4):
+        if by_roof[k_]:
+            named.append((PARTS[ROOF0 + k_], placed_part(by_roof[k_][0] if len(by_roof[k_]) == 1 else MF.Manifold.compose(by_roof[k_]))))
+    if stone:
+        named.append(("monuments", placed_part(stone[0] if len(stone) == 1 else MF.Manifold.compose(stone))))
     if tree_m is not None:
         named.append(("trees", placed_part(tree_m)))
     named = [(w_, b_) for w_, b_ in named if b_ is not None]
     design = dst + ".design.3mf"
-    design_tris = write_3mf(design, named, name or "map")
+    design_tris = write_3mf(design, named, name or "map", credit)
 
     # ---- the picture from above: the colours with the relief
     Zc = np.where(cB, ndimage.zoom(Ztop_house, m / (m + 1), order=1), np.where(cT, ndimage.zoom(Ztop_tree, m / (m + 1), order=1), ndimage.zoom(Zg, m / (m + 1), order=1) - np.where(sunk, DEPTH, 0)))
@@ -850,13 +1180,19 @@ def build(params, dst):
         mono_cells |= whole_m
     gy, gx = np.gradient(Zc)
     sh = np.clip(0.78 + (-gx + gy) * 1.6 * (CELL / 0.3) ** -1, 0.35, 1.15)
+    rgb_of = lambda what: tuple(int(COLOURS[what][i:i + 2], 16) for i in (1, 3, 5))
     col = np.zeros((m, m, 3))
-    col[:] = (150, 190, 110)
-    col[cR] = (95, 95, 100)
-    col[cW] = (70, 130, 210)
-    col[cB] = (235, 232, 225)
-    col[cT] = (40, 110, 55)
-    col[mono_cells] = (235, 232, 225)
+    col[:] = rgb_of("ground")
+    col[cF] = rgb_of("field")
+    col[cP] = rgb_of("paved")
+    col[cR] = rgb_of("roads")
+    col[cW] = rgb_of("water")
+    for k_ in range(4):
+        col[cB & (kC == k_)] = rgb_of(PARTS[ROOF0 + k_])
+    col[cT] = rgb_of("trees")
+    col[mono_cells] = rgb_of("monuments")
+    for part in set(mono_roof.values()):                  # from above a monument is its roof
+        col[mono_cells & cM] = rgb_of(PARTS[part])
     pic = np.clip(col * sh[:, :, None], 0, 255).astype("uint8")
     if tile:
         pic = pic[hc:m - hc, hc:m - hc]
@@ -870,6 +1206,12 @@ def build(params, dst):
         warnings.append("open_mesh")
     if count["flat"] + count["saddle"] + count["hipped"] == 0:
         warnings.append("no_buildings")
+    if nodata > 0.02:
+        warnings.append("partly_outside")                 # the window reaches over the edge of the survey (the state border)
+    shown = free & ~cM
+    ground_share = {what: round(float((cells & shown).sum()) / max(1, int(shown.sum())), 3) for what, cells in (("field", cF), ("paved", cP))}
+    ground_share["ground"] = round(1 - sum(ground_share.values()), 3)
+    roof_count = {PARTS[ROOF0 + k_]: int((roof_k[np.unique(lab[B])] == k_).sum()) for k_ in range(4)} if B.any() else {}
     step = 10 ** max(0, int(math.floor(math.log10(1000 / scale))) - 1)
     notes = {
         "type": "place", "method": "measured", "scale": "1 : %s" % format(int(round(1000 / scale / step) * step), ",").replace(",", " "),
@@ -877,7 +1219,8 @@ def build(params, dst):
         "relief_m": round(float(ground.max() - ground.min()), 1), "exaggeration": EX, "cell_mm": round(CELL, 3), "grid": m, "raster_m": M,
         "monuments": placed, "groups": groups, "parts": [g["part"] for g in groups], "colors": {k_: v.lower() for k_, v in COLOURS.items()},
         "light": {"cell_by_cell": int(full), "saved": saved}, "design": {"triangles": int(design_tris), "bytes": os.path.getsize(design)},
-        "mesh": dict(closed, shells=shells), "name": name if title is not None else "", "attribution": ATTRIBUTION,
+        "mesh": dict(closed, shells=shells), "name": name if title is not None else "", "attribution": credit, "provider": str(params.get("provider") or "cuzk"),
+        "ground_share": ground_share, "roof_colours": roof_count, "no_data": round(nodata, 3),
         "regions": [], "color_changes": [], "warnings": warnings, "clock": clock, "seconds": round(time.time() - t0, 2),
     }
     if tile:
@@ -951,6 +1294,21 @@ def lay_monument(MF, mo, px, N, M, q, lab, above, ground, to_x, SIDE, scale, mm)
         zf = float(np.percentile(real[inm], 60) / np.percentile(Hh[inm], 60))
         gm = float(np.median(ground[mk]))
         said.update(fit=round(sco, 2), way=sft, mirrored=mirrored, label=label)
+        # a generated model often has its tower too short against its nave. The body keeps the factor above; what stands
+        # over the model's roofs (above the 90th percentile of its heights) is stretched so that the top reaches the
+        # known height of the building, or else the highest point measured on the footprint (a spire is thinner than
+        # the survey's points, 0.5 m apart: Plzeň's cathedral is measured 72.6 m high and is 102.3 m)
+        knee, peak = float(np.percentile(Hh[inm], 90)), float(V0[:, 2].max())
+        real_top = float(np.max(above[mk])) if mk.any() else 0.0
+        said.update(measured_top_m=round(real_top, 1))
+        if mo.get("top_m"):                                # the height is known (the map's tag, the library's record): believed first
+            real_top = float(mo["top_m"])
+        if peak > knee * 1.05 and real_top > zf * peak * 1.03 and real_top < zf * peak * 1.6:
+            stretch = (real_top - zf * knee) / (zf * (peak - knee))
+            V0 = V0.copy()
+            hi_ = V0[:, 2] > knee
+            V0[hi_, 2] = knee + (V0[hi_, 2] - knee) * stretch
+            said.update(stretched=round(stretch, 2))
     else:
         h = float(mo.get("size_m") or 8.0) / 2
         cx_m, cy_m = pc * M, pr * M
@@ -1020,7 +1378,9 @@ def zero(spec):
     """The lowest measured ground of a composition (metres above the sea): the zero every tile of it stands on."""
     low = None
     for one in spec.get("windows") or []:
-        a = heights(one["dmr"], int(one["raster_px"]), "dmr5g")
+        a, bad = heights(one["dmr"], int(one["raster_px"]), "dmr5g", spec.get("height_range"))
+        if bad.all():
+            continue
         low = float(a.min()) if low is None else min(low, float(a.min()))
     if low is None:
         raise Invalid("no_measurements")
@@ -1081,7 +1441,7 @@ def closed_report(F):
     return {"closed": bad == 0, "bad_edges": bad}
 
 
-def write_3mf(path, named, title):
+def write_3mf(path, named, title, credit=ATTRIBUTION):
     """
     One object made of the parts (each keeps its place on the ground). The colours the way Bambu Studio and Orca keep
     them: a filament per part in Metadata/model_settings.config, the filaments' colours in project_settings.config.
@@ -1091,7 +1451,7 @@ def write_3mf(path, named, title):
     total = 0
     doc = ['<?xml version="1.0" encoding="UTF-8"?>' + NL + '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">' + NL
            + '<metadata name="Application">BambuStudio-01.09.00.00</metadata>' + NL + '<metadata name="BambuStudio:3mfVersion">1</metadata>' + NL
-           + '<metadata name="Copyright">Data ' + ATTRIBUTION + '</metadata>' + NL + '<resources>' + NL]
+           + '<metadata name="Copyright">Data ' + credit.replace("&", "&amp;").replace("<", "&lt;") + '</metadata>' + NL + '<resources>' + NL]
     for i, (nm, t) in enumerate(named, start=1):
         if isinstance(t, tuple):
             V, F = t

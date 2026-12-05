@@ -4,6 +4,8 @@ namespace App\Domain\Farm;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Calculation\RoughEstimator;
+use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ModelEditor;
 use App\Engines\DTO\Dimensions;
 use App\Models\Calculation;
@@ -36,7 +38,9 @@ final class PreSliceQuote
         $area = $file?->area_mm2 !== null ? (float) $file->area_mm2 : null;
         $quality = (string) ($order->quality ?: 'standard');
         $infill = (int) (PrintSettings::of($order)['infill'] ?? ((array) $this->settings->get('strengths'))[(string) $order->strength]['infill'] ?? 15);
-        $s = $this->supports($order);
+        // a map from measurements has no overhangs: no share of supports, whatever the order says
+        $map = MapBuilder::isMeasured($file);
+        $s = $map ? 0.0 : $this->supports($order);
 
         $rough = $this->rough->estimate($volume, $area, (string) $material->code, $quality, $infill, false, $scale);
         // the farm's own density of the kind (a silk, a PETG) where the calculator's catalogue knows another
@@ -50,14 +54,14 @@ final class PreSliceQuote
         // the surface of one piece in cm²; a file without a measured one: a cube of its volume
         $areaCm2 = $area !== null ? $area * $scale ** 2 / 100 : 6 * (($volume * $scale ** 3) ** (2 / 3)) / 100;
         $family = self::family($printer);
-        $minutes = self::minutes($grams, $height, $areaCm2, $s, $family, $quality);
+        $minutes = self::minutes($grams, $height, $areaCm2, $s, $family, $quality) * ($map ? self::mapFactor() : 1.0);
         $copies = max(1, (int) $order->copies);
 
         return [
             'minutes' => max(1, (int) round($minutes * $copies)),
             'grams' => round($grams * $copies, 1),
             'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
-                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code],
+                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code] + ($map ? ['map_factor' => self::mapFactor()] : []),
         ];
     }
 
@@ -71,6 +75,12 @@ final class PreSliceQuote
      */
     public function estimateParts(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
     {
+        if (MapVillage::isCompositionFile($order->modelFile)) {
+            $rows = $this->tileRows($order->modelFile, $printer, $material, (string) ($order->quality ?: 'standard'), (int) (PrintSettings::of($order)['infill'] ?? $this->settings->infillFor((string) ($order->strength ?: MapBuilder::PRINT['strength']))));
+
+            return ['minutes' => max(1, (int) array_sum(array_column($rows, 'minutes'))), 'grams' => round((float) array_sum(array_column($rows, 'grams')), 1),
+                'inputs' => ['parts' => $rows, 'family' => self::family($printer), 'quality' => (string) ($order->quality ?: 'standard'), 'printer' => $printer->key, 'material' => $material->code, 'map_factor' => self::mapFactor()]];
+        }
         $rows = $this->partRows($order->modelFile, $printer, $material, (string) ($order->quality ?: 'standard'), (string) $order->supports ?: 'auto');
         $minutes = array_sum(array_column($rows, 'minutes'));
         $grams = array_sum(array_column($rows, 'grams'));
@@ -93,6 +103,9 @@ final class PreSliceQuote
         if (! $file) {
             return [];
         }
+        if (MapVillage::isCompositionFile($file)) {
+            return $this->tileRows($file, $printer, $material, $quality, $this->settings->infillFor(MapBuilder::PRINT['strength']));
+        }
         $pieces = collect((array) ($file->tool_params['pieces'] ?? []))->keyBy('name');
         $boxes = (array) ($file->tool_params['parts_bbox'] ?? []);
         $density = (float) $material->density > 0 ? (float) $material->density : $this->catalog->density((string) $material->code);
@@ -112,6 +125,40 @@ final class PreSliceQuote
         }
 
         return $rows;
+    }
+
+    /**
+     * The tiles of a map composed of tiles (MapVillage, docs/W.md section 12), each estimated as the single map it is: grams
+     * from the calculator's rough estimate (a tile is a plate with walls, not a solid block: the giant statue's volume ×
+     * density would double it), minutes from the fitted formula without supports, times the map factor.
+     *
+     * @return list<array{part: string, minutes: int, grams: float, dims: array{x: float, y: float, z: float}}>
+     */
+    public function tileRows(ModelFile $file, FarmPrinter $printer, FarmMaterial $material, string $quality, int $infill): array
+    {
+        $pieces = collect((array) ($file->tool_params['pieces'] ?? []))->keyBy('name');
+        $boxes = (array) ($file->tool_params['parts_bbox'] ?? []);
+        $density = (float) $material->density > 0 ? (float) $material->density / $this->catalog->density((string) $material->code) : 1.0;
+        $family = self::family($printer);
+        $rows = [];
+        foreach (ModelEditor::partsOf($file) as $part) {
+            $piece = (array) ($pieces[$part] ?? []);
+            $box = (array) ($boxes[$part] ?? []);
+            $volume = (float) ($piece['volume_mm3'] ?? 0);
+            $area = isset($piece['area_mm2']) ? (float) $piece['area_mm2'] : null;
+            $grams = max(0.1, (float) $this->rough->estimate($volume, $area, (string) $material->code, $quality, $infill, false, 1.0)['grams'] * $density);
+            $dims = ['x' => (float) ($box[0] ?? 0), 'y' => (float) ($box[1] ?? 0), 'z' => (float) ($box[2] ?? 0)];
+            $areaCm2 = $area !== null ? $area / 100 : 6 * ($volume ** (2 / 3)) / 100;
+            $rows[] = ['part' => $part, 'minutes' => max(1, (int) ceil(self::minutes($grams, $dims['z'], $areaCm2, 0.0, $family, $quality) * self::mapFactor())), 'grams' => round($grams, 1), 'dims' => $dims];
+        }
+
+        return $rows;
+    }
+
+    /** How many times longer a map from measurements prints than the fitted formula says (config farm.quote.map_minutes_factor). */
+    public static function mapFactor(): float
+    {
+        return max(1.0, (float) config('farm.quote.map_minutes_factor', 1.5));
     }
 
     /**

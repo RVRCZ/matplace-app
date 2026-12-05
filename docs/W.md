@@ -467,7 +467,7 @@ desku 180/250/350 mm; všechny díly mají jedno měřítko a jednu nulovou vý�
   pokládají k sobě nebo lepí. Zámky ani kolíky nejsou.
 - **Návrh** ukazuje celou složenou mapu v barvách (lehčí stavba 150 buněk na díl, mezi díly 1 mm mezera), pod ní
   seznam dílů, cena všech dílů dohromady a tlačítko „Objednat N dílů“.
-- **Objednávka** = vzor série z trofejí: jedna zakázka na díl (`OrderService::create(... 'series' => true)`), poznámka
+- **Objednávka** (stav kola 2; od kola 3 je to JEDNA zakázka, viz oddíl 12) = vzor série z trofejí: jedna zakázka na díl (`OrderService::create(... 'series' => true)`), poznámka
   říká mapu, díl a kolikátý z kolika. Cena = každý díl běžným odhadem před řezem (`quoteForFile`), stránka ukáže součet.
   **Slabina:** N samostatných zakázek, plateb a zásilek. Správné řešení je rodičovská zakázka s díly jako u velké sochy
   (`GiantPrints`, „díly = dětské zakázky“): jedna platba, jedna zásilka. To je práce na další kolo.
@@ -496,7 +496,7 @@ desku 180/250/350 mm; všechny díly mají jedno měřítko a jednu nulovou vý�
 
 U každé památky se z Wikidat berou všechny fotky (P18, nejvýš 4) a z Wikimedia Commons (`imageinfo/extmetadata`)
 autor, licence a adresa stránky souboru. Použije se první fotka, jejíž licence dovoluje upravené dílo k prodeji
-(ne -ND, ne -NC, ne „all rights reserved“, ne neznámá); když žádná není, památka zůstane se změřenou střechou.
+(ne -ND, ne -NC, ne „all rights reserved“, ne neznámá; od kola 3 ani CC BY-SA, viz oddíl 12); když žádná není, památka zůstane se změřenou střechou.
 Údaj se uloží do `meta.json` knihovny (`credit {author, licence, licence_url, url, derivatives}`), jde s modelem do
 `notes.monuments[].credit` a stránka ho vypíše pod návrhem s odkazem na Commons. Model z knihovny, jehož fotka
 úpravy nedovoluje, se nepoloží. Doplnění starých záznamů: `php artisan matplace:map-place --credits` (nic negeneruje).
@@ -546,4 +546,160 @@ fotka -ND se přeskočí, památka bez volné fotky zůstane se změřenou stře
 - Tisk dílů a jejich slícování na stole (tolerance tiskárny, sloní noha na spodní hraně). Server.
 - Obec ve svahu má tlusté díly: nula je společná, takže díl na kopci nese pod sebou celý výškový rozdíl
   (Útušice 30 až 53 mm). Pomůže převýšení 1×; dutý spodek nebo nula po dílech s podložkami je návrh na další kolo.
-- Zpevněné plochy jsou stále zelené (ZABAGED 115, 123 nezapojeny).
+- Zpevněné plochy jsou stále zelené (ZABAGED 115, 123 nezapojeny). Vyřešeno v kole 3 (oddíl 12).
+
+## 12. Kolo 3 (5. 12. 2026): odhad a tisk map, jedna zakázka na složenou mapu, barvy podle skutečnosti, poskytovatel dat
+
+Vše se týká jen druhu „Přesný model místa“ (měřená cesta). Mapa z OpenStreetMap (město, krajina, místo v cizině) se
+nezměnila: ceny, tisk ani barvy.
+
+### 1. Odhad času a tisk měřené mapy
+
+- **Odhad před řezem × 1,5** (`PreSliceQuote`, `config farm.quote.map_minutes_factor`, env `FARM_QUOTE_MAP_MINUTES`,
+  nikdy pod 1): jen pro soubor, který `MapBuilder::isMeasured()` pozná jako měřenou mapu. Gramy se nenásobí.
+  V `inputs.map_factor` je vidět, že se násobilo.
+- **Tisk: výplň 10 %, podpěry vypnuté** (`MapBuilder::PRINT` = síla `low`, podpěry `off`). `OrderService::create`
+  i `quoteForFile` to u měřené mapy nastaví vždy, ať přijde z formuláře cokoli; odhad nepočítá podíl podpěr.
+  Sílu „low“ = 10 % bere z nastavení farmy (`strengths`), řez pak jde běžnou cestou zakázky.
+- **Čísla** (lokálně, vzorec bez přepisů produkční databáze, Kobra S1): Útušice 180 mm dříve 5 h 23 min / 209 g,
+  teď **6 h 19 min / 166 g**; kontrolní řez Orcou z kola 2 (10 %, bez podpěr) dal 7 h 17 min / 173 g, tedy odhad je
+  ještě o 13 % kratší a o 4 % lehčí. Štěnovice 6 h 08 min / 158 g, Plzeň 600 m na 250 mm 11 h 13 min / 297 g
+  (`C:/tmp/map_tool/round3/final/quotes.txt`). Nový řez s novým nastavením se nedělal.
+
+### 2. Složená mapa je jedna zakázka
+
+- Soubor složené mapy (rodič) nese své díly jako **kusy** stejně jako velká socha: `tool_params.parts`
+  (`tile_01`…), `pieces` (název, značka dílu A1…, objem, povrch, trojúhelníky, rozměry), `parts_bbox`,
+  `report.map` (mřížka) a soubory `parts/tile_NN.stl` vedle rodiče (pevný odkaz na těleso dílu, jinak kopie).
+  `MapVillage::isCompositionFile()` to pozná; `OrderService::inPieces()` = velká socha nebo složená mapa.
+- **Objednávka:** `MapVillage::order()` založí JEDNU zakázku na rodiče (`giant` = true, síla low, podpěry off,
+  poznámka s počtem dílů, názvem, mřížkou a velikostí dílu). Zákazník vidí jednu zakázku, jednu cenu, jednu
+  platbu a jedno doručení. Po zaplacení `GiantPrints::start()` udělá z dílů dětské zakázky (`F26-…-01`, druh
+  `piece`), každá se řeže a tiskne zvlášť na stroji, který ji vezme. Strop 16 dílů a značky zespodu zůstaly.
+- **Cena:** `MapVillage::quote()` = jeden odhad rodiče (`quoteForFile`): součet minut a gramů dílů
+  (`PreSliceQuote::tileRows`, výplň 10 %, bez podpěr, × 1,5), balné a dny jako u sochy v kusech. **Bez zálohy**
+  (socha má 60 %, mapa se platí celá). Na stránce zakázky jsou díly pod značkami A1, B2 a text o doručení je pro
+  mapu (`giant_farm.map.*`, `farm.giant.days_map`); obrázek rozřezané sochy (`GiantMap`) se u mapy neukazuje.
+- Stránka nástroje: tlačítko „Objednat mapu z N dílů“ pošle zákazníka rovnou na zakázku
+  (`POST …/tiles/order` vrací `{quote, order: {url, tiles, note}}`).
+- Pozor: jde cestou velké sochy, tedy i s jejími pravidly (schválení obsluhou tam, kde ho socha má, balné sochy).
+
+### 3. Fotky památek: jen CC0, volné dílo a CC BY
+
+`MapMonuments::free()` je teď seznam povolených: CC0, public domain (PD, PDM), CC BY. Vše ostatní se přeskočí, tedy
+i **CC BY-SA**, GFDL, FAL, -ND, -NC a neznámé. Model z knihovny se položí jen tehdy, když licence jeho fotky projde
+stejným pravidlem (zapsané `derivatives: true` nestačí). Autor a licence se dál ukládají a ukazují. V lokální
+knihovně tím odpadl pomník Kopeckého (CC BY-SA 4.0); synagoga (CC BY 2.5) a památník (CC BY 3.0) zůstávají.
+
+### 4. Barvy podle skutečnosti
+
+Jednobarevné těleso k tisku se nemění (stejné stěny, střechy, stromy; trojúhelníků o 1 až 7 % víc, protože hranice
+barev dělí rovné čtverce terénu; Štěnovice starým i novým strojem: objem 554 388 mm³ a povrch 100 308 mm² shodně).
+Barevný návrh (obrázek na stránce a 3MF s tělesy) má místo pěti barev omezenou
+paletu (`MapBuilder::DESIGN`, `PARTS` ve stroji):
+
+| část | barva | odkud |
+|---|---|---|
+| `ground` tráva | #70a554 | snímek (zeleň) |
+| `field` pole | #cdb978 | ZABAGED 138 orná půda, jen kus ≥ 3 000 m² bez vysokých věcí; snímek ho může potvrdit |
+| `paved` zpevněná plocha | #a8a8a2 | snímek (šedá, bez zeleně) + ZABAGED 123 parkoviště |
+| `roads`, `water`, `trees` | jako dosud | ZABAGED, výšky |
+| `roof_red` / `roof_brown` / `roof_dark` / `roof_light` | #b2543a / #765244 / #545860 / #c4c4c0 | hlasování bodů střechy na snímku (odstín a sytost) |
+| `monuments` | #d9cfb8 | zdi památky; její střecha (plochy otočené vzhůru) má barvu střechy ze snímku |
+
+- **Opravy prototypu:** červené střechy v Plzni už nevychází světlé (hlasuje se po bodech, ne z průměru střechy);
+  zpevněná plocha se bere jen tam, kde snímek není zelený, s vyhlazením a nejmenší velikostí plošky, zahrady proto
+  zůstávají trávou; pole dává mapa ZABAGED, ne jen barva (zorané i zelené pole je pole); stín je „nerozhodnuto“ a
+  vezme třídu nejbližšího rozhodnutého místa; stromy se nesázejí na žádný půdorys RÚIAN ani památky, takže památka
+  není shluk stromů.
+- **3MF:** těleso na třídu (jen ty, které na místě jsou; nejčastější třída země je deska, ostatní dvě ležící vrstvy
+  0,8 mm, střechy podle barvy, památka zdi + střecha). Každé těleso má vlastní filament v barvě palety.
+- `notes`: `ground_share`, `roof_colours`, `groups` (běhy trojúhelníků pro obrázek), `provider`, `no_data`.
+- **Katedrála:** měření dává věži 72,6 m; výška vrcholu se bere z OSM (`height`) nebo z `meta.json` knihovny
+  (`top_m`) a věž se nad kolenem protáhne. Lokálně `top_m: 102.3`. Na serveru je třeba doplnit:
+  `php artisan matplace:map-place --keep=Q1124051 --stl=… --top=102.3` nebo ručně do `meta.json`.
+
+### 5. Kdekoli v Česku + poskytovatel dat
+
+Postaveno bez placených volání (jen ČÚZK; `--monuments` se nepouštělo, jen `--library`):
+
+| místo | okno / deska | těleso | návrh 3MF | stavba | poznámka |
+|---|---|---|---|---|---|
+| Štěnovice, Akátová 435 (zem ×1,5) | 250 m / 180 | 419 300 tr., 21,0 MB | 790 326 tr., 7,6 MB | 11,2 s | tráva 84 %, zpevněno 16 % |
+| Útušice | 250 m / 180 | 337 242 tr., 16,9 MB (kolo 2: 323 tis., 16 MB) | 756 026 tr., 7,5 MB | 8,5 s | pole 49 % |
+| Plzeň, střed | 600 m / 250 | 917 838 tr., 45,9 MB | 2 187 498 tr., 22,0 MB | 26,6 s | katedrála 102,3 m, tmavá střecha, kámen |
+| Plzeň, střed | 1 000 m / 250 | 997 076 tr., 49,9 MB (kolo 2: 985 tis., 49 MB) | 2 486 754 tr., 25,8 MB | 33,9 s | 777 střech |
+| Pec pod Sněžkou (hory) | 500 m / 250 | 923 684 tr., 46,2 MB | 1 764 212 tr., 17,5 MB | 17,9 s | výška 132 mm (svah), les ve stínu v pořádku |
+| Praha Háje (sídliště) | 500 m / 250 | 742 834 tr., 37,1 MB | 1 694 868 tr., 17,2 MB | 13,8 s | 47 světlých a 11 tmavých plochých střech |
+| Telč (náměstí, kostel) | 250 m / 180 | 524 700 tr., 26,2 MB | 1 180 260 tr., 11,4 MB | 13,6 s | 84 červených střech |
+| Český Krumlov (řeka) | 500 m / 250 | 868 286 tr., 43,4 MB | 2 037 228 tr., 20,7 MB | 18,9 s | |
+| Český Těšín (hranice) | 500 m / 250 | 680 372 tr., 34,0 MB | 1 418 900 tr., 13,9 MB | 14,6 s | 19 % okna bez měření, varování |
+| Šumava, les | 250 m / 180 | 542 110 tr., 27,1 MB | 729 830 tr., 7,0 MB | 12,0 s | 1 dům |
+| Hradec Králové, areál | 250 m / 180 | 411 108 tr., 20,6 MB | 846 820 tr., 8,0 MB | 10,1 s | ploché střechy |
+
+Všechna tělesa uzavřená, 1 skořepina, 0 špatných hran. Listy „snímek | návrh“ a čísla:
+`C:/tmp/map_tool/round3/final/*_sheet.jpg`, `numbers.txt`, `log.txt`.
+
+**Co se rozbilo a je opravené:** okno přes státní hranici. Server ČÚZK tam místo „nic“ vrací nuly, 45 m a
+1e32 až 3e38 m smíchané s posledními měřenými body; model měl 5,5 m na výšku a 4 skořepiny. Teď: poskytovatel říká
+rozsah výšek, které v zemi mohou být (`height_range`, ČÚZK 90 až 1 900 m), vše mimo je „bez měření“ i se 3 body
+okolo, doplní se výškou nejbližšího měřeného bodu (žádný útes), nic tam nestojí, zem je tráva; stejně tak tam, kde
+je snímek prázdný (bílý kus u okraje okna). Okno se staví, když má měření aspoň 40 %; jinak `no_measurements`.
+Mapa dostane varování `partly_outside` (věta na stránce cs/en/es) a `notes.no_data`.
+
+**Poskytovatel dat** (`App\Domain\Tools\MapProvider`, registr `MapProviders`, `config maps.providers`): stroj,
+`MapBuilder`, `MapVillage`, stránka i API znají jen rozhraní; ČÚZK (`MapCuzk`) je první a jediný poskytovatel.
+První poskytovatel v seznamu, který bod pokrývá, ho obslouží; když žádný, staví se z OpenStreetMap jako dosud.
+Co musí nový poskytovatel dodat (podrobně v hlavičce `MapProvider.php`):
+
+- **povrch a terén**: výšky s domy a stromy a výšky holé země, float32 TIFF, stejná mřížka, krok `resolution()`
+  (0,5 m dává tvary střech, hrubší než 1 m ne), sever nahoře, převzorkované na čtvercové okno ve Web Mercatoru;
+  bez dat = NaN nebo hodnota mimo `height_range`;
+- **letecký snímek** v pravých barvách na totéž okno, asi dvakrát jemnější než výšky, s listím;
+- **půdorysy budov** jako GeoJSON polygony ve WGS 84 (`layers.ruian`; `buildings`, `sheds` smí být prázdné);
+- **silnice a voda**: čáry podle tříd (`layers.roads` hlavní / ostatní / ulice / cesty), toky čáry, vodní plochy polygony;
+- **využití půdy** (nepovinné): polygony `layers.land {field, grass, paved, built}`, snímek je opraví;
+- **hledání adres** (smí vracet nic), **obec** (obrys + body budov pro „celou obec“; null = nenabízí se);
+- **atribuci**, kterou licence žádá (jde do souborů a na stránku), `key()` pro mezipaměť a záznamy, `covers()`.
+
+Poskytovatel sám převádí svůj souřadnicový systém do těch dvou, které stroj čte (Web Mercator pro okno a rastry,
+WGS 84 pro obrysy), a drží si vlastní mezipaměť a tempo dotazů. Stroj dostává `px_m`, `provider`, `attribution`,
+`height_range` v `params.json` a nic z ČÚZK už natvrdo nezná.
+
+### Server potřebuje (před nasazením)
+
+- Balíčky Pythonu beze změny (numpy, scipy, Pillow, trimesh, manifold3d 3.x, fontTools). Žádná migrace.
+- Sestavit frontend (`npm run build`): změnil se `map.ts` a `farm.ts`.
+- Přepínač `FARM_QUOTE_MAP_MINUTES` (výchozí 1,5) jen při ladění. `maps.providers` má výchozí ČÚZK.
+- ČÚZK: na okno o 7 dotazů víc (vrstvy využití půdy 138, 139, 134, 135, 142, 123, 115); když vrstva neodpoví,
+  mapa se postaví bez ní. Mezipaměť starých oken tyto vrstvy nemá a `px_m`/`height_range` taky ne: stroj má výchozí
+  hodnoty, ale kdo chce barvy podle ZABAGED u už staženého místa, musí mezipaměť okna smazat.
+- Časy fronty beze změny (`BuildMap` 900 s; nejdelší stavba tady 34 s bez stahování).
+- Knihovna památek: `top_m` katedrály (viz výše); záznamy s CC BY-SA se přestanou pokládat.
+
+### Testy
+
+`MapMeasuredTest` (9): návrh v barvách místa (části v pořadí palety, podíly země, barva každé střechy, tělesa a
+filamenty 3MF), okno přes okraj měření (třetina bez dat: varování, žádný útes, uzavřené těleso), poskytovatel za
+rozhraním (registr, cizí poskytovatel v konfiguraci, co nese `sources`), licence (SA se přeskočí).
+`MapVillageTest` (4): díly jako kusy rodiče, jedna cena, JEDNA zakázka (low, bez podpěr, bez zálohy), po startu
+dvě dětské zakázky. `PreSliceQuoteTest`: × 1,5 a bez podpěr jen u měřené mapy.
+
+### Co není ověřené a slabá místa
+
+- **Tisk** (žádný se nedělal), **řez Orcou** s výplní 10 % bez podpěr z aplikace, **server**, celá cesta složené
+  mapy na produkci (platba, schválení, dětské zakázky na skutečných strojích, balení). Prohlížeč lokálně neotevřen:
+  stránka je ověřená jen testy (texty, klíče) a kompilací.
+- Odhad × 1,5 je proti jedinému kontrolnímu řezu z kola 2 stále o 13 % kratší; u jiné tiskárny a u velkých map
+  neověřeno. Násobek je odhad, ne změřená hodnota.
+- **Návrh 3MF u velkých map má přes 2 miliony trojúhelníků** (Plzeň 600 m: 2,19 mil., 1 000 m: 2,49 mil.; kolo 2
+  mělo 1,75 mil.), tedy nad hranicí, do které web čte barvy z nahraného 3MF. Jednobarevné těleso je pod 1 mil.
+- 3MF: překryv ležících vrstev země s deskou řeší řezač (které těleso má přednost), to je předpoklad, neřezáno.
+  Až 11 barev v jednom projektu žádná tiskárna farmy neunese: projekt je podklad, tiskne se jednobarevně.
+- Barvy jsou odhad ze snímku: fotovoltaika a světlíky dávají „tmavou“ střechu, plechová červená může vyjít hnědá,
+  zpevněný dvůr ve stínu vezme třídu okolí. U složené mapy se barva střechy přes řez dílů může lišit (rozhoduje se
+  v každém dílu zvlášť); v obrázku celé mapy to vidět je, v tisku ne (jedna barva).
+- Za hranicí, kam ještě sahají výšky i snímek, ale ne půdorysy (pruh Polska u Těšína), vyjdou domy jako stromy.
+- „Složená mapa je v prohlížeči malá“: neřešeno, nezjišťoval jsem příčinu.
+- Mapa z OpenStreetMap násobek ani výplň 10 % nedostala (rozhodnutí: jen měřená mapa; její tvary a ladění
+  vzorce jsou jiné).

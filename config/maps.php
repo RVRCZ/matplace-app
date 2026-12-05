@@ -1,10 +1,17 @@
 <?php
 
+use App\Domain\Tools\MapCuzk;
+
 /*
  * The map tool's faithful model of a place (/tools/map, type "place", docs/W.md section 10): heights, the aerial
  * photograph and outlines from the Czech state survey (ČÚZK, CC BY 4.0), monuments from a library of generated models.
  */
 return [
+    // where the measurements of a place come from (App\Domain\Tools\MapProvider), in the order they are asked: the first
+    // one that covers the point serves it. Another country = another class here; the model builder stays as it is.
+    'providers' => [
+        MapCuzk::class,
+    ],
     'measured' => [
         // off = a place is built from OpenStreetMap everywhere, as outside Czechia
         'enabled' => (bool) env('MAP_MEASURED', true),

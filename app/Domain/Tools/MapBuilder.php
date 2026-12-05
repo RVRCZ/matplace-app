@@ -54,8 +54,14 @@ final class MapBuilder
 
     public const PLACE = 'place';
 
-    /** what a place from measurements shows, each in its colour in the design (the print is one colour) */
-    public const DESIGN = ['ground' => '#8db870', 'roads' => '#5f5f64', 'water' => '#3f7fd0', 'houses' => '#edeae0', 'trees' => '#2e6e37'];
+    /**
+     * What a place from measurements shows, each in its colour in the design (the print is one colour): a small fixed
+     * palette, the same as engines/python/map_measured.py COLOURS. The ground is grass, a field or paved, a roof one of four.
+     */
+    public const DESIGN = ['ground' => '#70a554', 'field' => '#cdb978', 'paved' => '#a8a8a2', 'roads' => '#5f5f64', 'water' => '#3f7fd0', 'roof_red' => '#b2543a', 'roof_brown' => '#765244',
+        'roof_dark' => '#545860', 'roof_light' => '#c4c4c0', 'monuments' => '#d9cfb8', 'trees' => '#2e6e37',
+        // a design stored before round 3 (docs/W.md section 12) named all houses as one part
+        'houses' => '#edeae0'];
 
     public const TEXTS = ['name' => 40, 'place' => 120];
 
@@ -70,7 +76,7 @@ final class MapBuilder
     /** the zoom of the height tiles: a landscape needs breadth, a city needs its slope only */
     public const ZOOM = ['city' => 14, 'landscape' => 12, 'place' => 14];
 
-    public function __construct(private readonly PythonTool $python, private readonly MapData $data, private readonly MapCuzk $cuzk, private readonly MapMonuments $monuments) {}
+    public function __construct(private readonly PythonTool $python, private readonly MapData $data, private readonly MapProviders $providers, private readonly MapMonuments $monuments) {}
 
     public function available(): bool
     {
@@ -233,15 +239,25 @@ final class MapBuilder
         return $city;
     }
 
+    /** A file of the map tool that was built from measurements (a single map, a composition or one of its tiles). */
+    public static function isMeasured(?ModelFile $f): bool
+    {
+        return $f !== null && $f->origin === 'tool' && $f->origin_ref === self::KIND && ($f->tool_params['notes']['method'] ?? '') === 'measured';
+    }
+
+    /** How such a map is printed (docs/W.md section 12): infill 10 % (the strength "low"), no supports: it has no overhangs. */
+    public const PRINT = ['strength' => 'low', 'supports' => 'off'];
+
     /** Does this design ask for the measured method, and may it be tried at all (the switch, the place inside Czechia)? */
     public static function measured(array $clean): bool
     {
-        return ($clean['type'] ?? '') === self::PLACE && (bool) config('maps.measured.enabled', true) && MapCuzk::covers((float) $clean['lat'], (float) $clean['lon']);
+        return ($clean['type'] ?? '') === self::PLACE && (bool) config('maps.measured.enabled', true) && app(MapProviders::class)->for((float) $clean['lat'], (float) $clean['lon']) !== null;
     }
 
     /**
-     * The files of a place from measurements (heights, the aerial photograph, outlines: MapCuzk) and the models of
-     * its monuments (MapMonuments, when the design wants them), fetched or taken from the cache.
+     * The files of a place from measurements (heights, the aerial photograph, outlines: a MapProvider) and the models of
+     * its monuments (MapMonuments, when the design wants them), fetched or taken from the cache. The measurements come
+     * from the provider that covers the point (MapProviders; the Czech survey, App\Domain\Tools\MapCuzk).
      *
      * @return array<string, mixed> params.json of engines/python/map_measured.py
      *
@@ -252,7 +268,8 @@ final class MapBuilder
         $lat = (float) $clean['lat'];
         $lon = (float) $clean['lon'];
         $side = (int) $clean['side'];
-        $sources = $this->cuzk->sources($lat, $lon, $side, $stage);
+        $provider = $this->providers->for($lat, $lon) ?? throw new MapDataUnavailable('no_measurements', 'no provider covers the point');
+        $sources = $provider->sources($lat, $lon, $side, $stage);
         $monuments = ! empty($clean['monuments']) ? $this->monuments->forWindow($lat, $lon, $side, $stage, $context) : ['models' => [], 'report' => []];
 
         return self::measuredOf($clean, $sources, $monuments['models']) + ['monument_report' => $monuments['report']];

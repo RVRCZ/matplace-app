@@ -3619,5 +3619,6 @@
     "trophy.hint.here": "Your inscription goes here – type it on the left",
     "trophy.hint.here.phone": "Your inscription goes here – type it below",
     "trophy.hint.close": "Close",
-    "trophy.base.round_plate": "Round with a plate"
+    "trophy.base.round_plate": "Round with a plate",
+    "farm.giant.days_map": "Printing will take about :n days. You get the tiles together, each with the mark of its place in the map sunk underneath."
 }

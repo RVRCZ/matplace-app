@@ -56,6 +56,36 @@ class PreSliceQuoteTest extends TestCase
         $this->assertEqualsWithDelta(exp(-0.10), PreSliceQuote::minutes(10, 20, 24, 0, 'kobra-3-max', 'draft') / PreSliceQuote::minutes(10, 20, 24, 0, null, 'draft'), 1e-9);
     }
 
+    public function test_a_map_from_measurements_takes_half_as_long_again_and_no_supports(): void
+    {
+        $material = new FarmMaterial(['code' => 'PLA', 'density' => 1.24]);
+        $plain = ModelFile::factory()->create();   // the 20 mm cube
+        $order = FarmOrder::factory()->create(['model_file_id' => $plain->id, 'quality' => 'standard', 'strength' => 'standard', 'supports' => 'off', 'copies' => 1, 'check' => null]);
+        $base = app(PreSliceQuote::class)->estimate($order, $this->printer('kobra-s1-01'), $material);
+        $this->assertSame(13, $base['minutes']);   // 12.94
+        $this->assertArrayNotHasKey('map_factor', $base['inputs']);
+
+        // the same solid as a map of a place (docs/W.md section 12): the time × 1.5, the grams as they are; supports
+        // left to the slicer add nothing, a map has no overhangs
+        $map = ModelFile::factory()->create(['origin' => 'tool', 'origin_ref' => 'map', 'tool_params' => ['type' => 'place', 'notes' => ['method' => 'measured']]]);
+        $order->forceFill(['model_file_id' => $map->id, 'supports' => 'auto'])->save();
+        $order->unsetRelation('modelFile');
+        $quote = app(PreSliceQuote::class)->estimate($order, $this->printer('kobra-s1-01'), $material);
+        $this->assertSame([19, $base['grams'], 0.0, 1.5], [$quote['minutes'], $quote['grams'], (float) $quote['inputs']['supports'], $quote['inputs']['map_factor']]);   // 1.5 × 12.94 = 19.4
+
+        // the factor is the farm's to set, and never shortens
+        config(['farm.quote.map_minutes_factor' => 2.0]);
+        $this->assertSame(26, app(PreSliceQuote::class)->estimate($order, $this->printer('kobra-s1-01'), $material)['minutes']);
+        config(['farm.quote.map_minutes_factor' => 0.5]);
+        $this->assertSame(13, app(PreSliceQuote::class)->estimate($order, $this->printer('kobra-s1-01'), $material)['minutes']);
+
+        // a map built from OpenStreetMap (a city, a place abroad) is priced as before
+        $map->forceFill(['tool_params' => ['type' => 'place', 'notes' => ['method' => 'osm']]])->save();
+        $order->unsetRelation('modelFile');
+        config(['farm.quote.map_minutes_factor' => 1.5]);
+        $this->assertArrayNotHasKey('map_factor', app(PreSliceQuote::class)->estimate($order, $this->printer('kobra-s1-01'), $material)['inputs']);
+    }
+
     public function test_an_order_of_a_cube_its_grams_minutes_and_copies(): void
     {
         $file = ModelFile::factory()->create();   // 20 mm cube: 8000 mm³, 2400 mm²

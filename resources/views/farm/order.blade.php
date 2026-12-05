@@ -20,7 +20,7 @@
         // the discount code field (docs/AT.md; only on the page while the codes are switched on)
         'farm.promo.applied', 'farm.promo.line', 'farm.promo.empty',
         // a giant statue: the deposit and the rest, the approval (docs/AW.md)
-        'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days',
+        'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days', 'farm.giant.days_map',
         'farm.order.pos_reason.empty', 'farm.order.pos_reason.main', 'farm.order.pos_reason.off', 'farm.order.pos_reason.kind', 'farm.order.pos_reason.low', 'farm.order.pos_reason.manual_only', 'farm.order.pos_reason.limit'];
     $farmCfg = [
         'state' => $state,
