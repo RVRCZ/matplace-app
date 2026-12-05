@@ -18,6 +18,8 @@
 @extends('tools.page', ['tool' => 'map', 'module' => 'map', 'lead' => \App\Domain\Tools\MapVillage::text('map.lead'), 'sections' => $sections, 'available' => $available, 'unavailable' => __('map.unavailable'), 'goLabel' => __('map.go')])
 
 @push('head')
+{{-- the viewer keeps a height from lg when the notes under the actions are unfolded (the stage then scrolls): a strip of 61 px at 1280 × 650 otherwise --}}
+<style>@media (min-width: 1024px) { #tool-stage { overflow-y: auto; } #tool-viewer-card { min-height: 300px; } }</style>
 <script>
     window.MP_MAP = {
         places: @json(route('api.tools.map.places')),

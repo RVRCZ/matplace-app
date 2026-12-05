@@ -854,3 +854,27 @@ neztenčuje a řezač dostane dlouhý limit, kalkulace také, stín desky se nem
   je to 2,5D, podhledy a průhledy (oblouky, okna věží skrz) zanikají.
 - Řez s podpěrami „auto“ se nezkoušel; u měřené mapy je teď vypnutý natvrdo.
 - Stavba 16 dílů v jednom běhu neměřena (počítáno z 10 dílů).
+
+## 14. Ověření sloučené větve v prohlížeči (5. 12. 2026, větev `verify-1205-map`)
+
+Prošlo se `deploy-1205-map` (jednotné rozvržení nástrojů + mapa kola 1–4) ve třech oknech (1440 × 900, 1280 × 650,
+telefon 390 × 844) na soukromé databázi; snímky jsou v `C:	mp\map_toolerify2\`.
+
+- **Složené mapy jsou za vypínačem** `MAP_COMPOSITIONS` (`config('maps.compositions')`, výchozí vypnuto), dokud
+  nebude cesta poptávka → nabídka. Vypnuto: volba „Rozsah“ na stránce není (jen jedno okno), texty stránky ani texty
+  pod nástrojem o dílech nemluví (`MapVillage::text()`, `MapVillage::textsFor()`; položky s `'tiles' => true` vypadnou,
+  `'window'` je přepíše) a `POST /api/tools/map` i `/preview` se složenou mapou a `…/tiles/quote`, `…/tiles/order`
+  vrací 404. Kód i testy složených map zůstaly, testy si vypínač zapínají
+  (`MapVillageTest::test_maps_of_tiles_are_not_offered_while_the_switch_is_off` hlídá vypnutý stav).
+- **Opravy:** po „Zapisuji model…“ se už neukáže znovu „Čekám ve frontě…“ (teď „Hotovo, zpracovávám soubor…“);
+  tečky skončí i u mapy otevřené přes `?from=` během stavby; po nezdaru prázdný prohlížeč neříká, že je model ve
+  frontě; popis stránky do 160 znaků (SeoTest byl červený).
+- **Výška prohlížeče:** při 1280 × 650 zbýval s modelem pruh 890 × 114 px, s rozbalenými podrobnostmi 61 px. Stránka
+  mapy má vlastní řádek stylu (od lg `#tool-viewer-card` min. 300 px, `#tool-stage` se posouvá) a podrobnosti se
+  samy rozbalí jen ve vysokém okně: teď 890 × 300 px, s podrobnostmi 258 px. Na zakázce `#farm-viewer-card`
+  min. 240 px místo 180 (plátno 600 × 139 místo 79 px při 1280 × 650). Obecná oprava patří do společného rozvržení
+  (`tools/page.blade.php`: `#tool-viewer-card` `lg:min-h-[300px]`, `#tool-stage` `lg:overflow-y-auto`).
+- **Řez přes farmu** (Štěnovice 250 m / 180 mm, Kobra S1, Orca 2.4.2): odhad 407 min / 156,5 g / 590 Kč, řez
+  425 min / 165,5 g / 620 Kč (−4,2 % času; kolo 4 mělo 419 min).
+- **Neověřeno:** tisk, Orca 2.5, server, platba, potvrzení složené mapy obsluhou a její dílčí zakázky, pruh
+  „Spočítat cenu“ (cena před řezem byla zapnutá), anglická a španělská stránka v prohlížeči.
