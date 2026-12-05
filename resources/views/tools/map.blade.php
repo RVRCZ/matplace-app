@@ -7,7 +7,9 @@
             'stage.queued', 'stage.osm', 'stage.terrain', 'stage.reading', 'stage.buildings', 'stage.roads', 'stage.terrain_mesh', 'stage.writing', 'stage.done',
             'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid',
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
-            'part.ground', 'part.houses', 'part.trees', 'error.cuzk_down', 'error.no_measurements',
+            'part.ground', 'part.houses', 'part.trees', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
+            'place.preview.facts.tiles', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
+            'error.no_village', 'error.too_many_tiles',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? __('map.'.$k, ['n' => $daily['anon'], 'h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
@@ -48,6 +50,17 @@
         <p class="font-medium text-ink">{{ __('map.one_colour') }}</p>
         <a id="map-project" class="hidden text-xs text-muted underline" href="#" download>{{ __('map.project.colours') }}</a>
     </div>
+    {{-- a composition of tiles: what they are, what they cost together, each one to open --}}
+    <div id="map-tiles" class="hidden space-y-1.5 rounded-xl border border-line bg-white p-3 text-sm">
+        <div class="font-medium text-ink">{{ __('map.tiles.title') }}</div>
+        <p class="text-xs text-muted">{{ __('map.tiles.hint') }}</p>
+        <p id="map-tiles-price" class="font-medium text-ink" aria-live="polite"></p>
+        <ul id="map-tiles-list" class="flex flex-wrap gap-1.5"></ul>
+        <p id="map-tiles-done" class="note-ok hidden text-sm" role="status" aria-live="polite"></p>
+        <ul id="map-tiles-orders" class="hidden space-y-1"></ul>
+    </div>
+    <p id="map-credits" class="hidden text-xs text-muted"></p>
+    <p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>
     <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
     <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
     <p class="text-xs text-muted">{{ __('map.attribution') }}</p>
@@ -90,7 +103,34 @@
                 @endforeach
             </div>
             <p class="hint mt-1 !text-xs" data-when="type=city,landscape">{{ __('map.c.side.hint') }}</p>
-            <p class="hint mt-1 !text-xs" data-when="type=place">{{ __('map.c.side.hint.place') }}</p>
+            <div data-when="type=place">
+                <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }}</p>
+                <p class="hint mt-1 !text-xs" data-when="area=village,rect">{{ __('map.c.side.hint.tiles') }}</p>
+            </div>
+        </fieldset>
+        {{-- a place from measurements: one window, or a composition of tiles (the whole village, a rectangle) --}}
+        <fieldset class="!max-h-none" data-when="type=place">
+            <legend class="lbl">{{ __('map.c.area') }}</legend>
+            <div class="mt-2 grid gap-2" role="radiogroup">
+                @foreach($choices['area'] as $i => $o)
+                    <label class="tool-choice !justify-start !text-left">
+                        <input type="radio" name="c-area" data-choice="area" value="{{ $o }}" class="sr-only" @checked($i === 0)>
+                        <span class="block"><span class="block font-medium">{{ __('map.o.area.'.$o) }}</span><span class="block text-xs font-normal opacity-80">{{ __('map.o.area.'.$o.'.hint') }}</span></span>
+                    </label>
+                @endforeach
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-3" data-when="area=rect">
+                @foreach(['cols', 'rows'] as $key)
+                    <div>
+                        <div class="text-sm font-medium text-ink">{{ __('map.c.'.$key) }}</div>
+                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.'.$key) }}">
+                            @foreach(['1', '2', '3', '4'] as $o)
+                                <label class="tool-choice"><input type="radio" name="c-{{ $key }}" data-choice="{{ $key }}" value="{{ $o }}" class="sr-only" @checked($o === '2')>{{ $o }}</label>
+                            @endforeach
+                        </div>
+                    </div>
+                @endforeach
+            </div>
         </fieldset>
 
         {{-- the area from above, drawn by the server from the same data the model is built from --}}
@@ -102,7 +142,10 @@
             </div>
             <p id="map-preview-facts" class="mt-1 text-xs text-muted" aria-live="polite"></p>
             <p class="hint !text-xs" data-when="type=city,landscape">{{ __('map.place.preview.hint') }}</p>
-            <p class="hint !text-xs" data-when="type=place">{{ __('map.place.preview.hint.place') }}</p>
+            <div data-when="type=place">
+                <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }}</p>
+                <p class="hint !text-xs" data-when="area=village,rect">{{ __('map.place.preview.hint.tiles') }}</p>
+            </div>
         </div>
     </x-tool-section>
 
@@ -137,9 +180,9 @@
                     <span><span class="font-medium">{{ __('map.flag.'.$flag) }}</span><br><span class="text-muted">{{ __('map.flag.'.$flag.'.hint') }}</span></span>
                 </label>
             @endforeach
-            <label class="block text-sm font-medium text-ink">{{ __('map.t.name.place') }}
+            <label class="block text-sm font-medium text-ink" data-when="area=window">{{ __('map.t.name.place') }}
                 <input id="map-place-name" maxlength="40" class="field">
-                <span class="block text-xs font-normal text-muted">{{ __('map.t.name.place.hint') }}</span>
+                <span class="block text-xs font-normal text-muted">{{ __('map.t.name.place.hint') }} {{ __('map.scale.strip') }}</span>
             </label>
         </fieldset>
 

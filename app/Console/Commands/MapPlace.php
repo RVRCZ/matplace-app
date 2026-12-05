@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapMonuments;
+use App\Domain\Tools\MapVillage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
@@ -23,12 +24,21 @@ class MapPlace extends Command
         {--plate=180 : the plate in mm} {--ground=1.5 : the ground enlarged this many times} {--cell= : the grid cell in mm (default: by the plate)}
         {--name= : the name on the strip in front} {--no-trees : without trees} {--monuments : lay the monuments (library, and new ones within the caps)}
         {--library : lay only monuments already in the library (nothing is generated)} {--out= : folder for the files (default storage/app/tmp/map-place)}
-        {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)}';
+        {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)}
+        {--credits : fill in the credits of the photographs in the monuments library (Wikimedia Commons) and stop}
+        {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}';
 
     protected $description = 'Build a faithful model of a place in Czechia from the survey\'s measurements (the map tool\'s "place" type)';
 
     public function handle(MapBuilder $maps): int
     {
+        if ($this->option('credits')) {
+            foreach (app(MapMonuments::class)->backfillCredits() as $row) {
+                $this->line($row['id'].' '.$row['photo'].': '.($row['credit'] ? json_encode($row['credit'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'no answer'));
+            }
+
+            return self::SUCCESS;
+        }
         if ($qid = (string) $this->option('keep')) {
             $stl = (string) $this->option('stl');
             if (! preg_match('/^Q\d+$/', $qid) || ! is_file($stl)) {
@@ -62,6 +72,9 @@ class MapPlace extends Command
         }
         $out = rtrim((string) ($this->option('out') ?: storage_path('app/tmp/map-place')), '/\\');
         File::ensureDirectoryExists($out);
+        if ($this->option('village') || $this->option('rect')) {
+            return $this->composition($clean, $out);
+        }
         $t = microtime(true);
         $sources = $maps->measuredSources($clean, fn (string $s) => $this->line('  fetching: '.$s));
         $fetch = microtime(true) - $t;
@@ -74,6 +87,31 @@ class MapPlace extends Command
         $this->line(sprintf('fetch %.1f s, build %.1f s | %d triangles, STL %.1f MB, design 3MF %.1f MB (%d triangles) | %s × %s × %s mm | scale %s',
             $fetch, $build, $built['triangles'], filesize($out.'/model.stl') / 1e6, $n['design']['bytes'] / 1e6, $n['design']['triangles'], $built['bbox']['x'], $built['bbox']['y'], $built['bbox']['z'], $n['scale']));
         $this->line('roofs '.json_encode($n['roofs']).' trees '.$n['trees'].' closed '.json_encode($n['mesh']).' monuments '.json_encode($n['monuments'], JSON_UNESCAPED_UNICODE));
+        $this->line('files in '.$out);
+
+        return self::SUCCESS;
+    }
+
+    /** A composition of tiles on disk: <out>/tiles/<label>.stl, <out>/model.stl (the picture of the whole), <out>/report.json. */
+    private function composition(array $clean, string $out): int
+    {
+        $clean['area'] = $this->option('village') ? 'village' : 'rect';
+        if (preg_match('/^([1-4])x([1-4])$/', (string) $this->option('rect'), $m)) {
+            [$clean['cols'], $clean['rows']] = [$m[1], $m[2]];
+        }
+        $t = microtime(true);
+        $r = app(MapVillage::class)->tiles($clean, $out.'/model.stl', fn (string $s) => $this->line('  '.$s));
+        $rows = [];
+        foreach ($r['made'] as $one) {
+            $n = $one['built']['notes'];
+            $rows[] = ['label' => $one['tile']['label'], 'row' => $one['tile']['row'], 'col' => $one['tile']['col'], 'triangles' => $one['built']['triangles'], 'bytes' => filesize($one['stl']), 'bbox' => $one['built']['bbox'],
+                'seconds' => $n['seconds'], 'mesh' => $n['mesh'], 'buildings' => $n['tile']['buildings'] ?? $n['buildings'], 'trees' => $n['tile']['trees'] ?? $n['trees'], 'groups' => $n['groups']];
+            $this->line(sprintf('  %s: %d triangles, %.1f MB, %s x %s x %s mm, %.1f s, %s', $one['tile']['label'], $one['built']['triangles'], filesize($one['stl']) / 1e6, $one['built']['bbox']['x'], $one['built']['bbox']['y'], $one['built']['bbox']['z'], $n['seconds'], json_encode($n['mesh'])));
+        }
+        $plan = $r['plan'];
+        File::put($out.'/report.json', (string) json_encode(['seconds' => round(microtime(true) - $t, 1), 'plan' => array_diff_key($plan, ['tiles' => 1]), 'zero_m' => $r['zero'], 'tiles' => $rows, 'whole' => $r['whole'], 'monuments' => $r['monuments']['report']], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        $this->line(sprintf('%s: %d tiles (%d x %d), %d triangles, %.1f MB in all, assembled %d x %d mm, scale %s, zero %.2f m, %.1f s | the picture: %d triangles',
+            $plan['name'] ?: 'rectangle', count($rows), $plan['cols'], $plan['rows'], array_sum(array_column($rows, 'triangles')), array_sum(array_column($rows, 'bytes')) / 1e6, $plan['assembled']['x'], $plan['assembled']['y'], $plan['scale'], $r['zero'], microtime(true) - $t, $r['whole']['triangles']));
         $this->line('files in '.$out);
 
         return self::SUCCESS;

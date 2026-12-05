@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Farm\FarmGate;
+use App\Domain\Farm\FarmRefusal;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapCuzk;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
 use App\Http\Controllers\Controller;
+use App\Models\AnonymousSession;
 use App\Models\ModelFile;
 use App\Support\MeshResponse;
+use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -46,16 +51,32 @@ class MapApiController extends Controller
             return response()->json(['error' => 'tool_unavailable'], 503);
         }
         $clean = MapBuilder::clean((array) $request->validate(MapBuilder::rules())['params']);
+        if (MapVillage::isComposition($clean)) {
+            // a composition of tiles: the aerial photograph of the whole area with the tiles drawn and named
+            if (! MapBuilder::measured($clean)) {
+                return response()->json(['error' => 'no_village', 'message' => __('map.error.no_village')], 422);
+            }
+            try {
+                $village = app(MapVillage::class);
+                $plan = $village->plan($clean);
+
+                return response()->file($village->picture($plan), ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'no-store',
+                    'X-Map-Meta' => (string) json_encode(['method' => 'measured', 'scale' => $plan['scale'], 'tiles' => count($plan['tiles']), 'cols' => $plan['cols'], 'rows' => $plan['rows'],
+                        'assembled' => $plan['assembled'], 'village' => rawurlencode($plan['name'])])]);
+            } catch (MapDataUnavailable $e) {
+                return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason, ['max' => MapVillage::MAX_TILES])], in_array($e->reason, ['no_village', 'too_many_tiles'], true) ? 422 : 503);
+            }
+        }
         if ($clean['type'] === MapBuilder::PLACE) {
             // a place from measurements: the survey's aerial photograph of the very window (a click on it moves the centre);
             // outside Czechia, or when the survey does not answer, the picture of the city OpenStreetMap would make
             if (MapBuilder::measured($clean)) {
                 try {
                     $jpg = $cuzk->aerial((float) $clean['lat'], (float) $clean['lon'], (int) $clean['side']);
-                    $mm = (int) $clean['size'] - (trim((string) $clean['name']) !== '' ? 12 : 0);
+                    $mm = (int) $clean['size'] - (trim((string) $clean['name']) !== '' ? MapBuilder::STRIP : 0);
 
                     return response()->file($jpg, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'no-store',
-                        'X-Map-Meta' => (string) json_encode(['method' => 'measured', 'scale' => '1 : '.number_format(round((int) $clean['side'] * 1000 / $mm, -1), 0, '', ' ')])]);
+                        'X-Map-Meta' => (string) json_encode(['method' => 'measured', 'scale' => MapBuilder::scaleOf((int) $clean['side'], $mm)])]);
                 } catch (MapDataUnavailable) {
                     // the old way below
                 }
@@ -119,6 +140,51 @@ class MapApiController extends Controller
         abort_unless(is_file($path), 404);
 
         return response()->download($path, preg_replace('/\.stl$/', '', $modelFile->original_name).'-colours.3mf', ['Content-Type' => 'model/3mf']);
+    }
+
+    /**
+     * POST /api/tools/map/{uuid}/tiles/quote {material?} → {quote: {count, total, currency, minutes, grams, tiles}} what the
+     * tiles of a composition cost together (each through the farm's usual price before the slice); quote null when the
+     * farm cannot name it.
+     */
+    public function tilesQuote(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
+    {
+        $this->measured($modelFile);
+        abort_unless(MapVillage::tilesOf($modelFile), 404);
+        $material = $request->validate(['material' => ['nullable', 'string', 'max:40']])['material'] ?? null;
+
+        return response()->json(['quote' => $village->quote($modelFile, $request->user(), $this->session($request), $material)]);
+    }
+
+    /**
+     * POST /api/tools/map/{uuid}/tiles/order {material?} → 201 {orders: [{tile, url}], quote}: one order a tile, as the
+     * series of the trophy tool (docs/AX.md). Nothing is paid here: every order waits for its colour and its payment.
+     */
+    public function tilesOrder(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
+    {
+        $this->measured($modelFile);
+        $tiles = MapVillage::tilesOf($modelFile);
+        abort_unless($tiles, 404);
+        $material = $request->validate(['material' => ['nullable', 'string', 'max:40']])['material'] ?? null;
+        if (! FarmGate::open($request->user())) {
+            return response()->json(['error' => 'closed', 'message' => __('farm.refuse.closed')], 403);
+        }
+        try {
+            $orders = $village->orders($modelFile, $request->user(), $request->user() ? null : $this->session($request), $material);
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
+        }
+        Track::event('map_tiles', $modelFile, ['tiles' => count($orders)]);
+
+        return response()->json(['quote' => $village->quote($modelFile, $request->user(), $this->session($request), $material),
+            'orders' => array_map(fn ($o, $t) => ['tile' => $t['label'], 'url' => route('farm.orders.show', $o), 'note' => (string) $o->note], $orders, $tiles)], 201);
+    }
+
+    private function session(Request $request): ?AnonymousSession
+    {
+        $session = $request->attributes->get('anon_session');
+
+        return $session instanceof AnonymousSession && $session->exists ? $session : null;
     }
 
     /** The file of a place from measurements on disk, or 404. */

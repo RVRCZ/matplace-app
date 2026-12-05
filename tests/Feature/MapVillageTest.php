@@ -1,0 +1,328 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapData;
+use App\Domain\Tools\MapMonuments;
+use App\Domain\Tools\MapVillage;
+use App\Models\FarmOrder;
+use App\Models\ModelFile;
+use App\Models\User;
+use Database\Seeders\FarmSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+/**
+ * A map made of tiles (/tools/map, type "place", area "village" or "rect"; docs/W.md section 11). The survey is a
+ * made-up one (tests/fixtures/maps/cuzk/synth.py): its heights are a function of the place, so two windows agree where
+ * they overlap as the real ones do, and two of its houses stand across the line where the tiles of the test meet.
+ * Nothing touches the network and no generator is called.
+ */
+class MapVillageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** the point the made-up survey is laid round */
+    private const PLACE = ['lat' => 49.678195, 'lon' => 13.390385, 'type' => 'place', 'side' => '150', 'plate' => '180', 'ground' => '1.5', 'monuments' => false];
+
+    private const EARTH = 6378137.0;
+
+    /** @var array<string, string> what the made-up survey already answered (one Python run each) */
+    private array $answers = [];
+
+    private User $user;
+
+    /** @var list<array{0: float, 1: float}>|null where the register's buildings stand in the survey of the test */
+    private ?array $points = null;
+
+    private bool $faked = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com',
+            'engines.repair' => 'trimesh', 'maps.monuments.per_day' => 0]);
+        Storage::fake('models');
+        Storage::fake('farm');
+        Mail::fake();
+        MapData::$root = storage_path('framework/testing/maps-village');
+        File::deleteDirectory(MapData::$root);
+        Http::preventStrayRequests();
+        MapMonuments::$makeUsing = fn () => null;
+        $this->seed(FarmSeeder::class);
+        $this->user = User::factory()->create();
+        $this->withoutMiddleware(ThrottleRequests::class);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(MapData::root());
+        MapData::$root = null;
+        MapMonuments::$makeUsing = null;
+        parent::tearDown();
+    }
+
+    private function needsPython(): void
+    {
+        if (! app(MapBuilder::class)->available()) {
+            $this->markTestSkipped('The model generator needs Python with manifold3d.');
+        }
+    }
+
+    /** One answer of the made-up survey (kept: the same question is answered once). */
+    private function synth(array $args, string $ext): string
+    {
+        $key = implode(' ', $args);
+        if (! isset($this->answers[$key])) {
+            $out = MapData::root().'/synth_'.md5($key).'.'.$ext;
+            File::ensureDirectoryExists(dirname($out));
+            (new Process(array_merge([(string) config('engines.python.bin'), base_path('tests/fixtures/maps/cuzk/synth.py')], $args, [$out])))->mustRun();
+            $this->answers[$key] = (string) file_get_contents($out);
+        }
+
+        return $this->answers[$key];
+    }
+
+    /**
+     * The survey's services. `$points`: where the register's buildings of the municipality stand (metres east and
+     * north of the point); null = the municipality is not found.
+     *
+     * @param  list<array{0: float, 1: float}>|null  $points
+     */
+    private function fakeSurvey(?array $points = null): void
+    {
+        $this->points = $points;
+        if ($this->faked) {
+            return;                                         // one answerer for the whole test: it reads what is set now
+        }
+        $this->faked = true;
+        $k = 1 / cos(deg2rad(self::PLACE['lat']));
+        $x0 = self::EARTH * deg2rad(self::PLACE['lon']);
+        $y0 = self::EARTH * log(tan(M_PI / 4 + deg2rad(self::PLACE['lat']) / 2));
+        $names = [3 => 'ruian', 99 => 'buildings', 105 => 'sheds', 79 => 'road_79', 80 => 'road_80', 84 => 'road_84', 83 => 'road_83', 93 => 'streams', 132 => 'water'];
+        Http::fake(['ags.cuzk.cz/*' => function ($request) use ($k, $x0, $y0, $names) {
+            $points = $this->points;
+            $url = $request->url();
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+            if (str_contains($url, '/ImageServer/')) {
+                return Http::response($this->synth([str_contains($url, '/dmp/') ? 'dmp' : 'dmr', (string) $q['bbox'], (string) $q['size']], 'tif'), 200, ['Content-Type' => 'image/tiff']);
+            }
+            if (str_contains($url, 'arcgis1')) {
+                // the aerial photograph: a plain green picture of the size asked for
+                [$w, $h] = array_map('intval', explode(',', (string) $q['size']));
+                $im = imagecreatetruecolor($w, $h);
+                imagefill($im, 0, 0, imagecolorallocate($im, 104, 138, 88));
+                ob_start();
+                imagejpeg($im, null, 80);
+
+                return Http::response((string) ob_get_clean(), 200, ['Content-Type' => 'image/jpeg']);
+            }
+            preg_match('~MapServer/(\d+)/~', $url, $m);
+            $layer = (int) ($m[1] ?? 0);
+            if ($layer === 12) {
+                $ring = [[$x0 - 2000, $y0 - 2000], [$x0 + 2000, $y0 - 2000], [$x0 + 2000, $y0 + 2000], [$x0 - 2000, $y0 + 2000], [$x0 - 2000, $y0 - 2000]];
+
+                return Http::response((string) json_encode(['features' => $points === null ? [] : [['attributes' => ['kod' => 4242, 'nazev' => 'Zkouškov'], 'geometry' => ['rings' => [$ring]]]]]), 200);
+            }
+            if ($layer === 2) {
+                return Http::response((string) json_encode(['features' => array_map(fn (array $p) => ['geometry' => ['x' => $x0 + $p[0] * $k, 'y' => $y0 + $p[1] * $k]], (array) $points)]), 200);
+            }
+
+            return Http::response($this->synth(['layer', $names[$layer] ?? 'none'], 'json'), 200, ['Content-Type' => 'application/geo+json']);
+        }]);
+    }
+
+    /** Buildings in a row from west to east, `$step` metres apart. */
+    private static function row(float $from, float $to, float $step, float $y = 0.0): array
+    {
+        $out = [];
+        for ($x = $from; $x <= $to; $x += $step) {
+            $out[] = [$x, $y + (count($out) % 3) * 8.0];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The outline of a tile's solid on one of its sides, from above: the height at every 0.05 mm along the side (the
+     * triangles' edges that lie in the side's plane, the highest one at each place).
+     *
+     * @return array<int, float>
+     */
+    private static function edge(string $stl, int $axis, float $at): array
+    {
+        $raw = (string) file_get_contents($stl);
+        $n = unpack('V', substr($raw, 80, 4))[1];
+        $out = [];
+        for ($i = 0; $i < $n; $i++) {
+            $v = unpack('g9', substr($raw, 84 + $i * 50 + 12, 36));
+            $on = [];
+            for ($k = 0; $k < 3; $k++) {
+                if (abs($v[$k * 3 + 1 + $axis] - $at) < 0.002) {
+                    $on[] = [$v[$k * 3 + 1 + (1 - $axis)], $v[$k * 3 + 3]];
+                }
+            }
+            for ($a = 0; $a < count($on); $a++) {
+                [$y0, $z0] = $on[$a];
+                [$y1, $z1] = $on[($a + 1) % count($on)];
+                if (count($on) < 2 || abs($y1 - $y0) < 1e-6) {
+                    continue;
+                }
+                if ($y0 > $y1) {
+                    [$y0, $z0, $y1, $z1] = [$y1, $z1, $y0, $z0];
+                }
+                for ($j = (int) ceil($y0 / 0.05 - 0.5); ($j + 0.5) * 0.05 <= $y1; $j++) {
+                    $z = $z0 + ($z1 - $z0) * (($j + 0.5) * 0.05 - $y0) / ($y1 - $y0);
+                    $out[$j] = max($out[$j] ?? 0.0, $z);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    public function test_the_grid_the_names_of_the_tiles_and_one_scale_for_all(): void
+    {
+        // a tile of 150 m (300 measured points) on a 180 mm plate: 600 cells of 0.3 mm, a rim of 40 points = 80 cells
+        $grid = MapVillage::grid(300, 180);
+        $this->assertSame([600, 40, 80], [$grid['cells'], $grid['halo_px'], $grid['halo_cells']]);
+        $this->assertSame(0, ($grid['halo_px'] * MapVillage::LIGHT_CELLS) % 300, 'the rim is whole cells in the light build too');
+        $this->assertSame(['A1', 'B3', 'D2'], [MapVillage::label(0, 0), MapVillage::label(2, 1), MapVillage::label(1, 3)]);
+
+        $plan = app(MapVillage::class)->plan(MapBuilder::clean(['area' => 'rect', 'cols' => '3', 'rows' => '2'] + self::PLACE));
+        $this->assertSame([3, 2, 6], [$plan['cols'], $plan['rows'], count($plan['tiles'])]);
+        $this->assertSame(['A1', 'B1', 'C1', 'A2', 'B2', 'C2'], array_column($plan['tiles'], 'label'));
+        $this->assertSame(['x' => 540, 'y' => 360], ['x' => (int) $plan['assembled']['x'], 'y' => (int) $plan['assembled']['y']]);
+        // one way to say the scale, the same the single window uses: 150 m on 180 mm
+        $this->assertSame(MapBuilder::scaleOf(150, 180), $plan['scale']);
+        $this->assertSame('1 : 830', $plan['scale']);
+        // neighbours share their edge exactly, and the corner lies on a whole measured point
+        [$a, $b] = [$plan['tiles'][0]['box'], $plan['tiles'][1]['box']];
+        $this->assertSame($a[2], $b[0]);
+        $px = 0.5 / cos(deg2rad(self::PLACE['lat']));
+        $this->assertEqualsWithDelta(0.0, fmod($a[0] / $px + 0.5, 1.0) - 0.5, 1e-6);
+
+        // a single window is no composition; a city never is
+        $this->assertFalse(MapVillage::isComposition(MapBuilder::clean(self::PLACE)));
+        $this->assertFalse(MapVillage::isComposition(MapBuilder::clean(['type' => 'city', 'area' => 'village'] + self::PLACE)));
+    }
+
+    public function test_a_village_is_the_houses_round_the_point_and_has_a_cap(): void
+    {
+        // a village 200 m long: two tiles of 150 m, both with houses
+        $this->fakeSurvey(self::row(-100, 100, 8));
+        $plan = app(MapVillage::class)->plan(MapBuilder::clean(['area' => 'village'] + self::PLACE));
+        $this->assertSame(['Zkouškov', 2, 1, ['A1', 'B1']], [$plan['name'], $plan['cols'], $plan['rows'], array_column($plan['tiles'], 'label')]);
+        $this->assertSame(26, array_sum(array_column($plan['tiles'], 'buildings')));
+
+        // the page's picture: the aerial photograph with the tiles, and what the composition will be
+        $r = $this->post('/api/tools/map/preview', ['params' => ['area' => 'village'] + self::PLACE])->assertOk();
+        $this->assertSame('image/jpeg', $r->headers->get('Content-Type'));
+        $meta = json_decode((string) $r->headers->get('X-Map-Meta'), true);
+        $this->assertSame([2, 2, 1, '1 : 830', 'Zkouškov'], [$meta['tiles'], $meta['cols'], $meta['rows'], $meta['scale'], rawurldecode($meta['village'])]);
+        $this->assertSame(360, (int) $meta['assembled']['x']);
+
+        // a farm far from the village does not make a tile of its own
+        File::deleteDirectory(MapData::root());
+        $this->fakeSurvey(array_merge(self::row(-100, 100, 8), [[900.0, 900.0], [910.0, 900.0]]));
+        $this->assertCount(2, app(MapVillage::class)->plan(MapBuilder::clean(['area' => 'village'] + self::PLACE))['tiles']);
+
+        // a town of 6 × 6 tiles is over the cap: said in words, nothing is built
+        File::deleteDirectory(MapData::root());
+        $town = [];
+        for ($i = 0; $i < 6; $i++) {
+            $town = array_merge($town, self::row(-400, 400, 20, -400 + $i * 150.0));
+        }
+        $this->fakeSurvey($town);
+        $this->postJson('/api/tools/map/preview', ['params' => ['area' => 'village'] + self::PLACE])->assertStatus(422)->assertJsonPath('error', 'too_many_tiles');
+
+        // no municipality at the point (or outside Czechia): no village
+        File::deleteDirectory(MapData::root());
+        $this->fakeSurvey(null);
+        $this->postJson('/api/tools/map/preview', ['params' => ['area' => 'village'] + self::PLACE])->assertStatus(422)->assertJsonPath('error', 'no_village');
+        $this->postJson('/api/tools/map/preview', ['params' => ['area' => 'village', 'lat' => 48.2082, 'lon' => 16.3738] + self::PLACE])->assertStatus(422)->assertJsonPath('error', 'no_village');
+    }
+
+    public function test_two_tiles_meet_on_their_edge_and_are_ordered_as_a_series(): void
+    {
+        $this->needsPython();
+        $this->fakeSurvey();
+        RateLimiter::clear('map:u'.$this->user->id);
+        $r = $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1'] + self::PLACE])->assertCreated();
+        $parent = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $info = $this->actingAs($this->user)->getJson('/api/files/'.$parent->uuid)->assertOk()->json('file');
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $parent->tool_params['notes'];
+        $this->assertSame(['measured', 2, 1, 180, '1 : 830'], [$notes['method'], $notes['cols'], $notes['rows'], (int) $notes['tile_mm'], $notes['scale']]);
+        $this->assertSame(['A1', 'B1'], array_column($notes['tiles'], 'label'));
+        $this->assertSame(['x' => 360, 'y' => 180], ['x' => (int) $notes['assembled']['x'], 'y' => (int) $notes['assembled']['y']]);
+        $this->assertNotEmpty($notes['groups'], 'the picture of the whole composition is painted by what it shows');
+        $this->assertNotEmpty($info['map']['quote_url']);
+        $this->assertNotEmpty($info['map']['order_url']);
+
+        // every tile is a file of its own: one closed solid of the plate's size, on the common zero
+        $tiles = MapVillage::tilesOf($parent);
+        $this->assertCount(2, $tiles);
+        $paths = [];
+        foreach ($tiles as $i => $t) {
+            $f = $t['file'];
+            $this->assertTrue($f->isReady(), $t['label']);
+            $this->assertSame([$parent->uuid, $t['label'], 'tile'], [$f->tool_params['village'], $f->tool_params['tile'], $f->tool_params['area']]);
+            $this->assertEqualsWithDelta(180.0, (float) $f->bbox['x'], 0.02);
+            $this->assertEqualsWithDelta(180.0, (float) $f->bbox['y'], 0.02);
+            $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $f->tool_params['notes']['mesh']);
+            $this->assertSame($notes['zero_m'], $f->tool_params['notes']['tile']['zero_m'], 'one zero height for all the tiles');
+            $this->assertTrue($notes['tiles'][$i]['closed']);
+            $paths[] = Storage::disk(ModelFile::DISK)->path($f->storage_path);
+        }
+        // the two houses across the line are built as they were measured, the same in both tiles
+        $this->assertGreaterThanOrEqual(2, $tiles[0]['file']->tool_params['notes']['roofs']['as_measured'] ?? 0);
+        $this->assertGreaterThanOrEqual(2, $tiles[1]['file']->tool_params['notes']['roofs']['as_measured'] ?? 0);
+
+        // the shared edge: the east side of A1 and the west side of B1 are the same line, ground, houses and the tree on it
+        $east = self::edge($paths[0], 0, 180.0);
+        $west = self::edge($paths[1], 0, 0.0);
+        $both = array_intersect_key($east, $west);
+        $this->assertGreaterThan(3500, count($both), 'the whole edge of 180 mm, a point every 0.05 mm');
+        $worst = 0.0;
+        foreach ($both as $y => $z) {
+            $worst = max($worst, abs($z - $west[$y]));
+        }
+        $this->assertLessThan(0.02, $worst, 'neighbours agree along their edge (mm)');
+        $this->assertGreaterThan(min($east) + 3.0, max($east), 'a house and a tree stand on the edge');
+        // the price: every tile through the farm's usual price before the slice, and their sum
+        $quote = $this->actingAs($this->user)->postJson($info['map']['quote_url'])->assertOk()->json('quote');
+        $this->assertSame(2, $quote['count']);
+        $this->assertEqualsWithDelta(array_sum(array_column($quote['tiles'], 'total')), $quote['total'], 0.01);
+        $this->assertGreaterThan(0, $quote['grams']);
+
+        // the order: one order a tile, each saying which tile of which map it is
+        $made = $this->actingAs($this->user)->postJson($info['map']['order_url'])->assertCreated()->json('orders');
+        $this->assertSame(['A1', 'B1'], array_column($made, 'tile'));
+        $orders = FarmOrder::where('user_id', $this->user->id)->orderBy('id')->get();
+        $this->assertCount(2, $orders);
+        $this->assertStringContainsString('A1', (string) $orders[0]->note);
+        $this->assertStringContainsString('B1', (string) $orders[1]->note);
+        $this->assertSame([$tiles[0]['file']->id, $tiles[1]['file']->id], $orders->pluck('model_file_id')->all());
+
+        // a tile is no composition
+        $this->actingAs($this->user)->postJson('/api/tools/map/'.$tiles[0]['file']->uuid.'/tiles/quote')->assertStatus(404);
+    }
+
+    public function test_a_composition_outside_the_survey_is_refused_in_words(): void
+    {
+        $this->fakeSurvey();
+        RateLimiter::clear('map:u'.$this->user->id);
+        $r = $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1', 'lat' => 48.2082, 'lon' => 16.3738] + self::PLACE])->assertCreated();
+        $info = $this->actingAs($this->user)->getJson('/api/files/'.$r->json('file.uuid'))->assertOk()->json('file');
+        $this->assertSame('failed', $info['status']);
+    }
+}

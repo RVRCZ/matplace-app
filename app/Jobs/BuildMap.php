@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
 use App\Models\ModelFile;
 use App\Support\Stopwatch;
@@ -55,7 +56,13 @@ class BuildMap implements ShouldQueue
             $built = null;
             $fallback = null;
             if (($params['type'] ?? '') === MapBuilder::PLACE) {
-                if (MapBuilder::measured($params)) {
+                if (MapVillage::isComposition($params)) {
+                    // a composition of tiles is measurements or nothing: no other data would make its tiles meet
+                    if (! MapBuilder::measured($params)) {
+                        throw new MapDataUnavailable('no_village', 'a composition outside the survey');
+                    }
+                    $built = $clock->measure('build', fn () => app(MapVillage::class)->build($file, $dst, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id])));
+                } elseif (MapBuilder::measured($params)) {
                     try {
                         $sources = $clock->measure('fetch', fn () => $maps->measuredSources($params, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id])));
                         $built = $clock->measure('build', fn () => $maps->buildMeasured($sources, $dst, 540));

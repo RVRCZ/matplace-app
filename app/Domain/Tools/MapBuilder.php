@@ -41,6 +41,8 @@ final class MapBuilder
         'roads' => ['raised', 'sunk', 'none'], 'roofs' => ['houses', 'data', 'flat'],
         // a place from measurements: the farm's plates (mm a side) and how many times the ground's heights are enlarged
         'plate' => ['180', '250', '350'], 'ground' => ['1.5', '1', '2'],
+        // one window, or a composition of tiles (MapVillage): the built-up part of the village, or columns × rows of tiles
+        'area' => ['window', 'village', 'rect'], 'cols' => ['2', '1', '3', '4'], 'rows' => ['2', '1', '3', '4'],
     ];
 
     /** the sides a type offers, metres: a city 0.5–2 km, a landscape 2–20 km, a place from measurements 150 m – 1 km */
@@ -124,6 +126,11 @@ final class MapBuilder
             // a place from measurements is as large as the plate picked, its ground enlarged by the factor picked
             $out['size'] = (int) $out['plate'];
             $out['exaggeration'] = (float) $out['ground'];
+            if ($out['area'] !== 'window' && ! in_array((int) $out['side'], MapVillage::SIDES, true)) {
+                $out['side'] = '250';                            // a tile of a composition shows 150 to 500 m
+            }
+        } else {
+            $out['area'] = 'window';
         }
         foreach (self::TEXTS as $key => $max) {
             $out[$key] = mb_substr(trim((string) ($p[$key] ?? '')), 0, $max);
@@ -192,6 +199,21 @@ final class MapBuilder
         }
 
         return self::sourcesOf($clean, $osm, $dem);
+    }
+
+    /** The strip of the name in front of a place's map, mm: the map itself is that much smaller than the plate. */
+    public const STRIP = 12;
+
+    /**
+     * The scale of a map as every place says it (the page's hint, the picture of the window, the facts of the model):
+     * the window against the map's own side, to two digits ("1 : 1 400"). The same rule as map_measured.py and map.ts.
+     */
+    public static function scaleOf(float $sideM, float $mapMm): string
+    {
+        $n = $sideM * 1000 / max(1.0, $mapMm);
+        $step = 10 ** max(0, (int) floor(log10($n)) - 1);
+
+        return '1 : '.number_format(round($n / $step) * $step, 0, '', ' ');
     }
 
     /**
@@ -330,7 +352,13 @@ final class MapBuilder
         $params = ($notes['method'] ?? '') === 'osm' ? self::asCity((array) $f->tool_params) : (array) $f->tool_params;
         if (($notes['method'] ?? '') === 'measured' && $f->status === ModelFile::STATUS_READY) {
             $notes['design_url'] = route('api.tools.map.design', ['modelFile' => $f->uuid]);
-            $notes['project_url'] = route('api.tools.map.project', ['modelFile' => $f->uuid]);
+            if (empty($notes['tiles'])) {
+                $notes['project_url'] = route('api.tools.map.project', ['modelFile' => $f->uuid]);
+            } else {
+                // a composition: its price and its orders are asked for the tiles together
+                $notes['quote_url'] = route('api.tools.map.tiles.quote', ['modelFile' => $f->uuid]);
+                $notes['order_url'] = route('api.tools.map.tiles.order', ['modelFile' => $f->uuid]);
+            }
         }
 
         return $notes + ['regions' => array_values((array) ($f->tool_params['regions'] ?? [])), 'parts' => self::partsOf($params)];

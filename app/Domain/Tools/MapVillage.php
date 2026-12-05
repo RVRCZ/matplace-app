@@ -1,0 +1,500 @@
+<?php
+
+namespace App\Domain\Tools;
+
+use App\Domain\Farm\OrderService;
+use App\Engines\Exceptions\EngineException;
+use App\Engines\Repair\PythonTool;
+use App\Jobs\ProcessModelFile;
+use App\Models\AnonymousSession;
+use App\Models\FarmOrder;
+use App\Models\ModelFile;
+use App\Models\User;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * A whole village (or any larger area) composed of several tiles (/tools/map, type "place", area "village" or
+ * "rect"; docs/W.md section 11). The area is cut into a grid of tiles at ONE scale on ONE common zero of heights:
+ * every tile is a closed solid of its own, as large as the plate picked, and two neighbours are the same surface
+ * along their common edge (map_measured.py builds each tile with a rim of the neighbours' measurements and cuts the
+ * rim away). Underneath every tile its place is sunk ("B3": column B from the west, row 3 from the north).
+ *
+ * The page's file is the picture of the whole composition (light builds of the tiles side by side); every tile is a
+ * model file of its own, and the order is a series of orders, one a tile, as the series of the trophy tool
+ * (docs/AX.md): OrderService::create with `series`, a note that names the composition and the tile.
+ *
+ * "The whole village" is its built-up part: the municipality's outline of the register takes in fields and woods
+ * (Útušice: 4 × 8 km for a village of 800 m), so the tiles are those of the grid that hold buildings of the group of
+ * houses the chosen point belongs to (the register's building points inside the municipality).
+ */
+final class MapVillage
+{
+    /** the most tiles one composition may have */
+    public const MAX_TILES = 16;
+
+    /** the windows a tile may show, metres (a tile of 1 km is the single map's business) */
+    public const SIDES = [150, 250, 500];
+
+    /** cells a side of the light build of a tile, for the picture of the composition */
+    public const LIGHT_CELLS = 150;
+
+    /** mm between the tiles in the picture of the composition, so the cuts show */
+    public const GAP = 1.0;
+
+    /** a tile of the grid belongs to the village when it holds at least this many buildings */
+    public const MIN_BUILDINGS = 5;
+
+    /** groups of houses nearer than this (metres) are one village */
+    private const JOIN_M = 100.0;
+
+    private const EARTH = 6378137.0;
+
+    public function __construct(private readonly MapCuzk $cuzk, private readonly MapBuilder $maps, private readonly MapMonuments $monuments, private readonly PythonTool $python, private readonly OrderService $orders) {}
+
+    /** Whether a design is a composition of tiles. */
+    public static function isComposition(array $params): bool
+    {
+        return ($params['type'] ?? '') === MapBuilder::PLACE && in_array($params['area'] ?? 'window', ['village', 'rect'], true);
+    }
+
+    /**
+     * The grid of a tile: cells a side of the print and of the light build, and the rim (measured points and cells)
+     * that is a whole number of both, so the grids of all tiles of a composition are one grid.
+     *
+     * @return array{cells: int, halo_px: int, halo_cells: int, light_cells: int, light_halo_cells: int}
+     */
+    public static function grid(int $n0, int $plateMm): array
+    {
+        $cells = $plateMm <= 200 ? (int) round($plateMm / 0.3) : 670;
+        $gcd = function (int $a, int $b): int {
+            while ($b !== 0) {
+                [$a, $b] = [$b, $a % $b];
+            }
+
+            return $a;
+        };
+        $unit = intdiv($n0, $gcd($n0, $cells));
+        $light = intdiv($n0, $gcd($n0, self::LIGHT_CELLS));
+        $step = intdiv($unit * $light, $gcd($unit, $light));
+        $halo = (int) ceil(40 / $step) * $step;
+
+        return ['cells' => $cells, 'halo_px' => $halo, 'halo_cells' => intdiv($halo * $cells, $n0), 'light_cells' => self::LIGHT_CELLS, 'light_halo_cells' => intdiv($halo * self::LIGHT_CELLS, $n0)];
+    }
+
+    /**
+     * Which tiles the composition has: the grid over the area, every tile with its label and its corners.
+     *
+     * @return array{area: string, name: string, k: float, tile_m: int, n0: int, plate: int, cols: int, rows: int, origin: array{0: float, 1: float}, tiles: list<array{label: string, row: int, col: int, box: array{0: float, 1: float, 2: float, 3: float}, buildings: int}>, scale: string, assembled: array{x: int, y: int}, buildings: int}
+     *
+     * @throws MapDataUnavailable `no_village` (no buildings round the point), `too_many_tiles`, `cuzk_down`
+     */
+    public function plan(array $clean): array
+    {
+        $lat = (float) $clean['lat'];
+        $lon = (float) $clean['lon'];
+        $tileM = in_array((int) $clean['side'], self::SIDES, true) ? (int) $clean['side'] : 250;
+        $plate = (int) $clean['size'];
+        $k = 1 / cos(deg2rad($lat));
+        $px = MapCuzk::PX * $k;                                   // one measured point in Web Mercator
+        $w = $tileM * $k;
+        $cx = self::EARTH * deg2rad($lon);
+        $cy = self::EARTH * log(tan(M_PI / 4 + deg2rad($lat) / 2));
+        $name = '';
+        $counts = [];
+        if (($clean['area'] ?? '') === 'village') {
+            $obec = $this->cuzk->municipality($lat, $lon);
+            if (! $obec) {
+                throw new MapDataUnavailable('no_village', 'no municipality at the point');
+            }
+            $name = (string) $obec['name'];
+            $points = self::group($this->cuzk->buildingPoints($obec), $cx, $cy, self::JOIN_M * $k);
+            if (count($points) < self::MIN_BUILDINGS) {
+                throw new MapDataUnavailable('no_village', 'no buildings round the point');
+            }
+            $xs = array_column($points, 0);
+            $ys = array_column($points, 1);
+            // the grid is laid a few ways (shifted by quarters of a tile) and the one with the fewest tiles is taken,
+            // of two with as many the one that holds more buildings; the tile of the chosen point always belongs
+            $best = null;
+            foreach ([0.0, 0.25, 0.5, 0.75] as $sx) {
+                foreach ([0.0, 0.25, 0.5, 0.75] as $sy) {
+                    $gx = min($xs) - 10 * $k - $sx * $w;
+                    $gt = max($ys) + 10 * $k + $sy * $w;
+                    $got = [];
+                    foreach ($points as [$x, $y]) {
+                        $key = (int) floor(($gt - $y) / $w).'|'.(int) floor(($x - $gx) / $w);
+                        $got[$key] = ($got[$key] ?? 0) + 1;
+                    }
+                    $mine = (int) floor(($gt - $cy) / $w).'|'.(int) floor(($cx - $gx) / $w);
+                    $kept = array_filter($got, fn (int $n, string $key) => $n >= self::MIN_BUILDINGS || $key === $mine, ARRAY_FILTER_USE_BOTH);
+                    // a grid that leaves more than a tenth of the houses out is taken only when no other does better
+                    $score = [array_sum($kept) >= 0.9 * count($points) ? 0 : 1, count($kept), -array_sum($kept)];
+                    if ($best === null || $score < $best[0]) {
+                        $best = [$score, $gx, $gt, $kept, $mine];
+                    }
+                }
+            }
+            [, $ox, $top, $counts, $mine] = $best;
+            $counts += [$mine => 0];
+            $cols = max(array_map(fn (string $key) => (int) explode('|', $key)[1], array_keys($counts))) + 1;
+            $rows = max(array_map(fn (string $key) => (int) explode('|', $key)[0], array_keys($counts))) + 1;
+        } else {
+            $cols = max(1, min(4, (int) ($clean['cols'] ?? 2)));
+            $rows = max(1, min(4, (int) ($clean['rows'] ?? 2)));
+            $ox = $cx - $cols * $w / 2;
+            $top = $cy + $rows * $w / 2;
+        }
+        // the grid's corner on a whole measured point of the country's raster: the tiles' points are then the same points
+        $ox = round($ox / $px) * $px;
+        $top = round($top / $px) * $px;
+        $tiles = [];
+        for ($r = 0; $r < $rows; $r++) {
+            for ($c = 0; $c < $cols; $c++) {
+                $has = $counts[$r.'|'.$c] ?? 0;
+                if ($counts && ! isset($counts[$r.'|'.$c])) {
+                    continue;
+                }
+                $tiles[] = ['label' => self::label($r, $c), 'row' => $r, 'col' => $c, 'box' => [$ox + $c * $w, $top - ($r + 1) * $w, $ox + ($c + 1) * $w, $top - $r * $w], 'buildings' => $has];
+            }
+        }
+        if (! $tiles) {
+            throw new MapDataUnavailable('no_village', 'no tile holds buildings');
+        }
+        if (count($tiles) > self::MAX_TILES) {
+            throw new MapDataUnavailable('too_many_tiles', count($tiles).' tiles');
+        }
+        // the rows and columns that are left: a village's grid starts at its first tile
+        $r0 = min(array_column($tiles, 'row'));
+        $c0 = min(array_column($tiles, 'col'));
+        foreach ($tiles as &$t) {
+            $t['row'] -= $r0;
+            $t['col'] -= $c0;
+            $t['label'] = self::label($t['row'], $t['col']);
+        }
+        unset($t);
+        $cols = max(array_column($tiles, 'col')) + 1;
+        $rows = max(array_column($tiles, 'row')) + 1;
+
+        return [
+            'area' => (string) $clean['area'], 'name' => $name, 'k' => $k, 'tile_m' => $tileM, 'n0' => (int) round($tileM / MapCuzk::PX), 'plate' => $plate, 'cols' => $cols, 'rows' => $rows,
+            'origin' => [$ox + $c0 * $w, $top - $r0 * $w], 'tiles' => $tiles, 'scale' => MapBuilder::scaleOf($tileM, $plate), 'assembled' => ['x' => $cols * $plate, 'y' => $rows * $plate],
+            'buildings' => array_sum(array_column($tiles, 'buildings')),
+        ];
+    }
+
+    /** "B3": column B from the west, row 3 from the north. */
+    public static function label(int $row, int $col): string
+    {
+        return chr(65 + $col).($row + 1);
+    }
+
+    /**
+     * The buildings of the group of houses nearest to the point: cells of `$join` with a building, those that touch
+     * (also over one empty cell) are one group.
+     *
+     * @param  list<array{0: float, 1: float}>  $points
+     * @return list<array{0: float, 1: float}>
+     */
+    private static function group(array $points, float $cx, float $cy, float $join): array
+    {
+        $cells = [];
+        $nearest = null;
+        $least = INF;
+        foreach ($points as $i => [$x, $y]) {
+            $key = (int) floor($x / $join).'|'.(int) floor($y / $join);
+            $cells[$key][] = $i;
+            $d = ($x - $cx) ** 2 + ($y - $cy) ** 2;
+            if ($d < $least) {
+                $least = $d;
+                $nearest = $key;
+            }
+        }
+        if ($nearest === null) {
+            return [];
+        }
+        $seen = [$nearest => true];
+        $todo = [$nearest];
+        $out = [];
+        while ($todo) {
+            $key = array_pop($todo);
+            foreach ($cells[$key] as $i) {
+                $out[] = $points[$i];
+            }
+            [$a, $b] = array_map('intval', explode('|', $key));
+            for ($da = -2; $da <= 2; $da++) {
+                for ($db = -2; $db <= 2; $db++) {
+                    $next = ($a + $da).'|'.($b + $db);
+                    if (isset($cells[$next]) && ! isset($seen[$next])) {
+                        $seen[$next] = true;
+                        $todo[] = $next;
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The picture of the area for the page: the aerial photograph of the whole grid with the tiles drawn and named.
+     *
+     * @return string the JPEG's path
+     *
+     * @throws MapDataUnavailable
+     */
+    public function picture(array $plan): string
+    {
+        $w = $plan['tile_m'] * $plan['k'];
+        $box = [$plan['origin'][0], $plan['origin'][1] - $plan['rows'] * $w, $plan['origin'][0] + $plan['cols'] * $w, $plan['origin'][1]];
+        $cell = (int) floor(900 / max($plan['cols'], $plan['rows']));
+        $jpg = $this->cuzk->aerialOfBox($box, $cell * $plan['cols'], $cell * $plan['rows']);
+        $img = imagecreatefromjpeg($jpg);
+        $out = dirname($jpg).'/'.pathinfo($jpg, PATHINFO_FILENAME).'_'.substr(sha1((string) json_encode(array_column($plan['tiles'], 'label'))), 0, 10).'_grid.jpg';
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $dark = imagecolorallocatealpha($img, 20, 30, 50, 55);
+        $has = array_flip(array_column($plan['tiles'], 'label'));
+        for ($r = 0; $r < $plan['rows']; $r++) {
+            for ($c = 0; $c < $plan['cols']; $c++) {
+                $label = self::label($r, $c);
+                [$x, $y] = [$c * $cell, $r * $cell];
+                if (! isset($has[$label])) {
+                    imagefilledrectangle($img, $x, $y, $x + $cell - 1, $y + $cell - 1, $dark);     // not a tile of the composition
+
+                    continue;
+                }
+                imagesetthickness($img, 3);
+                imagerectangle($img, $x + 1, $y + 1, $x + $cell - 2, $y + $cell - 2, $white);
+                imagefilledrectangle($img, $x + 8, $y + 8, $x + 8 + 12 * strlen($label) + 8, $y + 30, $white);
+                imagestring($img, 5, $x + 13, $y + 11, $label, imagecolorallocate($img, 20, 30, 50));
+            }
+        }
+        imagejpeg($img, $out, 86);
+        imagedestroy($img);
+
+        return $out;
+    }
+
+    /**
+     * Builds the composition of a design: every tile (a model file of its own, ready), and at `$dst` the picture of
+     * the whole for the page. Returns what BuildMap keeps of a map (bbox, triangles, notes).
+     *
+     * @param  callable(string): void  $stage
+     * @return array{bbox: array{x: float, y: float, z: float}, volume_mm3: float, area_mm2: float, triangles: int, notes: array<string, mixed>}
+     *
+     * @throws MapDataUnavailable|EngineException
+     */
+    public function build(ModelFile $parent, string $dst, callable $stage, array $context = []): array
+    {
+        $t0 = microtime(true);
+        $clean = (array) $parent->tool_params;
+        ['plan' => $plan, 'made' => $made, 'whole' => $whole, 'zero' => $zero, 'monuments' => $monuments] = $this->tiles($clean, $dst, $stage, $context);
+        $stage('tile_files');
+        $tiles = [];
+        foreach ($made as $one) {
+            $file = $this->tileFile($parent, $clean, $plan, $one['tile'], $one['built'], $one['stl']);
+            $n_ = $one['built']['notes'];
+            $tiles[] = ['label' => $one['tile']['label'], 'row' => $one['tile']['row'], 'col' => $one['tile']['col'], 'uuid' => $file->uuid, 'ready' => $file->isReady(),
+                'triangles' => (int) $one['built']['triangles'], 'bytes' => (int) $file->size_bytes, 'z' => (float) $one['built']['bbox']['z'], 'buildings' => (int) ($n_['tile']['buildings'] ?? $n_['buildings']), 'trees' => (int) ($n_['tile']['trees'] ?? $n_['trees']),
+                'closed' => (bool) ($n_['mesh']['closed'] ?? false), 'seconds' => (float) $n_['seconds']];
+        }
+        @rmdir(dirname($dst).'/tiles');
+        $placed = [];
+        foreach ($made as $one) {
+            foreach ((array) $one['built']['notes']['monuments'] as $m) {
+                if (empty($m['skipped']) && ! empty($m['id'])) {
+                    $placed[$m['id']] = $m;
+                }
+            }
+        }
+        $first = $made[0]['built']['notes'];
+
+        return [
+            'bbox' => $whole['bbox'], 'volume_mm3' => 0.0, 'area_mm2' => 0.0, 'triangles' => (int) $whole['triangles'],
+            'notes' => [
+                'type' => 'place', 'method' => 'measured', 'area' => $plan['area'], 'village' => $plan['name'], 'scale' => $plan['scale'], 'groups' => $whole['groups'],
+                'parts' => array_column($whole['groups'], 'part'), 'colors' => $first['colors'], 'exaggeration' => $first['exaggeration'],
+                'tiles' => $tiles, 'cols' => $plan['cols'], 'rows' => $plan['rows'], 'tile_mm' => $plan['plate'], 'tile_m' => $plan['tile_m'],
+                'assembled' => $plan['assembled'] + ['z' => max(array_column($tiles, 'z'))], 'zero_m' => $zero,
+                'buildings' => array_sum(array_column($tiles, 'buildings')), 'trees' => array_sum(array_column($tiles, 'trees')), 'monuments' => array_values($placed),
+                'monuments_made' => array_values((array) $monuments['report']), 'attribution' => $first['attribution'], 'regions' => [], 'color_changes' => [],
+                'warnings' => array_values(array_filter([in_array(false, array_column($tiles, 'closed'), true) ? 'open_mesh' : null])),
+                'tiles_triangles' => array_sum(array_column($tiles, 'triangles')), 'tiles_bytes' => array_sum(array_column($tiles, 'bytes')), 'seconds' => round(microtime(true) - $t0, 1),
+            ],
+        ];
+    }
+
+    /**
+     * The tiles of a design built on disk (`dirname($dst)/tiles/<label>.stl` with their colour parts) and the picture of
+     * the whole at `$dst`; no table is touched (the command line builds a village this way).
+     *
+     * @return array{plan: array<string, mixed>, made: list<array{tile: array<string, mixed>, built: array<string, mixed>, stl: string}>, whole: array<string, mixed>, zero: float, monuments: array<string, mixed>}
+     *
+     * @throws MapDataUnavailable|EngineException
+     */
+    public function tiles(array $clean, string $dst, callable $stage, array $context = []): array
+    {
+        $plan = $this->plan($clean);
+        $grid = self::grid($plan['n0'], $plan['plate']);
+        $px = MapCuzk::PX * $plan['k'];
+        $h = $grid['halo_px'] * $px;
+        $n = $plan['n0'] + 2 * $grid['halo_px'];
+        $count = count($plan['tiles']);
+        // the measurements of every tile with its rim (kept 30 days: a second build of the village fetches nothing)
+        $sources = [];
+        foreach ($plan['tiles'] as $i => $tile) {
+            $stage('tile_data:'.($i + 1).'/'.$count);
+            [$x0, $y0, $x1, $y1] = $tile['box'];
+            $sources[$i] = $this->cuzk->sourcesOfBox([$x0 - $h, $y0 - $h, $x1 + $h, $y1 + $h], $n);
+        }
+        $monuments = ['models' => [], 'report' => []];
+        if (! empty($clean['monuments'])) {
+            $w = $plan['tile_m'] * $plan['k'];
+            $midX = $plan['origin'][0] + $plan['cols'] * $w / 2;
+            $midY = $plan['origin'][1] - $plan['rows'] * $w / 2;
+            $monuments = $this->monuments->forWindow(rad2deg(2 * atan(exp($midY / self::EARTH)) - M_PI / 2), rad2deg($midX / self::EARTH), (int) (max($plan['cols'], $plan['rows']) * $plan['tile_m']), fn (string $s) => $stage($s), $context);
+        }
+        $dir = dirname($dst).'/tiles';
+        File::ensureDirectoryExists($dir);
+        $zero = $this->run('zero', ['windows' => array_map(fn ($s) => ['dmr' => $s['dmr'], 'raster_px' => $s['raster_px']], $sources)], null, 120)['zero_m'];
+        $params = ['name' => '', 'size' => $plan['plate']] + $clean;
+        $made = [];
+        $light = [];
+        foreach ($plan['tiles'] as $i => $tile) {
+            $stage('tile:'.($i + 1).'/'.$count);
+            [$x0, , , $y1] = $tile['box'];
+            $mine = array_values(array_filter($monuments['models'], function (array $m) use ($tile, $h) {
+                $x = self::EARTH * deg2rad((float) $m['lon']);
+                $y = self::EARTH * log(tan(M_PI / 4 + deg2rad((float) $m['lat']) / 2));
+
+                return $x > $tile['box'][0] - $h * 0.8 && $x < $tile['box'][2] + $h * 0.8 && $y > $tile['box'][1] - $h * 0.8 && $y < $tile['box'][3] + $h * 0.8;
+            }));
+            $base = MapBuilder::measuredOf($params, $sources[$i], $mine);
+            $at = ['label' => $tile['label'], 'halo_px' => $grid['halo_px'], 'zero_m' => $zero, 'origin_px' => [(int) round(($x0 - $h) / $px), (int) round(-($y1 + $h) / $px)]];
+            $stl = $dir.'/'.$tile['label'].'.stl';
+            $built = $this->maps->buildMeasured($base + ['tile' => $at + ['cells' => $grid['cells'], 'halo_cells' => $grid['halo_cells']]], $stl, 300);
+            $thin = $this->maps->buildMeasured($base + ['tile' => $at + ['cells' => $grid['light_cells'], 'halo_cells' => $grid['light_halo_cells'], 'label' => '']], $dir.'/'.$tile['label'].'.light.stl', 300);
+            foreach (['.light.stl.design.3mf', '.light.stl.top.png', '.light.stl.stage', '.stl.stage'] as $ext) {
+                @unlink($dir.'/'.$tile['label'].$ext);
+            }
+            $light[] = ['stl' => str_replace('\\', '/', $dir.'/'.$tile['label'].'.light.stl'), 'groups' => $thin['notes']['groups'],
+                'dx' => $tile['col'] * ($plan['plate'] + self::GAP), 'dy' => ($plan['rows'] - 1 - $tile['row']) * ($plan['plate'] + self::GAP)];
+            $made[] = ['tile' => $tile, 'built' => $built, 'stl' => $stl];
+        }
+        $stage('composing');
+        $whole = $this->run('compose', ['tiles' => $light], $dst, 180);
+        foreach ($light as $l) {
+            @unlink($l['stl']);
+        }
+
+        return ['plan' => $plan, 'made' => $made, 'whole' => $whole, 'zero' => (float) $zero, 'monuments' => $monuments];
+    }
+
+    /** One tile as a model file of its own, ready for the calculator and the farm. */
+    private function tileFile(ModelFile $parent, array $clean, array $plan, array $tile, array $built, string $stl): ModelFile
+    {
+        $uuid = (string) Str::uuid();
+        $rel = 'files/'.$uuid.'/original.stl';
+        $path = Storage::disk(ModelFile::DISK)->path($rel);
+        File::ensureDirectoryExists(dirname($path));
+        File::move($stl, $path);
+        foreach (['.design.3mf', '.top.png'] as $ext) {
+            if (is_file($stl.$ext)) {
+                File::move($stl.$ext, $path.$ext);
+            }
+        }
+        @unlink($stl.'.stage');
+        $notes = array_diff_key($built['notes'], ['regions' => 1, 'color_changes' => 1, 'colors' => 1]);
+        $name = Str::slug($plan['name'] ?: ($clean['place'] ?? '') ?: 'map') ?: 'map';
+        $file = ModelFile::create([
+            'uuid' => $uuid, 'owner_user_id' => $parent->owner_user_id, 'anonymous_session_id' => $parent->anonymous_session_id,
+            'original_name' => 'map-'.$name.'-'.$tile['label'].'-'.$plan['plate'].'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($path), 'sha256' => hash_file('sha256', $path),
+            'storage_path' => $rel, 'origin' => 'tool', 'origin_ref' => MapBuilder::KIND, 'status' => ModelFile::STATUS_UPLOADED,
+            'tool_params' => ['area' => 'tile', 'tile' => $tile['label'], 'village' => $parent->uuid, 'name' => '', 'notes' => $notes, 'regions' => [], 'color_changes' => [], 'multi_material' => false] + $clean,
+        ]);
+        ProcessModelFile::dispatchSync($file->id);
+
+        return $file->refresh();
+    }
+
+    /**
+     * The tiles of a composition as model files, in the order of their labels.
+     *
+     * @return list<array{label: string, file: ModelFile}>
+     */
+    public static function tilesOf(ModelFile $parent): array
+    {
+        $rows = (array) ($parent->tool_params['notes']['tiles'] ?? []);
+        $files = ModelFile::whereIn('uuid', array_column($rows, 'uuid'))->get()->keyBy('uuid');
+        $out = [];
+        foreach ($rows as $row) {
+            $f = $files[$row['uuid']] ?? null;
+            if ($f && ($f->tool_params['village'] ?? null) === $parent->uuid) {
+                $out[] = ['label' => (string) $row['label'], 'file' => $f];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the composition costs: every tile through the farm's usual price before the slice, and their sum.
+     *
+     * @return array{count: int, total: float, currency: string, minutes: int, grams: float, tiles: list<array{label: string, total: float, minutes: int, grams: float}>}|null null when the farm cannot name a price
+     */
+    public function quote(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): ?array
+    {
+        $rows = [];
+        foreach (self::tilesOf($parent) as $t) {
+            $q = $this->orders->quoteForFile($t['file'], $user, $session, 1, $material);
+            if (! $q) {
+                return null;
+            }
+            $rows[] = ['label' => $t['label'], 'total' => (float) $q['total'], 'minutes' => (int) $q['minutes'], 'grams' => (float) $q['grams']];
+        }
+        if (! $rows) {
+            return null;
+        }
+
+        return ['count' => count($rows), 'total' => round(array_sum(array_column($rows, 'total')), 2), 'currency' => 'CZK', 'minutes' => (int) array_sum(array_column($rows, 'minutes')),
+            'grams' => round(array_sum(array_column($rows, 'grams')), 1), 'tiles' => $rows];
+    }
+
+    /**
+     * One order a tile, made together (one request: the daily limit counts the composition once). The note names the
+     * composition, the tile and how many there are.
+     *
+     * @return list<FarmOrder>
+     */
+    public function orders(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): array
+    {
+        $tiles = self::tilesOf($parent);
+        $notes = (array) ($parent->tool_params['notes'] ?? []);
+        $made = [];
+        foreach ($tiles as $t) {
+            $note = __('map.order.note', ['tile' => $t['label'], 'of' => count($tiles), 'name' => ($notes['village'] ?? '') ?: (string) ($parent->tool_params['place'] ?? ''), 'grid' => ($notes['cols'] ?? 1).' × '.($notes['rows'] ?? 1), 'token' => substr($parent->uuid, 0, 8)]);
+            $made[] = $this->orders->create($user, $t['file'], 'standard', 'standard', null, 1, 1.0, null, 'auto', null, null, null, null, null, $material, null, $session, ['note' => $note, 'series' => true]);
+        }
+
+        return $made;
+    }
+
+    /** @return array<string, mixed> */
+    private function run(string $command, array $spec, ?string $dst, int $timeout): array
+    {
+        $json = storage_path('app/tmp/map/'.Str::uuid().'.json');
+        File::ensureDirectoryExists(dirname($json));
+        File::put($json, (string) json_encode($spec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        try {
+            $r = $this->python->runScript('map_measured.py', array_values(array_filter([$command, $json, $dst])), $timeout);
+        } finally {
+            @unlink($json);
+        }
+        if (empty($r['ok'])) {
+            throw new EngineException((string) ($r['code'] ?? $r['error'] ?? 'map_failed'));
+        }
+
+        return $r;
+    }
+}

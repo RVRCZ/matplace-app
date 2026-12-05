@@ -14,8 +14,10 @@ import { loadGeometryFromUrl } from './loaders';
 interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
 interface Group { part: string; from: number; to: number; hex: string }
-interface Monument { name?: string; skipped?: string }
-interface MapNotes { method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
+interface Monument { name?: string; skipped?: string; credit?: { author?: string; licence?: string; url?: string } | null }
+interface Tile { label: string; uuid: string; row: number; col: number }
+interface TilesQuote { count: number; total: number; currency: string; grams: number }
+interface MapNotes { tiles?: Tile[]; cols?: number; rows?: number; tile_mm?: number; assembled?: { x: number; y: number; z: number }; village?: string; quote_url?: string; order_url?: string; method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
 type MapFile = FileInfo & { map?: MapNotes | null; tool?: { kind: string; params: Record<string, unknown>; url: string } | null };
 
 export function bootMap(stage: Stage): void {
@@ -39,6 +41,17 @@ export function bootMap(stage: Stage): void {
     const partColors: Record<string, string> = {};
 
     const type = (): string => form.querySelector<HTMLInputElement>('[data-choice="type"]:checked')?.value ?? 'city';
+    type PreviewMeta = { buildings?: number; roads_m?: number; scale?: string; relief_m?: number; method?: string; tiles?: number; cols?: number; rows?: number; assembled?: { x: number; y: number }; village?: string };
+    let previewMeta: PreviewMeta | null = null;
+    /** a place made of several tiles (the whole village, a rectangle): docs/W.md section 11 */
+    const composition = (): boolean => type() === 'place' && ['village', 'rect'].includes(form.querySelector<HTMLInputElement>('[data-choice="area"]:checked')?.value ?? 'window');
+    /** the scale as every part of the page says it: the window against the map's own side, to two digits (MapBuilder::scaleOf) */
+    const scaleOf = (sideM: number, mapMm: number): string => { const n = sideM * 1000 / Math.max(1, mapMm); const step = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return `1 : ${nf.format(Math.round(n / step) * step)}`; };
+    const placeScale = (): string => {
+        const side = Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 250);
+        const plate = Number(form.querySelector<HTMLInputElement>('[data-choice="plate"]:checked')?.value ?? 180);
+        return scaleOf(side, plate - (!composition() && ($('map-place-name') as HTMLInputElement).value.trim() ? 12 : 0));
+    };
     const roads = (): string => form.querySelector<HTMLInputElement>('[data-choice="roads"]:checked')?.value ?? 'raised';
     /** the parts of this kind of map, each in its own colour; a city without roads has no part in the roads' colour */
     const partsNow = (): string[] => (cfg.parts[type()] ?? []).filter((part) => part !== 'roads' || roads() !== 'none');
@@ -49,7 +62,7 @@ export function bootMap(stage: Stage): void {
         form.querySelectorAll<HTMLInputElement>('[data-choice]:checked').forEach((i) => { p[i.dataset.choice!] = i.value; });
         form.querySelectorAll<HTMLInputElement>('[data-text]').forEach((i) => { p[i.dataset.text!] = i.value; });
         // a place from measurements has its own field for the name (a strip in front of the map, empty unless asked for)
-        if (p.type === 'place') p.name = ($('map-place-name') as HTMLInputElement).value;
+        if (p.type === 'place') p.name = composition() ? '' : ($('map-place-name') as HTMLInputElement).value;
         if (place) { p.lat = place.lat; p.lon = place.lon; p.place = place.name; }
         p.part_colors = Object.fromEntries(partsNow().map((part) => [part, partColors[part] ?? cfg.colors[part]]));
         return p;
@@ -70,7 +83,7 @@ export function bootMap(stage: Stage): void {
             el.classList.toggle('hidden', !list.split(',').includes(now));
         });
         // the ranges a kind of map offers; a range the kind does not offer falls back to its middle one
-        const offered = cfg.sides[type()] ?? [];
+        const offered = (cfg.sides[type()] ?? []).filter((v) => !composition() || v <= 500);      // a tile of a composition shows 150 to 500 m
         let ok = false;
         form.querySelectorAll<HTMLElement>('[data-side-for]').forEach((label) => {
             const input = label.querySelector<HTMLInputElement>('input')!;
@@ -85,7 +98,8 @@ export function bootMap(stage: Stage): void {
         renderParts();
         renderScale();
         // what the page says under the model: of a city's three colours, or of a place's one
-        document.querySelectorAll<HTMLElement>('[data-map-tip]').forEach((el) => el.classList.toggle('hidden', (el.dataset.mapTip === 'place') !== (type() === 'place')));
+        const tip = composition() ? 'tiles' : type() === 'place' ? 'place' : 'city';
+        document.querySelectorAll<HTMLElement>('[data-map-tip]').forEach((el) => el.classList.toggle('hidden', el.dataset.mapTip !== tip));
     };
 
     const renderScale = (): void => {
@@ -97,11 +111,9 @@ export function bootMap(stage: Stage): void {
         const n = side * 1000 / inner;
         const step = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1);
         el.textContent = t('map.scale', { s: `1 : ${nf.format(Math.round(n / step) * step)}` });
-        // a place from measurements: the plate picked, less the strip of the name
-        const plate = Number(form.querySelector<HTMLInputElement>('[data-choice="plate"]:checked')?.value ?? 180) - (($('map-place-name') as HTMLInputElement).value.trim() ? 12 : 0);
-        const k = side * 1000 / plate;
-        const stepK = 10 ** Math.max(0, Math.floor(Math.log10(k)) - 1);
-        $('map-scale-place').textContent = t('map.scale', { s: `1 : ${nf.format(Math.round(k / stepK) * stepK)}` });
+        // a place from measurements: the plate picked, less the strip of the name (one number everywhere: placeScale)
+        $('map-scale-place').textContent = t('map.scale', { s: placeScale() });
+        renderPreviewFacts();
     };
 
     // ── the colours: one row per part of the kind of map, the window of colours on a click ──
@@ -165,7 +177,7 @@ export function bootMap(stage: Stage): void {
             places.forEach((p) => {
                 const b = document.createElement('button');
                 b.type = 'button'; b.className = 'block w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink';
-                b.innerHTML = `<span class="font-medium text-ink">${esc(p.name)}</span> <span class="text-muted">· ${esc([p.kind, p.country].filter(Boolean).join(' · '))}</span><span class="block truncate text-xs text-muted">${esc(p.display)}</span>`;
+                b.innerHTML = `<span class="font-medium text-ink">${esc(p.name)}</span> <span class="text-muted">· ${esc([cfg.i18n[`map.kind.${p.kind}`] ?? p.kind, p.country].filter(Boolean).join(' · '))}</span><span class="block truncate text-xs text-muted">${esc(p.display)}</span>`;
                 b.onclick = () => { say(null); choose(p); };
                 list.appendChild(b);
             });
@@ -186,6 +198,18 @@ export function bootMap(stage: Stage): void {
     form.querySelector<HTMLInputElement>('[data-text="name"]')?.addEventListener('input', (e) => { (e.target as HTMLInputElement).dataset.typed = '1'; });
 
     // ── the area from above: the server draws it from the data the model is built from ──
+    /** what the picture of the area says under it; a place's scale is the page's own number, so it follows the name typed */
+    function renderPreviewFacts(): void {
+        const meta = previewMeta; if (!meta) return;
+        const village = meta.village ? `${decodeURIComponent(meta.village)}: ` : '';
+        $('map-preview-facts').textContent = type() === 'place'
+            ? meta.tiles
+                ? t('map.place.preview.facts.tiles', { v: village, n: meta.tiles, c: meta.cols ?? 1, r: meta.rows ?? 1, x: meta.assembled?.x ?? 0, y: meta.assembled?.y ?? 0, s: placeScale() })
+                : t(meta.method === 'measured' ? 'map.place.preview.facts.place' : 'map.place.preview.facts.osm', { s: meta.method === 'measured' ? placeScale() : meta.scale ?? '' })
+            : type() === 'landscape'
+            ? t('map.place.preview.facts.landscape', { h: nf.format(meta.relief_m ?? 0), s: meta.scale ?? '' })
+            : t('map.place.preview.facts', { b: meta.buildings ?? 0, r: km(meta.roads_m ?? 0), s: meta.scale ?? '' });
+    }
     const preview = async (): Promise<void> => {
         if (!place) return;
         const mine = ++previewSeq;
@@ -195,15 +219,11 @@ export function bootMap(stage: Stage): void {
             const res = await post(cfg.preview, { params: params() });
             if (mine !== previewSeq) return;
             if (!res.ok) { stage.error(await errorOf(res)); return; }
-            const meta = JSON.parse(res.headers.get('X-Map-Meta') ?? '{}') as { buildings?: number; roads_m?: number; scale?: string; relief_m?: number; method?: string };
+            previewMeta = JSON.parse(res.headers.get('X-Map-Meta') ?? '{}') as PreviewMeta;
             const url = URL.createObjectURL(await res.blob());
             img.onload = () => URL.revokeObjectURL(url);
             img.src = url;
-            $('map-preview-facts').textContent = type() === 'place'
-                ? t(meta.method === 'measured' ? 'map.place.preview.facts.place' : 'map.place.preview.facts.osm', { s: meta.scale ?? '' })
-                : type() === 'landscape'
-                ? t('map.place.preview.facts.landscape', { h: nf.format(meta.relief_m ?? 0), s: meta.scale ?? '' })
-                : t('map.place.preview.facts', { b: meta.buildings ?? 0, r: km(meta.roads_m ?? 0), s: meta.scale ?? '' });
+            renderPreviewFacts();
             stage.error(null);
         } catch {
             if (mine === previewSeq) stage.error(t('param.preview_failed'));
@@ -214,7 +234,7 @@ export function bootMap(stage: Stage): void {
     const previewSoon = (ms = 400): void => { window.clearTimeout(previewTimer); previewTimer = window.setTimeout(() => { void preview(); }, ms); };
     // a click in the picture of the area moves the centre of the map there (the picture shows the window, north up)
     ($('map-preview') as HTMLImageElement).addEventListener('click', (e) => {
-        if (!place) return;
+        if (!place || composition()) return;          // the picture of a composition is its whole grid, not the window round the centre
         const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
         const side = Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 1000);
         const fx = (e.clientX - box.left) / box.width - 0.5; const fy = 0.5 - (e.clientY - box.top) / box.height;
@@ -232,8 +252,8 @@ export function bootMap(stage: Stage): void {
     const untilDone = async (info: MapFile): Promise<MapFile> => {
         const mine = ++polling;
         for (let i = 0; i < 400 && info.status !== 'ready' && info.status !== 'failed'; i++) {
-            const phase = info.map?.stage ?? 'queued';
-            wait(cfg.i18n[`map.stage.${phase}`] ? `map.stage.${phase}` : 'map.creating');
+            const [phase, count] = (info.map?.stage ?? 'queued').split(':');       // "tile:3/10": the tile a composition is at
+            wait(cfg.i18n[`map.stage.${phase}`] ? `map.stage.${phase}` : 'map.creating', { i: count ?? '' });
             await new Promise((r) => setTimeout(r, 1500));
             if (mine !== polling) return info;
             info = (await stage.fetchFile(info.uuid)) as MapFile;
@@ -252,7 +272,10 @@ export function bootMap(stage: Stage): void {
             // a design that cannot be painted (an old answer) is shown in one colour, as it prints
             const geom = await loadGeometryFromUrl(n.design_url!);
             const flags = new Uint8Array(geom.getAttribute('position').count / 3);
-            const rgb = n.groups!.map((g) => hexRgb(g.hex) ?? hexRgb(cfg.design[g.part] ?? '#cccccc') ?? [0.8, 0.8, 0.8] as [number, number, number]);
+            // the swatch's colour is what the eye should see; the viewer lights its faces in linear light, so the colour is
+            // taken there first (given as it is, every colour came out pale). Only this page's design is painted this way.
+            const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            const rgb = n.groups!.map((g) => (hexRgb(g.hex) ?? hexRgb(cfg.design[g.part] ?? '#cccccc') ?? [0.8, 0.8, 0.8]).map(linear) as [number, number, number]);
             n.groups!.forEach((g, i) => flags.fill(i, g.from, g.to));
             const faces: FacePaint | null = n.groups![n.groups!.length - 1].to === flags.length ? { flags, color: (f) => rgb[f] ?? rgb[0] } : null;
             stage.show(geom, { kind: 'map', faces, plain: true });
@@ -264,18 +287,82 @@ export function bootMap(stage: Stage): void {
         const asked = file.tool?.params.type === 'place';
         method.textContent = !asked ? '' : measured ? t('map.method.measured') : t(n.fallback === 'outside' ? 'map.method.osm.outside' : 'map.method.osm');
         method.classList.toggle('hidden', !asked);
-        stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
-        stage.fileDownloads(file, (p) => t(`map.part.${p}`));
-        stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
+        const tiles = measured ? (n.tiles ?? []) : [];
+        const panel = $('map-tiles');
+        panel.classList.toggle('hidden', !tiles.length);
+        if (tiles.length) {
+            // a composition: the picture shows the whole, every tile is a print of its own and the order is a series of them
+            const mm = n.tile_mm ?? 180;
+            stage.status({ bbox: n.assembled ?? file.bbox, pieces: tiles.length, colors: 1, each: tiles.map(() => [mm, mm, n.assembled?.z ?? 30]) });
+            $('map-tiles-list').innerHTML = tiles.map((tl) => `<li><a class="inline-block rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink" href="${esc(`${cfg.home}?open=${tl.uuid}`)}" title="${esc(t('map.tiles.open', { l: tl.label }))}">${esc(tl.label)}</a></li>`).join('');
+            $('map-tiles-done').classList.add('hidden'); $('map-tiles-orders').classList.add('hidden');
+            const price = $('map-tiles-price'); price.textContent = '';
+            if (n.quote_url) {
+                void post(n.quote_url, { material: stage.material() }).then(async (res) => {
+                    const q = res.ok ? ((await res.json()) as { quote: TilesQuote | null }).quote : null;
+                    if (made !== file) return;
+                    price.textContent = q
+                        ? t('map.tiles.price', { n: q.count, total: new Intl.NumberFormat(nf.resolvedOptions().locale, { style: 'currency', currency: q.currency, maximumFractionDigits: 0 }).format(q.total), g: new Intl.NumberFormat(nf.resolvedOptions().locale, { maximumFractionDigits: 1 }).format(q.grams / 1000) })
+                        : t('map.tiles.price.none');
+                }).catch(() => { price.textContent = t('map.tiles.price.none'); });
+            }
+            stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) });
+        } else {
+            stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
+            stage.fileDownloads(file, (p) => t(`map.part.${p}`));
+            stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
+        }
         const facts = $('map-facts');
         const laid = (n.monuments ?? []).filter((m) => !m.skipped && m.name).map((m) => m.name as string);
-        facts.textContent = measured
+        // whose photographs the monuments' models were made after (author, licence): the credit Wikimedia Commons asks for
+        const credited = (n.monuments ?? []).filter((m) => !m.skipped && m.name && m.credit?.author);
+        const creditsEl = $('map-credits');
+        creditsEl.replaceChildren();
+        if (credited.length) {
+            const [before, after = ''] = t('map.credits.photos', { list: '\u0000' }).split('\u0000');
+            creditsEl.append(before);
+            credited.forEach((m, k) => {
+                const c = m.credit!;
+                if (k) creditsEl.append('; ');
+                creditsEl.append(`${m.name}: `);
+                if (c.url && /^https:\/\/commons\.wikimedia\.org\//.test(c.url)) {
+                    const a = document.createElement('a'); a.href = c.url; a.target = '_blank'; a.rel = 'noopener nofollow'; a.className = 'underline'; a.textContent = c.author ?? '';
+                    creditsEl.append(a);
+                } else creditsEl.append(c.author ?? '');
+                if (c.licence) creditsEl.append(`, ${c.licence}`);
+            });
+            creditsEl.append(after);
+        }
+        creditsEl.classList.toggle('hidden', !credited.length);
+        facts.textContent = tiles.length
+            ? t('map.facts.tiles', { v: n.village ? `${n.village}: ` : '', n: tiles.length, mm: n.tile_mm ?? 180, c: n.cols ?? 1, r: n.rows ?? 1, x: n.assembled?.x ?? 0, y: n.assembled?.y ?? 0, s: n.scale ?? '', b: n.buildings ?? 0, t: nf.format(n.trees ?? 0) }) + (laid.length ? ` ${t('map.facts.place.monuments', { list: laid.join(', ') })}` : '')
+            : measured
             ? t('map.facts.place', { b: n.buildings ?? 0, t: nf.format(n.trees ?? 0), s: n.scale ?? '', e: nf.format(n.exaggeration ?? 1) }) + (laid.length ? ` ${t('map.facts.place.monuments', { list: laid.join(', ') })}` : '')
             : n.type === 'landscape'
             ? t('map.facts.landscape', { h: nf.format(n.relief_m ?? 0), e: nf.format(Number((file.tool?.params.exaggeration as number | undefined) ?? 1)), d: n.osm_date ?? '' })
             : t('map.facts.city', { b: n.buildings ?? 0, s: n.roofs ?? 0, t: n.towers ?? 0, r: km(n.roads_m ?? 0), d: n.osm_date ?? '' });
         facts.classList.remove('hidden');
         stage.warnings({ place: (n.warnings ?? []).map((w) => cfg.i18n[`map.warn.${w}`] ? t(`map.warn.${w}`) : w) });
+    };
+    /** The tiles of a composition ordered: one order a tile (the series of the trophy tool), each opened from the list. */
+    const orderTiles = async (file: MapFile): Promise<void> => {
+        const url = file.map?.order_url; if (!url) return;
+        stage.go({ disabled: true, label: t('map.tiles.ordering') });
+        stage.busy(true); stage.error(null);
+        try {
+            const res = await post(url, { material: stage.material() });
+            if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.tiles.go', { n: file.map?.tiles?.length ?? 0 }) }); return; }
+            const b = (await res.json()) as { orders: { tile: string; url: string }[] };
+            const done = $('map-tiles-done'); done.textContent = t('map.tiles.ordered', { n: b.orders.length }); done.classList.remove('hidden');
+            const list = $('map-tiles-orders');
+            list.innerHTML = b.orders.map((o) => `<li><a class="underline" href="${esc(o.url)}">${esc(t('map.tiles.open', { l: o.tile }))}</a></li>`).join('');
+            list.classList.remove('hidden');
+            if (b.orders[0]) stage.go({ href: b.orders[0].url, run: null, disabled: false, label: t('map.tiles.open', { l: b.orders[0].tile }) });
+        } catch {
+            stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.tiles.go', { n: file.map?.tiles?.length ?? 0 }) });
+        } finally {
+            stage.busy(false);
+        }
     };
     const create = async (): Promise<void> => {
         // a name typed and not looked up yet: looked up now, the first place it means is taken
@@ -286,8 +373,9 @@ export function bootMap(stage: Stage): void {
         try {
             const res = await post(cfg.create, { params: params() });
             if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.go') }); return; }
-            const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t(type() === 'place' ? 'map.queued.place' : 'map.queued');
-            wait(type() === 'place' ? 'map.queued.place' : 'map.queued');
+            const queued = composition() ? 'map.queued.tiles' : type() === 'place' ? 'map.queued.place' : 'map.queued';
+            const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t(queued);
+            wait(queued);
             const file = await untilDone((await res.json()).file as MapFile);
             if (file.status !== 'ready') {
                 const code = (file.error ?? 'map_failed').replace(/:.*$/, '');
@@ -316,7 +404,7 @@ export function bootMap(stage: Stage): void {
         applyWhen();
         // a change after a map was made means another map: the main action makes it (the link to the old one goes), the old result stays on show
         if (made) stage.go({ run: create, href: null, disabled: !place, label: t('map.go') });
-        if (el.dataset.text !== 'name') previewSoon();
+        if (el.dataset.text !== 'name' && el.id !== 'map-place-name') previewSoon();
     });
     form.addEventListener('submit', (e) => e.preventDefault());
 

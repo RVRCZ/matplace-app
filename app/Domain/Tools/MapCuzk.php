@@ -82,9 +82,30 @@ final class MapCuzk
      */
     public function sources(float $lat, float $lon, int $sideM, ?callable $stage = null): array
     {
-        $dir = $this->dir($lat, $lon, $sideM);
-        $n = (int) round($sideM / self::PX);
-        $box = self::window($lat, $lon, $sideM);
+        return ['center' => [$lat, $lon], 'side_m' => $sideM] + $this->sourcesOf($this->dir($lat, $lon, $sideM), self::window($lat, $lon, $sideM), (int) round($sideM / self::PX), $stage);
+    }
+
+    /**
+     * The same for a window given by its corners in Web Mercator (a tile of a composition with its rim, MapVillage):
+     * `$n` measured points a side. The answer carries `box`, so the builder places the outlines exactly.
+     *
+     * @param  array{0: float, 1: float, 2: float, 3: float}  $box
+     * @return array<string, mixed>
+     *
+     * @throws MapDataUnavailable
+     */
+    public function sourcesOfBox(array $box, int $n, ?callable $stage = null): array
+    {
+        $lat = rad2deg(2 * atan(exp(($box[1] + $box[3]) / 2 / self::EARTH)) - M_PI / 2);
+        $lon = rad2deg(($box[0] + $box[2]) / 2 / self::EARTH);
+        $dir = MapData::root().'/cuzk/'.sha1(sprintf('box|%.2f|%.2f|%.2f|%.2f|%d', $box[0], $box[1], $box[2], $box[3], $n));
+
+        return ['center' => [round($lat, 7), round($lon, 7)], 'side_m' => $n * self::PX, 'box' => array_map(fn ($v) => round($v, 4), $box)] + $this->sourcesOf($dir, $box, $n, $stage);
+    }
+
+    /** @return array<string, mixed> the files of one window: heights, photograph, outlines */
+    private function sourcesOf(string $dir, array $box, int $n, ?callable $stage): array
+    {
         $stage && $stage('heights');
         $dmp = $this->tiles($dir, 'dmp', $box, $n, fn (array $b, int $w, int $h) => $this->heights('dmp', $b, $w, $h), 'tif');
         $dmr = $this->tiles($dir, 'dmr', $box, $n, fn (array $b, int $w, int $h) => $this->heights('dmr5g', $b, $w, $h), 'tif');
@@ -98,7 +119,7 @@ final class MapCuzk
         }
 
         return [
-            'center' => [$lat, $lon], 'side_m' => $sideM, 'raster_px' => $n, 'dmp' => $dmp, 'dmr' => $dmr, 'orto' => ['px' => $photoPx, 'tiles' => $photo],
+            'raster_px' => $n, 'dmp' => $dmp, 'dmr' => $dmr, 'orto' => ['px' => $photoPx, 'tiles' => $photo],
             'layers' => [
                 'ruian' => $layers['ruian'], 'buildings' => $layers['buildings'], 'sheds' => $layers['sheds'],
                 'roads' => ['79' => $layers['road_79'], '80' => $layers['road_80'], '84' => $layers['road_84'], '83' => $layers['road_83']],
@@ -161,6 +182,92 @@ final class MapCuzk
         }
 
         return $out;
+    }
+
+    /**
+     * The municipality a point lies in (the register's layer of municipalities): its code, name and outline in Web
+     * Mercator, simplified to 5 m. Null when the point is in none (outside Czechia) or the register does not answer.
+     *
+     * @return array{code: int, name: string, rings: list<list<array{0: float, 1: float}>>}|null
+     */
+    public function municipality(float $lat, float $lon): ?array
+    {
+        $path = MapData::root().'/cuzk/obec/'.sha1(sprintf('%.4f|%.4f', $lat, $lon)).'.json';
+        if (! $this->fresh($path)) {
+            try {
+                $this->slot();
+                $res = Http::timeout(40)->retry(2, 1500, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])->get(sprintf(self::VECTOR, 'RUIAN', 12), [
+                    'geometry' => sprintf('%.6f,%.6f', $lon, $lat), 'geometryType' => 'esriGeometryPoint', 'inSR' => 4326, 'outSR' => 3857, 'spatialRel' => 'esriSpatialRelIntersects',
+                    'outFields' => 'kod,nazev', 'returnGeometry' => 'true', 'maxAllowableOffset' => 5, 'f' => 'json',
+                ]);
+            } catch (\Throwable) {
+                return null;
+            }
+            $f = $res->ok() ? ($res->json('features')[0] ?? null) : null;
+            if (! is_array($f) || empty($f['geometry']['rings'])) {
+                return null;
+            }
+            self::put($path, (string) json_encode(['code' => (int) ($f['attributes']['kod'] ?? 0), 'name' => (string) ($f['attributes']['nazev'] ?? ''), 'rings' => $f['geometry']['rings']], JSON_UNESCAPED_UNICODE));
+        }
+
+        return json_decode((string) file_get_contents($path), true) ?: null;
+    }
+
+    /**
+     * Where the buildings of a municipality stand (the register's definition points of buildings inside its outline),
+     * Web Mercator: what "the built-up part" of a village is found by.
+     *
+     * @param  array{code: int, name: string, rings: array}  $obec
+     * @return list<array{0: float, 1: float}>
+     *
+     * @throws MapDataUnavailable
+     */
+    public function buildingPoints(array $obec): array
+    {
+        $path = MapData::root().'/cuzk/obec/points_'.(int) $obec['code'].'.json';
+        if (! $this->fresh($path)) {
+            $points = [];
+            $this->slot();
+            try {
+                // the layer gives up to a million records at once: one question, no pages
+                $res = Http::timeout(120)->retry(2, 1500, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])->asForm()->post(sprintf(self::VECTOR, 'RUIAN', 2), [
+                    'geometry' => (string) json_encode(['rings' => $obec['rings'], 'spatialReference' => ['wkid' => 3857]]), 'geometryType' => 'esriGeometryPolygon', 'inSR' => 3857, 'outSR' => 3857,
+                    'spatialRel' => 'esriSpatialRelIntersects', 'outFields' => 'objectid', 'returnGeometry' => 'true', 'f' => 'json',
+                ]);
+            } catch (\Throwable $e) {
+                throw new MapDataUnavailable('cuzk_down', 'building points: '.mb_substr($e->getMessage(), 0, 80));
+            }
+            $got = $res->ok() ? $res->json('features') : null;
+            if (! is_array($got)) {
+                throw new MapDataUnavailable('cuzk_down', 'building points: '.$res->status().' '.mb_substr(trim(strip_tags($res->body())), 0, 80));
+            }
+            foreach ($got as $f) {
+                if (isset($f['geometry']['x'], $f['geometry']['y'])) {
+                    $points[] = [round((float) $f['geometry']['x'], 1), round((float) $f['geometry']['y'], 1)];
+                }
+            }
+            if (! $points) {
+                return [];
+            }
+            self::put($path, (string) json_encode($points));
+        }
+
+        return json_decode((string) file_get_contents($path), true) ?: [];
+    }
+
+    /**
+     * The aerial photograph of any rectangle in Web Mercator as one JPEG, `$w` × `$h` pixels (a composition's picture).
+     *
+     * @throws MapDataUnavailable
+     */
+    public function aerialOfBox(array $box, int $w, int $h): string
+    {
+        $path = MapData::root().'/cuzk/area/'.sha1(sprintf('%.1f|%.1f|%.1f|%.1f|%d|%d', $box[0], $box[1], $box[2], $box[3], $w, $h)).'.jpg';
+        if (! $this->fresh($path)) {
+            self::put($path, $this->photo($box, $w, $h));
+        }
+
+        return $path;
     }
 
     private function dir(float $lat, float $lon, int $sideM): string

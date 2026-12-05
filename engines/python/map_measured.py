@@ -60,6 +60,7 @@ BASE = 3.0               # mm of plate under the lowest ground
 DEPTH = 0.4              # mm: roads and water lie this much under the ground (two layers)
 STRIP = 12.0             # mm: the strip with the name in front of the map
 NAME_CAP, NAME_LIFT = 5.0, 0.6
+MARK_CAP, MARK_DEPTH, MARK_AT = 7.0, 0.4, 16.0          # mm: a tile's mark underneath: capital height, depth, centre from the corner
 QUAD_TOL = 0.02          # mm: a square of cells replaces them when every height in it is this close to the square
 HIDDEN_TOL = 0.2         # mm: the same for ground that lies inside a house or a tree (never seen, never printed as a surface)
 TREE_TOL = 0.05          # mm: how far a tree's surface may move when the trees are thinned
@@ -291,13 +292,20 @@ def build(params, dst):
     EX = float(p.get("exaggeration") or 1.0)
     name = str(p.get("name") or "").strip()[:40]
     font = params.get("font") or ""
-    strip = STRIP if (name and font and os.path.exists(font)) else 0.0
-    SIDE = PLATE - strip                                 # the map itself, a square
+    # one tile of a composition (docs/W.md section 11): the window comes with a rim of `halo_px` measured points on
+    # every side, the model is built over all of it on a grid that is the same for every tile of the composition
+    # (whole cells a tile, the points taken by their place in the whole area) and then cut to the tile itself, so
+    # two neighbours are the same surface along their common edge
+    tile = params.get("tile") or None
+    strip = STRIP if (name and font and os.path.exists(font) and not tile) else 0.0
+    n = int(params.get("raster_px") or round(WIN / PX))
+    halo = int(tile["halo_px"]) if tile else 0
+    SIDE = (PLATE - strip) * n / (n - 2 * halo)          # the map itself, a square (a tile: with its rim)
     scale = SIDE / WIN                                   # mm a metre
     S = 2 if PX * scale > 0.25 else 1                    # the pictures are worked on twice as fine where the plate shows it
     M = PX / S
-    n = int(params.get("raster_px") or round(WIN / PX))
     N = n * S
+    NN = N if tile else N - 1                            # a tile counts its points by their edges, so tiles agree
     q = 0.25 / M                                         # the method's pixel sizes were found at 0.25 m a pixel
 
     def qp(v, least=1):
@@ -305,16 +313,25 @@ def build(params, dst):
 
     k = 1 / math.cos(math.radians(lat))
     cx, cy = merc(lat, lon)
+    if params.get("box"):                                # the window as it was asked of the survey, exactly
+        bx0, by0, bx1, by1 = (float(v) for v in params["box"])
+        cx, cy, k = (bx0 + bx1) / 2, (by0 + by1) / 2, (bx1 - bx0) / WIN
 
     def px(a_, b_):
         x, y = merc(a_, b_)
-        return (((x - cx) / k + WIN / 2) / M, ((cy - y) / k + WIN / 2) / M)
+        u, v = ((x - cx) / k + WIN / 2) / M, ((cy - y) / k + WIN / 2) / M
+        if tile:
+            # a tile: every outline's corner on a whole point of the fine raster, the same point in the neighbouring tile
+            # (the drawing cuts the fractions off, and it cuts them the other way left of the window than inside it)
+            return (math.floor(u + 0.5), math.floor(v + 0.5))
+        return (u, v)
 
     stage(dst, "reading")
     t = time.time()
     dmp, dmr = heights(params["dmp"], n, "dmp"), heights(params["dmr"], n, "dmr5g")
-    surf = ndimage.zoom(dmp, S, order=1) if S > 1 else dmp
-    ground = ndimage.gaussian_filter(ndimage.zoom(dmr, S, order=3) if S > 1 else dmr, 6 * q)
+    zk = {"grid_mode": True, "mode": "nearest"} if tile else {}     # a tile: finer points that do not depend on the window
+    surf = ndimage.zoom(dmp, S, order=1, **zk) if S > 1 else dmp
+    ground = ndimage.gaussian_filter(ndimage.zoom(dmr, S, order=3, **zk) if S > 1 else dmr, 6 * q)
     opx = int(params["orto"]["px"])
     orto = mosaic(params["orto"]["tiles"], opx, colour=True)
     above = surf - ground
@@ -323,7 +340,10 @@ def build(params, dst):
 
     # ---- buildings: the cadastre, then what only the topographic map holds (barns, sheds)
     stage(dst, "roofs")
-    img = Image.new("I", (N, N), 0)
+    # a tile: the outlines are drawn on a wider sheet (150 m more on every side), so that what is decided about a house
+    # that reaches out of the window is decided on the whole house, the same in the neighbouring tile
+    P = int(round(150 / M)) if tile else 0
+    img = Image.new("I", (N + 2 * P, N + 2 * P), 0)
     dr = ImageDraw.Draw(img)
     nb = 0
     for kind, rings in features(layers.get("ruian")):
@@ -331,7 +351,7 @@ def build(params, dst):
             continue
         nb += 1
         for r, ring in enumerate(rings):
-            pts = [px(a_, b_) for a_, b_ in ring]
+            pts = [(x_ + P, y_ + P) for x_, y_ in (px(a_, b_) for a_, b_ in ring)]
             if len(pts) >= 3:
                 dr.polygon(pts, fill=nb if r == 0 else 0)
     lab = np.array(img)
@@ -339,12 +359,12 @@ def build(params, dst):
         for kind, rings in features(layers.get(layer)):
             if kind != "poly" or not rings:
                 continue
-            pts = np.array([px(a_, b_) for a_, b_ in rings[0]])
+            pts = np.array([px(a_, b_) for a_, b_ in rings[0]]) + P
             if len(pts) < 3:
                 continue
             c0, r0 = np.floor(pts.min(0)).astype(int) - 1
             c1, r1 = np.ceil(pts.max(0)).astype(int) + 2
-            c0, r0, c1, r1 = max(c0, 0), max(r0, 0), min(c1, N), min(r1, N)
+            c0, r0, c1, r1 = max(c0, 0), max(r0, 0), min(c1, N + 2 * P), min(r1, N + 2 * P)
             if c1 - c0 < 2 or r1 - r0 < 2:
                 continue
             one = Image.new("L", (c1 - c0, r1 - r0), 0)
@@ -354,6 +374,10 @@ def build(params, dst):
             if one.sum() >= 16 * q * q and (one & (here == 0)).sum() > 0.8 * one.sum():
                 nb += 1
                 here[one] = nb
+    if P:
+        lab = np.ascontiguousarray(lab[P:P + N, P:P + N])
+    if tile and os.environ.get("MAP_TILE_UNCUT"):
+        np.save(dst + ".lab.npy", lab.astype(np.int32))
     grey = ndimage.gaussian_filter(np.asarray(Image.fromarray(orto).convert("L").resize((N, N), Image.BILINEAR), dtype=np.float32), 1.5 * q)
     roof = np.full(surf.shape, np.nan, np.float32)
     gbm = np.zeros(surf.shape, np.float32)
@@ -364,11 +388,22 @@ def build(params, dst):
     steps = np.round(ndimage.median_filter(surf, qp(13, 3) | 1))
     dist = ndimage.distance_transform_cdt(lab > 0, metric="chessboard").astype(np.float32) * M
     least = max(3, int(12 * q * q))
+    seam_roof = None
     for i, sl in enumerate(ndimage.find_objects(lab)):
         if sl is None:
             continue
         b = lab[sl] == i + 1
         if b.sum() < least:
+            continue
+        if tile and any(a_.start < L_ < a_.stop for a_ in sl for L_ in (halo * S, N - halo * S)):
+            # a house that stands across a cut between two tiles: each tile sees another piece of it, so no roof is
+            # fitted to it; it is built as it was measured, point by point, and both tiles build the same
+            if seam_roof is None:
+                seam_roof = ndimage.median_filter(surf, qp(5, 3) | 1)
+            up = b & (surf[sl] - ground[sl] > 2.0)
+            roof[sl][up] = np.maximum(seam_roof[sl][up], ground[sl][up] + 2.2)
+            gbm[sl][up] = ground[sl][up]
+            count["as_measured"] = count.get("as_measured", 0) + 1
             continue
         h = surf[sl][b]
         g = float(np.median(ground[sl][b]))
@@ -426,8 +461,10 @@ def build(params, dst):
     # ---- monuments: a model of its own laid on the real footprint; its house is not built
     stage(dst, "monuments")
     g0 = float(ground.min())
+    if tile and tile.get("zero_m") is not None:           # the composition's common zero: every tile stands on it
+        g0 = min(g0, float(tile["zero_m"]))
     mm = lambda a: (a - g0) * scale * EX + BASE
-    to_x = SIDE / (N - 1) / M                            # metres across the picture → mm on the plate
+    to_x = SIDE / NN / M                            # metres across the picture → mm on the plate
     monuments, placed = [], []
     for mo in params.get("monuments") or []:
         try:
@@ -435,6 +472,8 @@ def build(params, dst):
         except Exception as e:  # noqa: BLE001 - a model that cannot be laid: the measured roof stays
             got = (None, {"id": mo.get("id"), "name": mo.get("name"), "skipped": str(e)[:80]})
         solid, said = got
+        if isinstance(mo.get("credit"), dict):
+            said["credit"] = mo["credit"]                 # whose photograph the model was made after: shown with the map
         placed.append(said)
         if solid is None:
             continue
@@ -444,6 +483,12 @@ def build(params, dst):
             roof[mk] = np.nan
             lab[mk] = 0
     B = np.isfinite(roof)
+    own_houses = 0
+    if tile:
+        # the tile's own houses: those whose middle lies in it (a house across a cut is counted once, in one of the two)
+        for i, sl in enumerate(ndimage.find_objects(lab)):
+            if sl is not None and all(halo * S <= (a_.start + a_.stop) / 2 < N - halo * S for a_ in sl) and B[sl][lab[sl] == i + 1].any():
+                own_houses += 1
     t = lap("monuments", t)
 
     # ---- roads, paths, water from the topographic map
@@ -463,7 +508,8 @@ def build(params, dst):
                     d2.line(pts, fill=255, width=max(1, int(round(w / M))))
                     c += 1
                     for pt in pts:
-                        d2.ellipse((pt[0] - w / M / 2, pt[1] - w / M / 2, pt[0] + w / M / 2, pt[1] + w / M / 2), fill=255)
+                        box = (pt[0] - w / M / 2, pt[1] - w / M / 2, pt[0] + w / M / 2, pt[1] + w / M / 2)
+                        d2.ellipse(tuple(math.floor(v + 0.5) for v in box) if tile else box, fill=255)
         return np.array(im) > 0, c
 
     roads = np.zeros((N, N), bool)
@@ -495,6 +541,7 @@ def build(params, dst):
     stage(dst, "trees")
     trees = np.zeros((N, N), np.float32)
     ntrees = 0
+    own_trees = 0
     if p.get("trees", True):
         can = np.where(ndimage.binary_dilation(B, iterations=qp(5)) | roads | water, 0, above)
         can = np.where(can > 3.0, can, 0)
@@ -503,9 +550,20 @@ def build(params, dst):
         # a wood has no single crowns in the data: there the trees stand every 3.5 m (shifted a little, each as high as measured)
         rng = np.random.default_rng(7)
         stp = max(2, int(3.5 / M))
-        gr_, gc_ = np.mgrid[stp // 2:N:stp, stp // 2:N:stp]
-        gr_ = np.clip(gr_ + rng.integers(-(stp // 3), stp // 3 + 1, gr_.shape), 0, N - 1).ravel()
-        gc_ = np.clip(gc_ + rng.integers(-(stp // 3), stp // 3 + 1, gc_.shape), 0, N - 1).ravel()
+        if tile:
+            # the trees of a wood stand where the whole area puts them, not where this window does: the same tree in both
+            # tiles it reaches into
+            oc, orow = (int(v) * S for v in tile.get("origin_px", (0, 0)))
+            fr, fc = (stp // 2 - orow) % stp, (stp // 2 - oc) % stp
+            gr_, gc_ = np.mgrid[fr:N:stp, fc:N:stp]
+            ar, ac = (gr_ + orow).astype(np.int64), (gc_ + oc).astype(np.int64)
+            span = 2 * (stp // 3) + 1
+            gr_ = np.clip(gr_ + ((ar * 73856093) ^ (ac * 19349663)) % span - stp // 3, 0, N - 1).ravel()
+            gc_ = np.clip(gc_ + ((ar * 83492791) ^ (ac * 2971215073)) % span - stp // 3, 0, N - 1).ravel()
+        else:
+            gr_, gc_ = np.mgrid[stp // 2:N:stp, stp // 2:N:stp]
+            gr_ = np.clip(gr_ + rng.integers(-(stp // 3), stp // 3 + 1, gr_.shape), 0, N - 1).ravel()
+            gc_ = np.clip(gc_ + rng.integers(-(stp // 3), stp // 3 + 1, gc_.shape), 0, N - 1).ravel()
         near = ndimage.binary_dilation(peak, iterations=max(1, int(2.5 / M)))
         okg = (can[gr_, gc_] > 3.0) & ~near[gr_, gc_]
         tr, tc = np.nonzero(peak)
@@ -521,13 +579,21 @@ def build(params, dst):
             trees[r0:r1, c0:c1] = np.maximum(trees[r0:r1, c0:c1], st[r0 - r_ + K:r1 - r_ + K, c0 - c_ + K:c1 - c_ + K])
         trees[B | roads | water] = 0
         ntrees = int(len(tr))
+        if tile:
+            # the tile's own trees (the rim's belong to the neighbours)
+            own_trees = int(((tr >= halo * S) & (tr < N - halo * S) & (tc >= halo * S) & (tc < N - halo * S)).sum())
     t = lap("trees", t)
 
     # ---- the print grid: heights on corners, colours on cells
     stage(dst, "grid")
     CELL = float(p.get("cell") or cell_for(SIDE))
     m = int(SIDE / CELL)
-    vi = np.clip((np.arange(m + 1) * (N - 1) / m).round().astype(int), 0, N - 1)
+    hc = 0
+    if tile:
+        hc = int(tile["halo_cells"])
+        m = int(tile["cells"]) + 2 * hc
+        CELL = SIDE / m
+    vi = np.clip((np.arange(m + 1) * NN / m).round().astype(int), 0, N - 1)
     ci = np.clip(((np.arange(m) + 0.5) * N / m).astype(int), 0, N - 1)
     idx = ndimage.distance_transform_edt(~B, return_distances=False, return_indices=True) if B.any() else None
     roof_all = roof[idx[0], idx[1]] if idx is not None else np.zeros_like(roof)
@@ -551,7 +617,7 @@ def build(params, dst):
     # straight edges: a corner of the grid on the edge of a house, a road or water moves onto the true outline (read
     # between the picture's points), so the edge is a line and not stairs of cells
     W_ = m + 1
-    pos = np.arange(W_) * (N - 1) / m
+    pos = np.arange(W_) * NN / m
     rr, cc = np.meshgrid(pos, pos, indexing="ij")
     dr_ = np.zeros((W_, W_))
     dc_ = np.zeros((W_, W_))
@@ -575,8 +641,8 @@ def build(params, dst):
         moved |= edge
     dr_[0, :] = dr_[-1, :] = 0
     dc_[:, 0] = dc_[:, -1] = 0                           # the plate's rim stays a square
-    GX = ((cc + dc_) * (SIDE / (N - 1))).ravel()
-    GY = (SIDE - (rr + dr_) * (SIDE / (N - 1))).ravel()
+    GX = ((cc + dc_) * (SIDE / NN)).ravel()
+    GY = (SIDE - (rr + dr_) * (SIDE / NN)).ravel()
     t = lap("grid", t)
 
     # ---- the bodies
@@ -680,8 +746,26 @@ def build(params, dst):
         if keep and len(keep) < len(pieces):
             solid = keep[0] if len(keep) == 1 else MF.Manifold.compose(keep)
             pieces = keep
+    box = None
+    if tile:
+        # the tile itself: the rim is cut away along the lines of the grid, houses, roads and trees with it; underneath
+        # its place in the composition ("B3") is sunk two layers deep, mirrored, so it reads when the tile is turned over
+        lo, hi = hc * CELL, (m - hc) * CELL
+        box = MF.Manifold.cube([hi - lo, hi - lo, 4000.0]).translate([lo, lo, -1.0])
+        if os.environ.get("MAP_TILE_UNCUT"):              # for measuring how two neighbours agree: the tile with its rim
+            um = solid.to_mesh()
+            write_stl(dst + ".uncut.stl", np.asarray(um.vert_properties, np.float64)[:, :3], np.asarray(um.tri_verts, np.int64))
+        solid = solid ^ box
+        mark = tile_mark(MF, str(tile.get("label") or ""), font, hi - lo)
+        if mark is not None:
+            solid = solid - mark.translate([lo, lo, 0])
+        if solid.status() != MF.Error.NoError or solid.is_empty():
+            raise Invalid("empty_result")
+        pieces = [c for c in solid.decompose() if c.volume() > 1e-2]
+        solid = pieces[0] if len(pieces) == 1 else MF.Manifold.compose(pieces)
     shells = len(pieces)
     x0, y0, z0, x1, y1, z1 = solid.bounding_box()
+    z0 = 0.0 if tile else z0                               # a tile keeps the composition's zero under it
     solid = solid.translate([-x0, -y0, -z0])
     t = lap("union", t)
 
@@ -725,16 +809,29 @@ def build(params, dst):
     closed = closed_report(F)
 
     # ---- the colour parts for a printer with several filaments: closed bodies in the same place
-    named = [("ground", terrain.translate([-x0, -y0, -z0]))]
+    def placed_part(body_):
+        """A colour part where the solid is: a tile's part cut to the tile; None when nothing of it is left."""
+        if not isinstance(body_, MF.Manifold):
+            if box is None:
+                return (body_[0] - [x0, y0, z0], body_[1])
+            body_ = manifold(body_[0], body_[1], None, "part")
+        if box is not None:
+            body_ = body_ ^ box
+            if body_.is_empty():
+                return None
+        return body_.translate([-x0, -y0, -z0])
+
+    named = [("ground", placed_part(terrain))]
     for what, cells, ztop, zbot in (("roads", cR, Zg, Zg - DEPTH - 0.2), ("water", cW, Zg - 0.15, Zg - DEPTH - 0.2)):
         bd = body(cells, ztop, zbot)
         if bd is not None:
-            named.append((what, (bd[0] - [x0, y0, z0], bd[1])))
+            named.append((what, placed_part(bd)))
     if houses is not None or monuments:
         hs = [h_ for h_ in [houses] + monuments if h_ is not None]
-        named.append(("houses", (hs[0] if len(hs) == 1 else MF.Manifold.compose(hs)).translate([-x0, -y0, -z0])))
+        named.append(("houses", placed_part(hs[0] if len(hs) == 1 else MF.Manifold.compose(hs))))
     if tree_m is not None:
-        named.append(("trees", tree_m.translate([-x0, -y0, -z0])))
+        named.append(("trees", placed_part(tree_m)))
+    named = [(w_, b_) for w_, b_ in named if b_ is not None]
     design = dst + ".design.3mf"
     design_tris = write_3mf(design, named, name or "map")
 
@@ -760,7 +857,10 @@ def build(params, dst):
     col[cB] = (235, 232, 225)
     col[cT] = (40, 110, 55)
     col[mono_cells] = (235, 232, 225)
-    Image.fromarray(np.clip(col * sh[:, :, None], 0, 255).astype("uint8")).resize((1200, 1200), Image.LANCZOS).save(dst + ".top.png")
+    pic = np.clip(col * sh[:, :, None], 0, 255).astype("uint8")
+    if tile:
+        pic = pic[hc:m - hc, hc:m - hc]
+    Image.fromarray(pic).resize((1200, 1200) if not tile else (600, 600), Image.LANCZOS).save(dst + ".top.png")
     t = lap("write", t)
     stage(dst, "done")
 
@@ -773,13 +873,15 @@ def build(params, dst):
     step = 10 ** max(0, int(math.floor(math.log10(1000 / scale))) - 1)
     notes = {
         "type": "place", "method": "measured", "scale": "1 : %s" % format(int(round(1000 / scale / step) * step), ",").replace(",", " "),
-        "buildings": count["flat"] + count["saddle"] + count["hipped"], "roofs": count, "trees": ntrees, "lines": info,
+        "buildings": count["flat"] + count["saddle"] + count["hipped"] + count.get("as_measured", 0), "roofs": count, "trees": ntrees, "lines": info,
         "relief_m": round(float(ground.max() - ground.min()), 1), "exaggeration": EX, "cell_mm": round(CELL, 3), "grid": m, "raster_m": M,
         "monuments": placed, "groups": groups, "parts": [g["part"] for g in groups], "colors": {k_: v.lower() for k_, v in COLOURS.items()},
         "light": {"cell_by_cell": int(full), "saved": saved}, "design": {"triangles": int(design_tris), "bytes": os.path.getsize(design)},
         "mesh": dict(closed, shells=shells), "name": name if title is not None else "", "attribution": ATTRIBUTION,
         "regions": [], "color_changes": [], "warnings": warnings, "clock": clock, "seconds": round(time.time() - t0, 2),
     }
+    if tile:
+        notes["tile"] = {"label": str(tile.get("label") or ""), "cells": int(tile["cells"]), "halo_px": halo, "zero_m": round(g0, 3), "buildings": own_houses, "trees": own_trees, "side_mm": round((m - 2 * hc) * CELL, 3)}
     return {"ok": True, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)}, "volume_mm3": round(solid.volume(), 1),
             "area_mm2": round(solid.surface_area(), 1), "triangles": int(len(F)), "notes": notes}
 
@@ -895,6 +997,67 @@ def name_strip(MF, name, font, side, strip):
     return plate + cs.extrude(NAME_LIFT + 0.05).translate([0, 0, BASE - 0.05])
 
 
+def tile_mark(MF, label, font, side):
+    """A tile's place in its composition ("B3") as a body to take out of its underside; None without a font or a label."""
+    if not label or not font or not os.path.exists(font):
+        return None
+    import shape2d as S2
+    try:
+        cs, _ = S2.text(MF, [label], font, MARK_CAP)
+    except Exception:  # noqa: BLE001
+        return None
+    x0, y0, x1, y1 = cs.bounds()
+    cs = cs.simplify(0.002).translate([-(x0 + x1) / 2, -(y0 + y1) / 2]).mirror([1, 0])
+    return cs.extrude(MARK_DEPTH + 0.5).translate([MARK_AT, MARK_AT, -0.5]) if side > 2 * MARK_AT else None
+
+
+def read_stl(path):
+    raw = np.fromfile(path, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), offset=84)
+    return raw["v"].astype(np.float64)
+
+
+def zero(spec):
+    """The lowest measured ground of a composition (metres above the sea): the zero every tile of it stands on."""
+    low = None
+    for one in spec.get("windows") or []:
+        a = heights(one["dmr"], int(one["raster_px"]), "dmr5g")
+        low = float(a.min()) if low is None else min(low, float(a.min()))
+    if low is None:
+        raise Invalid("no_measurements")
+    return {"ok": True, "zero_m": round(low - 0.05, 3)}
+
+
+def compose(spec, dst):
+    """
+    The picture of a whole composition for the page: the light builds of the tiles side by side (each `gap` mm from
+    the next, so the cuts show), their triangles sorted by what they show like a single map's.
+    """
+    per = [[] for _ in PARTS]
+    for one in spec.get("tiles") or []:
+        tri = read_stl(one["stl"])
+        tri[:, :, 0] += float(one["dx"])
+        tri[:, :, 1] += float(one["dy"])
+        for g in one.get("groups") or []:
+            if g.get("part") in PARTS:
+                per[PARTS.index(g["part"])].append(tri[int(g["from"]):int(g["to"])])
+    groups, at, blocks = [], 0, []
+    for i, what in enumerate(PARTS):
+        c = sum(len(b) for b in per[i])
+        if c:
+            groups.append({"part": what, "from": at, "to": at + c, "hex": COLOURS[what].lower()})
+            blocks += per[i]
+            at += c
+    if not at:
+        raise Invalid("empty_result")
+    tri = np.concatenate(blocks)
+    lo = tri.reshape(-1, 3).min(0)
+    tri -= [lo[0], lo[1], 0.0]
+    hi = tri.reshape(-1, 3).max(0)
+    V = tri.reshape(-1, 3)
+    write_stl(dst, V, np.arange(len(V)).reshape(-1, 3))
+    return {"ok": True, "triangles": int(len(tri)), "bbox": {"x": round(float(hi[0]), 2), "y": round(float(hi[1]), 2), "z": round(float(hi[2]), 2)}, "groups": groups}
+
+
 def write_stl(path, V, F):
     tri = V[F]
     normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
@@ -956,12 +1119,12 @@ def write_3mf(path, named, title):
 
 
 def main(argv):
-    if len(argv) < 4 or argv[1] != "build":
-        out({"ok": False, "code": "usage", "error": "map_measured.py build <params.json> <out.stl>"})
+    if len(argv) < 3 or argv[1] not in ("build", "zero", "compose") or (argv[1] != "zero" and len(argv) < 4):
+        out({"ok": False, "code": "usage", "error": "map_measured.py build <params.json> <out.stl> | zero <spec.json> | compose <spec.json> <out.stl>"})
     try:
         with open(argv[2], encoding="utf-8") as fh:
             params = json.load(fh)
-        out(build(params, argv[3]))
+        out(zero(params) if argv[1] == "zero" else compose(params, argv[3]) if argv[1] == "compose" else build(params, argv[3]))
     except Invalid as e:
         out({"ok": False, "code": e.code, "error": str(e)})
     except SystemExit:

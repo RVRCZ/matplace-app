@@ -531,6 +531,8 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('tools/map', [MapApiController::class, 'create'])->middleware('throttle:10,1,map_create')->name('tools.map');
     Route::get('tools/map/{modelFile}/design.stl', [MapApiController::class, 'design'])->middleware('file')->name('tools.map.design');
     Route::get('tools/map/{modelFile}/design.3mf', [MapApiController::class, 'project'])->middleware(['file:project', 'throttle:20,1,map_project'])->name('tools.map.project');
+    Route::post('tools/map/{modelFile}/tiles/quote', [MapApiController::class, 'tilesQuote'])->middleware(['file', 'throttle:30,1,map_tiles_quote'])->name('tools.map.tiles.quote');
+    Route::post('tools/map/{modelFile}/tiles/order', [MapApiController::class, 'tilesOrder'])->middleware(['file', 'throttle:10,60,map_tiles_order'])->name('tools.map.tiles.order');
     Route::post('files/{modelFile}/edit/analysis', [EditApiController::class, 'analysis'])->middleware(['file', 'throttle:30,1,editanalysis'])->name('files.edit.analysis');
     Route::post('files/{modelFile}/edit', [EditApiController::class, 'edit'])->middleware(['file', 'throttle:12,1,edit'])->name('files.edit');
     // a model coloured in the browser → a painted 3MF made in the queue (App\Domain\Tools\ModelPainter, docs/AS.md)
