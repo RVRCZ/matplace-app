@@ -803,7 +803,9 @@ def plan_merge(labels, face_area, keys, found, merge_below=0.0, max_colors=MAX_C
     colour, the kept colour most of its area went into. `labels()` tells the body of every face, asked only when needed.
     """
     import numpy as np
-    kept = [c for c in found if c["share"] >= merge_below][:max_colors] or found[:1]
+    # a colour that is a body of its own in the file (source "objects": the water of a map, 0.9 % of the area) was put
+    # there on purpose and prints; only painted specks under the limit join their body
+    kept = [c for c in found if c["share"] >= merge_below or "objects" in (c.get("sources") or [])][:max_colors] or found[:1]
     keep = {c["key"] for c in kept}
     pk = keys.copy()
     into = {}
