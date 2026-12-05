@@ -515,6 +515,9 @@ class MapMeasuredTest extends TestCase
         $places = $this->postJson('/api/tools/map/places', ['q' => 'Útušice 42'])->assertOk()->json('places');
         $this->assertSame(['č.ev. 42, 33209 Útušice', 'address', 49.677782], [$places[0]['name'], $places[0]['kind'], $places[0]['lat']]);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1/query') && str_contains(urldecode($request->url()), 'cislodomovni = 42') && str_contains(urldecode($request->url()), "LIKE '%ÚTUŠICE%'"));
+        // an address written with a comma after the house number, as people write it, asks the register too
+        $this->postJson('/api/tools/map/places', ['q' => 'Akátová 435, Štěnovice'])->assertOk();
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1/query') && str_contains(urldecode($request->url()), 'cislodomovni = 435') && str_contains(urldecode($request->url()), "LIKE '%ŠTĚNOVICE%'"));
         // coordinates and plain names do not ask the register
         $before = count(Http::recorded(fn ($request) => str_contains($request->url(), 'RUIAN/MapServer/1')));
         $this->postJson('/api/tools/map/places', ['q' => '49.6777, 13.3911'])->assertOk();

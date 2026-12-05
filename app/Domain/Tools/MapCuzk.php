@@ -193,7 +193,9 @@ final class MapCuzk implements MapProvider
     public function addresses(string $q): array
     {
         $q = trim(preg_replace('/\s+/u', ' ', $q) ?? '');
-        if (! preg_match('/(?<![\d.,])(\d{1,4})(?:\/\d+[a-z]?)?(?![\d.,])/u', $q, $m)) {
+        // a house number, not a piece of coordinates ("49.6777, 13.3911", "49,6777"); a comma after it is how an address is
+        // written ("Akátová 435, Štěnovice"), so only a comma that goes on with a digit counts as a number's
+        if (! preg_match('/(?<![\d.,])(\d{1,4})(?:\/\d+[a-z]?)?(?![\d.]|,\s*\d)/u', $q, $m)) {
             return [];
         }
         $words = array_values(array_filter(preg_split('/[\s,]+/u', mb_strtolower(preg_replace('/\b(?:č\.?\s?p\.?|č\.?\s?ev\.?|ev\.?\s?č\.?|E)?\d[\d\/a-z]*\b/iu', ' ', $q) ?? '')) ?: [], fn ($w) => mb_strlen($w) >= 3 && ! preg_match('/^\d/', $w)));
