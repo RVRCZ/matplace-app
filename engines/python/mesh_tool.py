@@ -2355,6 +2355,38 @@ def lowpoly(m, faces, note):
     return m
 
 
+def close_pits(box, note, again=False, verify=True):
+    """
+    The guard against small blind cavities in a figure (pit_tool.py, docs/AX.md §16): box[0] is the figure, replaced by the one
+    with its pits closed. The first call writes note["pits"] (found), ["dimples"] (small relief, left alone), ["pits_filled"]
+    and ["pits_left"]; a call with `again` (after the facets were made) only updates ["pits_left"] and adds what it closed.
+    A failure is written to note["pit_error"] and the figure stays as it was.
+    """
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import pit_tool
+        made, found = pit_tool.fill(box[0])
+        filled = int(found.get("pits_filled", 0))
+        if not again:
+            note["pits"], note["dimples"], note["pits_filled"] = int(found["pits"]), int(found["dimples"]), filled
+            if found["pits"]:
+                note["pit_depth"] = round(float(found["pit_depth_mm"]), 2)
+        else:
+            note["pits_after_facets"] = int(found["pits"])
+            note["pits_filled"] = int(note.get("pits_filled", 0)) + filled
+        if "pit_fill_error" in found:
+            note["pit_error"] = found["pit_fill_error"]
+        left = int(found["pits"])
+        if filled:
+            box[0] = made
+            # what a closing leaves is counted, not assumed (not here when the facets follow: the count after them is the one that stands)
+            left = int(pit_tool.detect(made)["pits"]) if verify else 0
+        note["pits_left"] = left
+    except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
+        note["pit_error"] = str(e)[:120]
+
+
 def main(argv):
     if len(argv) < 2:
         fail("usage")
@@ -2525,14 +2557,25 @@ def main(argv):
                         ped_note["thinnest_mm"] = pet_kind.thinnest(m)
                 except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
                     ped_note["pet_error"] = str(e)[:120]
+            guard_pits = extras.get("pits") == "fill" and m.is_watertight
+            if guard_pits:
+                # small blind cavities (the finger holes of a bowling ball, docs/AX.md §16) are closed before the facets are made
+                # and before the source is kept: the faceted style turns each into a ragged notch that reads as a damaged print
+                close_pits(m_box := [m], ped_note, verify=extras.get("style") != "lowpoly")
+                m = m_box[0]
             if extras.get("style") == "lowpoly" and m.is_watertight:
                 # the faceted look (docs/X.md, "Hranatý styl"): after the cut and the pet's thinning, before the source is kept, so a
                 # base changed later stays faceted; the base and the name are built smooth below
                 try:
+                    smooth_faces = len(m.faces)
                     m = lowpoly(m, float(extras.get("faces") or 1200), ped_note)
                     T = moved(m, T, TM(-m.bounds[0]))
                     if pet and "lowpoly_faces" in ped_note:
                         ped_note["thinnest_mm"] = pet_kind.thinnest(m)
+                    if guard_pits and len(m.faces) != smooth_faces:
+                        # the guard on the finished figure: the collapse itself must not leave a pit (one more closing if it did)
+                        close_pits(m_box := [m], ped_note, again=True)
+                        m = m_box[0]
                 except Exception as e:  # noqa: BLE001 - the smooth figure is better than none
                     ped_note["lowpoly_error"] = str(e)[:120]
             if extras.get("source_out"):

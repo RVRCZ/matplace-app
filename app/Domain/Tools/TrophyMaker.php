@@ -204,7 +204,7 @@ final class TrophyMaker
         }
         $was = self::state($f);
 
-        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload', 'generation', 'words'])));
+        return $this->build($source, ['owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id], $options + ['target_mm' => $was['target_mm'] ?? self::DEFAULT_MM], array_intersect_key($was, array_flip(['figure', 'upload', 'generation', 'words', 'pits_checked'])));
     }
 
     private function build(string $sourceStl, array $owner, array $options, array $meta): ModelFile
@@ -228,6 +228,11 @@ final class TrophyMaker
                 // have feet and wheels that the seat of a generated chest swallowed)
                 'seat' => 'bottom',
                 'style' => $o['style'] === 'lowpoly' ? 'lowpoly' : null, 'faces' => $o['faces'],
+                // small blind cavities (the finger holes of a bowling ball) are closed before the facets are made: the faceted style turns
+                // each into a ragged notch that reads as a damaged print (F26-000240; engines/python/pit_tool.py, docs/AX.md §16)
+                // the figure kept beside a trophy that went through the guard is already whole: another base or name does not look again;
+                // the customer's own model is never changed (a hole in it may be meant)
+                'pits' => empty($meta['pits_checked']) && ($meta['figure'] ?? null) !== 'upload' ? 'fill' : null,
                 'parts' => config('engines.paint.auto', true) ? true : null,
             ]));
         } catch (\Throwable $e) {
@@ -240,7 +245,15 @@ final class TrophyMaker
             throw new \RuntimeException('trophy_failed');
         }
         $name = in_array($meta['figure'] ?? 'trophy', ['upload', 'text'], true) ? 'trophy' : (string) $meta['figure'];
-        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm', 'plinth_mm', 'text_wrapped']));
+        if (isset($report['pits_left']) && ! isset($report['pit_error'])) {
+            $meta['pits_checked'] = true;
+        }
+        $measured = array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'text_cap_mm', 'text_width_mm', 'face_width_mm', 'plinth_mm', 'text_wrapped',
+            'pits', 'pits_filled', 'pits_left', 'dimples', 'pit_error']));
+        if ((int) ($report['pits_left'] ?? 0) > 0 || isset($report['pit_error'])) {
+            // the guard could not close every pit: the trophy is made as it is, the operator hears of it (the log level in production is warning)
+            Log::warning('Trophy figure keeps pits in its surface', ['file' => $uuid] + $meta + array_intersect_key($report, array_flip(['pits', 'pits_filled', 'pits_left', 'pit_error', 'pit_depth'])));
+        }
         $new = ModelFile::create([
             'uuid' => $uuid, 'owner_user_id' => $owner['owner_user_id'], 'anonymous_session_id' => $owner['anonymous_session_id'],
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
