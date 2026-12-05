@@ -18,6 +18,10 @@ use Illuminate\Validation\Rule;
  * A 3D map of a city or a landscape (/tools/map, docs/W.md): the settings of the page, their rules, the design as a
  * model file made in the queue (App\Jobs\BuildMap), and the offline build over files on disk that the job, the
  * examples and the tests share (engines/python/map_tool.py). The data of a place come from App\Domain\Tools\MapData.
+ *
+ * The third type, "place" (docs/W.md section 10): a faithful model of a chosen area from the measurements of the
+ * Czech state survey (App\Domain\Tools\MapCuzk → engines/python/map_measured.py), shown in colours and printed in
+ * one. Outside Czechia, or when the survey does not answer, the same window is built as a city from OpenStreetMap.
  */
 final class MapBuilder
 {
@@ -32,19 +36,29 @@ final class MapBuilder
         'exaggeration' => [1, 3, 1.5, 0.1],     // a landscape's heights, times
     ];
 
-    public const CHOICES = ['type' => ['city', 'landscape'], 'style' => ['sleek', 'miniature'], 'side' => ['500', '1000', '2000', '5000', '10000', '20000'], 'roads' => ['raised', 'sunk', 'none'], 'roofs' => ['houses', 'data', 'flat']];
+    public const CHOICES = [
+        'type' => ['city', 'landscape', 'place'], 'style' => ['sleek', 'miniature'], 'side' => ['150', '250', '500', '1000', '2000', '5000', '10000', '20000'],
+        'roads' => ['raised', 'sunk', 'none'], 'roofs' => ['houses', 'data', 'flat'],
+        // a place from measurements: the farm's plates (mm a side) and how many times the ground's heights are enlarged
+        'plate' => ['180', '250', '350'], 'ground' => ['1.5', '1', '2'],
+    ];
 
-    /** the sides a type offers, metres: a city 0.5–2 km, a landscape 2–20 km */
-    public const SIDES = ['city' => [500, 1000, 2000], 'landscape' => [2000, 5000, 10000, 20000]];
+    /** the sides a type offers, metres: a city 0.5–2 km, a landscape 2–20 km, a place from measurements 150 m – 1 km */
+    public const SIDES = ['city' => [500, 1000, 2000], 'landscape' => [2000, 5000, 10000, 20000], 'place' => [150, 250, 500, 1000]];
 
-    public const FLAGS = ['frame', 'water', 'rail', 'green', 'towns'];
+    public const FLAGS = ['frame', 'water', 'rail', 'green', 'towns', 'trees', 'monuments'];
 
-    public const FLAGS_ON = ['frame', 'water', 'rail', 'towns'];
+    public const FLAGS_ON = ['frame', 'water', 'rail', 'towns', 'trees', 'monuments'];
+
+    public const PLACE = 'place';
+
+    /** what a place from measurements shows, each in its colour in the design (the print is one colour) */
+    public const DESIGN = ['ground' => '#8db870', 'roads' => '#5f5f64', 'water' => '#3f7fd0', 'houses' => '#edeae0', 'trees' => '#2e6e37'];
 
     public const TEXTS = ['name' => 40, 'place' => 120];
 
     /** the parts a type prints in, in the order of the print (the plate first), each in its own colour */
-    public const PARTS = ['city' => ['base', 'roads', 'buildings'], 'landscape' => ['base', 'terrain']];
+    public const PARTS = ['city' => ['base', 'roads', 'buildings'], 'landscape' => ['base', 'terrain'], 'place' => []];
 
     public const COLORS = ['base' => '#e8e4d8', 'roads' => '#2b2b2b', 'buildings' => '#c9a96b', 'water' => '#3b82c4', 'terrain' => '#2d6a4f'];
 
@@ -52,9 +66,9 @@ final class MapBuilder
     public const DAILY = ['anon' => 3, 'user' => 20];
 
     /** the zoom of the height tiles: a landscape needs breadth, a city needs its slope only */
-    public const ZOOM = ['city' => 14, 'landscape' => 12];
+    public const ZOOM = ['city' => 14, 'landscape' => 12, 'place' => 14];
 
-    public function __construct(private readonly PythonTool $python, private readonly MapData $data) {}
+    public function __construct(private readonly PythonTool $python, private readonly MapData $data, private readonly MapCuzk $cuzk, private readonly MapMonuments $monuments) {}
 
     public function available(): bool
     {
@@ -106,6 +120,11 @@ final class MapBuilder
         }
         $sides = self::SIDES[$out['type']];
         $out['side'] = (string) (in_array((int) $out['side'], $sides, true) ? (int) $out['side'] : $sides[1] ?? $sides[0]);
+        if ($out['type'] === self::PLACE) {
+            // a place from measurements is as large as the plate picked, its ground enlarged by the factor picked
+            $out['size'] = (int) $out['plate'];
+            $out['exaggeration'] = (float) $out['ground'];
+        }
         foreach (self::TEXTS as $key => $max) {
             $out[$key] = mb_substr(trim((string) ($p[$key] ?? '')), 0, $max);
         }
@@ -175,6 +194,54 @@ final class MapBuilder
         return self::sourcesOf($clean, $osm, $dem);
     }
 
+    /**
+     * A place's design as the city OpenStreetMap can build of the same window (outside Czechia, the survey down):
+     * the settings a city needs at their defaults, three colours by height as every city.
+     */
+    public static function asCity(array $clean): array
+    {
+        if (($clean['type'] ?? '') !== self::PLACE) {
+            return $clean;
+        }
+        $city = ['type' => 'city', 'frame' => trim((string) ($clean['name'] ?? '')) !== '', 'green' => true] + $clean;
+        foreach (self::PARTS['city'] as $part) {
+            $city['part_colors'][$part] = ['code' => self::COLORS[$part], 'hex' => self::COLORS[$part]];
+        }
+
+        return $city;
+    }
+
+    /** Does this design ask for the measured method, and may it be tried at all (the switch, the place inside Czechia)? */
+    public static function measured(array $clean): bool
+    {
+        return ($clean['type'] ?? '') === self::PLACE && (bool) config('maps.measured.enabled', true) && MapCuzk::covers((float) $clean['lat'], (float) $clean['lon']);
+    }
+
+    /**
+     * The files of a place from measurements (heights, the aerial photograph, outlines: MapCuzk) and the models of
+     * its monuments (MapMonuments, when the design wants them), fetched or taken from the cache.
+     *
+     * @return array<string, mixed> params.json of engines/python/map_measured.py
+     *
+     * @throws MapDataUnavailable
+     */
+    public function measuredSources(array $clean, ?callable $stage = null, array $context = []): array
+    {
+        $lat = (float) $clean['lat'];
+        $lon = (float) $clean['lon'];
+        $side = (int) $clean['side'];
+        $sources = $this->cuzk->sources($lat, $lon, $side, $stage);
+        $monuments = ! empty($clean['monuments']) ? $this->monuments->forWindow($lat, $lon, $side, $stage, $context) : ['models' => [], 'report' => []];
+
+        return self::measuredOf($clean, $sources, $monuments['models']) + ['monument_report' => $monuments['report']];
+    }
+
+    /** The same, over files already on disk (a fixture): nothing is fetched. */
+    public static function measuredOf(array $clean, array $sources, array $monuments = []): array
+    {
+        return $sources + ['monuments' => array_values($monuments), 'font' => str_replace('\\', '/', ParametricGenerator::fontPath('sans')), 'params' => $clean];
+    }
+
     /** The same, over files already on disk (a fixture, the examples): nothing is fetched. */
     public static function sourcesOf(array $clean, string $osm, array $dem = []): array
     {
@@ -193,13 +260,13 @@ final class MapBuilder
      *
      * @throws EngineException
      */
-    public function build(array $sources, string $dst, int $timeout = 300): array
+    public function build(array $sources, string $dst, int $timeout = 300, string $script = 'map_tool.py'): array
     {
         $json = $dst.'.params.json';
         File::ensureDirectoryExists(dirname($dst));
         File::put($json, (string) json_encode($sources, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         try {
-            $r = $this->python->runScript('map_tool.py', ['build', $json, $dst], $timeout);
+            $r = $this->python->runScript($script, ['build', $json, $dst], $timeout);
         } finally {
             @unlink($json);
         }
@@ -208,6 +275,19 @@ final class MapBuilder
         }
 
         return ['bbox' => $r['bbox'], 'volume_mm3' => (float) $r['volume_mm3'], 'area_mm2' => (float) $r['area_mm2'], 'triangles' => (int) $r['triangles'], 'notes' => (array) ($r['notes'] ?? [])];
+    }
+
+    /**
+     * A place from measurements over its source files (measuredSources / measuredOf): the one-colour solid at `$dst`,
+     * the colour parts at `$dst.design.3mf`, the picture from above at `$dst.top.png`.
+     *
+     * @return array{bbox: array{x: float, y: float, z: float}, volume_mm3: float, area_mm2: float, triangles: int, notes: array<string, mixed>}
+     *
+     * @throws EngineException `no_measurements` when the window has no heights (outside Czechia)
+     */
+    public function buildMeasured(array $sources, string $dst, int $timeout = 540): array
+    {
+        return $this->build(array_diff_key($sources, ['monument_report' => 1]), $dst, $timeout, 'map_measured.py');
     }
 
     /**
@@ -246,7 +326,14 @@ final class MapBuilder
             $notes['stage'] = trim((string) file_get_contents($stage));
         }
 
-        return $notes + ['regions' => array_values((array) ($f->tool_params['regions'] ?? [])), 'parts' => self::partsOf((array) $f->tool_params)];
+        // a place built from OpenStreetMap (outside Czechia) prints as a city does: its parts are the city's
+        $params = ($notes['method'] ?? '') === 'osm' ? self::asCity((array) $f->tool_params) : (array) $f->tool_params;
+        if (($notes['method'] ?? '') === 'measured' && $f->status === ModelFile::STATUS_READY) {
+            $notes['design_url'] = route('api.tools.map.design', ['modelFile' => $f->uuid]);
+            $notes['project_url'] = route('api.tools.map.project', ['modelFile' => $f->uuid]);
+        }
+
+        return $notes + ['regions' => array_values((array) ($f->tool_params['regions'] ?? [])), 'parts' => self::partsOf($params)];
     }
 
     /**

@@ -5,6 +5,9 @@
         ->merge(collect(['place.searching', 'place.none', 'place.pick', 'place.others', 'place.chosen', 'empty.chosen', 'place.preview.loading', 'place.preview.facts', 'place.preview.facts.landscape', 'scale', 'facts.city', 'facts.landscape',
             'part.base', 'part.roads', 'part.buildings', 'part.water', 'part.terrain', 'go', 'creating', 'queued', 'failed',
             'stage.queued', 'stage.osm', 'stage.terrain', 'stage.reading', 'stage.buildings', 'stage.roads', 'stage.terrain_mesh', 'stage.writing', 'stage.done',
+            'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid',
+            'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
+            'part.ground', 'part.houses', 'part.trees', 'error.cuzk_down', 'error.no_measurements',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? __('map.'.$k, ['n' => $daily['anon'], 'h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
@@ -24,6 +27,7 @@
         sides: {{ \Illuminate\Support\Js::from($sides) }},
         parts: {{ \Illuminate\Support\Js::from($parts) }},
         colors: {{ \Illuminate\Support\Js::from($colors) }},
+        design: {{ \Illuminate\Support\Js::from($design) }},
         i18n: {{ \Illuminate\Support\Js::from($i18n) }},
     };
 </script>
@@ -33,8 +37,21 @@
 
 @section('stage')
     <p id="map-facts" class="hidden text-sm text-ink"></p>
-    <p class="text-xs text-muted">{{ \App\Support\NextStep::text('map.tip') }}</p>
+    <p id="map-method" class="hidden text-sm text-ink"></p>
+    {{-- a place from measurements: what each colour of the design is, and that the print is one colour --}}
+    <div id="map-legend" class="hidden space-y-1.5 text-sm">
+        <ul class="flex flex-wrap gap-x-4 gap-y-1">
+            @foreach($design as $part => $hex)
+                <li class="flex items-center gap-1.5" data-legend="{{ $part }}"><span class="inline-block h-3.5 w-3.5 rounded-sm border border-line" style="background: {{ $hex }}"></span>{{ __('map.part.'.$part) }}</li>
+            @endforeach
+        </ul>
+        <p class="font-medium text-ink">{{ __('map.one_colour') }}</p>
+        <a id="map-project" class="hidden text-xs text-muted underline" href="#" download>{{ __('map.project.colours') }}</a>
+    </div>
+    <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
+    <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
     <p class="text-xs text-muted">{{ __('map.attribution') }}</p>
+    <p class="text-xs text-muted">{{ __('map.attribution.cuzk') }}</p>
 @endsection
 
 @section('panel')
@@ -54,7 +71,8 @@
         <fieldset>
             <legend class="lbl">{{ __('map.c.type') }}</legend>
             <div class="mt-2 grid gap-2" role="radiogroup">
-                @foreach($choices['type'] as $i => $o)
+                {{-- the faithful model of a place first: it is what the page opens with --}}
+                @foreach(['place', 'city', 'landscape'] as $i => $o)
                     <label class="tool-choice !justify-start !text-left">
                         <input type="radio" name="c-type" data-choice="type" value="{{ $o }}" class="sr-only" @checked($i === 0)>
                         <span class="block"><span class="block font-medium">{{ __('map.o.type.'.$o) }}</span><span class="block text-xs font-normal opacity-80">{{ __('map.o.type.'.$o.'.hint') }}</span></span>
@@ -71,18 +89,20 @@
                     </label>
                 @endforeach
             </div>
-            <p class="hint mt-1 !text-xs">{{ __('map.c.side.hint') }}</p>
+            <p class="hint mt-1 !text-xs" data-when="type=city,landscape">{{ __('map.c.side.hint') }}</p>
+            <p class="hint mt-1 !text-xs" data-when="type=place">{{ __('map.c.side.hint.place') }}</p>
         </fieldset>
 
         {{-- the area from above, drawn by the server from the same data the model is built from --}}
         <div id="map-preview-box" class="hidden">
             <div class="lbl">{{ __('map.place.preview') }}</div>
             <div class="relative mt-2 overflow-hidden rounded-xl border border-line bg-white">
-                <img id="map-preview" alt="" class="block aspect-square w-full">
+                <img id="map-preview" alt="" class="block aspect-square w-full cursor-crosshair">
                 <div id="map-preview-busy" class="absolute inset-0 hidden items-center justify-center bg-white/70 text-sm text-muted">{{ __('map.place.preview.loading') }}</div>
             </div>
             <p id="map-preview-facts" class="mt-1 text-xs text-muted" aria-live="polite"></p>
-            <p class="hint !text-xs">{{ __('map.place.preview.hint') }}</p>
+            <p class="hint !text-xs" data-when="type=city,landscape">{{ __('map.place.preview.hint') }}</p>
+            <p class="hint !text-xs" data-when="type=place">{{ __('map.place.preview.hint.place') }}</p>
         </div>
     </x-tool-section>
 
@@ -90,7 +110,40 @@
          Each conditional block gets !max-h-none: the shared [data-when] style caps a block at 20rem, which a block of
          several fields overflows on a phone (round 3). --}}
     <x-tool-section id="settings" :title="__('map.step.settings')">
-        <fieldset>
+        {{-- a place from measurements: the plate, the ground's heights, trees, monuments, the name in front --}}
+        <fieldset class="space-y-3 !max-h-none" data-when="type=place">
+            <legend class="lbl mb-2">{{ __('map.g.plate') }}</legend>
+            <div>
+                <div class="text-sm font-medium text-ink">{{ __('map.c.plate') }}</div>
+                <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.plate') }}">
+                    @foreach($choices['plate'] as $i => $o)
+                        <label class="tool-choice"><input type="radio" name="c-plate" data-choice="plate" value="{{ $o }}" class="sr-only" @checked($i === 0)>{{ $o }} mm</label>
+                    @endforeach
+                </div>
+                <p class="hint mt-1.5 !text-xs">{{ __('map.c.plate.hint') }} <span id="map-scale-place" class="font-medium text-ink"></span></p>
+            </div>
+            <div>
+                <div class="text-sm font-medium text-ink">{{ __('map.c.ground') }}</div>
+                <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.ground') }}">
+                    @foreach(['1', '1.5', '2'] as $o)
+                        <label class="tool-choice"><input type="radio" name="c-ground" data-choice="ground" value="{{ $o }}" class="sr-only" @checked($o === '1.5')>{{ str_replace('.', __('map.decimal'), $o) }}×</label>
+                    @endforeach
+                </div>
+                <p class="hint mt-1.5 !text-xs">{{ __('map.c.ground.hint') }}</p>
+            </div>
+            @foreach(['trees', 'monuments'] as $flag)
+                <label class="flex items-start gap-3 text-sm text-ink">
+                    <input data-flag="{{ $flag }}" type="checkbox" class="mt-0.5 h-5 w-5 accent-ink" @checked(in_array($flag, $flagsOn, true))>
+                    <span><span class="font-medium">{{ __('map.flag.'.$flag) }}</span><br><span class="text-muted">{{ __('map.flag.'.$flag.'.hint') }}</span></span>
+                </label>
+            @endforeach
+            <label class="block text-sm font-medium text-ink">{{ __('map.t.name.place') }}
+                <input id="map-place-name" maxlength="40" class="field">
+                <span class="block text-xs font-normal text-muted">{{ __('map.t.name.place.hint') }}</span>
+            </label>
+        </fieldset>
+
+        <fieldset class="!max-h-none" data-when="type=city,landscape">
             <legend class="lbl">{{ __('map.c.style') }}</legend>
             <div class="mt-2 grid gap-2" role="radiogroup">
                 @foreach($choices['style'] as $i => $o)
@@ -102,7 +155,7 @@
             </div>
         </fieldset>
 
-        <fieldset class="space-y-3">
+        <fieldset class="space-y-3 !max-h-none" data-when="type=city,landscape">
             <legend class="lbl mb-2">{{ __('map.g.plate') }}</legend>
             @include('tools._num', ['key' => 'size', 'f' => $fields['size'], 'label' => __('map.f.size'), 'unit' => $unit('size'), 'when' => ''])
             <p class="hint !-mt-1 !text-xs">{{ __('map.f.size.hint') }} <span id="map-scale" class="font-medium text-ink"></span></p>
@@ -145,7 +198,7 @@
             </label>
         </fieldset>
 
-        <fieldset class="space-y-3">
+        <fieldset class="space-y-3 !max-h-none" data-when="type=city,landscape">
             <legend class="lbl mb-2">{{ __('map.g.features') }}</legend>
             <div>
                 <div class="text-sm font-medium text-ink">{{ __('map.c.roads') }}</div>
@@ -170,6 +223,15 @@
         <div id="map-parts" class="space-y-2"></div>
         <p class="hint !text-xs" data-when="type=city">{{ __('map.colors.hint') }}</p>
         <p class="hint !text-xs" data-when="type=landscape">{{ __('map.colors.hint.landscape') }}</p>
+        <div class="space-y-2 !max-h-none" data-when="type=place">
+            <ul class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm text-ink">
+                @foreach($design as $part => $hex)
+                    <li class="flex items-center gap-2"><span class="inline-block h-4 w-4 rounded-sm border border-line" style="background: {{ $hex }}"></span>{{ __('map.part.'.$part) }}</li>
+                @endforeach
+            </ul>
+            <p class="text-sm font-medium text-ink">{{ __('map.one_colour') }}</p>
+            <p class="hint !text-xs">{{ __('map.colors.hint.place') }}</p>
+        </div>
         <p id="map-wait" class="note-warn hidden text-sm" role="status" aria-live="polite"></p>
     </x-tool-section>
 </form>

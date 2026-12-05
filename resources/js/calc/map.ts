@@ -5,14 +5,17 @@
  * the price card and the downloads are the page's (tool_page.ts).
  */
 import type { Stage } from './tool_page';
-import type { Region } from './viewer';
+import type { FacePaint, Region } from './viewer';
+import { hexRgb } from './viewer';
 import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; i18n: Record<string, string> }
+interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
-interface MapNotes { stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
+interface Group { part: string; from: number; to: number; hex: string }
+interface Monument { name?: string; skipped?: string }
+interface MapNotes { method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
 type MapFile = FileInfo & { map?: MapNotes | null; tool?: { kind: string; params: Record<string, unknown>; url: string } | null };
 
 export function bootMap(stage: Stage): void {
@@ -45,6 +48,8 @@ export function bootMap(stage: Stage): void {
         form.querySelectorAll<HTMLInputElement>('[data-flag]').forEach((i) => { p[i.dataset.flag!] = i.checked; });
         form.querySelectorAll<HTMLInputElement>('[data-choice]:checked').forEach((i) => { p[i.dataset.choice!] = i.value; });
         form.querySelectorAll<HTMLInputElement>('[data-text]').forEach((i) => { p[i.dataset.text!] = i.value; });
+        // a place from measurements has its own field for the name (a strip in front of the map, empty unless asked for)
+        if (p.type === 'place') p.name = ($('map-place-name') as HTMLInputElement).value;
         if (place) { p.lat = place.lat; p.lon = place.lon; p.place = place.name; }
         p.part_colors = Object.fromEntries(partsNow().map((part) => [part, partColors[part] ?? cfg.colors[part]]));
         return p;
@@ -79,6 +84,8 @@ export function bootMap(stage: Stage): void {
         }
         renderParts();
         renderScale();
+        // what the page says under the model: of a city's three colours, or of a place's one
+        document.querySelectorAll<HTMLElement>('[data-map-tip]').forEach((el) => el.classList.toggle('hidden', (el.dataset.mapTip === 'place') !== (type() === 'place')));
     };
 
     const renderScale = (): void => {
@@ -90,6 +97,11 @@ export function bootMap(stage: Stage): void {
         const n = side * 1000 / inner;
         const step = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1);
         el.textContent = t('map.scale', { s: `1 : ${nf.format(Math.round(n / step) * step)}` });
+        // a place from measurements: the plate picked, less the strip of the name
+        const plate = Number(form.querySelector<HTMLInputElement>('[data-choice="plate"]:checked')?.value ?? 180) - (($('map-place-name') as HTMLInputElement).value.trim() ? 12 : 0);
+        const k = side * 1000 / plate;
+        const stepK = 10 ** Math.max(0, Math.floor(Math.log10(k)) - 1);
+        $('map-scale-place').textContent = t('map.scale', { s: `1 : ${nf.format(Math.round(k / stepK) * stepK)}` });
     };
 
     // ── the colours: one row per part of the kind of map, the window of colours on a click ──
@@ -183,11 +195,13 @@ export function bootMap(stage: Stage): void {
             const res = await post(cfg.preview, { params: params() });
             if (mine !== previewSeq) return;
             if (!res.ok) { stage.error(await errorOf(res)); return; }
-            const meta = JSON.parse(res.headers.get('X-Map-Meta') ?? '{}') as { buildings?: number; roads_m?: number; scale?: string; relief_m?: number };
+            const meta = JSON.parse(res.headers.get('X-Map-Meta') ?? '{}') as { buildings?: number; roads_m?: number; scale?: string; relief_m?: number; method?: string };
             const url = URL.createObjectURL(await res.blob());
             img.onload = () => URL.revokeObjectURL(url);
             img.src = url;
-            $('map-preview-facts').textContent = type() === 'landscape'
+            $('map-preview-facts').textContent = type() === 'place'
+                ? t(meta.method === 'measured' ? 'map.place.preview.facts.place' : 'map.place.preview.facts.osm', { s: meta.scale ?? '' })
+                : type() === 'landscape'
                 ? t('map.place.preview.facts.landscape', { h: nf.format(meta.relief_m ?? 0), s: meta.scale ?? '' })
                 : t('map.place.preview.facts', { b: meta.buildings ?? 0, r: km(meta.roads_m ?? 0), s: meta.scale ?? '' });
             stage.error(null);
@@ -198,6 +212,20 @@ export function bootMap(stage: Stage): void {
         }
     };
     const previewSoon = (ms = 400): void => { window.clearTimeout(previewTimer); previewTimer = window.setTimeout(() => { void preview(); }, ms); };
+    // a click in the picture of the area moves the centre of the map there (the picture shows the window, north up)
+    ($('map-preview') as HTMLImageElement).addEventListener('click', (e) => {
+        if (!place) return;
+        const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const side = Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 1000);
+        const fx = (e.clientX - box.left) / box.width - 0.5; const fy = 0.5 - (e.clientY - box.top) / box.height;
+        const lat = place.lat + fy * side / 111320;
+        const lon = place.lon + fx * side / (111320 * Math.cos(place.lat * Math.PI / 180));
+        if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return;
+        place = { ...place, lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
+        const chosen = $('map-chosen'); chosen.textContent = t('map.place.moved', { name: `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}` });
+        if (made) stage.go({ run: create, href: null, disabled: false, label: t('map.go') });
+        previewSoon(0);
+    });
 
     // ── the model, made in the queue ──
     const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); };
@@ -217,12 +245,33 @@ export function bootMap(stage: Stage): void {
         stage.keep(file.uuid);         // a step back or a reload opens the same map again (docs/AH.md §2)
         wait(null);
         const n = file.map ?? {};
-        if (file.stl_url) stage.show(await loadGeometryFromUrl(file.stl_url), { kind: 'map', regions: n.regions ?? null });
-        stage.status({ bbox: file.bbox, pieces: 1, colors: (n.parts ?? []).length });
+        const measured = n.method === 'measured' && !!n.groups?.length && !!n.design_url;
+        const legend = $('map-legend'); const method = $('map-method');
+        if (measured) {
+            // the very solid that is printed, its triangles painted by what they show (the file keeps them sorted: n.groups);
+            // a design that cannot be painted (an old answer) is shown in one colour, as it prints
+            const geom = await loadGeometryFromUrl(n.design_url!);
+            const flags = new Uint8Array(geom.getAttribute('position').count / 3);
+            const rgb = n.groups!.map((g) => hexRgb(g.hex) ?? hexRgb(cfg.design[g.part] ?? '#cccccc') ?? [0.8, 0.8, 0.8] as [number, number, number]);
+            n.groups!.forEach((g, i) => flags.fill(i, g.from, g.to));
+            const faces: FacePaint | null = n.groups![n.groups!.length - 1].to === flags.length ? { flags, color: (f) => rgb[f] ?? rgb[0] } : null;
+            stage.show(geom, { kind: 'map', faces, plain: true });
+            legend.querySelectorAll<HTMLElement>('[data-legend]').forEach((li) => li.classList.toggle('hidden', !n.groups!.some((g) => g.part === li.dataset.legend)));
+            const project = $('map-project') as HTMLAnchorElement; project.classList.toggle('hidden', !n.project_url); if (n.project_url) project.href = n.project_url;
+        } else if (file.stl_url) stage.show(await loadGeometryFromUrl(file.stl_url), { kind: 'map', regions: n.regions ?? null });
+        legend.classList.toggle('hidden', !measured);
+        // which way the map was made: from the survey's measurements, or (outside Czechia, the survey down) from OpenStreetMap
+        const asked = file.tool?.params.type === 'place';
+        method.textContent = !asked ? '' : measured ? t('map.method.measured') : t(n.fallback === 'outside' ? 'map.method.osm.outside' : 'map.method.osm');
+        method.classList.toggle('hidden', !asked);
+        stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
         stage.fileDownloads(file, (p) => t(`map.part.${p}`));
         stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
         const facts = $('map-facts');
-        facts.textContent = n.type === 'landscape'
+        const laid = (n.monuments ?? []).filter((m) => !m.skipped && m.name).map((m) => m.name as string);
+        facts.textContent = measured
+            ? t('map.facts.place', { b: n.buildings ?? 0, t: nf.format(n.trees ?? 0), s: n.scale ?? '', e: nf.format(n.exaggeration ?? 1) }) + (laid.length ? ` ${t('map.facts.place.monuments', { list: laid.join(', ') })}` : '')
+            : n.type === 'landscape'
             ? t('map.facts.landscape', { h: nf.format(n.relief_m ?? 0), e: nf.format(Number((file.tool?.params.exaggeration as number | undefined) ?? 1)), d: n.osm_date ?? '' })
             : t('map.facts.city', { b: n.buildings ?? 0, s: n.roofs ?? 0, t: n.towers ?? 0, r: km(n.roads_m ?? 0), d: n.osm_date ?? '' });
         facts.classList.remove('hidden');
@@ -237,7 +286,8 @@ export function bootMap(stage: Stage): void {
         try {
             const res = await post(cfg.create, { params: params() });
             if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.go') }); return; }
-            wait('map.queued');
+            const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t(type() === 'place' ? 'map.queued.place' : 'map.queued');
+            wait(type() === 'place' ? 'map.queued.place' : 'map.queued');
             const file = await untilDone((await res.json()).file as MapFile);
             if (file.status !== 'ready') {
                 const code = (file.error ?? 'map_failed').replace(/:.*$/, '');
@@ -282,6 +332,7 @@ export function bootMap(stage: Stage): void {
                 const flag = form.querySelector<HTMLInputElement>(`[data-flag="${k}"]`); if (flag) flag.checked = Boolean(v);
                 const choice = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][value="${String(v)}"]`); if (choice) choice.checked = true;
             });
+            if (p.type === 'place') ($('map-place-name') as HTMLInputElement).value = String(p.name ?? '');
             Object.entries((p.part_colors as Record<string, { hex?: string }> | undefined) ?? {}).forEach(([part, c]) => { if (c?.hex) partColors[part] = c.hex; });
             applyWhen();
             if (typeof p.lat === 'number' && typeof p.lon === 'number') {

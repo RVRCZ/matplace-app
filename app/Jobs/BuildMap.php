@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Engines\Exceptions\EngineException;
 use App\Models\ModelFile;
 use App\Support\Stopwatch;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,6 +18,10 @@ use Illuminate\Support\Facades\Storage;
  * STL with engines/python/map_tool.py, keeps what the print and the viewer need in tool_params (the colours by
  * height, the notes), and hands the file to the usual processing (ProcessModelFile) that makes it ready. The phase
  * goes to <original.stl>.stage for the page: osm → terrain → reading → buildings → roads → writing → done.
+ *
+ * A place from measurements (type "place", docs/W.md section 10) is tried with the Czech survey's data first
+ * (heights → photo → outlines → monument → reading → roofs → … → done); outside Czechia, or when the survey or the
+ * builder fails, the same window is built as a city from OpenStreetMap, and notes.method says which one it was.
  */
 class BuildMap implements ShouldQueue
 {
@@ -24,7 +29,7 @@ class BuildMap implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 600;
+    public int $timeout = 900;
 
     public function __construct(public readonly int $modelFileId)
     {
@@ -47,8 +52,33 @@ class BuildMap implements ShouldQueue
         try {
             $file->status = ModelFile::STATUS_PROCESSING;
             $file->save();
-            $sources = $clock->measure('fetch', fn () => $maps->sources($params, $stage));
-            $built = $clock->measure('build', fn () => $maps->build($sources, $dst, 540));
+            $built = null;
+            $fallback = null;
+            if (($params['type'] ?? '') === MapBuilder::PLACE) {
+                if (MapBuilder::measured($params)) {
+                    try {
+                        $sources = $clock->measure('fetch', fn () => $maps->measuredSources($params, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id])));
+                        $built = $clock->measure('build', fn () => $maps->buildMeasured($sources, $dst, 540));
+                        $built['notes']['monuments_made'] = array_values((array) ($sources['monument_report'] ?? []));
+                    } catch (MapDataUnavailable|EngineException $e) {
+                        // the survey is down, or the window has no measurements: the map is made the old way, and says so
+                        Log::warning('BuildMap: the measured method failed, OpenStreetMap is used', ['id' => $file->id, 'error' => $e->getMessage()]);
+                        $fallback = $e instanceof MapDataUnavailable ? $e->reason : mb_substr($e->getMessage(), 0, 60);
+                        @unlink($dst);
+                    }
+                } else {
+                    $fallback = 'outside';
+                }
+            }
+            if ($built === null) {
+                $osm = MapBuilder::asCity($params);
+                $sources = $clock->measure('fetch', fn () => $maps->sources($osm, $stage));
+                $built = $clock->measure('build', fn () => $maps->build($sources, $dst, 540));
+                $built['notes']['method'] = 'osm';
+                if ($fallback !== null) {
+                    $built['notes']['fallback'] = $fallback;
+                }
+            }
             @unlink($dst.'.stage');
             $notes = $built['notes'];
             $params['notes'] = array_diff_key($notes, ['regions' => 1, 'color_changes' => 1, 'colors' => 1]);

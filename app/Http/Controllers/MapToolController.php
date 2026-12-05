@@ -20,7 +20,7 @@ class MapToolController extends Controller
         return view('tools.map', [
             'available' => $maps->available(),
             'fields' => MapBuilder::FIELDS, 'choices' => MapBuilder::CHOICES, 'sides' => MapBuilder::SIDES, 'flags' => MapBuilder::FLAGS, 'flagsOn' => MapBuilder::FLAGS_ON,
-            'parts' => MapBuilder::PARTS, 'colors' => MapBuilder::COLORS, 'daily' => MapBuilder::DAILY,
+            'parts' => MapBuilder::PARTS, 'colors' => MapBuilder::COLORS, 'design' => MapBuilder::DESIGN, 'daily' => MapBuilder::DAILY,
             'attribution' => MapData::ATTRIBUTION,
             'from' => is_string($from) && preg_match('/^[0-9a-f-]{36}$/', $from) ? $from : null,
             'config' => ConfigController::payload($materials, $converters, true),
