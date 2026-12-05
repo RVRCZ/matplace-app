@@ -1,0 +1,29 @@
+{
+    "trophy.places.by_place": ["Barvy podle umístění", "Colours by placing", "Colores según el puesto"],
+    "trophy.places.by_place.note": [
+        "1. místo zlatá, 2. stříbrná, 3. bronzová: figura i nápis, podstavec zůstává černý. Celý tým se stejným umístěním má stejnou barvu. Barvu řádku lze napsat i slovem na jeho konec.",
+        "1st place gold, 2nd silver, 3rd bronze: the figure and the inscription, the base stays black. A whole team with the same placing gets the same colour. A row may also name its colour as its last word.",
+        "1.er puesto dorado, 2.º plateado, 3.º bronce: la figura y la inscripción, la base sigue negra. Todo un equipo con el mismo puesto recibe el mismo color. Una línea también puede nombrar su color como última palabra."
+    ],
+    "trophy.places.side": ["Umístění napsat na stranu", "Write the placing on the side", "Escribir el puesto en el lado"],
+    "trophy.places.side.note": [
+        "Umístění je první (velký) řádek této strany; její druhý řádek zůstává společný pro celou sérii. Řádek bez umístění má stranu podle společného nápisu.",
+        "The placing is the first (big) line of this side; its second line stays common to the whole series. A row without a placing has the side as the common inscription says.",
+        "El puesto es la primera línea (grande) de este lado; su segunda línea sigue siendo común a toda la serie. Una línea sin puesto lleva el lado según la inscripción común."
+    ],
+    "trophy.places.no_side": [
+        "Tento podstavec nemá další stranu pro nápis: umístění určí jen barvu.",
+        "This base has no other side for an inscription: the placing only sets the colour.",
+        "Esta base no tiene otro lado para una inscripción: el puesto solo decide el color."
+    ],
+    "trophy.places.show": ["Ukázat barvu na modelu:", "Show the colour on the model:", "Mostrar el color en el modelo:"],
+    "trophy.color.gold": ["zlatá", "gold", "dorado"],
+    "trophy.color.silver": ["stříbrná", "silver", "plateado"],
+    "trophy.color.bronze": ["bronzová", "bronze", "bronce"],
+    "trophy.color.out": ["teď není", "not loaded now", "no disponible ahora"],
+    "trophy.color.missing": [
+        "Barvu :color teď na farmě nemáme: tyto kusy vyjdou ve výchozích barvách trofeje (jako bez umístění).",
+        "We do not have :color on the farm right now: these pieces come in the trophy's usual colours (as without a placing).",
+        "Ahora no tenemos :color en la granja: estas piezas saldrán en los colores habituales del trofeo (como sin puesto)."
+    ]
+}

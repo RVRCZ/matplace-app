@@ -3539,8 +3539,8 @@
     "trophy.text.limit": "Nápis se píše písmem aspoň 3 mm vysokým; pro delší jméno se cedulka rozšíří (nejvýš na :mm mm). Co se nevejde, stránka označí hned.",
     "trophy.colors.note": "Barvy se nastaví samy: zlatá figura, černý podstavec, zlatý nápis.",
     "trophy.series.label": "Kolik kusů a jaká jména",
-    "trophy.series.placeholder": "Jan Novák; Hráč sezóny\nPetr Svoboda; Nejlepší střelec",
-    "trophy.series.hint": "Jeden řádek je jeden kus: jméno, za středníkem druhý řádek. Nic nepsat = stejné kusy podle počtu. Nejvýš :max kusů.",
+    "trophy.series.placeholder": "Jan Novák; kapitán; 1. místo\nPetr Svoboda; brankář; 1. místo\nKarel Dvořák; ; 2. místo",
+    "trophy.series.hint": "Jeden řádek je jeden kus: jméno; druhý řádek; umístění. Stačí jen jméno. Umístění (třeba „1. místo“) se napíše na další stranu podstavce a určí barvu figury. Nic nepsat = stejné kusy podle počtu. Nejvýš :max kusů.",
     "trophy.series.none": "Nic nepíšete: kusy budou stejné podle počtu. Nejvýš :max kusů.",
     "trophy.series.count": "Kusů: :n",
     "trophy.series.pieces": "Počet kusů",
@@ -3788,5 +3788,16 @@
     "trophy.side.hint.turn": "Otočit",
     "trophy.error.side_too_long": "Nápis na :side straně se nevejde: strana je široká :mm mm a písmena by vyšla menší než 3 mm. Zkraťte ho, nebo zvolte větší figuru či vyšší podstavec.",
     "trophy.error.side_long": "Nápis na :side straně se nevejde ani na nejširší podstavec (:mm mm, nejvýš 24 znaků a 40 na druhém řádku). Zkraťte ho.",
-    "trophy.series.sides": "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu."
+    "trophy.series.sides": "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu. Jen umístění z řádku série nahradí první řádek své strany.",
+    "trophy.places.by_place": "Barvy podle umístění",
+    "trophy.places.by_place.note": "1. místo zlatá, 2. stříbrná, 3. bronzová: figura i nápis, podstavec zůstává černý. Celý tým se stejným umístěním má stejnou barvu. Barvu řádku lze napsat i slovem na jeho konec.",
+    "trophy.places.side": "Umístění napsat na stranu",
+    "trophy.places.side.note": "Umístění je první (velký) řádek této strany; její druhý řádek zůstává společný pro celou sérii. Řádek bez umístění má stranu podle společného nápisu.",
+    "trophy.places.no_side": "Tento podstavec nemá další stranu pro nápis: umístění určí jen barvu.",
+    "trophy.places.show": "Ukázat barvu na modelu:",
+    "trophy.color.gold": "zlatá",
+    "trophy.color.silver": "stříbrná",
+    "trophy.color.bronze": "bronzová",
+    "trophy.color.out": "teď není",
+    "trophy.color.missing": "Barvu :color teď na farmě nemáme: tyto kusy vyjdou ve výchozích barvách trofeje (jako bez umístění)."
 }

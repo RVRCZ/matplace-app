@@ -263,6 +263,10 @@ final class ModelPainter
         }
         // the faceted look is gold on black, like the bear on the owner's picture (docs/X.md): the report says it was made faceted
         $palette = array_values(array_map('strtolower', (array) config(isset($report['lowpoly_faces']) ? 'engines.paint.auto_palette_lowpoly' : 'engines.paint.auto_palette')));
+        // a trophy in the colour of its placing (TrophyColors, docs/AX.md §18): the figure and the lettering in it, the base as it was
+        if (($figure = TrophyColors::hex($src->tool_params['figure_color'] ?? null)) !== null && count($palette) >= 2) {
+            $palette = [$figure, $palette[1], $figure];
+        }
         // a name only where there is one, and only when the farm has a machine with three spools: else it goes with the figure
         $named = ($counts[2] ?? 0) > 0 && self::maxColors() >= 3 && count($palette) >= 3;
         if (! $named) {

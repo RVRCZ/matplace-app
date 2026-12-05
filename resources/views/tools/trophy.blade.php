@@ -8,6 +8,7 @@
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'param.go.buy', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
         'trophy.describe.working', 'trophy.describe.failed', 'trophy.describe.need', 'trophy.done',
         'trophy.error.side_too_long', 'trophy.error.side_long', 'trophy.side.back.on', 'trophy.side.left.on', 'trophy.side.right.on', 'trophy.side.width', 'trophy.side.hint', 'trophy.side.hint.many',
+        'trophy.color.gold', 'trophy.color.silver', 'trophy.color.bronze', 'trophy.color.out', 'trophy.color.missing',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
@@ -28,6 +29,8 @@
         maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
         def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, defBase: @json(\App\Domain\Tools\TrophyMaker::DEFAULT_TYPE), defHeight: {{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }},
         named: @json(\App\Domain\Tools\TrophyMaker::NAMED), sides: @json(\App\Domain\Tools\TrophyMaker::SIDES), textMin: {{ \App\Domain\Tools\TrophyMaker::TEXT_MIN }}, textMax: {{ \App\Domain\Tools\TrophyMaker::TEXT_MAX }}, maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
+        {{-- the colours of a placing (App\Domain\Tools\TrophyColors, docs/AX.md §18): which the farm has a spool for now, the words a row names them by, the colour of the base --}}
+        colors: @json(\App\Domain\Tools\TrophyColors::offer()), colorWords: @json(\App\Domain\Tools\TrophyColors::WORDS), baseHex: @json(strtolower((string) (config('engines.paint.auto_palette_lowpoly')[1] ?? '#1b1b1d'))),
         go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
 </script>
 @endpush
@@ -125,6 +128,30 @@
     </label>
     <p id="trophy-names-note" class="text-xs text-muted">{{ __('trophy.series.hint', ['max' => \App\Domain\Tools\TrophySeries::MAX_PIECES]) }}</p>
     <p id="trophy-series-sides" class="hidden text-xs text-muted">{{ __('trophy.series.sides') }}</p>
+    {{-- a row with a placing or a colour (docs/AX.md §18; the owner, 5 Dec 2026): the colours by the placing in one switch (on from the start), the side the
+         placing is lettered on, and the colours of the rows as a legend whose dots show each on the model without making the pieces --}}
+    <div id="trophy-places" class="hidden space-y-2 rounded-lg border border-line p-3">
+        <label class="flex cursor-pointer items-start gap-2 text-sm">
+            <input id="trophy-by-place" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-ink" aria-describedby="trophy-by-place-note">
+            <span><span class="font-medium text-ink">{{ __('trophy.places.by_place') }}</span><span id="trophy-by-place-note" class="block text-xs text-muted">{{ __('trophy.places.by_place.note') }}</span></span>
+        </label>
+        <div id="trophy-place-side-row">
+            <label class="lbl">{{ __('trophy.places.side') }}
+                <select id="trophy-place-side" class="field mt-1" aria-describedby="trophy-place-side-note">
+                    @foreach (['back', 'left', 'right'] as $s)
+                        <option value="{{ $s }}">{{ __('trophy.side.'.$s) }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <p id="trophy-place-side-note" class="mt-1 text-xs text-muted">{{ __('trophy.places.side.note') }}</p>
+        </div>
+        <p id="trophy-place-none" class="hidden text-xs text-muted">{{ __('trophy.places.no_side') }}</p>
+        <div id="trophy-legend-row" class="hidden flex-wrap items-center gap-2 text-xs text-muted">
+            <span>{{ __('trophy.places.show') }}</span>
+            <span id="trophy-legend" class="flex flex-wrap items-center gap-2" role="group" aria-label="{{ __('trophy.places.show') }}"></span>
+        </div>
+        <p id="trophy-color-missing" class="hidden text-xs font-medium text-danger" role="status"></p>
+    </div>
     <label class="lbl">{{ __('trophy.series.pieces') }}
         <input id="trophy-count" type="number" min="1" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}" value="1" class="field mt-1 !w-24">
     </label>

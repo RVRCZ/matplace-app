@@ -347,3 +347,93 @@ exactly as the front's do (the underside of a letter is a 1 mm ledge, printed wi
 `TrophyTest`: the sides of the square base in the file (1 mm out of the back, left and right; a side without a line plain),
 one colour part, the round base and the others with the back only, the params of a trophy without sides and a re-make of an
 old one, the refusal by the name of the side and the back that grows the base, the series, the page.
+
+## 18. A row of a series with its placing and colour (5 Dec 2026, `feature/trophy-series-places`)
+
+The owner: a row of a series gets its own placing ("1. místo") on one side of the base, and the placings differ in colour:
+gold, silver, bronze. A whole team shares a placing (and its colour).
+
+### 18.1 The row
+
+`name; second line; placing; colour` – only the name is needed (`TrophySeries::parse`, `rows()` in `trophy.ts`, the same rule):
+
+| typed | piece |
+| --- | --- |
+| `Jan Novák` / `Jan Novák; Hráč sezóny` | as always: no `place`, no `color` key in the row |
+| `Jan Novák; kapitán; 1. místo` | placing "1. místo", colour by the placing (gold) |
+| `Petr Svoboda; ; 2. místo` | no second line, placing "2. místo" (silver) |
+| `Karel Dvořák; brankář; 3. místo; zlatá` | the word of a colour as the last field wins over the placing |
+| `Eva Malá; ; stříbrná` | a colour alone: no placing lettered |
+
+The words of a colour are `TrophyColors::WORDS` (cs, en, es; accents and case do not matter). A placing gives a colour when
+it starts with 1., 2. or 3. (`TrophyColors::fromPlace`: "1. místo", "2.", "3rd place", "1.º puesto"; not "10.", "1.5 km",
+"4. místo"). "Barvy podle umístění" is one switch on the page, on from the start; off, only a colour word colours a piece.
+Two rows are one piece with two copies only when name, second line, placing and colour are all the same (`groups()`).
+
+### 18.2 The placing on the base
+
+The placing is the **first (big) line of one chosen side** (the back unless the page says left or right; only sides the base
+has, `TrophyMaker::SIDES`); the second line of that side stays the series' own (`TrophySeries::sidesWith`). A row without a
+placing has the side as the common lettering says: the fallback. A base without another side (none, an animal's base)
+letters no placing: it only gives the colour.
+
+Fit: on the back the placing is planned like a line of the front and the base grows for it (`plan()`,
+`lines[i].place = {width_mm, fits}`); on the left or the right nothing grows: `plan()` refuses only what no face could hold
+and the engine refuses what does not fit the real side, with the explanation of §17 (422 `side_too_long`, the piece is not
+made). A placing takes at most 24 characters.
+
+### 18.3 The colours
+
+`App\Domain\Tools\TrophyColors`: gold `#d4a531`, silver `#c0c2c5`, bronze `#b87333` – the hex of the farm's silk gold, silver
+and copper (`database/data/farm_filaments.json`). The colour is the figure's **and the lettering's** (the palette of the
+painted twin is `[colour, base, colour]`, `ModelPainter::auto` reads `tool_params.figure_color`); the base stays black. All
+three read well on black, so the lettering simply follows the figure, as gold lettering always went with a gold figure.
+A trophy without `figure_color` is the file it always was (no new key, the old palette).
+
+The figure is not made again: a piece is a re-make of the trophy on the page from its closed figure (`source.stl`), only the
+palette of its twin differs. The colour is the piece's own: a piece without one never inherits the colour of the trophy on
+the page.
+
+**The farm's spools.** A colour is on offer when a plain (not dual) spool within 12 ΔE (CIE76, `Palette::distance`) of it is
+loaded, with at least `OrderService::MIN_SPOOL_G` on it, in an enabled machine that is online and changes spools by itself
+(`TrophyColors::spool`; the nearest, a silk before another finish as near). `GET api/trophy/fit` returns
+`colors: {gold|silver|bronze: {hex, available, spool}}` with every check, the page starts with the same from the server.
+
+**No such spool.** `series/piece` does not give the colour: the piece is made in the colours a trophy always had, its
+`trophy_piece.color_missing` names what was asked and the answer says `color: null, color_missing: "silver"`. The page says
+so before anything is made: the row shows the colour crossed out with "teď není" and the box says "Barvu stříbrná teď na
+farmě nemáme: tyto kusy vyjdou ve výchozích barvách trofeje". The placing is lettered all the same.
+
+**The order.** `TrophySeries::orders` → `TrophyColors::pick`: the parts of the painted twin that carry the colour (figure,
+lettering) get the colour's spool, every other part (the base) the spool of **that machine** nearest to its own colour;
+the first part's colour is the order's first colour, the others go as `partColorIds` (`OrderService::create` then finds the
+machine that holds them all). The customer may change them on the order page. A piece without a colour, or whose spool is
+gone since it was made, is ordered as a series piece always was (no colour chosen, by parts off).
+
+### 18.4 The page
+
+Under the lines of the series a box appears once a line carries a placing or a colour: the switch "Barvy podle umístění",
+the side the placings go to (the sides of the chosen base), the colours the farm lacks, and a legend of the colours in use
+("zlatá × 2"). A dot of the legend shows the model on the stage in that colour (the colour runs of the painted twin, every
+run but the base's recoloured in the browser: no piece is made for it); the same dot again returns the model's own colours.
+The list under the lines shows every piece with its placing and a dot of its colour.
+
+One typed line with a placing or a colour is the trophy itself: before it goes to the order it is made again with the
+placing on the chosen side and the figure in the colour (`options()` sends `sides` and `figure_color`).
+
+API: `series/piece` takes `place`, `place_side`, `color`; `make` and `{file}/base` take `figure_color` (null takes it
+away); `fit` takes `place_side`.
+
+### 18.5 Tests
+
+`tests/Feature/TrophySeriesPlacesTest.php`: the rows (old ones unchanged), teams and groups, the fit of a placing by its
+side, the placing on the chosen side and the fallback to the common side, the refusal of a side that does not fit, pieces in
+three colours from one figure and their orders with the farm's spools, the missing spool, a trophy made in a colour, the page.
+
+### 18.6 Not done / open
+
+* The 3D preview of a colour does not show the placing on the back: only a made piece carries it (one typed line is made
+  before the order; a series is made piece by piece at the order, as before).
+* A piece without a colour is still ordered with no colour chosen (as every series order was); only coloured pieces come
+  with their spools.
+* Unverified by a print: silk silver and copper lettering on the black base.
