@@ -426,3 +426,54 @@ Celá sada s profily Kobra X: 633 testů, 0 chyb, 2 přeskočené (ffmpeg).
 Původní poznámka: OrcaSlicer 2.4.0-beta Kobra X nezná; klíče profilu stroje jsou ale tytéž jako u našeho
 `machine.json` (S1) a filamentové profily nesou stejné druhy klíčů navíc (`*_HS`, `*_BRASS`) jako ty, které server dnes
 čte. První tisk na Kobra X (test `quick` po založení řádku) ukáže, jestli řez na serveru projde.
+
+## 7. Pravidlo šve na zakázkách (Roman, 5. 12. 2026)
+
+Zlatý hedvábný šachový král měl svislou světlou linku šve uprostřed přední strany. Pravidlo: šev jde **dozadu**, nebo
+**do hrany**, a na kulatých a nepravidelných tvarech se **rozloží** šikmým scarfem, který farma už odzkoušela (T26-000037).
+Kód: `App\Domain\Farm\SeamRule`, volaný z `PrepareFarmOrder` (`sliceSetup`, `withBackSeam`).
+
+| Co | Klíče, které zakázka dostane | Kdy |
+|---|---|---|
+| scarf | `TestPrintService::SCARF` (`seam_slope_type = external`, `seam_slope_conditional = 1`, `seam_slope_min_length = 20`, `seam_slope_steps = 10`, `seam_slope_start_height = 0`, `scarf_joint_speed = 100%`, `seam_gap = 15%`, `seam_slope_inner_walls = 0`, `staggered_inner_seams = 0`, `scarf_overhang_threshold = 5%`) | každá zakázka řezaná Orcou (kus, kopie, jedna deska s více filamenty, INDX), ne testovací tisk |
+| zadní šev | `seam_position = back` | model s **známou předností** (`ModelFile::hasKnownFront`: figurka z fotky, trofej, jejich obarvená kopie; ne nahraný soubor, ne díl AI designéra) a jen když jeho záda v souboru pro slicer opravdu míří k zadní hraně desky (+Y) |
+
+Nahrané soubory zůstávají na `aligned` + scarf. Podmíněný scarf (`seam_slope_conditional = 1`) se na smyčce s ostrým
+rohem nepoužije, takže kostka drží šev v rohu.
+
+**Co vyhrává:** výchozí hodnoty se přidají jen tehdy, když je nejmenuje nic z toho, co zakázku skládá (řádek tiskárna ×
+materiál, `process_overrides` tiskárny, nápovědy designu, čísla zákazníka, přepsání admina). Pokud je v nastavení
+`seam_position`, nezadá se `back`; pokud je v něm kterýkoli klíč `seam_slope_*`, `scarf_*`, `seam_gap` nebo
+`staggered_inner_seams`, scarf se nedoplňuje (řádek zůstane přesně, jak je).
+
+**Vypínače** (`config/farm.php`, `seam`): `FARM_SEAM_SCARF` (výchozí zapnuto) a `FARM_SEAM_BACK_FOR_TOOLS` (výchozí
+zapnuto). Oba vypnuté = přepisy zakázky přesně jako dřív (test `FarmSeamRuleTest`).
+
+### Kam míří přední strana
+Generátory stavějí přední stranu k **-Y** (`mesh_tool.py`: „The front of a generated model looks towards -Y“, jmenovka
+trofeje je na stěně -Y). Orca drží `seam_position = back` u +Y (zadní hrana desky). Mezi souborem a slicerem model otáčí jen:
+
+1. **orientace** v `farm_tool.py prepare` (režim `turn`, pro `builtForPrinting` jen `keep`): matice `orientation.matrix`,
+   příznak `spun_to_fit` (otočení o 90° kvůli desce). `back` se dá jen když `spun_to_fit` není a obraz vektoru (0, -1, 0)
+   po matici má y ≤ -0,9 (předek se nenaklonil o víc než asi 25°),
+2. **rozmístění kopií řadami** (`PlateLayout::placements`, čtvrtotáčky `q`): `back` jen když mají všechny kopie `q = 0`,
+3. **jedna deska s více filamenty**: díly se jen posunují (`as-built`, bez otáčení) – `back` platí,
+4. řez **po dílech** (`prepareParts`): každý díl má svou vlastní orientaci a jedno nastavení – tam se `back` **nedává**
+   (zůstává `aligned` + scarf).
+
+INDX (`*_coreone_indx8t.json`) se řeže také Orcou (2.5, `bin_toolchanger`), jde stejnou cestou přes `sliceSetup`, takže
+dostane totéž. PrusaSlicer se na zakázky nepoužívá (`PrusaProjectExporter` jen exportuje projekt).
+
+### Ověřeno
+- Řez v lokální Orce na Kobra X, hedvábný filament, `process_standard`, `resources/trophy/chess.stl` (58 × 46 × 100 mm,
+  uprostřed desky; počátek každé smyčky vnější stěny z G-code):
+
+| nastavení | smyček | šev v zadní polovině (+Y) | výslednice směrů R / směr | šikmé extruze |
+|---|---|---|---|---|
+| dnes (`aligned`, `none`) | 689 | 54 % | 0,37 / −19° | 0 |
+| scarf | 690 | 54 % | 0,37 / −18° | 1838 |
+| scarf + `back` | 689 | 88 % | 0,63 / +80° (90° = přesně dozadu) | 1807 |
+
+  Kostka 30 mm se scarfem: 150 smyček, všech 150 začíná v rohu, žádné šikmé extruze (jako bez scarfu).
+- Neověřeno: tisk na skutečném stroji; scarf byl zkoušen jen jednou, na bílém PLA+ na Kobra S1 – ne na hedvábí, Kobra X
+  ani INDX; který bok reálného trofejního modelu vyjde dopředu po `face_front` jen z dokumentace generátoru, ne z tisku.

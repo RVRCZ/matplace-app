@@ -10,6 +10,7 @@ use App\Domain\Farm\PlateLayout;
 use App\Domain\Farm\PriceHold;
 use App\Domain\Farm\PrintProfile;
 use App\Domain\Farm\PrintSettings;
+use App\Domain\Farm\SeamRule;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\TestPrintService;
 use App\Domain\Farm\TimelapseGcode;
@@ -35,7 +36,6 @@ use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
 use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
-use App\Support\Money;
 use App\Support\RunGuard;
 use App\Support\Stopwatch;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -287,6 +287,7 @@ class PrepareFarmOrder implements ShouldQueue
                 @unlink($src['path']);
             }
             $clock->note('prepare_cached', (bool) ($mesh->orientation['reused'] ?? false));
+            $turned = $mesh->orientation;   // what the orientation step did to the piece (the plate of copies below is built from it)
             @unlink($disk->path($order->dir().'/print.stl.stage'));   // the tool's running commentary ends with it
             if ($this->overtaken($order)) {
                 $clock->note('overtaken', 'prepare');
@@ -337,6 +338,7 @@ class PrepareFarmOrder implements ShouldQueue
                 $sliceRel = $plateRel;
             }
             $clock->note('gap_mm', $gap);
+            $setup = $this->withBackSeam($setup, $order, $turned, $lay);
             $order->fill(['plates' => $plates, 'plates_done' => 0, 'plate_copies' => $perPlate, 'rest_copies' => $rest, 'rest_gcode_path' => null]);
             $verdict = ModelValidator::judge($mesh, $bed, [
                 'min_model_mm' => (float) $settings->get('min_model_mm'),
@@ -474,6 +476,25 @@ class PrepareFarmOrder implements ShouldQueue
     }
 
     /**
+     * The seam at the back for a model of ours whose back still faces the plate's rear after the orientation and the layout
+     * of copies (SeamRule::back); the setup as it was for everything else.
+     *
+     * @param  array{params: SliceParams, overrides: array}  $setup
+     * @param  array<string, mixed>|null  $orientation
+     * @return array{params: SliceParams, overrides: array}
+     */
+    private function withBackSeam(array $setup, FarmOrder $order, ?array $orientation, ?array $lay = null): array
+    {
+        $seam = SeamRule::back($order, (array) ($setup['params']->overrides['process'] ?? []), $orientation, $lay);
+        if ($seam) {
+            $setup['params'] = $setup['params']->withProcess($seam);
+            $setup['overrides'] = $setup['params']->overrides;   // the record of the slice says what it was sliced with
+        }
+
+        return $setup;
+    }
+
+    /**
      * What the slicer is given: the printer's profiles, the quality's layer, the strength's infill, the customer's and
      * the admin's overrides, supports as the model wants them.
      *
@@ -552,6 +573,8 @@ class PrepareFarmOrder implements ShouldQueue
             $overrides['process']['ironing_spacing'] = $profile->process['ironing_spacing'] ?? $fine['ironing_spacing'];
         }
         $overrides['process'] = PrintSettings::adminOverrides($order) + $overrides['process'];
+        // the seam goes where nobody sees it: the tested scarf joint on every order, unless a row, the customer or the admin named a seam key
+        $overrides['process'] += SeamRule::scarf($order, $overrides['process']);
         $params = (new SliceParams(materialCode: $order->material->code, quality: $quality, infillPercent: $infill, supports: $order->isTest() || $noSupports ? false : null, treeSupports: true))
             ->withFarmProfile($profiles, $overrides);
         // trial prints before the whole farm moves to another slicer: an admin's orders take it first (docs/AL.md §22)
@@ -1176,7 +1199,8 @@ class PrepareFarmOrder implements ShouldQueue
 
         // ── slice: a 3MF with an object per part, each told its filament; a filament profile per spool ────────────
         $order->update(['stage' => 'slicing']);
-        $setup = $this->sliceSetup($order, $settings);
+        // as built: the parts and their copies are only moved, never turned, so the front stays where the design has it
+        $setup = $this->withBackSeam($this->sliceSetup($order, $settings), $order, $mesh->orientation);
         $filaments = [];
         // the spools first: on a tool changer a part without a spool shares the first colour's tool and that spool's profile
         foreach ([true, false] as $withSpool) {

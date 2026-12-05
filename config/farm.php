@@ -64,6 +64,15 @@ return [
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.
     'figure_outer_wall_speed' => (int) env('FARM_FIGURE_OUTER_WALL', 45),
 
+    // Where an order's wall loops start and end (docs/V.md §7, Roman 5 Dec 2026): the seam goes into a sharp corner, or to the
+    // back of a model whose front we know, and on round shapes it is spread out by the scarf joint that was tested on the farm.
+    // `scarf`: TestPrintService::SCARF for every farm order (conditional: a loop with a sharp corner keeps its seam there);
+    // `back_for_tools`: seam_position back for models of our own tools, when their back still faces the rear of the plate.
+    'seam' => [
+        'scarf' => (bool) env('FARM_SEAM_SCARF', true),
+        'back_for_tools' => (bool) env('FARM_SEAM_BACK_FOR_TOOLS', true),
+    ],
+
     'figure_color' => ['name' => env('FARM_FIGURE_COLOR', 'marrakes'), 'hex' => '#a9713f'],
 
     // A big model's order is not sliced before the customer has chosen the settings and confirmed the colour

@@ -9,6 +9,7 @@ use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
+use App\Domain\Tools\TrophyMaker;
 use App\Engines\DTO\Dimensions;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -381,6 +382,22 @@ class ModelFile extends Model
     }
 
     /** Made by one of our measured tools: the builder laid it the way it prints best, the farm must not turn it. */
+    /**
+     * The model has a front we know: a figure from a photo, a trophy and a copy of them painted here are built with the
+     * front looking to -Y (mesh_tool: "the front of a generated model looks towards -Y", the trophy's name on its -Y face).
+     * An upload has none, and neither has a technical part of the AI designer.
+     */
+    public function hasKnownFront(): bool
+    {
+        return match ($this->origin) {
+            'generated' => empty($this->tool_params['scad']),
+            'tool' => $this->origin_ref === TrophyMaker::ORIGIN_REF,
+            // a painted copy keeps the pose of the model it was painted over
+            'paint' => (bool) static::where('uuid', (string) $this->origin_ref)->first()?->hasKnownFront(),
+            default => false,
+        };
+    }
+
     public function builtForPrinting(): bool
     {
         return $this->origin === 'tool' && (array_key_exists($this->kind(), ParametricGenerator::FIELDS) || in_array($this->kind(), [ArtGenerator::KIND, MapBuilder::KIND, ...ModelEditor::KINDS], true));
