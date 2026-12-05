@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Account\ModelLibrary;
+use App\Domain\Farm\OrderService;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Tools\ModelPainter;
 use App\Engines\Generator\FakeGenerator;
@@ -122,7 +124,7 @@ class AutoColorsTest extends TestCase
         $this->assertFileDoesNotExist($src->absolutePath().'.parts');          // the engine's answer is not kept twice
         $this->getJson(route('api.files.show', $src->uuid))->assertOk()->assertJsonPath('file.print_uuid', $twin->uuid);
         // the customer's models list the bust once, not its twin
-        $listed = app(\App\Domain\Account\ModelLibrary::class)->query($this->user)->pluck('uuid')->all();
+        $listed = app(ModelLibrary::class)->query($this->user)->pluck('uuid')->all();
         $this->assertContains($src->uuid, $listed);
         $this->assertNotContains($twin->uuid, $listed);
         // "Vybarvit model" starts from these colours, not from a grey model
@@ -136,6 +138,15 @@ class AutoColorsTest extends TestCase
         $this->assertSame(ModelFile::STATUS_READY, $named->refresh()->status, (string) $named->error);
         $this->assertSame(['#1b1b1d', '#d4a531', '#f4f4f2'], $this->sorted(PaintedColors::printed($named)));
         $res->assertJsonPath('file.print_uuid', $named->uuid);
+    }
+
+    public function test_a_gold_name_beside_a_gold_figure_is_named_a_name(): void
+    {
+        // the faceted trophy: figure and name both gold (auto_palette_lowpoly); the third part read "Figura" a second time
+        $file = new ModelFile(['origin' => 'paint', 'origin_ref' => 'x',
+            'tool_params' => ['paint' => ['auto' => true, 'palette' => ['#d4a531', '#1b1b1d', '#d4a531']]]]);
+        $file->colors = ['status' => 'done', 'count' => 3, 'colors' => [['hex' => '#D4A531'], ['hex' => '#1B1B1D'], ['hex' => '#D4A531']]];
+        $this->assertSame(['Figura', 'Podstavec', 'Jméno'], array_map(fn ($p) => OrderService::partLabel($file, $p), ['color_1', 'color_2', 'color_3']));
     }
 
     public function test_the_twin_orders_by_its_colours_and_switched_on_again_picks_the_nearest_spools(): void
