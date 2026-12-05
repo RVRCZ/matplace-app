@@ -1031,7 +1031,7 @@ final class TrophyTest extends TestCase
         $this->assertSame(['back' => [str_repeat('a', 24), str_repeat('b', 40)]], TrophyMaker::cleanSides(['back' => [str_repeat('a', 30), str_repeat('b', 50), 'third'], 'top' => ['x']], 'square'));
 
         $file = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny', 'style' => 'smooth', 'target_mm' => 120]);
-        $this->assertSame(['pedestal', 'target_mm', 'pedestal_h', 'name', 'dedication', 'plaque_w', 'style', 'faces', 'figure'], array_keys($file->tool_params['trophy']));
+        $this->assertSame(['pedestal', 'target_mm', 'pedestal_h', 'name', 'dedication', 'plaque_w', 'style', 'faces', 'figure', 'pits_checked'], array_keys($file->tool_params['trophy']));
         $this->assertArrayNotHasKey('text_sides', (array) $file->tool_params);
         // the request of the page before the sides (no word about them) makes the same trophy again
         $r = $this->act()->postJson('/api/trophy/'.$file->uuid.'/base', ['pedestal' => 'square', 'pedestal_h' => 30, 'name' => 'Jan Novák', 'dedication' => 'Hráč sezóny'])->assertCreated();
