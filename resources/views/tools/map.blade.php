@@ -8,10 +8,10 @@
             'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid',
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
-            'place.preview.facts.tiles', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
+            'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
             'error.no_village', 'error.too_many_tiles',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
-            'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? __('map.'.$k, ['n' => $daily['anon'], 'h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
+            'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
 @endphp
 
@@ -39,35 +39,46 @@
 @section('viewer-empty'){{ __('map.place.hint') }}@endsection
 
 @section('stage')
+    {{-- kept short on purpose: the stage shares the window's height with the viewer (tools/page), so every line here is taken
+         from the model's picture. What must be read stays in sight (facts, warnings, one colour, a composition's price);
+         the rest is folded under "details" and a composition folds it by itself (map.ts) --}}
     <p id="map-facts" class="hidden text-sm text-ink"></p>
-    <p id="map-method" class="hidden text-sm text-ink"></p>
     {{-- what the map could not show (a window over the border…): said next to the result too, the panel's own list is out of sight by then --}}
     <p id="map-warnings" class="note-warn hidden text-sm" role="status" aria-live="polite"></p>
-    {{-- a place from measurements: what each colour of the design is, and that the print is one colour --}}
-    <div id="map-legend" class="hidden space-y-1.5 text-sm">
-        <ul class="flex flex-wrap gap-x-4 gap-y-1">
-            @foreach($design as $part => $hex)
-                <li class="flex items-center gap-1.5" data-legend="{{ $part }}"><span class="inline-block h-3.5 w-3.5 rounded-sm border border-line" style="background: {{ $hex }}"></span>{{ __('map.part.'.$part) }}</li>
-            @endforeach
-        </ul>
-        <p class="font-medium text-ink">{{ __('map.one_colour') }}</p>
-        <a id="map-project" class="hidden text-xs text-muted underline" href="#" download>{{ __('map.project.colours') }}</a>
-    </div>
-    {{-- a composition of tiles: what they are, what they cost together, each one to open --}}
-    <div id="map-tiles" class="hidden space-y-1.5 rounded-xl border border-line bg-white p-3 text-sm">
-        <div class="font-medium text-ink">{{ __('map.tiles.title') }}</div>
-        <p class="text-xs text-muted">{{ __('map.tiles.hint') }}</p>
+    <p id="map-one-colour" class="hidden text-sm font-medium text-ink">{{ __('map.one_colour') }}</p>
+    {{-- a composition of tiles: what they cost together, and the order once it is made --}}
+    <div id="map-tiles" class="hidden space-y-1 text-sm">
         <p id="map-tiles-price" class="font-medium text-ink" aria-live="polite"></p>
-        <ul id="map-tiles-list" class="flex flex-wrap gap-1.5"></ul>
         <p id="map-tiles-done" class="note-ok hidden text-sm" role="status" aria-live="polite"></p>
         <ul id="map-tiles-orders" class="hidden space-y-1"></ul>
     </div>
-    <p id="map-credits" class="hidden text-xs text-muted"></p>
-    <p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>
-    <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
-    <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
-    <p class="text-xs text-muted">{{ __('map.attribution') }}</p>
-    <p class="text-xs text-muted">{{ __('map.attribution.cuzk') }}</p>
+    <details id="map-more" class="rounded-xl border border-line bg-white px-3 py-2 text-sm" open>
+        <summary class="cursor-pointer text-xs font-medium text-muted">{{ __('map.more') }}</summary>
+        <div class="mt-2 max-h-[30vh] space-y-1.5 overflow-y-auto">
+            <p id="map-method" class="hidden text-sm text-ink"></p>
+            {{-- a place from measurements: what each colour of the design is --}}
+            <div id="map-legend" class="hidden space-y-1.5 text-sm">
+                <ul class="flex flex-wrap gap-x-4 gap-y-1">
+                    @foreach($design as $part => $hex)
+                        <li class="flex items-center gap-1.5" data-legend="{{ $part }}"><span class="inline-block h-3.5 w-3.5 rounded-sm border border-line" style="background: {{ $hex }}"></span>{{ __('map.part.'.$part) }}</li>
+                    @endforeach
+                </ul>
+                <a id="map-project" class="hidden text-xs text-muted underline" href="#" download>{{ __('map.project.colours') }}</a>
+            </div>
+            {{-- a composition's tiles: what they are, each one to open --}}
+            <div id="map-tiles-detail" class="hidden space-y-1.5">
+                <div class="font-medium text-ink">{{ __('map.tiles.title') }}</div>
+                <p class="text-xs text-muted">{{ __('map.tiles.hint') }}</p>
+                <ul id="map-tiles-list" class="flex flex-wrap gap-1.5"></ul>
+            </div>
+            <p id="map-credits" class="hidden text-xs text-muted"></p>
+            <p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>
+            <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
+            <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
+            <p class="text-xs text-muted">{{ __('map.attribution') }}</p>
+            <p class="text-xs text-muted">{{ __('map.attribution.cuzk') }}</p>
+        </div>
+    </details>
 @endsection
 
 @section('panel')

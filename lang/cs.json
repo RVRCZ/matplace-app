@@ -3620,5 +3620,20 @@
     "trophy.hint.here.phone": "Sem přijde váš nápis – napište ho níže",
     "trophy.hint.close": "Zavřít",
     "trophy.base.round_plate": "Kulatý s plaketou",
-    "farm.giant.days_map": "Tisk potrvá asi :n dní. Díly dostanete najednou, každý má zespodu zapuštěné označení místa v mapě."
+    "farm.giant.days_map": "Tisk potrvá asi :n dní. Díly dostanete najednou, každý má zespodu zapuštěné označení místa v mapě.",
+    "farm.map_order.supports_off": "bez podpěr, mapa je nepotřebuje",
+    "farm.map_order.fixed_title": "Pevnost a podpěry má mapa dané",
+    "farm.map_order.fixed_reason": "Mapa je plná deska bez převisů. Vyšší výplň ani podpěry by jí nepřidaly nic, jen čas a cenu, proto je neměníme.",
+    "farm.map_order.price_final": "Cena je konečná. Po zaplacení zakázku do 1 pracovního dne potvrdíme, potom se díly začnou tisknout.",
+    "farm.map_order.dispatch": "Odesíláme v den, kdy se dotiskne poslední díl.",
+    "farm.map_order.tl_print": ":time tisku všech dílů dohromady; začne po našem potvrzení, do 1 pracovního dne od zaplacení",
+    "farm.map_order.tl_dispatch": "v den, kdy se dotiskne poslední díl, v pracovní dny (co se dotiskne o víkendu, odešleme v pondělí)",
+    "farm.map_order.step_order_hint": "Zvolte doručení a zaplaťte kartou nebo z kreditu. Zakázku do 1 pracovního dne potvrdíme, potom začne tisk.",
+    "farm.map_order.pay": "Zaplatit z kreditu",
+    "farm.map_order.pay_card": "Zaplatit kartou :amount",
+    "farm.map_order.preparing_paid": "Zaplaceno. Zakázku do 1 pracovního dne potvrdíme, potom se díly začnou tisknout.",
+    "farm.giant.days.one": "Tisk potrvá asi :n den, díly dostanete očíslované s kolíky a plánem sestavení.",
+    "farm.giant.days.few": "Tisk potrvá asi :n dny, díly dostanete očíslované s kolíky a plánem sestavení.",
+    "farm.giant.days_map.one": "Tisk potrvá asi :n den. Díly dostanete najednou, každý má zespodu zapuštěné označení místa v mapě.",
+    "farm.giant.days_map.few": "Tisk potrvá asi :n dny. Díly dostanete najednou, každý má zespodu zapuštěné označení místa v mapě."
 }

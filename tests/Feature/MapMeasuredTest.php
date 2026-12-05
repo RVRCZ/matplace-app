@@ -396,6 +396,69 @@ class MapMeasuredTest extends TestCase
         $this->assertSame('Jan Fotograf', collect($second->tool_params['notes']['monuments'])->firstWhere('id', 'Q4242')['credit']['author']);
     }
 
+    /** Closed boxes as one binary STL. @param list<array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float}> $boxes */
+    private static function boxes(array $boxes): string
+    {
+        $tris = [];
+        foreach ($boxes as [$x0, $y0, $z0, $x1, $y1, $z1]) {
+            $v = [[$x0, $y0, $z0], [$x1, $y0, $z0], [$x1, $y1, $z0], [$x0, $y1, $z0], [$x0, $y0, $z1], [$x1, $y0, $z1], [$x1, $y1, $z1], [$x0, $y1, $z1]];
+            foreach ([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]] as $t) {
+                $tris[] = [$v[$t[0]], $v[$t[1]], $v[$t[2]]];
+            }
+        }
+        $out = str_pad('test solid', 80, ' ').pack('V', count($tris));
+        foreach ($tris as $t) {
+            $out .= pack('g3', 0, 0, 0).pack('g9', ...array_merge(...$t)).pack('v', 0);
+        }
+
+        return $out;
+    }
+
+    public function test_a_monument_with_a_spire_thinner_than_the_nozzle_is_mended_and_the_map_can_be_printed(): void
+    {
+        $this->needsPython();
+        $this->fakeServices(landmarks: self::church());
+        // a cathedral as a generator hands it over: a nave, a tower, on it a needle far thinner than a nozzle at the map's
+        // scale and a knob on the needle – the shape Orca refused ("empty layer between 50.2 and 53", docs/W.md section 13)
+        MapMonuments::$makeUsing = function (array $landmark, string $dir): ?string {
+            $this->made++;
+            File::put($dir.'/made.stl', self::boxes([[0, 0, 0, 20, 10, 8], [-5, 2.5, 0, -0.001, 7.5, 20], [-2.6, 4.9, 19.9, -2.4, 5.1, 30], [-3.5, 4, 29.9, -1.5, 6, 32]]));
+
+            return $dir.'/made.stl';
+        };
+        [$file, $info] = $this->make(['plate' => '250']);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $laid = collect($notes['monuments'])->firstWhere('id', 'Q4242');
+        $this->assertNotNull($laid, json_encode($notes['monuments']));
+        $this->assertArrayNotHasKey('skipped', $laid);
+        // the monument was laid as a relief of its own heights: what stood free and thinner than a line was made thicker or cut
+        $this->assertGreaterThan(0, $laid['mended']['thickened'] + $laid['mended']['cut'], json_encode($laid['mended']));
+        $this->assertArrayNotHasKey('monuments_dropped', $notes);
+        $this->assertSame([[], 0], [$notes['printable']['empty'], $notes['printable']['floating']]);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        // what the estimate of the time is counted from, and the design light enough for the colours page
+        $this->assertGreaterThan(10, $notes['print']['wall_m']);
+        $this->assertGreaterThan(50, $notes['print']['layers']);
+        $this->assertLessThanOrEqual(1500000, $notes['design']['triangles']);
+
+        // the same look at the finished file, as the slicer would see it
+        $python = app(PythonTool::class);
+        $stl = Storage::disk('models')->path($file->storage_path);
+        $seen = $python->runScript('map_measured.py', ['check', $stl], 300);
+        $this->assertSame([true, []], [$seen['ok'], $seen['empty']], json_encode($seen));
+
+        // and it does see the fault: a plate, a needle 0.2 mm wide and a block on it – nothing printable from 5 to 8 mm
+        $bad = sys_get_temp_dir().'/mp_map_check_'.uniqid().'.stl';
+        File::put($bad, self::boxes([[0, 0, 0, 30, 30, 5], [14.9, 14.9, 4.9, 15.1, 15.1, 8.1], [13, 13, 8, 17, 17, 10]]));
+        $seen = $python->runScript('map_measured.py', ['check', $bad], 60);
+        @unlink($bad);
+        $this->assertFalse($seen['ok']);
+        $this->assertCount(1, $seen['empty']);
+        $this->assertEqualsWithDelta(5.0, $seen['empty'][0][0], 0.15);
+        $this->assertEqualsWithDelta(8.0, $seen['empty'][0][1], 0.15);
+    }
+
     public function test_a_photograph_that_may_not_be_reworked_is_passed_over(): void
     {
         $this->needsPython();

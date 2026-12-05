@@ -20,8 +20,16 @@
         // the discount code field (docs/AT.md; only on the page while the codes are switched on)
         'farm.promo.applied', 'farm.promo.line', 'farm.promo.empty',
         // a giant statue: the deposit and the rest, the approval (docs/AW.md)
-        'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days', 'farm.giant.days_map',
+        'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days', 'farm.giant.days_map', 'farm.giant.days.one', 'farm.giant.days.few', 'farm.giant.days_map.one', 'farm.giant.days_map.few',
         'farm.order.pos_reason.empty', 'farm.order.pos_reason.main', 'farm.order.pos_reason.off', 'farm.order.pos_reason.kind', 'farm.order.pos_reason.low', 'farm.order.pos_reason.manual_only', 'farm.order.pos_reason.limit'];
+    // a map of a place from measurements (docs/W.md section 13): its strength and supports are fixed, and a map composed of
+    // tiles is confirmed by the operator before its tiles print: the same keys, the map's own words
+    $mapFixed = \App\Domain\Tools\MapBuilder::isMeasured($order->modelFile);
+    $mapWords = ($mapFixed ? ['farm.order.supports_off' => 'farm.map_order.supports_off'] : [])
+        + (\App\Domain\Tools\MapVillage::isCompositionFile($order->modelFile) ? ['farm.order.price_final' => 'farm.map_order.price_final', 'farm.giant.approval' => 'farm.map_order.dispatch',
+            'farm.order.tl.print' => 'farm.map_order.tl_print', 'farm.order.tl.dispatch' => 'farm.map_order.tl_dispatch', 'farm.order.step_order_hint' => 'farm.map_order.step_order_hint',
+            'farm.order.pay' => 'farm.map_order.pay', 'farm.order.pay_card' => 'farm.map_order.pay_card', 'farm.order.preparing_paid' => 'farm.map_order.preparing_paid'] : []);
+    $mapText = fn (string $k) => __($mapWords[$k] ?? $k);
     $farmCfg = [
         'state' => $state,
         'prefill' => $prefill,
@@ -37,7 +45,8 @@
         // a guest pays by card with an e-mail and never sees credit (docs/AO.md)
         'guest' => $guest ?? false,
         'paid' => (int) request()->query('paid'),   // back from the card payment of this order: the page waits for the webhook
-        'i18n' => collect($keys)->mapWithKeys(fn ($k) => [$k => __($k)])->all(),
+        // a map from measurements says some things its own way (the `$mapText` words above): the page's script gets them under the usual keys
+        'i18n' => collect($keys)->mapWithKeys(fn ($k) => [$k => $mapText($k)])->all(),
     ];
 @endphp
 
@@ -161,7 +170,7 @@
                          and the sum of both is said only where it is paid (Roman, 22 Oct 2026) --}}
                     <p id="farm-shipping-line" class="mt-1 text-sm text-slate-600" aria-live="polite"></p>
                     {{-- priced before the slice (docs/AN.md §27): the number is the one paid, whatever the slice says later --}}
-                    <p id="farm-price-final" class="mt-1 hidden text-xs text-slate-600">{{ __('farm.order.price_final') }}</p>
+                    <p id="farm-price-final" class="mt-1 hidden text-xs text-slate-600">{{ $mapText('farm.order.price_final') }}</p>
                     {{-- the sum with the delivery right here (the sales path, 25 Oct 2026): exact once the carrier's quote is in, an estimate before --}}
                     <p id="farm-total-line" class="mt-1 hidden text-sm font-semibold text-slate-800" aria-live="polite"></p>
                     <p id="farm-copies-line" class="mt-1 hidden text-sm font-semibold text-slate-700"></p>
@@ -176,7 +185,7 @@
                          on the day its print ends, on working days) --}}
                     <dl id="farm-timeline" class="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-sm">
                         <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.print_label') }}:</dt> <dd id="farm-tl-print" class="inline"></dd></div>
-                        <div id="farm-tl-dispatch"><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.dispatch_label') }}:</dt> <dd id="farm-tl-dispatch-text" class="inline" data-rule="{{ __('farm.order.tl.dispatch') }}">{{ __('farm.order.tl.dispatch') }}</dd></div>
+                        <div id="farm-tl-dispatch"><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.dispatch_label') }}:</dt> <dd id="farm-tl-dispatch-text" class="inline" data-rule="{{ $mapText('farm.order.tl.dispatch') }}">{{ $mapText('farm.order.tl.dispatch') }}</dd></div>
                         <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.delivery_label') }}:</dt> <dd id="farm-tl-delivery" class="inline"></dd></div>
                         <p class="pt-1 text-xs text-slate-500">{{ __('farm.order.tl.estimate') }}</p>
                     </dl>
@@ -255,6 +264,17 @@
                         <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.quality.'.$key) }}<span class="block text-xs font-normal text-slate-500">{{ $q['layer_mm'] }} mm</span></button>
                     @endforeach
                 </div>
+                @if($mapFixed)
+                    {{-- a map from measurements prints one way only (MapBuilder::PRINT): said as facts, with the reason, not offered as choices --}}
+                    <div id="farm-map-print" class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                        <div class="font-semibold">{{ __('farm.map_order.fixed_title') }}</div>
+                        <dl class="mt-1 grid grid-cols-2 gap-2">
+                            <div><dt class="text-xs text-slate-500">{{ __('farm.strength.label') }}</dt><dd class="font-semibold">{{ __('farm.strength.'.\App\Domain\Tools\MapBuilder::PRINT['strength']) }} · {{ __('farm.strength.infill', ['n' => $settings['strengths'][\App\Domain\Tools\MapBuilder::PRINT['strength']]['infill'] ?? 10]) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">{{ __('farm.supports.label') }}</dt><dd class="font-semibold">{{ __('farm.supports.off') }}</dd></div>
+                        </dl>
+                        <p class="mt-1 text-xs text-slate-600">{{ __('farm.map_order.fixed_reason') }}</p>
+                    </div>
+                @else
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.strength.label') }}</div>
                 <div class="mt-2 grid grid-cols-3 gap-2" data-group="strength">
                     @foreach($settings['strengths'] as $key => $s)
@@ -267,11 +287,13 @@
                         <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.supports.'.$key) }}<span class="block text-xs font-normal text-slate-500">{{ __('farm.supports.'.$key.'_hint') }}</span></button>
                     @endforeach
                 </div>
+                @endif
                 {{-- the numbers a drawing asks for; empty = the presets above --}}
                 <details id="farm-advanced" class="mt-4 rounded-xl border border-slate-200 p-3">
                     <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ __('farm.advanced.label') }} <span class="font-normal text-slate-500">{{ __('farm.advanced.hint') }}</span></summary>
                     <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         @foreach(\App\Domain\Farm\PrintSettings::FIELDS as $field => [$min, $max])
+                            @continue($mapFixed && $field === 'infill')
                             <label class="text-xs font-semibold text-slate-600">{{ __('farm.advanced.'.$field) }}
                                 <input id="farm-adv-{{ $field }}" data-setting="{{ $field }}" type="number" inputmode="numeric" min="{{ $min }}" max="{{ $max }}" step="1" placeholder="{{ __('farm.advanced.preset') }}" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                             </label>
@@ -321,7 +343,7 @@
             {{-- step 3 of 3: the order – what was chosen above (only shown here), delivery, terms, pay --}}
             <form id="farm-pay" class="hidden rounded-2xl border border-line bg-action-soft p-4">
                 <h2 class="text-base font-bold text-slate-800">{{ __('farm.order.step_order') }}</h2>
-                <p class="mt-1 text-xs text-slate-600">{{ __('farm.order.step_order_hint') }}</p>
+                <p class="mt-1 text-xs text-slate-600">{{ $mapText('farm.order.step_order_hint') }}</p>
                 {{-- the farm is paused and this order would wait (FarmState): said before the payment, the same sentence as after it --}}
                 @include('farm._pause', ['order' => $order, 'class' => 'mt-3'])
                 <div class="mt-2 flex items-center justify-between gap-2 text-sm font-semibold text-slate-700">{{ __('farm.order.summary_colors') }}
@@ -418,7 +440,7 @@
                 {{-- what is paid: the print and the delivery together, once the delivery is known --}}
                 <p id="farm-pay-total" class="mt-3 hidden text-sm text-ink" aria-live="polite"></p>
                 {{-- aria-disabled, not disabled: pressed before the order is complete it says what is missing (farm.ts payBlocker) --}}
-                <button id="farm-pay-btn" type="submit" class="mt-3 w-full rounded-xl bg-action px-4 py-3 font-semibold text-white aria-disabled:opacity-50" aria-disabled="true">{{ __('farm.order.pay') }}</button>
+                <button id="farm-pay-btn" type="submit" class="mt-3 w-full rounded-xl bg-action px-4 py-3 font-semibold text-white aria-disabled:opacity-50" aria-disabled="true">{{ $mapText('farm.order.pay') }}</button>
                 {{-- the card takes whole crowns or euros and never less than the gateway's floor: what is over the price stays as credit --}}
                 <p id="farm-pay-note" class="mt-2 hidden text-xs text-slate-600" aria-live="polite"></p>
             </form>

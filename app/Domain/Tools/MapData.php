@@ -120,7 +120,7 @@ final class MapData
                 $display = (string) ($r['display_name'] ?? '');
                 $out[] = [
                     'name' => (string) ($r['name'] ?: (explode(',', $display)[0] ?? $q)),
-                    'kind' => (string) ($r['addresstype'] ?? $r['type'] ?? ''),
+                    'kind' => self::kindOf((string) ($r['addresstype'] ?? $r['type'] ?? ''), (string) ($r['category'] ?? $r['class'] ?? '')),
                     'country' => (string) ($address['country'] ?? ''),
                     'display' => mb_substr($display, 0, 160),
                     'lat' => round((float) $r['lat'], 6), 'lon' => round((float) $r['lon'], 6),
@@ -265,5 +265,36 @@ final class MapData
         File::ensureDirectoryExists(dirname($path));
         File::put($path.'.tmp', $body);
         File::move($path.'.tmp', $path);
+    }
+
+    /** The kinds of a found place the page has a word for (lang map.kind.*). */
+    public const KINDS = ['address', 'point', 'place', 'city', 'town', 'village', 'hamlet', 'suburb', 'quarter', 'neighbourhood', 'municipality', 'city_district', 'road',
+        'house_number', 'building', 'amenity', 'tourism', 'historic', 'peak', 'county', 'state', 'country', 'natural', 'water', 'leisure', 'railway', 'shop', 'postcode'];
+
+    /**
+     * What the geocoder calls a place, as one of KINDS: its own word when the page knows it, else the word of the tag's
+     * class (a "pedestrian" or "residential" highway is a street, an "information" board a sight), else plain "place".
+     * The visitor never reads a raw OpenStreetMap tag.
+     */
+    public static function kindOf(string $type, string $class = ''): string
+    {
+        $type = strtolower(trim($type));
+        $class = strtolower(trim($class));
+        if (in_array($type, self::KINDS, true)) {
+            return $type;
+        }
+        $streets = ['pedestrian', 'residential', 'living_street', 'footway', 'path', 'track', 'service', 'unclassified', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway', 'cycleway', 'steps', 'square', 'highway'];
+        $byClass = ['highway' => 'road', 'place' => 'place', 'boundary' => 'municipality', 'waterway' => 'water', 'landuse' => 'place', 'man_made' => 'building', 'office' => 'building', 'craft' => 'shop',
+            'aeroway' => 'place', 'mountain_pass' => 'peak', 'club' => 'amenity', 'healthcare' => 'amenity', 'emergency' => 'amenity'];
+
+        return match (true) {
+            in_array($type, $streets, true) => 'road',
+            in_array($type, ['information', 'attraction', 'viewpoint', 'museum', 'artwork', 'monument', 'memorial', 'castle', 'ruins'], true) => 'tourism',
+            in_array($type, ['river', 'stream', 'lake', 'pond', 'reservoir', 'canal'], true) => 'water',
+            in_array($type, ['house', 'apartments', 'church', 'yes'], true) && $class === 'building' => 'building',
+            in_array($class, self::KINDS, true) => $class,
+            isset($byClass[$class]) => $byClass[$class],
+            default => 'place',
+        };
     }
 }

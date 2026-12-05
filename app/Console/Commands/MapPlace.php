@@ -107,7 +107,7 @@ class MapPlace extends Command
         foreach ($r['made'] as $one) {
             $n = $one['built']['notes'];
             $rows[] = ['label' => $one['tile']['label'], 'row' => $one['tile']['row'], 'col' => $one['tile']['col'], 'triangles' => $one['built']['triangles'], 'bytes' => filesize($one['stl']), 'bbox' => $one['built']['bbox'],
-                'seconds' => $n['seconds'], 'mesh' => $n['mesh'], 'buildings' => $n['tile']['buildings'] ?? $n['buildings'], 'trees' => $n['tile']['trees'] ?? $n['trees'], 'groups' => $n['groups']];
+                'seconds' => $n['seconds'], 'mesh' => $n['mesh'], 'buildings' => $n['tile']['buildings'] ?? $n['buildings'], 'trees' => $n['tile']['trees'] ?? $n['trees'], 'groups' => $n['groups'], 'print' => $n['print'] ?? []];
             $this->line(sprintf('  %s: %d triangles, %.1f MB, %s x %s x %s mm, %.1f s, %s', $one['tile']['label'], $one['built']['triangles'], filesize($one['stl']) / 1e6, $one['built']['bbox']['x'], $one['built']['bbox']['y'], $one['built']['bbox']['z'], $n['seconds'], json_encode($n['mesh'])));
         }
         $plan = $r['plan'];

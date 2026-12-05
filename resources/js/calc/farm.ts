@@ -322,7 +322,10 @@ export function bootFarmOrder(): void {
     const canvas = $<HTMLCanvasElement>('farm-viewer');
     if (!cfg || !canvas) return;
 
-    const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[k] ?? k);
+    // a text with a count `n` may have forms of its own for one and for a few ("<key>.one", "<key>.few": 1 den, 2 dny, 5 dní); the key itself is the rest
+    const plurals = new Intl.PluralRules(document.documentElement.lang || 'cs');
+    const formOf = (k: string, n: unknown): string => { const f = typeof n === 'number' ? `${k}.${plurals.select(n)}` : k; return cfg.i18n[f] && cfg.i18n[f] !== f ? f : k; };
+    const tr = (k: string, p: Record<string, string | number> = {}) => Object.entries(p).reduce((s, [a, b]) => s.replace(`:${a}`, String(b)), cfg.i18n[formOf(k, p.n)] ?? k);
     const viewer = new Viewer(canvas);
     let state = cfg.state;
     /**

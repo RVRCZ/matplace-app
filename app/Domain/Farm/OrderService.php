@@ -357,6 +357,14 @@ final class OrderService
             }
             $byParts = null;
         }
+        // a map from measurements prints one way (MapBuilder::PRINT, docs/W.md section 12): whatever the page sends, its strength
+        // and supports stay, and no infill of the advanced numbers gets past them
+        if (MapBuilder::isMeasured($order->modelFile)) {
+            ['strength' => $strength, 'supports' => $supports] = MapBuilder::PRINT;
+            if ($settings !== null) {
+                unset($settings['infill']);
+            }
+        }
         // priced before the slice (docs/AN.md §27): the choices are only kept and priced again, nothing is sliced, so
         // neither the closed farm nor the daily limit has a say here (the payment asks the farm)
         $quoting = self::quoting($order);

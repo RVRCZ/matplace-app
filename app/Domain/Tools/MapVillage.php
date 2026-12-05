@@ -347,7 +347,9 @@ final class MapVillage
             $y = ($plan['rows'] - 1 - $one['tile']['row']) * $plan['plate'];
             $parts[] = $part;
             $pieces[] = ['name' => $part, 'label' => $one['tile']['label'], 'volume_mm3' => (float) $one['built']['volume_mm3'], 'area_mm2' => (float) $one['built']['area_mm2'],
-                'triangles' => (int) $one['built']['triangles'], 'bbox' => [$x, $y, 0.0, $x + (float) $b['x'], $y + (float) $b['y'], (float) $b['z']]];
+                'triangles' => (int) $one['built']['triangles'], 'bbox' => [$x, $y, 0.0, $x + (float) $b['x'], $y + (float) $b['y'], (float) $b['z']],
+                // what the time of its print is estimated from besides its grams (PreSliceQuote::mapMinutes)
+                'print' => (array) ($one['built']['notes']['print'] ?? [])];
             $boxes[$part] = [(float) $b['x'], (float) $b['y'], (float) $b['z']];
             // the grid of the tiles as the order page draws it (GiantMap::front reads x and z: columns from the west, rows from the north down)
             $grid[] = ['n' => $i + 1, 'part' => $part, 'label' => $one['tile']['label'], 'cell' => [$one['tile']['col'], 0, $plan['rows'] - 1 - $one['tile']['row']],
@@ -431,7 +433,7 @@ final class MapVillage
             $at = ['label' => $tile['label'], 'halo_px' => $grid['halo_px'], 'zero_m' => $zero, 'origin_px' => [(int) round(($x0 - $h) / $px), (int) round(-($y1 + $h) / $px)]];
             $stl = $dir.'/'.$tile['label'].'.stl';
             $built = $this->maps->buildMeasured($base + ['tile' => $at + ['cells' => $grid['cells'], 'halo_cells' => $grid['halo_cells']]], $stl, 300);
-            $thin = $this->maps->buildMeasured($base + ['tile' => $at + ['cells' => $grid['light_cells'], 'halo_cells' => $grid['light_halo_cells'], 'label' => '']], $dir.'/'.$tile['label'].'.light.stl', 300);
+            $thin = $this->maps->buildMeasured($base + ['no_design' => true, 'tile' => $at + ['cells' => $grid['light_cells'], 'halo_cells' => $grid['light_halo_cells'], 'label' => '']], $dir.'/'.$tile['label'].'.light.stl', 300);
             foreach (['.light.stl.design.3mf', '.light.stl.top.png', '.light.stl.stage', '.stl.stage'] as $ext) {
                 @unlink($dir.'/'.$tile['label'].$ext);
             }
@@ -526,7 +528,7 @@ final class MapVillage
     public function order(ModelFile $parent, ?User $user, ?AnonymousSession $session, ?string $material = null): FarmOrder
     {
         $notes = (array) ($parent->tool_params['notes'] ?? []);
-        $note = __('map.order.note', ['n' => count((array) ($notes['tiles'] ?? [])), 'name' => ($notes['village'] ?? '') ?: (string) ($parent->tool_params['place'] ?? ''),
+        $note = MapBuilder::many('map.order.note', count((array) ($notes['tiles'] ?? [])), ['name' => ($notes['village'] ?? '') ?: (string) ($parent->tool_params['place'] ?? ''),
             'grid' => ($notes['cols'] ?? 1).' × '.($notes['rows'] ?? 1), 'mm' => (int) ($notes['tile_mm'] ?? 180)]);
 
         return $this->orders->create($user, $parent, 'standard', MapBuilder::PRINT['strength'], 'mm', 1, 1.0, null, MapBuilder::PRINT['supports'], null, null, null, null, null, $material, null, $session, ['note' => $note]);

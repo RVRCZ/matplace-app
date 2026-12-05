@@ -10,6 +10,7 @@ use App\Models\AnonymousSession;
 use App\Models\ModelFile;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -243,6 +244,17 @@ final class MapBuilder
     public static function isMeasured(?ModelFile $f): bool
     {
         return $f !== null && $f->origin === 'tool' && $f->origin_ref === self::KIND && ($f->tool_params['notes']['method'] ?? '') === 'measured';
+    }
+
+    /**
+     * A text of the map tool with a count in it, in the form the language has for that count: "<key>.one" for 1,
+     * "<key>.few" for 2 to 4 (Czech: 1 díl, 2 díly, 5 dílů), the key itself for the rest and wherever a form is not written.
+     */
+    public static function many(string $key, int $n, array $replace = []): string
+    {
+        $form = $n === 1 ? $key.'.one' : ($n >= 2 && $n <= 4 ? $key.'.few' : $key);
+
+        return __(Lang::has($form, null, false) ? $form : $key, ['n' => $n] + $replace);
     }
 
     /** How such a map is printed (docs/W.md section 12): infill 10 % (the strength "low"), no supports: it has no overhangs. */

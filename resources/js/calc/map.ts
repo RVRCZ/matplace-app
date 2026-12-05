@@ -24,7 +24,10 @@ export function bootMap(stage: Stage): void {
     const cfg = (window as unknown as { MP_MAP?: Cfg }).MP_MAP;
     const form = document.getElementById('map-form') as HTMLFormElement | null;
     if (!cfg || !form) return;
-    const t = (k: string, r: Record<string, string | number> = {}) => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[k] ?? stage.t(k));
+    // a text with a count `n` may have forms of its own for one and for a few ("<key>.one", "<key>.few": 1 díl, 2 díly, 5 dílů); the key itself is the rest
+    const plurals = new Intl.PluralRules(stage.nf.resolvedOptions().locale);
+    const formOf = (k: string, n: unknown): string => { const f = typeof n === 'number' ? `${k}.${plurals.select(n)}` : k; return cfg.i18n[f] && cfg.i18n[f] !== f ? f : k; };
+    const t = (k: string, r: Record<string, string | number> = {}) => Object.entries(r).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), cfg.i18n[formOf(k, r.n)] ?? stage.t(k));
     const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const nf = stage.nf;
     const km = (m: number): string => new Intl.NumberFormat(nf.resolvedOptions().locale, { maximumFractionDigits: 1 }).format(m / 1000);     // "16,3 km"
@@ -177,7 +180,7 @@ export function bootMap(stage: Stage): void {
             places.forEach((p) => {
                 const b = document.createElement('button');
                 b.type = 'button'; b.className = 'block w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink';
-                b.innerHTML = `<span class="font-medium text-ink">${esc(p.name)}</span> <span class="text-muted">· ${esc([cfg.i18n[`map.kind.${p.kind}`] ?? p.kind, p.country].filter(Boolean).join(' · '))}</span><span class="block truncate text-xs text-muted">${esc(p.display)}</span>`;
+                b.innerHTML = `<span class="font-medium text-ink">${esc(p.name)}</span> <span class="text-muted">· ${esc([cfg.i18n[`map.kind.${p.kind}`] ?? cfg.i18n['map.kind.place'] ?? '', p.country].filter(Boolean).join(' · '))}</span><span class="block truncate text-xs text-muted">${esc(p.display)}</span>`;
                 b.onclick = () => { say(null); choose(p); };
                 list.appendChild(b);
             });
@@ -303,6 +306,7 @@ export function bootMap(stage: Stage): void {
             const project = $('map-project') as HTMLAnchorElement; project.classList.toggle('hidden', !n.project_url); if (n.project_url) project.href = n.project_url;
         } else if (file.stl_url) stage.show(await loadGeometryFromUrl(file.stl_url), { kind: 'map', regions: n.regions ?? null });
         legend.classList.toggle('hidden', !measured);
+        $('map-one-colour').classList.toggle('hidden', !measured);
         // which way the map was made: from the survey's measurements, or (outside Czechia, the survey down) from OpenStreetMap
         const asked = file.tool?.params.type === 'place';
         method.textContent = !asked ? '' : measured ? t('map.method.measured') : t(n.fallback === 'outside' ? 'map.method.osm.outside' : 'map.method.osm');
@@ -310,6 +314,9 @@ export function bootMap(stage: Stage): void {
         const tiles = measured ? (n.tiles ?? []) : [];
         const panel = $('map-tiles');
         panel.classList.toggle('hidden', !tiles.length);
+        $('map-tiles-detail').classList.toggle('hidden', !tiles.length);
+        // a composition is a wide flat thing and its block is the longest: the details fold, so the viewer keeps its height
+        ($('map-more') as HTMLDetailsElement).open = !tiles.length;
         if (tiles.length) {
             // a composition: the picture shows the whole, every tile is a print of its own and all of them are ONE order
             const mm = n.tile_mm ?? 180;

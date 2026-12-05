@@ -46,6 +46,21 @@ return [
         // a large top surface prints longer than the formula fitted on figures says. A control slice of Útušice 180 mm took
         // 7 h 44 min against 4 h 33 min – 5 h 21 min estimated (31–41 % low): the minutes of such a map are multiplied by this
         'map_minutes_factor' => (float) env('FARM_QUOTE_MAP_MINUTES', 1.5),
+        // … which was still 14 to 41 % low on real slices (docs/W.md section 13). A map that carries the length of its outlines
+        // (notes.print.wall_m, counted by the builder) is timed by PreSliceQuote::mapMinutes instead:
+        //   minutes = (per_gram · grams + per_wall_m · wall_m) · family · quality · margin
+        // fitted on 18 slices of 11 places and two tiles of a village (180 and 250 mm plates, Orca, the repository's profiles, infill 10 %, no supports):
+        // −7 … +7 % before the margin, −5 … +9 % with it. `family`: the same map on the Kobra 3 Max profile takes 3 % longer than on the S1 (the
+        // figures' formula says 10 % shorter: wrong for maps), on the Kobra X 13 % longer (two slices); the Core One could not
+        // be sliced here, its number is the figures' one. `quality`: the figures' ratios. `per_plate_mm`: for a map without
+        // wall_m, added to map_minutes_factor for every millimetre of plate over 100.
+        'map' => [
+            'per_gram' => 1.23, 'per_wall_m' => 1.22,
+            'margin' => (float) env('FARM_QUOTE_MAP_MARGIN', 1.02),
+            'family' => ['kobra-3-max' => 1.03, 'kobra-x' => 1.13, 'core-one' => 1.17],
+            'quality' => ['fine' => 1.52, 'standard' => 1.0, 'draft' => 0.89],
+            'per_plate_mm' => 0.004,
+        ],
         // a model nobody could print on one plate is not priced before the slice (PreSliceQuote::printable): longest side in
         // mm and volume in cm³ as it prints; over either the order waits for the slice as before the quote. Order 599
         // (1 Dec 2026): a life-size statue cut into 42 pieces in one file, a mesh of 199 shells, 185 m³ by the volume, 38 tons

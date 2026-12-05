@@ -313,6 +313,9 @@ class MapVillageTest extends TestCase
             $this->assertFileExists($path);
             $this->assertSame(filesize($paths[$i]), filesize($path), 'the very solid of the tile');
             $this->assertGreaterThan(0, $piece['volume_mm3']);
+            // what the time of the tile is estimated from: the outlines of its layers, counted by the builder (section 13)
+            $this->assertGreaterThan(1.0, $piece['print']['wall_m']);
+            $this->assertGreaterThan(10, $piece['print']['layers']);
         }
         $this->assertTrue(OrderService::inPieces($parent));
 
@@ -340,6 +343,24 @@ class MapVillageTest extends TestCase
         $this->assertNull($order->price['giant']['deposit'] ?? null, 'a map is paid whole, no deposit');
         $this->assertSame(2, $order->price['giant']['parts']);
         $this->assertEqualsWithDelta($quote['total'], (float) $order->price_total, 0.01, 'the price shown is the price ordered');
+
+        // the order page tells ONE story for a composition: the operator confirms first, then the tiles print, sent when
+        // the last tile is done; nothing about a print that starts by itself or leaves on the day "the print" ends
+        $this->assertStringContainsString('2 díly', (string) $order->note);
+        $page = $this->actingAs($this->user)->get('/farm/orders/'.$order->token)->assertOk()->getContent();
+        foreach (['farm.map_order.price_final', 'farm.map_order.tl_dispatch', 'farm.map_order.step_order_hint', 'farm.map_order.fixed_reason'] as $key) {
+            $this->assertStringContainsString(e(__($key)), $page, $key);
+        }
+        foreach (['farm.order.price_final', 'farm.order.tl.dispatch', 'farm.order.step_order_hint', 'farm.order.pay'] as $key) {
+            $this->assertStringNotContainsString(e(__($key)), $page, $key);
+        }
+        $this->assertStringNotContainsString('data-group="strength"', $page);
+        $this->assertStringNotContainsString('data-group="supports"', $page);
+        $this->assertStringContainsString('id="farm-giant-fold"', $page, 'the grid of the tiles is folded, the model keeps its height');
+        // … and whatever the page sends, the strength and the supports of a map stay
+        $this->actingAs($this->user)->postJson("/farm/orders/{$order->token}/reslice", ['quality' => 'standard', 'strength' => 'high', 'unit' => 'mm', 'supports' => 'auto', 'settings' => ['infill' => 60]])->assertOk();
+        $order->refresh();
+        $this->assertSame(['low', 'off', null], [$order->strength, $order->supports, $order->print_settings['infill'] ?? null]);
 
         // when the farm starts it, the tiles become its child orders, one a tile, each sliced on its own
         app(GiantPrints::class)->start($order);

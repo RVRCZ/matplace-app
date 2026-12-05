@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\Footprint;
 use App\Domain\Farm\PlateLayout;
+use App\Domain\Tools\MapBuilder;
 use App\Engines\DTO\Dimensions;
 use App\Engines\Repair\PythonTool;
 use App\Http\Controllers\Controller;
@@ -57,7 +58,9 @@ class PlateController extends Controller
             $dims = Dimensions::fromArray((array) $file->bbox)->scaled($scale);
             // the shadow of the stored model once, every scale from it
             $shadowKey = 'plate:shadow:'.$file->uuid.':'.$file->sha256;
-            $points = Cache::get($shadowKey);
+            // a map of a place is a square plate: its shadow is its box, there is nothing to measure (and its hundreds of
+            // thousands of corners all over the plate made the measuring slow: a 500 on a 419k map, docs/W.md section 13)
+            $points = MapBuilder::isMeasured($file) ? [] : Cache::get($shadowKey);
             if (! is_array($points)) {
                 $points = self::shadowOf($file, $python);
                 if ($points !== []) {

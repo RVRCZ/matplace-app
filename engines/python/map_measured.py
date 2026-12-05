@@ -5,6 +5,7 @@ A faithful model of a place in Czechia from the state survey's open measurements
 disk; nothing here touches the network.
 
   map_measured.py build <params.json> <out.stl>    {ok, bbox, volume_mm3, area_mm2, triangles, notes}
+  map_measured.py check <map.stl> [z_from]         {ok, empty, floating, top}: what a slicer would refuse in a finished solid
 
 params.json:
   {"center": [lat, lon], "side_m": 250, "raster_px": 500,
@@ -65,12 +66,18 @@ QUAD_TOL = 0.02          # mm: a square of cells replaces them when every height
 HIDDEN_TOL = 0.2         # mm: the same for ground that lies inside a house or a tree (never seen, never printed as a surface)
 TREE_TOL = 0.05          # mm: how far a tree's surface may move when the trees are thinned
 MONUMENT_TOL = 0.03
+MIN_W = 0.9              # mm: the narrowest wall a 0.4 mm nozzle prints with two sides; thinner parts are thickened or cut flat
+SLAB = 0.2               # mm: a layer; the finished solid is looked through every half of it for layers a slicer would find empty
+PRINT_OPEN = 0.45        # mm: what is narrower than this is nothing to the slicer (it leaves the layer empty and refuses the print)
+PRINT_THIN = 0.36        # mm: what the slicer may still lay as one thin line (a 0.44 mm finial was printed, a 0.38 mm neck was not)
 # what the design shows, each in one colour of a small fixed palette (docs/W.md section 12); "ground" is grass
 PARTS = ("ground", "field", "paved", "roads", "water", "roof_red", "roof_brown", "roof_dark", "roof_light", "monuments", "trees")
 COLOURS = {"ground": "#70A554", "field": "#CDB978", "paved": "#A8A8A2", "roads": "#5F5F64", "water": "#3F7FD0", "roof_red": "#B2543A", "roof_brown": "#765244",
            "roof_dark": "#545860", "roof_light": "#C4C4C0", "monuments": "#D9CFB8", "trees": "#2E6E37"}
 ROOF0 = PARTS.index("roof_red")
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
+UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
+DESIGN_MOST = 1500000    # triangles: the colour file stays under this (the site reads the colours of a 3MF up to 2 000 000)
 ATTRIBUTION = "© ČÚZK (DMP 1G, DMR 5G, Ortofoto, RÚIAN, ZABAGED®), CC BY 4.0"
 
 
@@ -852,7 +859,10 @@ def build(params, dst):
     gb_all = gbm[idx[0], idx[1]] if idx is not None else gbm
     Zg = mm(ground[np.ix_(vi, vi)]).astype(np.float64)
     Zr = mm(gb_all[np.ix_(vi, vi)]).astype(np.float64) + ((roof_all - gb_all) * scale)[np.ix_(vi, vi)]
-    Zt = Zg + ndimage.maximum_filter(trees, size=qp(3, 2))[np.ix_(vi, vi)] * scale
+    # a tree's tip is cut flat where it gets narrower than a printer can draw (about 0.85 mm): the top of a cone a few
+    # tenths of a millimetre wide prints as a blob and a string, and costs a move and a retraction in every layer
+    tip = max(2, int(round(0.85 / CELL))) + 1
+    Zt = Zg + ndimage.grey_opening(ndimage.maximum_filter(trees, size=qp(3, 2))[np.ix_(vi, vi)] * scale, size=(tip, tip))
     cB = B[np.ix_(ci, ci)]
     cR = roads[np.ix_(ci, ci)] & ~cB
     cW = water[np.ix_(ci, ci)] & ~cB & ~cR
@@ -919,26 +929,31 @@ def build(params, dst):
     saved = {}
     LMAX = 4 if p.get("squares", True) else 0             # squares off: the grid cell by cell (for measuring what the squares cost)
 
-    def body(cells, ztop, zbot, tol=QUAD_TOL, what=None, fixed=None, classes=None):
+    def body(cells, ztop, zbot, tol=QUAD_TOL, what=None, fixed=None, classes=None, deep=None):
         """
         A closed body over the cells: top and bottom on the corner heights, walls where the cells end. (V, F) or None.
         With `classes` (a class a cell): (V, F, runs), the triangles sorted by the class of the cell they belong to and
         `runs` = [(class, first, one past the last)], so each class keeps a colour of its own through the union.
+        With `deep` (a tolerance in mm) the underside is a surface of its own, drawn in squares of up to 64 cells that
+        stay within `deep` of `zbot`: an underside lies inside the ground, nobody sees it and no printer draws it, so it
+        need not cost as many triangles as the top (the caller keeps `zbot` deeper than the ground above it by more than `deep`).
         """
         if not cells.any():
             return None
-        F, sv = sheet(cells, (ztop, zbot), tol, moved if fixed is None else fixed, lmax=LMAX)
+        fx = moved if fixed is None else fixed
+        F, sv = sheet(cells, (ztop, zbot) if deep is None else (ztop,), tol, fx, lmax=LMAX)
+        Fb, svb = (F, sv) if deep is None else sheet(cells, (zbot,), deep, fx, lmax=6 if LMAX else 0)
         if what:
-            saved[what] = int(sv) * 2
+            saved[what] = int(sv) + int(svb)
         off = W_ * W_
         r, c = np.nonzero(cells)
         v00, v01, v10, v11 = r * W_ + c, r * W_ + c + 1, (r + 1) * W_ + c, (r + 1) * W_ + c + 1
-        Fs = [F, F[:, ::-1] + off]
+        Fs = [F, Fb[:, ::-1] + off]
         ks = []
         if classes is not None:
             # a triangle of the top belongs to the cell its middle lies in (a square never runs across two classes)
-            kt = classes[np.minimum((F // W_).sum(1) // 3, m - 1), np.minimum((F % W_).sum(1) // 3, m - 1)]
-            ks = [kt, kt]
+            of = lambda F_: classes[np.minimum((F_ // W_).sum(1) // 3, m - 1), np.minimum((F_ % W_).sum(1) // 3, m - 1)]
+            ks = [of(F), of(Fb)]
         pad = np.pad(cells, 1)
         for d_r, d_c, a, b in ((-1, 0, v00, v01), (1, 0, v11, v10), (0, -1, v10, v00), (0, 1, v01, v11)):
             e = ~pad[r + 1 + d_r, c + 1 + d_c]
@@ -996,13 +1011,13 @@ def build(params, dst):
     bodies = [terrain]
     part = {"ground": (Vt, Ftall)}
     # the houses: one body, every roof (and its walls) a run of triangles in its roof's colour
-    hb = body(cB, Ztop_house, Zg - 0.3, what="houses", fixed=moved | k_edge, classes=kC)
+    hb = body(cB, Ztop_house, Zg - UNDER, what="houses", fixed=moved | k_edge, classes=kC, deep=UNDER_TOL)
     houses = None
     if hb is not None:
         houses = manifold(hb[0], hb[1], [(first + ROOF0 + k_, a_, b_) for k_, a_, b_ in hb[2]], "houses")
         bodies.append(houses)
     bodies += monuments
-    tb = body(cT, Ztop_tree, Zg - 0.3, tol=QUAD_TOL)
+    tb = body(cT, Ztop_tree, Zg - UNDER, tol=QUAD_TOL, deep=UNDER_TOL)
     tree_m = None
     if tb is not None:
         tree_m = manifold(tb[0], tb[1], [(ID["trees"], 0, len(tb[1]))], "trees")
@@ -1051,6 +1066,13 @@ def build(params, dst):
     z0 = 0.0 if tile else z0                               # a tile keeps the composition's zero under it
     solid = solid.translate([-x0, -y0, -z0])
     t = lap("union", t)
+    # the print must not be refused after it was paid for: every layer above the ground holds something a nozzle can
+    # draw, and nothing begins in the air. Houses and trees only get narrower upwards, so only a monument can break
+    # this; one that still does after it was mended is left out (build_printable), anything else stops the build
+    fit = printable(MF, solid, float(Zs.max()) - z0, [(b_[0] - x0, b_[1] - y0, b_[3] - x0, b_[4] - y0) for b_ in (mo_.bounding_box() for mo_ in monuments)])
+    if fit["empty"] or (fit["floating"] and monuments):
+        raise Invalid("not_printable", "empty layers %s, floating parts %d" % (fit["empty"][:3], fit["floating"]))
+    t = lap("printable", t)
 
     # ---- the one-colour solid, its triangles sorted by what they show
     stage(dst, "writing")
@@ -1115,55 +1137,95 @@ def build(params, dst):
                 return None
         return body_.translate([-x0, -y0, -z0])
 
-    # the ground is the whole plate in the colour of grass; a field and paving lie in it as thin bodies of their own (a
-    # later part takes the place where two overlap, as roads and water always did), every roof colour is a body
+    # the ground is the whole plate in the colour of its commonest class; the other classes, the roads and the water lie
+    # in it as bodies of their own (a later part takes the place where two overlap), every roof colour is a body.
+    # The file is kept under DESIGN_MOST triangles (the site reads the colours of a 3MF up to 2 000 000, a big town had
+    # 2.2 to 2.5 million): what nobody sees is drawn roughly (the plate under a patch of another colour lies 0.45 mm
+    # lower and rough, every underside is deep and rough), and only if that is not enough (a town: its ground is cut into
+    # so many small patches that hardly any squares fit) every part is thinned within a few hundredths of a millimetre
+    # (level 1: 0.03 mm, level 2: 0.06 mm; Manifold.simplify, as the trees always were). The printed solid is never thinned so
     cG = no_pinch(free & ~cF & ~cP)
     over = {"ground": cG, "field": cF, "paved": cP}
     plate = max(over, key=lambda w_: int(over[w_].sum()))  # the commonest ground is the plate itself: the least is drawn twice
-    named = [(plate, placed_part(terrain))]
-    for what in ("ground", "field", "paved"):
-        bd = body(over[what], Zs, Zs - 0.6, tol=0.05) if what != plate else None
-        if bd is not None:
-            named.append((what, placed_part(bd)))
-    for what, cells, ztop, zbot in (("roads", cR, Zg, Zg - DEPTH - 0.2), ("water", cW, Zg - 0.15, Zg - DEPTH - 0.2)):
-        bd = body(cells, ztop, zbot)
-        if bd is not None:
-            named.append((what, placed_part(bd)))
-    by_roof = {k_: [] for k_ in range(4)}
-    stone = []
-    try:
-        for k_ in range(4):
-            bd = body(cB & (kC == k_), Ztop_house, Zg - 0.3)
+    covered = cR | cW
+    for what in over:
+        if what != plate:
+            covered = covered | over[what]
+    pdc = np.pad(covered, 1, constant_values=False)
+    Zd = Zg - 0.45 * (pdc[:-1, :-1] & pdc[:-1, 1:] & pdc[1:, :-1] & pdc[1:, 1:])      # corners that touch only covered cells
+
+    def design_parts(level):
+        tol = 0.04                                         # the flat pieces one sees
+        eps = (0.0, 0.03, 0.06)[level]
+        named = []
+        Fd, at_ = [], 0
+        for cells, t_ in ((~(covered | hidden), tol), (covered | hidden, HIDDEN_TOL)):
+            Fd.append(sheet(cells, (Zd,), t_, moved, lmax=LMAX)[0])
+        Vd = np.vstack((np.column_stack((GX, GY, Zd.ravel())), np.column_stack((GX[ring], GY[ring], np.zeros(L))), [[SIDE / 2, SIDE / 2, 0.0]]))
+        Vd, Fd = compact(Vd, np.vstack(Fd + [rim]))
+        named.append((plate, placed_part(manifold(Vd, Fd, None, "plate"))))
+        for what in ("ground", "field", "paved"):
+            bd = body(over[what], Zg, Zg - UNDER, tol=tol, deep=UNDER_TOL) if what != plate else None
             if bd is not None:
-                by_roof[k_].append(manifold(bd[0], bd[1], None, "roof"))
-    except Invalid:
-        by_roof = {0: [], 1: [], 2: [], 3: [houses]}       # the colours cannot be parted cleanly here: the houses in one
-    for mono in monuments:
-        part = mono_roof.get(mono.original_id())
-        skin = core = None
-        if part is not None:
-            try:
-                low = mono.translate([0, 0, -SKIN])
-                skin, core = mono - low, mono ^ low
-                if skin.status() != MF.Error.NoError or core.status() != MF.Error.NoError or skin.is_empty() or core.is_empty():
+                named.append((what, placed_part(bd)))
+        for what, cells, ztop in (("roads", cR, Zg), ("water", cW, Zg - 0.15)):
+            bd = body(cells, ztop, Zg - UNDER, tol=tol, deep=UNDER_TOL)
+            if bd is not None:
+                named.append((what, placed_part(bd)))
+        by_roof = {k_: [] for k_ in range(4)}
+        stone = []
+        try:
+            for k_ in range(4):
+                bd = body(cB & (kC == k_), Ztop_house, Zg - UNDER, deep=UNDER_TOL)
+                if bd is not None:
+                    by_roof[k_].append(manifold(bd[0], bd[1], None, "roof"))
+        except Invalid:
+            by_roof = {0: [], 1: [], 2: [], 3: [houses]}   # the colours cannot be parted cleanly here: the houses in one
+        for mono in monuments:
+            part = mono_roof.get(mono.original_id())
+            lean = mono.simplify(0.05)
+            if lean.status() == MF.Error.NoError and not lean.is_empty():
+                mono = lean
+            skin = core = None
+            if part is not None:
+                try:
+                    low = mono.translate([0, 0, -SKIN])
+                    skin, core = mono - low, mono ^ low
+                    if skin.status() != MF.Error.NoError or core.status() != MF.Error.NoError or skin.is_empty() or core.is_empty():
+                        skin = core = None
+                except Exception:  # noqa: BLE001 - the monument stays one body of stone
                     skin = core = None
-            except Exception:  # noqa: BLE001 - the monument stays one body of stone
-                skin = core = None
-        if skin is None:
-            stone.append(mono)
-        else:
-            by_roof[part - ROOF0].append(skin)
-            stone.append(core)
-    for k_ in range(4):
-        if by_roof[k_]:
-            named.append((PARTS[ROOF0 + k_], placed_part(by_roof[k_][0] if len(by_roof[k_]) == 1 else MF.Manifold.compose(by_roof[k_]))))
-    if stone:
-        named.append(("monuments", placed_part(stone[0] if len(stone) == 1 else MF.Manifold.compose(stone))))
-    if tree_m is not None:
-        named.append(("trees", placed_part(tree_m)))
-    named = [(w_, b_) for w_, b_ in named if b_ is not None]
+            if skin is None:
+                stone.append(mono)
+            else:
+                by_roof[part - ROOF0].append(skin)
+                stone.append(core)
+        for k_ in range(4):
+            if by_roof[k_]:
+                named.append((PARTS[ROOF0 + k_], placed_part(by_roof[k_][0] if len(by_roof[k_]) == 1 else MF.Manifold.compose(by_roof[k_]))))
+        if stone:
+            named.append(("monuments", placed_part(stone[0] if len(stone) == 1 else MF.Manifold.compose(stone))))
+        if tree_m is not None:
+            named.append(("trees", placed_part(tree_m)))
+        named = [(w_, b_) for w_, b_ in named if b_ is not None]
+        if eps:
+            for i_, (w_, b_) in enumerate(named):
+                try:
+                    lean = (b_ if isinstance(b_, MF.Manifold) else manifold(b_[0], b_[1], None, w_)).simplify(eps)
+                except Invalid:
+                    continue
+                if lean.status() == MF.Error.NoError and not lean.is_empty():
+                    named[i_] = (w_, lean)
+        return named
+
     design = dst + ".design.3mf"
-    design_tris = write_3mf(design, named, name or "map", credit)
+    design_tris, design_parts_n, level = 0, {}, 0
+    if not params.get("no_design"):                      # the light copy of a tile for the picture of a composition needs neither
+        for level in range(3):
+            named = design_parts(level)
+            if sum(len(b_[1]) if isinstance(b_, tuple) else b_.num_tri() for _, b_ in named) <= DESIGN_MOST:
+                break
+        design_tris, design_parts_n = write_3mf(design, named, name or "map", credit)
 
     # ---- the picture from above: the colours with the relief
     Zc = np.where(cB, ndimage.zoom(Ztop_house, m / (m + 1), order=1), np.where(cT, ndimage.zoom(Ztop_tree, m / (m + 1), order=1), ndimage.zoom(Zg, m / (m + 1), order=1) - np.where(sunk, DEPTH, 0)))
@@ -1196,11 +1258,26 @@ def build(params, dst):
     pic = np.clip(col * sh[:, :, None], 0, 255).astype("uint8")
     if tile:
         pic = pic[hc:m - hc, hc:m - hc]
-    Image.fromarray(pic).resize((1200, 1200) if not tile else (600, 600), Image.LANCZOS).save(dst + ".top.png")
+    if not params.get("no_design"):
+        Image.fromarray(pic).resize((1200, 1200) if not tile else (600, 600), Image.LANCZOS).save(dst + ".top.png")
     t = lap("write", t)
     stage(dst, "done")
 
     full = 2 * m * m + 4 * (int(cB.sum()) + int(cT.sum()))             # what the same grid costs cell by cell (walls aside)
+    # what the print's time is made of besides its grams (the farm's estimate before the slice, PreSliceQuote): in every
+    # layer the separate pieces the nozzle must travel between (houses, trees: a retraction and a move each) and the
+    # length of the outlines it draws. Counted on the cells at every other layer of 0.2 mm, monuments aside
+    ca = lambda Z: (Z[:-1, :-1] + Z[:-1, 1:] + Z[1:, :-1] + Z[1:, 1:]) / 4
+    top_c = np.where(cB, ca(Ztop_house), np.where(cT, ca(Ztop_tree), ca(Zs)))
+    if tile:
+        top_c = top_c[hc:m - hc, hc:m - hc]
+    islands, wall_mm, levels = 0, 0.0, 0
+    for zl in np.arange(BASE + 0.1, float(top_c.max()), 0.4):
+        on = top_c >= zl
+        islands += 2 * int(ndimage.label(on)[1])
+        wall_mm += 2 * CELL * float((on[:, 1:] != on[:, :-1]).sum() + (on[1:, :] != on[:-1, :]).sum())
+        levels += 2
+    print_stats = {"islands": int(islands), "wall_m": round(wall_mm / 1000, 1), "layers": int(levels), "side_mm": round(top_c.shape[0] * CELL, 1)}
     warnings = []
     if not closed["closed"] or shells != 1:
         warnings.append("open_mesh")
@@ -1218,15 +1295,30 @@ def build(params, dst):
         "buildings": count["flat"] + count["saddle"] + count["hipped"] + count.get("as_measured", 0), "roofs": count, "trees": ntrees, "lines": info,
         "relief_m": round(float(ground.max() - ground.min()), 1), "exaggeration": EX, "cell_mm": round(CELL, 3), "grid": m, "raster_m": M,
         "monuments": placed, "groups": groups, "parts": [g["part"] for g in groups], "colors": {k_: v.lower() for k_, v in COLOURS.items()},
-        "light": {"cell_by_cell": int(full), "saved": saved}, "design": {"triangles": int(design_tris), "bytes": os.path.getsize(design)},
+        "light": {"cell_by_cell": int(full), "saved": saved}, "design": {"triangles": int(design_tris), "bytes": os.path.getsize(design) if design_tris else 0, "parts": design_parts_n, "level": level},
         "mesh": dict(closed, shells=shells), "name": name if title is not None else "", "attribution": credit, "provider": str(params.get("provider") or "cuzk"),
-        "ground_share": ground_share, "roof_colours": roof_count, "no_data": round(nodata, 3),
+        "ground_share": ground_share, "roof_colours": roof_count, "no_data": round(nodata, 3), "printable": dict(fit, min_wall_mm=MIN_W), "print": print_stats,
         "regions": [], "color_changes": [], "warnings": warnings, "clock": clock, "seconds": round(time.time() - t0, 2),
     }
     if tile:
         notes["tile"] = {"label": str(tile.get("label") or ""), "cells": int(tile["cells"]), "halo_px": halo, "zero_m": round(g0, 3), "buildings": own_houses, "trees": own_trees, "side_mm": round((m - 2 * hc) * CELL, 3)}
     return {"ok": True, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)}, "volume_mm3": round(solid.volume(), 1),
             "area_mm2": round(solid.surface_area(), 1), "triangles": int(len(F)), "notes": notes}
+
+
+def build_printable(params, dst):
+    """
+    The build, and when a monument makes the solid unprintable even after it was mended, the same place once more
+    without monuments (the measured roof stands there instead): the map is made, notes.monuments_dropped says why.
+    """
+    try:
+        return build(params, dst)
+    except Invalid as e:
+        if e.code != "not_printable" or not params.get("monuments"):
+            raise
+        res = build(dict(params, monuments=[]), dst)
+        res["notes"]["monuments_dropped"] = str(e)[:200]
+        return res
 
 
 def cell_for(side_mm):
@@ -1321,20 +1413,197 @@ def lay_monument(MF, mo, px, N, M, q, lab, above, ground, to_x, SIDE, scale, mm)
         mirrored = False
     w = warp(Hm, V0[:, :2])
     Vm = np.column_stack((w[:, 0] * to_x, SIDE - w[:, 1] * to_x, V0[:, 2] * zf * scale + mm(gm) - 0.4))
-    # the true way round turns the model as a whole (faces keep their side); the mirror image turns every face inside out
-    Fm = F0[:, ::-1] if mirrored else F0
-    mf = MF.Manifold(MF.Mesh(vert_properties=np.ascontiguousarray(Vm, np.float32), tri_verts=np.ascontiguousarray(Fm, np.uint32)))
-    if mf.status() != MF.Error.NoError or mf.is_empty():
-        return None, dict(said, skipped="model_not_closed")
-    if mf.volume() < 0:
-        mf = MF.Manifold(MF.Mesh(vert_properties=np.ascontiguousarray(Vm, np.float32), tri_verts=np.ascontiguousarray(Fm[:, ::-1], np.uint32)))
-    light = mf.simplify(MONUMENT_TOL)
-    if light.status() == MF.Error.NoError and not light.is_empty():
-        mf = light
+    # the model is laid as a relief: what a printer makes of it at this scale without supports (monument_relief). A spire's
+    # tip, a cross, a column's shaft are thickened, nothing hangs in the air, and it stands in the ground all round its base
+    low = float(ground[ndimage.binary_dilation(mk, iterations=max(1, int(round(3 / M))))].min()) if mo.get("kind") == "building" and len(ids) else float(ground[max(int(pr) - int(h / M) - 2, 0):int(pr) + int(h / M) + 3, max(int(pc) - int(h / M) - 2, 0):int(pc) + int(h / M) + 3].min())
+    mf, mended = monument_relief(MF, Vm, F0, mm(low) - 0.3)
+    if mf is None:
+        return None, dict(said, skipped="model_empty")
+    said.update(mended=mended)
     mf = mf.as_original()
     said.update(top_m=round(float(V0[:, 2].max() * zf), 1), triangles=int(mf.num_tri()),
                 size_mm=[round(float(np.ptp(Vm[:, 0])), 1), round(float(np.ptp(Vm[:, 1])), 1), round(float(np.ptp(Vm[:, 2])), 1)])
     return mf, said
+
+
+def disc(d):
+    """A round structuring element `d` cells across."""
+    r = (d - 1) / 2.0
+    yy, xx = np.mgrid[:d, :d]
+    return (yy - r) ** 2 + (xx - r) ** 2 <= (d / 2.0) ** 2
+
+
+def monument_relief(MF, V, F, floor):
+    """
+    A monument's model (corners in plate millimetres, any triangles) as a relief the printer can make without supports:
+    the highest point of the model over every cell of a fine grid (0.1 mm, coarser for a model over 40 mm), a closed
+    body from `floor` (under the lowest ground of its footprint, so it is one body with the ground on a slope too) up
+    to that surface. (Manifold or None, what was done.)
+      hanging  a relief has nothing in the air: what stood out (a gargoyle, an arch, a statue's arm) is filled under
+      thin     what is narrower than MIN_W and stands high over its surroundings (a spire's tip, a cross, a pinnacle)
+               is thickened to MIN_W at its full height; a slicer leaves layers of a thinner tip empty and refuses the
+               whole print ("empty layer between 50.2 and 53", Plzeň's cathedral at 1 : 2 400). Roof ridges stay.
+    """
+    from scipy import ndimage
+    tri = V[F]
+    lo, hi = V.min(0), V.max(0)
+    cell = max(0.1, float(max(hi[0] - lo[0], hi[1] - lo[1])) / 400.0)
+    # points all over the surface, closer than half a cell
+    nrm = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
+    cnt = np.minimum(np.ceil(nrm / (cell / 2) ** 2).astype(np.int64) + 1, 200000)
+    idx = np.repeat(np.arange(len(tri)), cnt)
+    rng = np.random.default_rng(7)
+    u, v = rng.random(len(idx)), rng.random(len(idx))
+    flip = u + v > 1
+    u[flip], v[flip] = 1 - u[flip], 1 - v[flip]
+    pts = np.vstack((tri[idx, 0] + u[:, None] * (tri[idx, 1] - tri[idx, 0]) + v[:, None] * (tri[idx, 2] - tri[idx, 0]), V))
+    pad = int(math.ceil(MIN_W / cell)) + 2
+    nx, ny = int(math.ceil((hi[0] - lo[0]) / cell)) + 2 * pad, int(math.ceil((hi[1] - lo[1]) / cell)) + 2 * pad
+    ox, oy = lo[0] - pad * cell, lo[1] - pad * cell
+    H = np.zeros((ny, nx))
+    np.maximum.at(H, (np.clip(((pts[:, 1] - oy) / cell).astype(int), 0, ny - 1), np.clip(((pts[:, 0] - ox) / cell).astype(int), 0, nx - 1)), pts[:, 2] - floor)
+    H = ndimage.grey_closing(H, size=(3, 3))               # a cell no point fell into
+    inside = ndimage.binary_fill_holes(H > 0)
+    H = np.where(inside & (H <= 0), ndimage.maximum_filter(H, size=5), H)
+    # the highest of the points in a cell wavers by a few hundredths of a millimetre on a slope: a smooth surface is
+    # smoothed, an edge or a wall (where smoothing would move it by more) is left as it is
+    soft = ndimage.gaussian_filter(H, 1.0)
+    H = np.where(inside & (np.abs(soft - H) < 0.08), soft, H)
+    done = {"thickened": 0, "cut": 0, "cell_mm": round(cell, 3)}
+    # what stands free and is narrower than a printer draws: level by level, the pieces of the model at that height
+    # that are thinner than MIN_W all through (a spire's tip, a column's shaft, a cross, the top of a pinnacle; a thin
+    # rib on a thick wall is part of the wall and stays). `low` = the height from which a point is such a piece
+    wide = max(3, int(round(MIN_W / cell)))
+    low = H.copy()
+    top = float(H.max())
+    levels = np.arange(top - SLAB / 2, 0.3, -SLAB)
+    for z in levels:
+        at = H >= z
+        lab_, n_ = ndimage.label(at)
+        if not n_:
+            continue
+        r_in = ndimage.maximum(ndimage.distance_transform_edt(at), lab_, np.arange(1, n_ + 1))
+        thin = np.concatenate(([False], 2 * r_in - 1 < wide))[lab_]
+        low[thin] = z - SLAB / 2
+    lab_, n_ = ndimage.label(H - low > 0)
+    tall = ndimage.maximum(H - low, lab_, np.arange(1, n_ + 1)) if n_ else []
+    for i, sl in enumerate(ndimage.find_objects(lab_)):
+        sl = tuple(slice(max(a_.start - wide, 0), a_.stop + wide) for a_ in sl)
+        part = lab_[sl] == i + 1
+        if tall[i] < 1.5:
+            # a small one (a finial, the tip of a pinnacle): cut flat where it gets thinner; a roof's ridge loses a hair
+            H[sl][part] = low[sl][part]
+            done["cut"] += 1
+            continue
+        # a tall one: MIN_W wide at every level, as high as it was
+        done["thickened"] += 1
+        Hs = np.where(part, H[sl], 0.0)
+        for z in levels:
+            at = Hs >= z
+            if not at.any():
+                continue
+            if z < float(low[sl][part].min()):
+                break
+            d = int(math.ceil((wide - (2 * float(ndimage.distance_transform_edt(at).max()) - 1)) / 2))
+            if d > 0:
+                fat = ndimage.binary_dilation(at, disc(2 * d + 1))
+                H[sl][fat] = np.maximum(H[sl][fat], min(z + SLAB / 2, float(Hs.max())))
+    cells = no_pinch(ndimage.binary_opening(H > 0, np.ones((2, 2), bool)))
+    if not cells.any():
+        return None, done
+    Hp = np.pad(np.where(cells, H, 0.0), 1)
+    Z = np.maximum(np.maximum(Hp[:-1, :-1], Hp[:-1, 1:]), np.maximum(Hp[1:, :-1], Hp[1:, 1:])) + floor      # corners: the highest cell around
+    W = nx + 1
+    r, c = np.nonzero(cells)
+    v00, v01, v10, v11 = r * W + c, r * W + c + 1, (r + 1) * W + c, (r + 1) * W + c + 1
+    off = (ny + 1) * W
+    Fs = [np.column_stack((v00, v01, v10)), np.column_stack((v01, v11, v10))]
+    Fs += [f_[:, ::-1] + off for f_ in Fs[:2]]
+    cp = np.pad(cells, 1)
+    for d_r, d_c, a, b in ((-1, 0, v01, v00), (1, 0, v10, v11), (0, -1, v00, v10), (0, 1, v11, v01)):
+        e = ~cp[r + 1 + d_r, c + 1 + d_c]
+        a_, b_ = a[e], b[e]
+        Fs += [np.column_stack((a_, b_, off + a_)), np.column_stack((b_, off + b_, off + a_))]
+    gx, gy = np.meshgrid(ox + np.arange(W) * cell, oy + np.arange(ny + 1) * cell)
+    Vr = np.vstack((np.column_stack((gx.ravel(), gy.ravel(), Z.ravel())), np.column_stack((gx.ravel(), gy.ravel(), np.full(off, floor)))))
+    Vr, Fr = compact(Vr, np.vstack(Fs))
+    mf = MF.Manifold(MF.Mesh(vert_properties=np.ascontiguousarray(Vr, np.float32), tri_verts=np.ascontiguousarray(Fr, np.uint32)))
+    if mf.status() != MF.Error.NoError or mf.is_empty():
+        return None, done
+    if mf.volume() < 0:
+        mf = MF.Manifold(MF.Mesh(vert_properties=np.ascontiguousarray(Vr, np.float32), tri_verts=np.ascontiguousarray(Fr[:, ::-1], np.uint32)))
+    lean = mf.simplify(MONUMENT_TOL)
+    return (lean if lean.status() == MF.Error.NoError and not lean.is_empty() else mf), done
+
+
+def printable(MF, solid, z_from, boxes=()):
+    """
+    What a slicer would refuse or warn about in the finished solid above `z_from` (below it the ground fills every layer):
+    {"empty": [[from, to], ...], "floating": n}. `empty` are heights where nothing as wide as a nozzle is left although
+    something printable stands higher (the print would be refused); `floating` counts parts that begin in the air, looked
+    for only inside `boxes` (x0, y0, x1, y1: where the monuments stand; houses and trees only narrow upwards).
+    """
+    x0, y0, z0, x1, y1, z1 = solid.bounding_box()
+    if z1 - z_from < 0.05:
+        return {"empty": [], "floating": 0}
+    up = solid ^ MF.Manifold.cube([x1 - x0 + 2, y1 - y0 + 2, z1 - z_from + 1]).translate([x0 - 1, y0 - 1, z_from])
+    step = SLAB / 2
+    # two widths: the slicer surely prints the wider one and surely drops what is under the narrower one; a part that only
+    # narrows upwards is trimmed without harm, a refusal comes when a layer is lost and something wider stands above it
+    zs, wide, thin = [], [], []
+    z = z_from + step / 2
+    while z < z1:
+        cs = up.slice(z)
+        zs.append(z)
+        # a layer of tens of mm² is houses and trees at least two cells wide: only a small one is measured
+        big = not cs.is_empty() and cs.area() > 20.0
+        wide.append(big or (not cs.is_empty() and not cs.offset(-PRINT_OPEN / 2, MF.JoinType.Miter).is_empty()))
+        thin.append(wide[-1] or (not cs.is_empty() and not cs.offset(-PRINT_THIN / 2, MF.JoinType.Miter).is_empty()))
+        z += step
+    lost = [False] * len(zs)
+    for have in (wide, thin):
+        tops = [i for i, f in enumerate(have) if f]
+        for i in range(tops[-1] if tops else 0):
+            lost[i] = lost[i] or not have[i]
+    empty = []
+    i = 0
+    while i < len(zs):
+        if lost[i]:
+            j = i
+            while j < len(zs) and lost[j]:
+                j += 1
+            empty.append([round(zs[i] - step / 2, 2), round(zs[j - 1] + step / 2, 2)])
+            i = j
+        i += 1
+    floating = 0
+    for bx0, by0, bx1, by1 in boxes:
+        part = up ^ MF.Manifold.cube([bx1 - bx0 + 1, by1 - by0 + 1, z1 - z_from + 2]).translate([bx0 - 0.5, by0 - 0.5, z_from - 1])
+        prev = None
+        for z in zs:
+            cs = part.slice(z)
+            if prev is not None and not cs.is_empty():
+                op = cs.offset(-PRINT_OPEN / 2, MF.JoinType.Miter).offset(PRINT_OPEN / 2, MF.JoinType.Miter)
+                if not op.is_empty() and not (op - prev.offset(0.3, MF.JoinType.Miter)).is_empty():
+                    floating += sum(1 for c in op.decompose() if c.area() > 0.3 and (c ^ prev).area() <= 1e-4)
+            prev = cs
+    return {"empty": empty, "floating": floating}
+
+
+def check(path, z_from=None):
+    """
+    The same look at any closed STL (a finished map, a tile): {ok, empty, floating, top}. `z_from` = the height the look
+    starts at (default: 0.3 mm over the bottom).
+    """
+    import manifold3d as MF
+    tri = read_stl(path)
+    V, inv = np.unique(tri.reshape(-1, 3).astype(np.float32), axis=0, return_inverse=True)
+    solid = MF.Manifold(MF.Mesh(vert_properties=V, tri_verts=np.ascontiguousarray(inv.reshape(-1, 3), np.uint32)))
+    if solid.status() != MF.Error.NoError or solid.is_empty():
+        raise Invalid("not_closed", str(solid.status()))
+    box = solid.bounding_box()
+    x0, y0, x1, y1 = box[0], box[1], box[3], box[4]
+    fit = printable(MF, solid, box[2] + 0.3 if z_from is None else float(z_from), [(x0, y0, x1, y1)])
+    return dict(fit, ok=not fit["empty"], top=round(float(box[5]), 2))
 
 
 def name_strip(MF, name, font, side, strip):
@@ -1448,7 +1717,7 @@ def write_3mf(path, named, title, credit=ATTRIBUTION):
     `named`: [(part, Manifold | (V, F))]. Returns the number of triangles written.
     """
     NL = "\n"
-    total = 0
+    total, counts = 0, {}
     doc = ['<?xml version="1.0" encoding="UTF-8"?>' + NL + '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">' + NL
            + '<metadata name="Application">BambuStudio-01.09.00.00</metadata>' + NL + '<metadata name="BambuStudio:3mfVersion">1</metadata>' + NL
            + '<metadata name="Copyright">Data ' + credit.replace("&", "&amp;").replace("<", "&lt;") + '</metadata>' + NL + '<resources>' + NL]
@@ -1459,6 +1728,7 @@ def write_3mf(path, named, title, credit=ATTRIBUTION):
             me = t.to_mesh()
             V, F = np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts)
         total += len(F)
+        counts[nm] = int(len(F))
         v = io.StringIO()
         np.savetxt(v, V, fmt='<vertex x="%.3f" y="%.3f" z="%.3f"/>')
         f_ = io.StringIO()
@@ -1475,16 +1745,18 @@ def write_3mf(path, named, title, credit=ATTRIBUTION):
         z_.writestr("Metadata/model_settings.config", '<?xml version="1.0" encoding="UTF-8"?>' + NL + '<config>' + NL + '<object id="%d"><metadata key="name" value="%s"/><metadata key="extruder" value="1"/>' % (top, safe) + NL
                     + "".join('<part id="%d" subtype="normal_part"><metadata key="name" value="%s"/><metadata key="extruder" value="%d"/></part>' % (i, nm, i) + NL for i, (nm, _) in enumerate(named, start=1)) + '</object>' + NL + '</config>' + NL)
         z_.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": [COLOURS[nm] for nm, _ in named]}))
-    return total
+    return total, counts
 
 
 def main(argv):
-    if len(argv) < 3 or argv[1] not in ("build", "zero", "compose") or (argv[1] != "zero" and len(argv) < 4):
-        out({"ok": False, "code": "usage", "error": "map_measured.py build <params.json> <out.stl> | zero <spec.json> | compose <spec.json> <out.stl>"})
+    if len(argv) < 3 or argv[1] not in ("build", "zero", "compose", "check") or (argv[1] in ("build", "compose") and len(argv) < 4):
+        out({"ok": False, "code": "usage", "error": "map_measured.py build <params.json> <out.stl> | zero <spec.json> | compose <spec.json> <out.stl> | check <map.stl> [z_from]"})
     try:
+        if argv[1] == "check":
+            out(check(argv[2], argv[3] if len(argv) > 3 else None))
         with open(argv[2], encoding="utf-8") as fh:
             params = json.load(fh)
-        out(zero(params) if argv[1] == "zero" else compose(params, argv[3]) if argv[1] == "compose" else build(params, argv[3]))
+        out(zero(params) if argv[1] == "zero" else compose(params, argv[3]) if argv[1] == "compose" else build_printable(params, argv[3]))
     except Invalid as e:
         out({"ok": False, "code": e.code, "error": str(e)})
     except SystemExit:

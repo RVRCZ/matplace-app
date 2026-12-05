@@ -30,7 +30,12 @@ class BuildMap implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 900;
+    /**
+     * A single map is built in under a minute; a composition of 16 tiles on 250 to 350 mm plates takes ten to fifteen
+     * minutes with its downloads (measured: docs/W.md section 13). The limit is the one the farm's own preparation
+     * already has on the same queue (PrepareFarmOrder: 1 500 s), so no worker needs a longer leash than it has.
+     */
+    public int $timeout = 1500;
 
     public function __construct(public readonly int $modelFileId)
     {

@@ -34,7 +34,10 @@ class MapApiController extends Controller
         // its point is the house itself, where the geocoder often knows the street only
         $addresses = config('maps.measured.enabled', true) ? $providers->addresses($q) : [];
         try {
-            return response()->json(['places' => array_slice(array_merge($addresses, $data->places($q, app()->getLocale())), 0, 8)]);
+            // (answers kept from before the kinds were put into the page's words are put into them here)
+            $found = array_map(fn (array $p) => ['kind' => MapData::kindOf((string) ($p['kind'] ?? ''))] + $p, $data->places($q, app()->getLocale()));
+
+            return response()->json(['places' => array_slice(array_merge($addresses, $found), 0, 8)]);
         } catch (MapDataUnavailable $e) {
             if ($addresses) {
                 return response()->json(['places' => $addresses]);
@@ -112,7 +115,7 @@ class MapApiController extends Controller
         if (! $user?->isAdmin() && RateLimiter::tooManyAttempts($key, $most)) {
             $hours = max(1, (int) ceil(RateLimiter::availableIn($key) / 3600));
 
-            return response()->json(['error' => 'daily_limit', 'retry_in' => RateLimiter::availableIn($key), 'message' => __('map.error.daily_limit', ['n' => $most, 'h' => $hours])], 429);
+            return response()->json(['error' => 'daily_limit', 'retry_in' => RateLimiter::availableIn($key), 'message' => MapBuilder::many('map.error.daily_limit', (int) $most, ['h' => $hours])], 429);
         }
         $file = $maps->create($params, $request->attributes->get('anon_session'), $user);
         $user?->isAdmin() || RateLimiter::hit($key, 86400);

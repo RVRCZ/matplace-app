@@ -674,7 +674,7 @@ WGS 84 pro obrysy), a drží si vlastní mezipaměť a tempo dotazů. Stroj dost
 - ČÚZK: na okno o 7 dotazů víc (vrstvy využití půdy 138, 139, 134, 135, 142, 123, 115); když vrstva neodpoví,
   mapa se postaví bez ní. Mezipaměť starých oken tyto vrstvy nemá a `px_m`/`height_range` taky ne: stroj má výchozí
   hodnoty, ale kdo chce barvy podle ZABAGED u už staženého místa, musí mezipaměť okna smazat.
-- Časy fronty beze změny (`BuildMap` 900 s; nejdelší stavba tady 34 s bez stahování).
+- Časy fronty: `BuildMap` 900 s (od kola 4 je to 1 500 s, viz oddíl 13); nejdelší stavba tady 34 s bez stahování.
 - Knihovna památek: `top_m` katedrály (viz výše); záznamy s CC BY-SA se přestanou pokládat.
 
 ### Testy
@@ -703,3 +703,154 @@ dvě dětské zakázky. `PreSliceQuoteTest`: × 1,5 a bez podpěr jen u měřen�
 - „Složená mapa je v prohlížeči malá“: neřešeno, nezjišťoval jsem příčinu.
 - Mapa z OpenStreetMap násobek ani výplň 10 % nedostala (rozhodnutí: jen měřená mapa; její tvary a ladění
   vzorce jsou jiné).
+
+## 13. Kolo 4 (5. 12. 2026): opravy po ověření (tisknutelnost, odhad času, řez, stránka zakázky)
+
+Ověření kola 3 (`C:\tmp\map_tool\verify\slices.txt`) našlo jednu zábranu (Plzeň s katedrálou řezač odmítl) a osm
+slabších míst. Tady je, co se změnilo. Nic není nasazené, tisk se nedělal žádný.
+
+### 1. Mapa je tisknutelná už ze stavby
+
+- **Příčina potvrzena.** Stejná Plzeň 600 m / 250 mm bez památek se řeže (1 016 min, 308,8 g). S památkami Orca hlásí
+  „empty layer between 50.2 and 53“: špička věže katedrály je od 50,1 mm užší než 0,45 mm, nad ní je v 52,9 mm širší
+  makovice. Vrstvy mezi nimi jsou prázdné a nad nimi ještě něco je, to Orca odmítne. Domy a stromy se jen zužují
+  nahoru, tam chyba vzniknout nemůže (příliš tenký vršek řezač tiše uřízne).
+- **Památka se klade jako reliéf vlastních výšek** (`monument_relief` v `engines/python/map_measured.py`): z modelu se
+  vezme výška v mřížce 0,1 mm, díry se zavřou, a co stojí volně a je užší než `MIN_W` 0,9 mm, se po vrstvách buď
+  rozšíří na 0,9 mm (části vyšší než 1,5 mm: věže, sloupy), nebo seřízne naplocho (drobnosti). Reliéf nemá převisy
+  ani volné části a je s terénem jedno těleso. Katedrála má asi 20 tis. trojúhelníků, sjednocení 2,4–3,4 s (dřív
+  u první verze opravy 60–117 s). Poznámka `monuments[].mended {thickened, cut, cell_mm}` říká, co se upravilo.
+- **Špičky stromů** jsou seříznuté na 0,85 mm (dřív končily bodem 0,1–0,3 mm). Vedlejší zisk: méně odskoků trysky
+  (Štěnovice 75 tis. → 52 tis. retrakcí).
+- **Kontrola ve stavbě** (`printable`): hotové těleso se nad zemí prochází po 0,1 mm. Vrstva „chybí“, když v ní není
+  nic širšího než 0,45 mm (`PRINT_OPEN`) nebo 0,36 mm (`PRINT_THIN`) a výš něco takového je. Když chybí vrstva,
+  nebo památka začíná ve vzduchu, stavba skončí chybou `not_printable`. `build_printable` to pak zkusí jednou znovu
+  bez památek (stojí tam změřená střecha) a do poznámek dá `monuments_dropped`. Zákazník tedy mapu dostane vždy,
+  zaplacená zakázka na řezu nespadne. Výsledek je v `notes.printable {empty, floating, min_wall_mm}`.
+- **Totéž na hotový soubor:** `python map_measured.py check <mapa.stl> [z_od]` → `{ok, empty, floating, top}`. Na
+  starém modelu Plzně hlásí `empty [[50.3, 52.8]]` (Orca: 50,2–53), na novém a na všech 11 vzorcích nic.
+- **Důkaz farmou:** Plzeň 600 m / 250 mm s katedrálou a morovým sloupem prošla skutečnou cestou
+  (`OrderService::create` → `PrepareFarmOrder`, soukromá sqlite, Orca 2.4.2, bez `--no-check`): stav `sliced`,
+  989 min, 308,1 g, 267 vrstev, žádné varování, celá práce 124 s. Stejnou cestou prošly Štěnovice, Útušice,
+  Pec pod Sněžkou a dva díly obce; dalších sedm míst je řezaných Orcou přímo (profily repozitáře), také bez chyby.
+
+### 2. Odhad času před řezem
+
+Plošný násobek × 1,5 byl o 14–41 % krátký a u Kobry 3 Max šel koeficient rodiny opačným směrem. Nově
+`PreSliceQuote::mapMinutes` (`config farm.quote.map`):
+
+    minuty = (1,23 · gramy + 1,22 · metry_obrysů) · rodina · kvalita · rezerva
+
+- `metry_obrysů` = délka obrysů všech vrstev, počítá ji stavba (`notes.print {wall_m, islands, layers, side_mm}`),
+  u dílu obce ji nese i díl (`pieces[].print`). Mapa je deska se stovkami malých zdí, čas dělá plast a obrysy.
+- `rodina`: Kobra 3 Max 1,03 (stejná mapa trvá o 3 % déle než na S1, ne o 10 % kratší), Kobra X 1,13 (dva řezy),
+  Core One 1,17 (**neměřeno**, převzato ze vzorce pro figurky). `kvalita`: fine 1,52, draft 0,89 (poměry figurek,
+  **neměřeno** na mapách). `rezerva` 1,02 (env `FARM_QUOTE_MAP_MARGIN`).
+- Mapa postavená dřív nemá `wall_m`: platí starý vzorec × (`map_minutes_factor` + 0,004 za každý mm desky nad 100),
+  tedy 1,82 při 180 mm a 2,10 při 250 mm.
+- Na 18 řezech (11 míst, dva díly obce, desky 180 a 250 mm) je chyba −5 až +9 % včetně rezervy.
+
+Cestou farmy (nabídka před řezem proti řezu; S1 pro 180 mm, Kobra 3 Max pro 250 mm; výchozí sazby repozitáře):
+
+| model | trojúhelníků | nabídka min / g / Kč | řez min / g / Kč | chyba času | chyba g | celá práce |
+|---|---|---|---|---|---|---|
+| Štěnovice 250 m / 180 mm | 399 354 | 407 / 156,5 / 590 | 419 / 164,9 / 620 | −2,9 % | −5,1 % | 27 s |
+| Útušice 250 m / 180 mm | 313 172 | 425 / 163,9 / 620 | 423 / 172,3 / 630 | +0,5 % | −4,9 % | 29 s |
+| Útušice obec, díl B2 250 mm | 635 668 | 1 131 / 446,0 / 1 600 | 1 070 / 458,9 / 1 570 | +5,7 % | −2,8 % | 88 s |
+| Plzeň 600 m / 250 mm s památkami | 843 168 | 1 066 / 293,7 / 1 310 | 989 / 308,1 / 1 270 | +7,8 % | −4,7 % | 124 s |
+| Pec pod Sněžkou 500 m / 250 mm | 905 880 | 1 364 / 548,2 / 1 930 | 1 348 / 556,0 / 1 930 | +1,2 % | −1,4 % | 77 s |
+| Útušice obec, díl C2 250 mm | 497 916 | 1 053 / 438,0 / 1 530 | 965 / 449,3 / 1 480 | +9,1 % | −2,5 % | 75 s |
+
+Díly obce vycházejí nadhodnocené víc než samostatné mapy (silná plná zem se tiskne rychle). Dva díly jsou málo na
+vlastní koeficient, nechal jsem je ve společném vzorci.
+
+### 3. Ztenčování a časové limity
+
+- **Měřená mapa se obecně neztenčuje** (`PrepareFarmOrder`, `SliceCalculation`): její stavba ji už kreslí lehce,
+  obecný ztenčovač na ní ztratil až 93 s a svůj výsledek pak odmítl. V časech zakázky je
+  `decimate_skipped = measured_map`. Štěnovice: celá práce 138 s → 27 s.
+- **Řezač má pro samostatnou mapu dlouhý limit** (`engines.orca.timeout_max`, 1 200 s; dřív 180 s). Plzeň se tady
+  řeže 114 s, Pec 66 s, díl obce 68–80 s.
+- **`BuildMap` má 1 500 s** (dřív 900). Změřeno: Útušice, 10 dílů po 250 mm, 196–205 s s daty v mezipaměti
+  (poprvé se stahováním a při sdíleném procesoru 406–435 s); díl 12–27 s. Lehké kopie dílů pro obrázek celku se
+  staví bez barevného projektu (`no_design`). 16 dílů = odhadem 330 s tady, se stahováním a na vytíženém serveru
+  2–3× tolik. **Pracovník fronty `interactive` nesmí mít limit kratší než 1 500 s.**
+
+### 4.–6. Stránka zakázky a texty
+
+- **Pevnost a podpěry jsou u měřené mapy zamčené** i na serveru: `OrderService::reslice` vrátí `MapBuilder::PRINT`
+  (výplň 10 %, bez podpěr), ať stránka pošle cokoli, a výplň z pokročilých čísel nepustí. Stránka místo voleb
+  ukazuje větu proč (`farm.map_order.fixed_*`).
+- **Texty složené mapy** říkají jedno: cena je konečná, po zaplacení zakázku do 1 pracovního dne potvrdíme, pak se
+  tisknou díly, odesíláme v den dotisku posledního (`farm.map_order.*`, cs/en/es).
+- **Česká čísla:** `MapBuilder::many()` bere tvar `.one` / `.few` / základní (1 díl, 2 díly, 5 dílů; 1 den, 2 dny),
+  totéž v `map.ts` a `giant_progress.ts`.
+- **Druh nalezeného místa** z Nominatimu jde přes `MapData::kindOf` na jedno ze slov `MapData::KINDS`; návštěvník
+  nečte syrovou značku OpenStreetMap („pedestrian“ je ulice, neznámé je „místo“).
+
+### 7. Barevný návrh 3MF pod 1,5 mil. trojúhelníků
+
+`design_parts(level)`: části návrhu se staví znovu s hrubší spodní stranou a skrytými plochami, a dokud je součet
+nad `DESIGN_MOST` 1 500 000, zjednoduší se každá část o stupeň víc (0,03 a 0,06 mm). Plzeň 600 m: 2,30 mil. →
+0,71 mil.; všech 11 vzorků ≤ 1,43 mil. (Pec 1 427 758 bez zjednodušení). `colors_tool.py analyse` návrh Plzně
+přečte za 3 s (698 364 trojúhelníků, 10 barev). `notes.design {triangles, bytes, parts, level}`.
+
+### 8. Složená mapa je v prohlížeči malá
+
+Opraven jen vlastní blok mapy na stránce nástroje. Společné rozložení (`tools/page.blade.php`, `tool_page.ts`,
+mřížka stránky zakázky) se v této větvi neměnilo, předělává ho `feature/unified-layout`. Co tam je potřeba: na
+stránce zakázky je `#farm-side` vysoký jako okno, `#farm-card` se nesmršťuje a `#farm-viewer-card` má jen
+`min-h-[180px]` včetně řádku „Upravit tvar“, takže plátno má asi 79 px. Plátno potřebuje vlastní nejmenší výšku
+(asi 280 px nebo 35vh) a karta ceny má rolovat. Totéž jeviště na stránce nástroje.
+
+### 9. `POST /api/calc/plate` vracelo 500
+
+Příčina: `plate_shadow` ve `farm_tool.py` počítal konvexní obal v čistém Pythonu nad asi 200 tis. body (7 s
+v klidu, přes 30 s při zátěži = limit). `PlateLayout` sám trvá 0,00 s. Oprava dvojí: body uvnitř osmiúhelníku
+z osmi krajních bodů se zahodí před obalem (7,3 → 2,5 s, výsledek shodný se scipy), a pro měřenou mapu se stín
+neměří vůbec (`PlateController`: čtvercová deska = její krabice).
+
+### Barva pro jeden díl bez pětibarevného tisku (jen výpočet, `C:\tmp\map_tool\roads\summary.txt`)
+
+Štěnovice 250 m / 180 mm. Žádný tisk, ruční minuty jsou odhad.
+
+| varianta | čas | gramy | tisků | kusů k vložení | ruční práce (odhad) |
+|---|---|---|---|---|---|
+| dnes, jedna barva | 437 min | 166,6 | 1 | 0 | 2 min |
+| A: síť cest od desky, domy vkládané | 644 min | 207,5 | 7 | 57 | 35–45 min |
+| A2: síť cest jako list 0,8 mm | 494 min | 176,8 | 7 | 57 | 35–45 min + lepidlo |
+| B: terén dvoubarevně na Kobře X, domy vkládané | 552 min | 173,7 | 6 | 56 | 30–40 min; + asi 90 min výměn barvy (předpoklad 60 s na výměnu) |
+| C: celý díl barevně, Core One INDX | 578 min | 172,9 | 1 | 0 | 2 min |
+
+Doporučení: zkušební tisk nejdřív C (jeden tisk, nic se neskládá; lože 248 × 205 mm, tedy díl nejvýš asi 200 mm,
+250 mm se nevejde), potom terén z B. A je nejhorší: síť cest je na tomto kopci stěna 14–22 mm vysoká a 2 mm
+široká. Ruční práci dělají domy (54 kusů na díl), ne cesty. C je řezané PrusaSlicerem 2.9.7, ne cestou farmy
+(Orca 2.4.2 na profilech INDX z repozitáře padá).
+
+### Server potřebuje (před nasazením)
+
+- Pracovník fronty pro `BuildMap` s limitem aspoň 1 500 s; `PrepareFarmOrder` 1 500 s už má.
+- Paměť: řez mapy 250 mm bere 2,1–2,2 GB (měřeno v kole 3, znovu neměřeno). Dva takové řezy zároveň = 4,4 GB.
+- Nové proměnné nejsou povinné: `FARM_QUOTE_MAP_MARGIN` (1,02).
+- Python beze změny (manifold3d, numpy, scipy, Pillow).
+
+### Testy
+
+`MapMeasuredTest` (10): nový test památky s jehlou tenčí než tryska a makovicí (mapa je tisknutelná, `mended`,
+`check` na hotovém souboru; `check` chybu pozná na ručně udělaném tělese). `MapFarmPathTest` (4, nový): mapa se
+neztenčuje a řezač dostane dlouhý limit, kalkulace také, stín desky se neměří, `BuildMap` 1 500 s.
+`PreSliceQuoteTest`: vzorec z gramů a obrysů proti třem řezům, rodiny, starý násobek podle desky.
+`MapVillageTest`: díly nesou `print`. `MapOrderPageTest` (4, nový): zamčené volby, texty složené mapy.
+
+### Co není ověřené
+
+- **Tisk.** Žádný. Šířka 0,9 mm u rozšířených věží a seříznuté špičky stromů jsou ověřené jen řezem.
+- **Orca 2.5.0** (produkce) – vše řezáno místní 2.4.2. **Server**, produkční sazby a nastavení.
+- Koeficient rodiny **Core One** a poměry kvality fine / draft pro mapy (neměřeno). Kobra X jen ze dvou řezů.
+- Špička paměti při řezu po změnách (neměřeno znovu).
+- **Prohlížeč:** body 4, 5, 6 a 8 jsou ověřené testy a kompilací, stránku nikdo neotevřel. Tvary čísel v JS
+  (`map.ts`, `giant_progress.ts`) nemají vlastní test.
+- Vzhled reliéfu památky posoudil jen obrázek z výpočtu (`C:\tmp\map_tool\round4\monument_before_after.png`):
+  je to 2,5D, podhledy a průhledy (oblouky, okna věží skrz) zanikají.
+- Řez s podpěrami „auto“ se nezkoušel; u měřené mapy je teď vypnutý natvrdo.
+- Stavba 16 dílů v jednom běhu neměřena (počítáno z 10 dílů).

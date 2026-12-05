@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Calculation\CalculationService;
+use App\Domain\Tools\MapBuilder;
 use App\Engines\Contracts\Slicer;
 use App\Engines\DTO\SliceParams;
 use App\Models\Calculation;
@@ -76,7 +77,14 @@ class SliceCalculation implements ShouldQueue
 
         try {
             // the stored params carry no overrides (a client could write any): the design's own process hints go on again here
-            $result = $clock->measure('slice', fn () => $slicer->slice($file->absoluteStlPath(), SliceParams::fromArray(['tree' => $file->wantsTreeSupports()] + $calc->params)->withProcess($file->processHints())));
+            $sliceParams = SliceParams::fromArray(['tree' => $file->wantsTreeSupports()] + $calc->params)->withProcess($file->processHints());
+            if (MapBuilder::isMeasured($file)) {
+                // a map of a place is as light as its builder could draw it: the general thinner only loses a minute and a half on
+                // it and refuses its own result, and a 250 mm map needs more than the usual three minutes of the slicer (docs/W.md section 13)
+                $sliceParams = $sliceParams->withoutThinning()->withTimeout(max((int) config('engines.orca.timeout', 180), $this->timeout - 60));
+                $clock->note('decimate_skipped', 'measured_map');
+            }
+            $result = $clock->measure('slice', fn () => $slicer->slice($file->absoluteStlPath(), $sliceParams));
             $clock->merge($result->timings)->note('print_minutes', $result->minutes);
             $calc->timings = $clock->toArray();   // saved together with the result
             $clock->measure('price', fn () => $service->applySlice($calc, $result, $slicer->name()));
