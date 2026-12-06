@@ -11,7 +11,7 @@ import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; suggest: string; pick: string; locate: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; i18n: Record<string, string> }
+interface Cfg { places: string; suggest: string; pick: string; locate: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; ownSide?: { min: number; max: number; step: number }; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
 interface Suggestion { text: string; key: string; kind: string }
 interface Group { part: string; from: number; to: number; hex: string }
@@ -84,6 +84,20 @@ export function bootMap(stage: Stage): void {
         e.stopPropagation(); num.value = r.value; num.dispatchEvent(new Event('input', { bubbles: true }));
     }));
 
+    // ── a place's one window may have a side of its own (MapBuilder::OWN_SIDE): the chip's radio carries the metres typed ──
+    const own = cfg.ownSide ?? { min: 150, max: 1000, step: 10 };
+    const ownPick = document.getElementById('map-side-own-pick') as HTMLInputElement | null;
+    const ownField = document.getElementById('map-side-own') as HTMLInputElement | null;
+    /** whole metres inside the range (what the server keeps too); null for no number */
+    const ownMetres = (v: string): number | null => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n <= 0 ? null : Math.max(own.min, Math.min(own.max, Math.round(n))); };
+    const setOwn = (metres: number): void => { if (!ownPick || !ownField) return; ownPick.value = String(metres); ownField.value = String(metres); };
+    ownField?.addEventListener('input', () => { const m = ownMetres(ownField.value); if (m !== null && ownPick) { ownPick.value = String(m); ownPick.checked = true; } });
+    ownField?.addEventListener('change', () => { const m = ownMetres(ownField.value); setOwn(m ?? Number(ownPick?.value ?? own.max)); });
+    { const on = ownMetres(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? ''); if (on !== null) setOwn(on); }
+    // the chip picked: the field starts at the range that was on (a preset), and takes the cursor
+    ownPick?.addEventListener('change', () => { if (ownPick.checked && ownField) { ownField.focus({ preventScroll: true }); ownField.select(); } });
+    form.querySelectorAll<HTMLInputElement>('[data-choice="side"]:not(#map-side-own-pick)').forEach((i) => i.addEventListener('change', () => { const m = ownMetres(i.value); if (i.checked && m !== null && ownField) { ownField.value = String(m); if (ownPick) ownPick.value = String(m); } }));
+
     /** What belongs to one kind of map only (data-when="type=city"), to the frame (frame=on): folded away otherwise. */
     const applyWhen = (): void => {
         const p = params();
@@ -101,6 +115,11 @@ export function bootMap(stage: Stage): void {
             label.classList.toggle('hidden', !on);
             if (on && input.checked) ok = true;
         });
+        // the side of its own: a place's one window only
+        const ownOn = type() === 'place' && !composition();
+        form.querySelectorAll<HTMLElement>('[data-side-own]').forEach((el) => el.classList.toggle('hidden', !ownOn));
+        form.querySelectorAll<HTMLElement>('[data-side-own-field]').forEach((el) => { el.classList.toggle('hidden', !(ownOn && ownPick?.checked)); el.classList.toggle('inline-flex', ownOn && !!ownPick?.checked && el.tagName === 'SPAN'); });
+        if (ownOn && ownPick?.checked) ok = true;
         if (!ok) {
             const pick = form.querySelector<HTMLInputElement>(`[data-choice="side"][value="${offered[1] ?? offered[0]}"]`);
             if (pick) pick.checked = true;
@@ -557,6 +576,10 @@ export function bootMap(stage: Stage): void {
                 const choice = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][value="${String(v)}"]`); if (choice) choice.checked = true;
             });
             if (p.type === 'place') ($('map-place-name') as HTMLInputElement).value = String(p.name ?? '');
+            // a side of its own (no preset has it): the chip of its own, with the metres
+            if (p.type === 'place' && (p.area ?? 'window') === 'window' && !(cfg.sides.place ?? []).includes(Number(p.side))) {
+                const m = ownMetres(String(p.side ?? '')); if (m !== null && ownPick) { setOwn(m); ownPick.checked = true; }
+            }
             Object.entries((p.part_colors as Record<string, { hex?: string }> | undefined) ?? {}).forEach(([part, c]) => { if (c?.hex) partColors[part] = c.hex; });
             applyWhen();
             if (typeof p.lat === 'number' && typeof p.lon === 'number') {

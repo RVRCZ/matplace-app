@@ -7,6 +7,7 @@
     $sent = (bool) $offer?->sent_at;
     $params = (array) ($offer?->params ?? []);
     $area = $params['area'] ?? 'window';
+    $ownOn = ! in_array((int) ($params['side'] ?? 500), $sides, true);       // a side of its own, no preset's
     $money = fn ($v) => \App\Support\Money::czk((float) $v)->format();
 @endphp
 
@@ -21,6 +22,7 @@
         price: @json(route('api.sales.price')),
         files: @json(url('/api/files')),
         design: {{ \Illuminate\Support\Js::from($design) }},
+        ownSide: {{ \Illuminate\Support\Js::from($ownSide) }},
         state: {{ \Illuminate\Support\Js::from($state) }},
         i18n: {{ \Illuminate\Support\Js::from(collect(['searching', 'none', 'pick', 'chosen', 'preview.loading', 'preview.failed', 'build.go', 'build.again', 'build.queued', 'build.ready', 'build.failed', 'build.stale', 'build.stage',
             'price.loading', 'price.failed', 'price.tiles.one', 'price.tiles.few', 'price.tiles.many', 'price.discount', 'price.frame', 'price.label', 'price.net', 'price.vat', 'price.gross', 'facts.tiles', 'facts.one', 'no_place', 'copied'])
@@ -93,8 +95,14 @@
                         @foreach($sides as $o)
                             <label class="tool-choice" data-so-side="{{ $o }}" data-tile-side="{{ in_array($o, $tileSides, true) ? 1 : 0 }}"><input type="radio" name="so-side" data-so="side" value="{{ $o }}" class="sr-only" @checked((int) ($params['side'] ?? 500) === $o)>{{ __('map.o.side.'.$o) }}</label>
                         @endforeach
+                        {{-- one window: a side of its own in whole metres (MapBuilder::OWN_SIDE, clamped by the server too) --}}
+                        <label class="tool-choice" data-so-side="own" data-tile-side="0"><input type="radio" name="so-side" data-so="side" value="{{ $ownOn ? (int) $params['side'] : 1000 }}" class="sr-only" id="so-side-own-pick" @checked($ownOn)>{{ __('map.o.side.own') }}</label>
+                        <span class="{{ $ownOn ? 'inline-flex' : 'hidden' }} items-center gap-1.5 text-sm" id="so-side-own-box">
+                            <input id="so-side-own" type="number" inputmode="numeric" class="field !mt-0 w-24 !py-1.5" min="{{ $ownSide['min'] }}" max="{{ $ownSide['max'] }}" step="{{ $ownSide['step'] }}" value="{{ $ownOn ? (int) $params['side'] : 1000 }}" aria-label="{{ __('map.c.side.own') }}">
+                            <span class="text-muted">m</span>
+                        </span>
                     </div>
-                    <p class="hint mt-1 !text-xs">{{ __('sales.form.side.hint') }}</p>
+                    <p class="hint mt-1 !text-xs">{{ __('sales.form.side.hint') }} {{ \App\Domain\Tools\MapBuilder::ownSideHint() }}</p>
                 </div>
                 <div>
                     <div class="lbl">{{ __('sales.form.plate') }}</div>

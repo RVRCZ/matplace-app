@@ -351,8 +351,19 @@ postaví se mapa starou cestou z OpenStreetMap (oddíly 1–9, beze změny) a st
 
 ### Volby na stránce
 
-Okno 150 / 250 / 500 / 1000 m; deska 180 / 250 / 350 mm; převýšení terénu 1× / 1,5× / 2× (domy a stromy zůstávají
-v poměru); stromy ano/ne; památky ano/ne; název (pruh 12 mm před mapou s vystouplým písmem, mapa je pak o 12 mm kratší).
+Okno 150 / 250 / 500 / 750 / 1000 m nebo **Vlastní** (6. 12. 2026, `feature/map-side-free`: celé metry 150–1 500,
+krok pole 10 m; server hodnotu v rozsahu nechá, mimo něj ji ořízne, `MapBuilder::OWN_SIDE` / `ownSide()`; jen jedno okno,
+díly složené mapy dál 150 / 250 / 500 m; totéž v nabídkách obchodníků); deska 180 / 250 / 350 mm; převýšení terénu
+1× / 1,5× / 2× (domy a stromy zůstávají v poměru); stromy ano/ne; památky ano/ne; název (pruh 12 mm před mapou
+s vystouplým písmem, mapa je pak o 12 mm kratší).
+
+Proč nejvýš 1,5 km (měřeno 6. 12. 2026 na PC, deska 180 mm, stromy, bez památek; stažení ČÚZK + stavba
+`map_measured.py`, špička paměti procesu): Plzeň centrum 1 km 27 + 27 s, 2,0 GB; 1,5 km 39 + 39 s, 2,7 GB; 2 km
+49 + 54 s, 3,7 GB; Praha Staré Město 2 km 52 + 57 s, 3,8 GB (985 k trojúhelníků barevného souboru); Kvilda (les) 2 km
+34 s stavba, 3,1 GB. Čas je i u 2 km daleko pod limity fronty (BuildMap 1 500 s, `buildMeasured` 540 s), rozhoduje
+paměť: server má 16 GB sdílených se vším (slicery, generování, dvě práce fronty naráz), 1,5 km přidá proti dnešnímu
+1 km asi 0,7 GB, 2 km skoro 2 GB. Počet buněk tiskové sítě na rozsahu nezávisí (deska/670), roste jen práce nad
+rastrem 0,5 m a počet domů.
 
 ### Jak je soubor lehký a co to stojí (měřeno)
 
@@ -1027,7 +1038,7 @@ tabletu: náhled modelu obce, cena hned, nabídka e-mailem, výsledek, další.
 ### Nová nabídka (`resources/views/sales/form.blade.php`, `resources/js/calc/sales.ts`)
 
 1. Obec: hledání v registru ČÚZK (`/api/tools/map/suggest|pick|locate`, sekce 15), co model ukáže: jeden čtverec,
-   celá obec z dílů, obdélník sloupce × řady; kolik území ukáže díl (150–1000 m, díl složené mapy 150–500 m); deska
+   celá obec z dílů, obdélník sloupce × řady; kolik území ukáže díl (150–1000 m nebo vlastní 150–1 500 m, díl složené mapy 150–500 m); deska
    180/250/350 mm s cenou dílu; stromy, památky.
 2. Náhled: letecký snímek hned (`/api/tools/map/preview`, u složené mapy mřížka dílů), 3D model tlačítkem „Postavit 3D
    model“ (`POST /api/tools/map`, fronta, průběh podle `map.stage`, prohlížeč obarvený jako na stránce nástroje).

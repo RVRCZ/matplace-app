@@ -7,7 +7,7 @@ import type { FacePaint } from './viewer';
 import { Viewer, hexRgb } from './viewer';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { suggest: string; pick: string; locate: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; state: State | null; i18n: Record<string, string> }
+interface Cfg { suggest: string; pick: string; locate: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; ownSide?: { min: number; max: number; step: number }; state: State | null; i18n: Record<string, string> }
 interface State { id: number; sent: boolean; params: Record<string, unknown>; place: Place; model: string | null; frame: boolean; label: boolean }
 interface Place { name: string; lat: number; lon: number; display?: string; kind?: string }
 interface Suggestion { text: string; key: string; kind: string }
@@ -95,8 +95,22 @@ function bootOfferForm(): void {
             label.classList.toggle('hidden', !on);
             if (on && label.querySelector<HTMLInputElement>('input')!.checked) ok = true;
         });
-        if (!ok) { const fallback = form.querySelector<HTMLInputElement>('[data-so="side"][value="250"]'); if (fallback) fallback.checked = true; }
+        if (!ok) { const fallback = form.querySelector<HTMLInputElement>('[data-so="side"][value="250"]:not(#so-side-own-pick)'); if (fallback) fallback.checked = true; }
+        // the side of its own: its metres show while it is picked
+        const ownBox = $('so-side-own-box'); const ownOn = !composition() && !!ownPick?.checked;
+        ownBox.classList.toggle('hidden', !ownOn); ownBox.classList.toggle('inline-flex', ownOn);
     };
+    // ── one window may have a side of its own (MapBuilder::OWN_SIDE): the chip's radio carries the metres typed ──
+    const own = cfg.ownSide ?? { min: 150, max: 1000, step: 10 };
+    const ownPick = document.getElementById('so-side-own-pick') as HTMLInputElement | null;
+    const ownField = document.getElementById('so-side-own') as HTMLInputElement | null;
+    const ownMetres = (v: string): number | null => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n <= 0 ? null : Math.max(own.min, Math.min(own.max, Math.round(n))); };
+    ownField?.addEventListener('change', () => {
+        const m = ownMetres(ownField.value) ?? Number(ownPick?.value ?? own.max);
+        ownField.value = String(m);
+        if (ownPick) { ownPick.value = String(m); ownPick.checked = true; }
+    });
+    ownPick?.addEventListener('change', () => { if (ownPick.checked && ownField) window.setTimeout(() => { ownField.focus({ preventScroll: true }); ownField.select(); }, 0); });
 
     // ── the place: the register's suggestions (ČÚZK), a link or coordinates read by the server ──
     const say = (text: string | null): void => { const el = $('so-place-state'); el.textContent = text ?? ''; el.classList.toggle('hidden', !text); };
@@ -270,7 +284,7 @@ function bootOfferForm(): void {
     form.addEventListener('change', (e) => {
         const el = e.target as HTMLElement;
         if (el.closest('[data-locked]') && sent) return;
-        if (el.matches('[data-so], [data-so-flag], #so-frame, #so-label')) changed();
+        if (el.matches('[data-so], [data-so-flag], #so-frame, #so-label, #so-side-own')) changed();
     });
 
     // the form goes as it is; the map's settings and the model that fits them ride along

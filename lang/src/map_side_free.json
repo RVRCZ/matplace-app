@@ -1,0 +1,7 @@
+{
+    "map.o.side.750": ["750 m", "750 m", "750 m"],
+    "map.o.side.own": ["Vlastní", "Custom", "Personalizado"],
+    "map.c.side.own": ["Vlastní rozsah mapy v metrech", "Your own range of the map in metres", "Alcance propio del mapa en metros"],
+    "map.c.side.own.hint": ["Vlastní rozsah :min až :max m.", "Your own range: :min to :max m.", "Alcance propio: de :min a :max m."],
+    "sales.form.side.hint": ["Jeden čtverec z nabídky nebo vlastní, díl složené mapy 150 až 500 m.", "One square, offered or your own, a tile of a composition 150 to 500 m.", "Un cuadrado, de los ofrecidos o propio, una pieza de un mapa compuesto de 150 a 500 m."]
+}

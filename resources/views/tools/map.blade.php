@@ -1,4 +1,5 @@
 @php
+    $ownSide = \App\Domain\Tools\MapBuilder::OWN_SIDE;
     // the 3D map of a city or a landscape (session B, docs/W.md): a place, its area from above, the settings, the colours
     $unit = fn (string $k) => $k === 'exaggeration' ? '×' : ($k === 'default_h' ? 'm' : 'mm');
     $i18n = collect(['param.working', 'param.failed', 'param.preview_failed', 'param.too_fast', 'param.creating', 'toolpage.color.pick', 'toolpage.color.out', 'param.go'])->mapWithKeys(fn ($k) => [$k => \App\Support\NextStep::text($k, [], 'map')])
@@ -36,6 +37,7 @@
         colors: {{ \Illuminate\Support\Js::from($colors) }},
         design: {{ \Illuminate\Support\Js::from($design) }},
         bigBed: {{ \Illuminate\Support\Js::from($bigBed ?? null) }},
+        ownSide: {{ \Illuminate\Support\Js::from($ownSide) }},
         i18n: {{ \Illuminate\Support\Js::from($i18n) }},
     };
 </script>
@@ -134,10 +136,18 @@
                         <input type="radio" name="c-side" data-choice="side" value="{{ $o }}" class="sr-only" @checked($o === '1000')>{{ __('map.o.side.'.$o) }}
                     </label>
                 @endforeach
+                {{-- a place's one window: a side of its own in whole metres (MapBuilder::OWN_SIDE; the server clamps it too) --}}
+                <label class="tool-choice hidden" data-side-own>
+                    <input type="radio" name="c-side" data-choice="side" value="{{ $ownSide['max'] }}" class="sr-only" id="map-side-own-pick">{{ __('map.o.side.own') }}
+                </label>
+                <span class="hidden items-center gap-1.5 text-sm" data-side-own-field>
+                    <input id="map-side-own" type="number" inputmode="numeric" class="field !mt-0 w-24 !py-1.5" min="{{ $ownSide['min'] }}" max="{{ $ownSide['max'] }}" step="{{ $ownSide['step'] }}" value="{{ $ownSide['max'] }}" aria-label="{{ __('map.c.side.own') }}">
+                    <span class="text-muted">m</span>
+                </span>
             </div>
             <p class="hint mt-1 !text-xs" data-when="type=city,landscape">{{ __('map.c.side.hint') }}</p>
             <div data-when="type=place">
-                <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }}</p>
+                <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }} {{ \App\Domain\Tools\MapBuilder::ownSideHint() }}</p>
                 <p class="hint mt-1 !text-xs" data-when="area=village,rect">{{ __('map.c.side.hint.tiles') }}</p>
             </div>
         </fieldset>

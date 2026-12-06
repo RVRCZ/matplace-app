@@ -197,6 +197,22 @@ final class SalesOffersTest extends TestCase
         $this->assertSame(1, $this->actingAs($this->seller)->postJson('/api/sales/price', ['params' => self::STENOVICE])->assertOk()->json('price.tiles'));
     }
 
+    public function test_a_side_of_its_own_is_priced_and_its_facts_follow_it(): void
+    {
+        $this->confirmPrices(['tile' => ['180' => 1000, '250' => 2000, '350' => 3000]]);
+        $r = $this->actingAs($this->seller)->postJson('/api/sales/price', ['params' => ['side' => '1230'] + self::STENOVICE])->assertOk();
+        $this->assertSame([1, 2000, 1230, '1 : 4 900'], [$r->json('price.tiles'), (int) $r->json('price.net'), $r->json('facts.side_m'), $r->json('facts.scale')]);
+        // beyond the range it is clamped; the preset 750 is one tile too
+        $this->assertSame(MapBuilder::OWN_SIDE['max'], $this->actingAs($this->seller)->postJson('/api/sales/price', ['params' => ['side' => '9000'] + self::STENOVICE])->assertOk()->json('facts.side_m'));
+        $this->assertSame(750, $this->actingAs($this->seller)->postJson('/api/sales/price', ['params' => ['side' => '750'] + self::STENOVICE])->assertOk()->json('facts.side_m'));
+        // the form offers it, and an offer saved with it opens with it picked
+        $this->actingAs($this->seller)->get(route('sales.offers.create'))->assertOk()->assertSee('id="so-side-own"', false)->assertSee('value="750"', false);
+        $this->actingAs($this->seller)->post('/nabidky', $this->offerForm(['action' => 'save'], ['side' => '1230']))->assertRedirect();
+        $offer = SalesOffer::latest('id')->firstOrFail();
+        $this->assertSame('1230', $offer->params['side']);
+        $this->actingAs($this->seller)->get(route('sales.offers.show', $offer))->assertOk()->assertSee('id="so-side-own-pick" checked', false);
+    }
+
     public function test_sending_stores_the_price_builds_the_model_and_mails_the_offer(): void
     {
         // the shipped list is a placeholder: nothing goes out before the admin confirms it

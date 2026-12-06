@@ -3859,7 +3859,7 @@
     "sales.form.area.rect": "Obdélník z dílů",
     "sales.form.area.rect.hint": "sloupce × řady dílů kolem místa",
     "sales.form.side": "Kolik území ukáže jeden díl",
-    "sales.form.side.hint": "Jeden čtverec až 1 km, díl složené mapy 150 až 500 m.",
+    "sales.form.side.hint": "Jeden čtverec z nabídky nebo vlastní, díl složené mapy 150 až 500 m.",
     "sales.form.plate": "Velikost dílu (deska) a cena dílu bez DPH",
     "sales.form.plate.hint": "Strana jednoho vytištěného dílu.",
     "sales.form.preview": "Náhled",
@@ -3972,5 +3972,9 @@
     "trophy.places.at.right": "vpravo",
     "trophy.places.preview": "Barva :color: „:place“ bude :where. Model zatím ukazuje jen barvu, kus s umístěním vznikne při objednávce.",
     "trophy.places.preview.front": "vpředu nad jménem",
-    "trophy.places.height": "Celá série bude mít podstavec :mm mm (vpředu tři řádky), každý kus stejně vysoký. Model a cena s ním už počítají."
+    "trophy.places.height": "Celá série bude mít podstavec :mm mm (vpředu tři řádky), každý kus stejně vysoký. Model a cena s ním už počítají.",
+    "map.o.side.750": "750 m",
+    "map.o.side.own": "Vlastní",
+    "map.c.side.own": "Vlastní rozsah mapy v metrech",
+    "map.c.side.own.hint": "Vlastní rozsah :min až :max m."
 }
