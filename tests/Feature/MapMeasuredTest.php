@@ -294,6 +294,116 @@ class MapMeasuredTest extends TestCase
         }
     }
 
+    /**
+     * Lines and land for the tests of the detail (docs/W.md section 15), metres east and north of the window's middle: an
+     * open stream and one led under the ground, a footpath, a field track and a kept one, a railway of one track, a meadow.
+     */
+    private function fakeDetail(): void
+    {
+        $at = fn (float $x, float $y) => [round(self::PLACE['lon'] + $x / (111320 * cos(deg2rad(self::PLACE['lat']))), 7), round(self::PLACE['lat'] + $y / 111320, 7)];
+        $line = fn (array $a, array $b, array $attributes = []) => ['type' => 'Feature', 'properties' => $attributes + ['objectid' => 1], 'geometry' => ['type' => 'LineString', 'coordinates' => [$at(...$a), $at(...$b)]]];
+        $layer = fn (array $features) => Http::response((string) json_encode(['type' => 'FeatureCollection', 'features' => $features]), 200);
+        $base = 'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/';
+        // registered before the fixture's answers: the first answer that fits a request is the one given
+        Http::fake([
+            $base.'93/*' => $layer([$line([-74, -62], [74, -40], ['typtoku_k' => '001']), $line([-74, 66], [74, 66], ['typtoku_k' => '004'])]),
+            $base.'82/*' => $layer([$line([-74, 40], [74, 52])]),
+            $base.'83/*' => $layer([$line([-74, -20], [74, -8], ['typcesty_k' => '025']), $line([-74, 12], [74, 20], ['typcesty_k' => '026'])]),
+            $base.'75/*' => $layer([$line([-62, -74], [-58, 74], ['pocetkolej' => 1])]),
+            $base.'139/*' => $layer([['type' => 'Feature', 'properties' => ['objectid' => 1], 'geometry' => ['type' => 'Polygon', 'coordinates' => [[$at(-40, 0), $at(74, 0), $at(74, 35), $at(-40, 35), $at(-40, 0)]]]]]),
+        ]);
+    }
+
+    public function test_the_detail_draws_streams_paths_and_railways_as_parts_a_nozzle_prints(): void
+    {
+        $this->needsPython();
+        $this->fakeDetail();
+        $this->fakeServices();
+        config(['maps.measured.tools' => 8]);
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+
+        // every kind of line was drawn once; the stream in a pipe was not
+        $this->assertSame([1, 1, 1, 1], [$notes['lines']['streams'], $notes['lines']['footpaths'], $notes['lines']['field_tracks'], $notes['lines']['railways']]);
+        $this->assertSame(1, $notes['lines']['tracks'], 'a kept track is a narrow road, a track nobody keeps a path');
+        // each at least as wide as a 0.4 mm nozzle draws surely, in mm on the model
+        $w = $notes['detail']['widths_mm'];
+        $this->assertGreaterThanOrEqual(1.2, $w['streams']);
+        $this->assertGreaterThanOrEqual(0.9, min($w['footpaths'], $w['field_tracks']));
+        $this->assertGreaterThanOrEqual(1.5, $w['railways']);
+        $this->assertSame(['line' => 1.2, 'path' => 0.9], array_map('floatval', $notes['detail']['least_mm']));
+        // parts of their own in the painted solid, in the palette's order, and the solid is still one closed body
+        $shown = array_column($notes['groups'], 'part');
+        foreach (['roads', 'paths', 'rail', 'water'] as $part) {
+            $this->assertContains($part, $shown);
+        }
+        $this->assertSame(array_values(array_intersect(array_keys(MapBuilder::DESIGN), $shown)), $shown);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertSame([], $notes['warnings']);
+        $this->assertSame([[], 0], [$notes['printable']['empty'], $notes['printable']['floating']]);
+        // a stream is a body of its own in the colour project (never a speck painted on the ground), and the parts share
+        // the eight tools of the printer: every part in one tool, the stream and the paths in tools of their own colour
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($this->get($info['map']['project_url'])->assertOk()->baseResponse->getFile()->getPathname()));
+        preg_match_all('~<part id="\d+" subtype="normal_part"><metadata key="name" value="([a-z_]+)"/><metadata key="extruder" value="(\d+)"/>~', (string) $zip->getFromName('Metadata/model_settings.config'), $m);
+        $toolOf = array_combine($m[1], array_map('intval', $m[2]));
+        $colours = json_decode((string) $zip->getFromName('Metadata/project_settings.config'), true)['filament_colour'];
+        $zip->close();
+        foreach (['paths', 'rail', 'water'] as $part) {
+            $this->assertArrayHasKey($part, $toolOf);
+        }
+        $this->assertLessThanOrEqual(8, count($colours));
+        $this->assertSame(range(1, count($colours)), array_values(array_unique(array_values($toolOf))));
+        $this->assertSame(strtoupper(MapBuilder::DESIGN['water']), strtoupper($colours[$toolOf['water'] - 1]));
+        $tools = $notes['detail']['tools'];
+        $this->assertEqualsCanonicalizing(array_keys($toolOf), array_merge(...$tools));
+        $this->assertSame($toolOf['rail'], $toolOf['roads'], 'a railway takes the roads\' filament, its bed stands above the ground');
+        // the survey was asked for the new layers with the attributes that tell the kinds apart
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'MapServer/82/query'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'MapServer/75/query') && str_contains(urldecode($request->url()), 'pocetkolej'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'MapServer/83/query') && str_contains(urldecode($request->url()), 'typcesty_k'));
+    }
+
+    public function test_without_the_detail_the_map_is_built_as_before_and_nothing_more_is_asked(): void
+    {
+        $this->needsPython();
+        $this->fakeDetail();
+        $this->fakeServices();
+        config(['maps.measured.detail' => false]);
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertArrayNotHasKey('detail', $notes);
+        $this->assertSame(['roads', 'roads_other', 'streets', 'tracks', 'water_areas', 'streams'], array_keys($notes['lines']));
+        $shown = array_column($notes['groups'], 'part');
+        $this->assertNotContains('paths', $shown);
+        $this->assertNotContains('rail', $shown);
+        Http::assertNotSent(fn ($request) => (bool) preg_match('~MapServer/(82|75|76)/query~', $request->url()));
+        Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), 'typcesty_k'));
+    }
+
+    public function test_the_kinds_of_land_can_be_told_apart_by_height_in_the_ground_s_colour(): void
+    {
+        $this->needsPython();
+        $this->fakeDetail();
+        // a field over the whole window: with the steps it is no colour of its own
+        $this->fakeServices(land: [['type' => 'Feature', 'geometry' => ['type' => 'Polygon', 'coordinates' => [[[13.3899, 49.6769], [13.3924, 49.6769], [13.3924, 49.6785], [13.3899, 49.6785], [13.3899, 49.6769]]]]]]);
+        config(['maps.measured.land_step' => 0.4]);
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $land = $notes['detail']['land'];
+        $this->assertSame([0.4, ['field' => 0, 'meadow' => 1, 'orchard' => 2]], [(float) $land['step_mm'], $land['levels']]);
+        $this->assertGreaterThan(0.03, $land['share']['meadow'], 'the meadow of the test stands a step above the ground');
+        $this->assertNotContains('field', array_column($notes['groups'], 'part'));
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertSame([[], 0], [$notes['printable']['empty'], $notes['printable']['floating']]);
+        foreach (['roads', 'paths', 'rail', 'water'] as $part) {
+            $this->assertContains($part, array_column($notes['groups'], 'part'), 'the steps leave the lines as they are');
+        }
+    }
+
     public function test_the_survey_is_one_provider_behind_an_interface(): void
     {
         // today the Czech survey alone, asked for points it covers

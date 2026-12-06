@@ -15,7 +15,13 @@ params.json:
    "layers": {"ruian": path, "buildings": path, "sheds": path, "roads": {"79": path, "80": .., "84": .., "83": ..},
               "streams": path, "water": path},    GeoJSON features (WGS 84) of the window, as ArcGIS answers
    "monuments": [{"id", "name", "lat", "lon", "stl", "kind": "building"|"point", "size_m", "height_m"}],
-   "font": "<ttf>", "params": {"size": 180, "exaggeration": 1.5, "trees": true, "name": "", "cell": null}}
+   "font": "<ttf>", "params": {"size": 180, "exaggeration": 1.5, "trees": true, "name": "", "cell": null},
+   "detail": {"lines": true,                      the topographic map in detail (docs/W.md section 15): streams, roads by
+                                                  class and railways at widths a nozzle prints, tracks and footpaths a part
+                                                  of their own; reads layers.paths, layers.rail {"75", "76"} and attributes
+              "land": {"step": 0.2, "levels": {"field": 0, "meadow": 1, "orchard": 2}},   kinds of land as steps of height
+                                                  (layers.landuse {kind: [paths]}), all in the ground's colour
+              "tools": 8}}                        parts of the colour file share the filaments of such a printer
 
 What is built (the method of the research script place2.py, kept whole):
   houses   footprint from the cadastre (and the topographic map for barns and sheds), roof from the measured heights:
@@ -71,9 +77,21 @@ SLAB = 0.2               # mm: a layer; the finished solid is looked through eve
 PRINT_OPEN = 0.45        # mm: what is narrower than this is nothing to the slicer (it leaves the layer empty and refuses the print)
 PRINT_THIN = 0.36        # mm: what the slicer may still lay as one thin line (a 0.44 mm finial was printed, a 0.38 mm neck was not)
 # what the design shows, each in one colour of a small fixed palette (docs/W.md section 12); "ground" is grass
-PARTS = ("ground", "field", "paved", "roads", "water", "roof_red", "roof_brown", "roof_dark", "roof_light", "monuments", "trees")
-COLOURS = {"ground": "#70A554", "field": "#CDB978", "paved": "#A8A8A2", "roads": "#5F5F64", "water": "#3F7FD0", "roof_red": "#B2543A", "roof_brown": "#765244",
-           "roof_dark": "#545860", "roof_light": "#C4C4C0", "monuments": "#D9CFB8", "trees": "#2E6E37"}
+PARTS = ("ground", "field", "paved", "roads", "paths", "rail", "water", "roof_red", "roof_brown", "roof_dark", "roof_light", "monuments", "trees")
+COLOURS = {"ground": "#70A554", "field": "#CDB978", "paved": "#A8A8A2", "roads": "#5F5F64", "paths": "#E6D9B4", "rail": "#35353A", "water": "#3F7FD0", "roof_red": "#B2543A",
+           "roof_brown": "#765244", "roof_dark": "#545860", "roof_light": "#C4C4C0", "monuments": "#D9CFB8", "trees": "#2E6E37"}
+# the lines of the topographic map in detail (params.detail.lines, docs/W.md section 15): no line of the model is narrower than
+# a 0.4 mm nozzle draws surely, whatever the scale. A road, a railway or a stream is at least MIN_LINE wide (three lines of the
+# nozzle) and at least four cells of the grid, a field track or a footpath MIN_PATH (two lines) and three cells
+MIN_LINE, MIN_PATH = 1.2, 0.9
+PATH_DEPTH = 0.2         # mm: a track or a footpath lies one layer under the ground (a road two: DEPTH)
+RAIL_RISE = 0.4          # mm: a railway's bed stands two layers above the ground
+RAIL_DASH = 1.8          # mm: a railway is drawn in pieces this long with gaps as long (the map sign of a railway): the gaps are
+                         # paved ground, so a railway is told from a road by its shape, in one colour and in the roads' filament
+LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
+# parts that take another part's filament when the printer has fewer tools than the design has colours, in this order
+# (the first pair whose both parts are there is joined, until the count fits): [part, the part whose filament it takes]
+SHARE = (("rail", "roads"), ("monuments", "roof_light"), ("monuments", "paved"), ("roof_dark", "roads"), ("roof_light", "paved"), ("paths", "paved"), ("field", "paths"), ("roof_brown", "roof_red"))
 ROOF0 = PARTS.index("roof_red")
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
@@ -145,8 +163,11 @@ def heights(tiles, n, what, span=None):
     return a, bad
 
 
-def features(path):
-    """Features of one layer: (kind, rings or lines of (lat, lon))."""
+def features(path, keep=None):
+    """
+    Features of one layer: (kind, rings or lines of (lat, lon)). `keep`: a rule over a feature's attributes (the
+    provider stores them for the layers whose kind matters; {} when it stored none), false = the feature is left out.
+    """
     if not path or not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as fh:
@@ -154,6 +175,8 @@ def features(path):
     res = []
     sw = lambda line: [(pt[1], pt[0]) for pt in line]
     for ft in doc.get("features", []):
+        if keep is not None and not keep(ft.get("properties") or {}):
+            continue
         gm = ft.get("geometry") or {}
         t, c = gm.get("type"), gm.get("coordinates", [])
         if t == "Polygon":
@@ -165,6 +188,26 @@ def features(path):
         elif t == "MultiLineString":
             res.append(("line", [sw(l) for l in c]))
     return res
+
+
+def share_tools(parts, most):
+    """
+    The filaments of a printer with `most` tools for a design of `parts`: [[part, …]] a tool, the first part of each
+    names its colour. Parts are joined by SHARE (the closest colours first) until they fit; what still does not fit
+    joins the ground.
+    """
+    tools = [[w] for w in parts]
+    at = lambda w: next((t for t in tools if w in t), None)
+    for a, b in SHARE:
+        if most <= 0 or len(tools) <= most:
+            break
+        ta, tb = at(a), at(b)
+        if ta is not None and tb is not None and ta is not tb:
+            tb += ta
+            tools.remove(ta)
+    while most > 0 and len(tools) > most:
+        tools[0] += tools.pop()
+    return tools
 
 
 # ── small geometry ────────────────────────────────────────────────────────────────────────────────────────────
@@ -231,7 +274,7 @@ def hsv(rgb):
     return np.where(d < 1e-6, 0.0, h), d / np.maximum(v, 1e-6), v
 
 
-def polygons_mask(paths, px, N):
+def polygons_mask(paths, px, N, keep=None):
     """The polygons of some layers drawn into one picture of the window (holes cut out); None when there are no layers."""
     from PIL import Image, ImageDraw
     paths = [p_ for p_ in (paths or []) if p_ and os.path.exists(p_)]
@@ -240,7 +283,7 @@ def polygons_mask(paths, px, N):
     im = Image.new("L", (N, N), 0)
     d = ImageDraw.Draw(im)
     for path in paths:
-        for kind, rings in features(path):
+        for kind, rings in features(path, keep):
             if kind != "poly":
                 continue
             for r, ring in enumerate(rings):
@@ -572,6 +615,13 @@ def build(params, dst):
     nodata = float(outside.mean())
     above[outside] = 0
     layers = params.get("layers") or {}
+    # the detail of the topographic map (docs/W.md section 15); without it the build is the one of rounds 1 to 4
+    detail = params.get("detail") or {}
+    fine = bool(detail.get("lines"))
+    land_opt = detail.get("land") or {}
+    land_step = float(land_opt.get("step") or 0.0)
+    cell0 = SIDE / (int(tile["cells"]) + 2 * int(tile["halo_cells"])) if tile else float(p.get("cell") or cell_for(SIDE))
+    LINE, THIN = max(MIN_LINE, 4 * cell0), max(MIN_PATH, 3 * cell0)       # mm on the model: the least width of a line by its kind
     t = lap("read", t)
 
     # ---- buildings: the cadastre, then what only the topographic map holds (barns, sheds)
@@ -746,12 +796,14 @@ def build(params, dst):
     # ---- roads, paths, water from the topographic map
     stage(dst, "roads")
 
-    def lines(path, width_m):
-        w = max(width_m, 0.75 / scale)
+    def lines(path, width_m, least=0.75, keep=None, dash=0.0):
+        # with the detail a line at its least width is drawn a cell wider: the grid takes a cell's middle, so the line that
+        # comes out is never under the least
+        w = max(width_m, (least + cell0) / scale) if fine else max(width_m, least / scale)
         im = Image.new("L", (N, N), 0)
         d2 = ImageDraw.Draw(im)
         c = 0
-        for kind, ls in features(path):
+        for kind, ls in features(path, keep):
             if kind != "line":
                 continue
             for l in ls:
@@ -762,14 +814,62 @@ def build(params, dst):
                     for pt in pts:
                         box = (pt[0] - w / M / 2, pt[1] - w / M / 2, pt[0] + w / M / 2, pt[1] + w / M / 2)
                         d2.ellipse(tuple(math.floor(v + 0.5) for v in box) if tile else box, fill=255)
+        if dash:
+            # every other piece of `dash` mm along each line, as a picture of its own (the gaps of a dashed line)
+            gaps = Image.new("L", (N, N), 0)
+            d3 = ImageDraw.Draw(gaps)
+            piece = dash / scale / M                      # in points of the picture
+            for kind, ls in features(path, keep):
+                if kind != "line":
+                    continue
+                for l in ls:
+                    pts = np.array([px(a_, b_) for a_, b_ in l], float)
+                    if len(pts) < 2:
+                        continue
+                    seg = np.hypot(*np.diff(pts, axis=0).T)
+                    along = np.concatenate(([0.0], np.cumsum(seg)))
+                    for i_ in range(1, int(along[-1] // piece) + 1, 2):
+                        ends = np.clip([i_ * piece, (i_ + 1) * piece], 0, along[-1])
+                        cut = np.concatenate(([ends[0]], along[(along > ends[0]) & (along < ends[1])], [ends[1]]))
+                        d3.line([(float(np.interp(v_, along, pts[:, 0])), float(np.interp(v_, along, pts[:, 1]))) for v_ in cut], fill=255, width=max(1, int(round(w / M))) + 2)
+            return np.array(im) > 0, c, np.array(gaps) > 0
         return np.array(im) > 0, c
 
     roads = np.zeros((N, N), bool)
+    paths = np.zeros((N, N), bool)
+    rail = np.zeros((N, N), bool)
+    rail_gap = np.zeros((N, N), bool)
     info = {}
-    for layer, wdt, nm in (("79", 7.0, "roads"), ("80", 5.0, "roads_other"), ("84", 5.5, "streets"), ("83", 3.0, "tracks")):
-        mk, c = lines((layers.get("roads") or {}).get(layer), wdt)
-        roads |= mk
-        info[nm] = c
+    widths = {}
+    road_files = layers.get("roads") or {}
+    if fine:
+        # roads by their class, each at least as wide as a nozzle draws surely; a kept track ("cesta udržovaná") is a narrow
+        # road, a track nobody keeps and every footpath are the thinner part of their own; a railway by its tracks
+        kept = lambda a: str(a.get("typcesty_k") or "026") != "025"
+        for layer, wdt, least, nm, keep in (("79", 7.0, 1.25 * LINE, "roads", None), ("80", 5.0, LINE, "roads_other", None), ("84", 5.5, LINE, "streets", None), ("83", 3.5, LINE, "tracks", kept)):
+            mk, c = lines(road_files.get(layer), wdt, least, keep)
+            roads |= mk
+            info[nm] = c
+            widths[nm] = round(max(wdt * scale, least), 2)
+        for path_, wdt, nm, keep in ((road_files.get("83"), 2.5, "field_tracks", lambda a: not kept(a)), (layers.get("paths"), 1.5, "footpaths", None)):
+            mk, c = lines(path_, wdt, THIN, keep)
+            paths |= mk
+            info[nm] = c
+            widths[nm] = round(max(wdt * scale, THIN), 2)
+        info["railways"] = 0
+        for layer, per_track in (("75", 5.0), ("76", 4.0)):
+            for tracks in (1, 2):                         # a line of more tracks is drawn as two (a station's yard is not a bed)
+                many = lambda a, n_=tracks: min(2, max(1, int(a.get("pocetkolej") or 1))) == n_
+                mk, c, gp = lines((layers.get("rail") or {}).get(layer), per_track + 4.5 * (tracks - 1), 1.25 * LINE, many, dash=max(RAIL_DASH, 6 * cell0))
+                rail |= mk
+                rail_gap |= gp
+                info["railways"] += c
+        widths["railways"] = round(max(5.0 * scale, 1.25 * LINE), 2)
+    else:
+        for layer, wdt, nm in (("79", 7.0, "roads"), ("80", 5.0, "roads_other"), ("84", 5.5, "streets"), ("83", 3.0, "tracks")):
+            mk, c = lines(road_files.get(layer), wdt)
+            roads |= mk
+            info[nm] = c
     im = Image.new("L", (N, N), 0)
     d2 = ImageDraw.Draw(im)
     wc = 0
@@ -782,15 +882,25 @@ def build(params, dst):
                 d2.polygon(pts, fill=255 if r == 0 else 0)
                 wc += 1
     water = np.array(im) > 0
-    mk, c = lines(layers.get("streams"), 2.0)
+    if fine:
+        # a stream is a line of the map without a width: 2.5 m, and never thinner than a road of the model; a stream led
+        # under the ground in a pipe is not drawn
+        mk, c = lines(layers.get("streams"), 2.5, LINE, lambda a: str(a.get("typtoku_k") or "") != "004")
+        widths["streams"] = round(max(2.5 * scale, LINE), 2)
+    else:
+        mk, c = lines(layers.get("streams"), 2.0)
     water |= mk
     info["water_areas"], info["streams"] = wc, c
-    roads &= ~B
-    water &= ~B & ~roads
+    # where two cross: a railway runs on, a road is a bridge over water, a footpath a footbridge
+    rail &= ~B
+    roads &= ~B & ~rail
+    paths &= ~B & ~roads & ~rail
+    water &= ~B & ~roads & ~rail & ~paths
+    ways = roads | paths | rail                          # everything a tree or a colour of the ground keeps off
     # the ground's colour: grass, field or paved, from the land-use map and the photograph (ground_classes)
     land = {k_: polygons_mask(v_, px, N) for k_, v_ in (layers.get("land") or {}).items()}
     built = foot | mono_foot
-    ground_k = ground_classes(ortN, land, M, ndimage.binary_dilation(built, iterations=qp(4)) | roads | water | outside, above > 2.0)
+    ground_k = ground_classes(ortN, land, M, ndimage.binary_dilation(built, iterations=qp(4)) | ways | water | outside, above > 2.0)
     ground_k[outside] = 0
     t = lap("roads", t)
 
@@ -802,7 +912,7 @@ def build(params, dst):
     if p.get("trees", True):
         # no tree on a house or a monument: every outline of the cadastre counts, built or not, and every monument's footprint
         # (a cathedral taken out of the houses used to come back as a clump of tall trees)
-        can = np.where(ndimage.binary_dilation(B | built, iterations=qp(5)) | roads | water, 0, above)
+        can = np.where(ndimage.binary_dilation(B | built, iterations=qp(5)) | ways | water, 0, above)
         can = np.where(can > 3.0, can, 0)
         can = ndimage.gaussian_filter(can, 3 * q)
         peak = (can == ndimage.maximum_filter(can, size=max(3, int(4.0 / M)))) & (can > 3.0)
@@ -836,7 +946,7 @@ def build(params, dst):
             st = h * np.clip(1 - dd0 / rad, 0, 1) ** 0.75
             r0, r1, c0, c1 = max(r_ - K, 0), min(r_ + K + 1, N), max(c_ - K, 0), min(c_ + K + 1, N)
             trees[r0:r1, c0:c1] = np.maximum(trees[r0:r1, c0:c1], st[r0 - r_ + K:r1 - r_ + K, c0 - c_ + K:c1 - c_ + K])
-        trees[B | built | roads | water] = 0
+        trees[B | built | ways | water] = 0
         ntrees = int(len(tr))
         if tile:
             # the tile's own trees (the rim's belong to the neighbours)
@@ -866,21 +976,66 @@ def build(params, dst):
     cB = B[np.ix_(ci, ci)]
     cR = roads[np.ix_(ci, ci)] & ~cB
     cW = water[np.ix_(ci, ci)] & ~cB & ~cR
-    cT = (trees[np.ix_(ci, ci)] * scale > 0.35) & ~cB & ~cR & ~cW
+    cPt = paths[np.ix_(ci, ci)] & ~cB & ~cR                # tracks and footpaths, a railway's bed: empty without the detail
+    cRl = rail[np.ix_(ci, ci)] & ~cB
+    cT = (trees[np.ix_(ci, ci)] * scale > 0.35) & ~cB & ~cR & ~cW & ~cPt & ~cRl
     two = np.ones((2, 2), bool)                          # nothing narrower than two cells
     cB = no_pinch(ndimage.binary_opening(cB, two))
-    cR = no_pinch(ndimage.binary_closing(cR, two) & ~cB)
-    cW = no_pinch(cW & ~cB & ~cR)
+    cGap = np.zeros_like(cRl)
+    if fine:
+        cRl = no_pinch(ndimage.binary_closing(cRl, two) & ~cB)
+        # the gaps of the railway's dashes are paved ground between the pieces of its bed
+        whole = cRl
+        cRl = no_pinch(whole & ~ndimage.binary_opening(rail_gap[np.ix_(ci, ci)] & whole, two))
+        cGap = whole & ~cRl
+        cR = no_pinch(ndimage.binary_closing(cR, two) & ~cB & ~cRl)
+        # a sliver of a path left beside a road it runs along is no path
+        cPt = no_pinch(ndimage.binary_opening(ndimage.binary_closing(cPt, two) & ~cB & ~cR & ~cRl, two))
+        # a stream stays one line: the gaps a cell wide that the grid leaves in it are closed
+        cW = no_pinch(ndimage.binary_closing(cW, two) & ~cB & ~cR & ~cRl & ~cPt)
+    else:
+        cR = no_pinch(ndimage.binary_closing(cR, two) & ~cB)
+        cW = no_pinch(cW & ~cB & ~cR)
+    cL = cR | cPt | cRl                                   # the cells of every line that is not water
     # trees keep one cell away from houses, roads and water: a tree's wall never stands in a house's wall or on a bank
     # (two walls in one place leave edges with four faces once the file's corners are welded: the farm reads it as open)
     cM = mono_foot[np.ix_(ci, ci)]
-    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cR | cW | cM, np.ones((3, 3), bool))
+    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cL | cW | cM, np.ones((3, 3), bool))
     cT = no_pinch(ndimage.binary_opening(cT, two))
     # the ground's classes on cells: a field and paving are patches at least two cells wide, the rest is grass
     gC = ground_k[np.ix_(ci, ci)]
-    free = ~(cB | cR | cW | cT)
+    free = ~(cB | cL | cW | cT)
+    # the kinds of land told apart by height (params.detail.land, docs/W.md section 15): every kind lies `step` mm times its
+    # level above the plain ground, all in the ground's colour (a field is then no colour of its own). A level is a
+    # patch at least three cells wide and LAND_LEAST mm2 large; a tree stands on it, a house, a road, a path and water
+    # keep the ground as it was measured (the land falls to them within one cell)
+    lvl = np.zeros((m, m), np.int8)
+    land_said = {}
+    if land_step > 0:
+        gC = np.where(gC == 1, 0, gC)
+        garden = lambda a: str(a.get("typ_pudy_k") or "") == "ZA"
+        want = {str(k_): int(v_) for k_, v_ in (land_opt.get("levels") or {"field": 0, "meadow": 1, "orchard": 2}).items()}
+        raw = np.zeros((N, N), np.int8)
+        for kind in sorted(want, key=lambda k_: want[k_]):
+            mk = polygons_mask((layers.get("landuse") or {}).get(kind), px, N, (lambda a: not garden(a)) if kind == "orchard" else garden if kind == "garden" else None)
+            if mk is not None and want[kind] > 0:
+                raw[mk] = want[kind]
+        rawc = raw[np.ix_(ci, ci)]
+        least_cells = max(9, int(LAND_LEAST / (CELL * CELL)))
+        for L_ in range(1, int(rawc.max()) + 1):
+            reg = ndimage.binary_opening(rawc >= L_, np.ones((3, 3), bool))
+            lb_, n_ = ndimage.label(reg)
+            if n_:
+                big = np.bincount(lb_.ravel()) >= least_cells
+                big[0] = False
+                lvl += big[lb_]
+        lvl[cB | cL | cW | cM | cGap] = 0
+        land_said = {"step_mm": land_step, "levels": want, "share": {k_: round(float(((lvl == v_) & free).sum()) / max(1, int(free.sum())), 3) for k_, v_ in want.items() if v_ > 0}}
+    lp = np.pad(lvl, 1, mode="edge")
+    Zl = land_step * np.minimum(np.minimum(lp[:-1, :-1], lp[:-1, 1:]), np.minimum(lp[1:, :-1], lp[1:, 1:]))      # on corners: the lowest of the four cells
+    ZG = Zg + Zl                                          # the ground as it is drawn: measured, and stepped by the kind of land
     cF = no_pinch(ndimage.binary_opening((gC == 1) & free, two))
-    cP = no_pinch(ndimage.binary_opening((gC == 2) & free & ~cF, two))
+    cP = no_pinch(ndimage.binary_opening(((gC == 2) | cGap) & free & ~cF, two))
     # the roofs' classes on cells, and the corners where two colours meet (no square of a roof may run across them)
     kC = class_no_pinch(np.where(cB, roof_k[lab[np.ix_(ci, ci)]], -1).astype(np.int8), cB)
     kp = np.pad(kC, 1, constant_values=-1)
@@ -895,7 +1050,7 @@ def build(params, dst):
     dr_ = np.zeros((W_, W_))
     dc_ = np.zeros((W_, W_))
     moved = np.zeros((W_, W_), bool)
-    for cells, mask in ((cB, B), (cR, roads), (cW, water)):
+    for cells, mask in ((cB, B), (cR, roads), (cRl, rail), (cPt, paths), (cW, water)):
         pd = np.pad(cells, 1)
         k4 = pd[:-1, :-1].astype(int) + pd[:-1, 1:] + pd[1:, :-1] + pd[1:, 1:]
         edge = (k4 > 0) & (k4 < 4) & ~moved
@@ -920,12 +1075,15 @@ def build(params, dst):
 
     # ---- the bodies
     stage(dst, "solid")
-    sunk = cR | cW
-    pd = np.pad(sunk, 1, constant_values=True)
-    bed = pd[:-1, :-1] & pd[:-1, 1:] & pd[1:, :-1] & pd[1:, 1:]          # corners that touch only sunk cells: sharp banks
-    Zs = np.where(bed, Zg - DEPTH, Zg)
+    sunk = cL | cW
+    # how deep a cell lies under the ground: a road and water two layers, a path one, a railway's bed stands above it
+    dep = DEPTH * (cR | cW) + PATH_DEPTH * cPt - RAIL_RISE * cRl
+    pd = np.pad(dep, 1, mode="edge")
+    q4d = np.stack((pd[:-1, :-1], pd[:-1, 1:], pd[1:, :-1], pd[1:, 1:]))
+    # corners that touch only sunk cells go down (sharp banks), by the shallowest of them; only a railway's cells: up
+    Zs = ZG - np.where(q4d.min(0) > 0, q4d.min(0), np.where(q4d.max(0) < 0, q4d.max(0), 0.0))
     Ztop_house = np.maximum(Zr, Zg + 0.6)
-    Ztop_tree = np.maximum(Zt, Zg + 0.3)
+    Ztop_tree = np.maximum(Zt, ZG + 0.3)
     saved = {}
     LMAX = 4 if p.get("squares", True) else 0             # squares off: the grid cell by cell (for measuring what the squares cost)
 
@@ -975,7 +1133,8 @@ def build(params, dst):
     hidden = ndimage.binary_erosion(cB | cT, np.ones((3, 3), bool))       # ground no one sees: inside a house or under a tree
     runs, at = [], 0
     Ft = []
-    for what, cells, tol in (("ground", ~(sunk | hidden | cF | cP), QUAD_TOL), ("field", cF, QUAD_TOL), ("paved", cP, QUAD_TOL), ("hidden", hidden, HIDDEN_TOL), ("roads", cR, QUAD_TOL), ("water", cW, QUAD_TOL)):
+    for what, cells, tol in (("ground", ~(sunk | hidden | cF | cP), QUAD_TOL), ("field", cF, QUAD_TOL), ("paved", cP, QUAD_TOL), ("hidden", hidden, HIDDEN_TOL), ("roads", cR, QUAD_TOL), ("paths", cPt, QUAD_TOL), ("rail", cRl, QUAD_TOL),
+                             ("water", cW, QUAD_TOL)):
         F, sv = sheet(cells, (Zs,), tol, moved, lmax=LMAX)
         saved[what] = int(sv)
         Ft.append(F)
@@ -1147,12 +1306,12 @@ def build(params, dst):
     cG = no_pinch(free & ~cF & ~cP)
     over = {"ground": cG, "field": cF, "paved": cP}
     plate = max(over, key=lambda w_: int(over[w_].sum()))  # the commonest ground is the plate itself: the least is drawn twice
-    covered = cR | cW
+    covered = cL | cW
     for what in over:
         if what != plate:
             covered = covered | over[what]
     pdc = np.pad(covered, 1, constant_values=False)
-    Zd = Zg - 0.45 * (pdc[:-1, :-1] & pdc[:-1, 1:] & pdc[1:, :-1] & pdc[1:, 1:])      # corners that touch only covered cells
+    Zd = ZG - 0.45 * (pdc[:-1, :-1] & pdc[:-1, 1:] & pdc[1:, :-1] & pdc[1:, 1:])      # corners that touch only covered cells
 
     def design_parts(level):
         tol = 0.04                                         # the flat pieces one sees
@@ -1165,10 +1324,11 @@ def build(params, dst):
         Vd, Fd = compact(Vd, np.vstack(Fd + [rim]))
         named.append((plate, placed_part(manifold(Vd, Fd, None, "plate"))))
         for what in ("ground", "field", "paved"):
-            bd = body(over[what], Zg, Zg - UNDER, tol=tol, deep=UNDER_TOL) if what != plate else None
+            bd = body(over[what], ZG, Zg - UNDER, tol=tol, deep=UNDER_TOL) if what != plate else None
             if bd is not None:
                 named.append((what, placed_part(bd)))
-        for what, cells, ztop in (("roads", cR, Zg), ("water", cW, Zg - 0.15)):
+        # a road and a path lie flush in their colour, a railway's bed stands above the ground, water a little under it
+        for what, cells, ztop in (("roads", cR, Zg), ("paths", cPt, Zg), ("rail", cRl, np.maximum(Zs, Zg)), ("water", cW, Zg - 0.15)):
             bd = body(cells, ztop, Zg - UNDER, tol=tol, deep=UNDER_TOL)
             if bd is not None:
                 named.append((what, placed_part(bd)))
@@ -1225,10 +1385,11 @@ def build(params, dst):
             named = design_parts(level)
             if sum(len(b_[1]) if isinstance(b_, tuple) else b_.num_tri() for _, b_ in named) <= DESIGN_MOST:
                 break
-        design_tris, design_parts_n = write_3mf(design, named, name or "map", credit)
+        tools = share_tools([w_ for w_, _ in named], int(detail.get("tools") or 0))
+        design_tris, design_parts_n = write_3mf(design, named, name or "map", credit, tools if detail.get("tools") else None)
 
     # ---- the picture from above: the colours with the relief
-    Zc = np.where(cB, ndimage.zoom(Ztop_house, m / (m + 1), order=1), np.where(cT, ndimage.zoom(Ztop_tree, m / (m + 1), order=1), ndimage.zoom(Zg, m / (m + 1), order=1) - np.where(sunk, DEPTH, 0)))
+    Zc = np.where(cB, ndimage.zoom(Ztop_house, m / (m + 1), order=1), np.where(cT, ndimage.zoom(Ztop_tree, m / (m + 1), order=1), ndimage.zoom(ZG, m / (m + 1), order=1) - dep))
     mono_cells = np.zeros((m, m), bool)
     for mono in monuments:                                # a monument in the picture: its highest point over every cell
         mv = np.asarray(mono.to_mesh().vert_properties)[:, :3]
@@ -1248,6 +1409,8 @@ def build(params, dst):
     col[cF] = rgb_of("field")
     col[cP] = rgb_of("paved")
     col[cR] = rgb_of("roads")
+    col[cPt] = rgb_of("paths")
+    col[cRl] = rgb_of("rail")
     col[cW] = rgb_of("water")
     for k_ in range(4):
         col[cB & (kC == k_)] = rgb_of(PARTS[ROOF0 + k_])
@@ -1300,6 +1463,11 @@ def build(params, dst):
         "ground_share": ground_share, "roof_colours": roof_count, "no_data": round(nodata, 3), "printable": dict(fit, min_wall_mm=MIN_W), "print": print_stats,
         "regions": [], "color_changes": [], "warnings": warnings, "clock": clock, "seconds": round(time.time() - t0, 2),
     }
+    if fine or land_step > 0:
+        # what the detail made: the least widths in mm on the model by the kind of line, the land's steps, and which parts
+        # share a filament on a printer with eight tools
+        notes["detail"] = {"lines": fine, "widths_mm": widths, "least_mm": {"line": round(LINE, 2), "path": round(THIN, 2)}, "land": land_said,
+                           "tools": share_tools([w_ for w_ in PARTS if w_ in design_parts_n], int(detail.get("tools") or 8)) if design_parts_n else []}
     if tile:
         notes["tile"] = {"label": str(tile.get("label") or ""), "cells": int(tile["cells"]), "halo_px": halo, "zero_m": round(g0, 3), "buildings": own_houses, "trees": own_trees, "side_mm": round((m - 2 * hc) * CELL, 3)}
     return {"ok": True, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)}, "volume_mm3": round(solid.volume(), 1),
@@ -1710,12 +1878,18 @@ def closed_report(F):
     return {"closed": bad == 0, "bad_edges": bad}
 
 
-def write_3mf(path, named, title, credit=ATTRIBUTION):
+def write_3mf(path, named, title, credit=ATTRIBUTION, tools=None):
     """
     One object made of the parts (each keeps its place on the ground). The colours the way Bambu Studio and Orca keep
     them: a filament per part in Metadata/model_settings.config, the filaments' colours in project_settings.config.
-    `named`: [(part, Manifold | (V, F))]. Returns the number of triangles written.
+    `named`: [(part, Manifold | (V, F))]. Returns the number of triangles written. `tools` (share_tools): parts that share
+    a filament, for a printer with fewer tools than the design has colours; without it every part has its own.
     """
+    tool_of = {nm: i for i, (nm, _) in enumerate(named, start=1)}
+    colours = [COLOURS[nm] for nm, _ in named]
+    if tools:
+        tool_of = {nm: i for i, group in enumerate(tools, start=1) for nm in group}
+        colours = [COLOURS[group[0]] for group in tools]
     NL = "\n"
     total, counts = 0, {}
     doc = ['<?xml version="1.0" encoding="UTF-8"?>' + NL + '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">' + NL
@@ -1743,8 +1917,8 @@ def write_3mf(path, named, title, credit=ATTRIBUTION):
         z_.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z_.writestr("3D/3dmodel.model", "".join(doc))
         z_.writestr("Metadata/model_settings.config", '<?xml version="1.0" encoding="UTF-8"?>' + NL + '<config>' + NL + '<object id="%d"><metadata key="name" value="%s"/><metadata key="extruder" value="1"/>' % (top, safe) + NL
-                    + "".join('<part id="%d" subtype="normal_part"><metadata key="name" value="%s"/><metadata key="extruder" value="%d"/></part>' % (i, nm, i) + NL for i, (nm, _) in enumerate(named, start=1)) + '</object>' + NL + '</config>' + NL)
-        z_.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": [COLOURS[nm] for nm, _ in named]}))
+                    + "".join('<part id="%d" subtype="normal_part"><metadata key="name" value="%s"/><metadata key="extruder" value="%d"/></part>' % (i, nm, tool_of[nm]) + NL for i, (nm, _) in enumerate(named, start=1)) + '</object>' + NL + '</config>' + NL)
+        z_.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": colours}))
     return total, counts
 
 

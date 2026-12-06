@@ -139,6 +139,8 @@ return [
     'part.trees' => 'Trees',
     'part.field' => 'Field',
     'part.paved' => 'Paved ground',
+    'part.paths' => 'Tracks and footpaths',
+    'part.rail' => 'Railway',
     'part.roof_red' => 'Roof: red tile',
     'part.roof_brown' => 'Roof: brown',
     'part.roof_dark' => 'Roof: dark',

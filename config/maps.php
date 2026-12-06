@@ -19,6 +19,19 @@ return [
     'measured' => [
         // off = a place is built from OpenStreetMap everywhere, as outside Czechia
         'enabled' => (bool) env('MAP_MEASURED', true),
+        // the detail of the topographic map (ZABAGED®, docs/W.md section 15): streams, roads by their class and railways at
+        // widths a 0.4 mm nozzle prints at any scale, field tracks and footpaths as a thinner part of their own.
+        // Off = the lines as rounds 1 to 4 drew them, no paths, no railways, nothing more is asked of the survey
+        'detail' => (bool) env('MAP_MEASURED_DETAIL', true),
+        // the kinds of land told apart by height instead of colour: mm between two neighbouring levels (0.2 = one layer,
+        // 0.4 = two); 0 = off (a field keeps its own colour). All of it prints in the ground's colour
+        'land_step' => (float) env('MAP_LAND_STEP', 0),
+        // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
+        // not named stays plain (gardens and woods; "garden" => 1 lifts the blocks of a village between its streets)
+        'land_levels' => ['field' => 0, 'meadow' => 1, 'orchard' => 2],
+        // tools of the printer the colour project is written for: parts with the closest colours share a filament until
+        // they fit (map_measured.py SHARE); 0 = a filament for every part
+        'tools' => (int) env('MAP_TOOLS', 0),
     ],
     'monuments' => [
         // landmarks with a Wikidata item and a photo get a model of their own (Commons photo → Gemini clay picture →

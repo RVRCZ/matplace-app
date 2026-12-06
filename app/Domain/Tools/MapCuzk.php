@@ -15,7 +15,10 @@ use Illuminate\Support\Facades\RateLimiter;
  *             …/dmr5g/ImageServer (the bare ground), float TIFF, asked for in tiles of at most TILE pixels
  *   photo     ags.cuzk.cz/arcgis1 …/ORTOFOTO/MapServer/export (JPEG)
  *   vectors   ags.cuzk.cz/arcgis …/RUIAN/MapServer/3 (building footprints of the cadastre), ZABAGED_POLOHOPIS 99
- *             (buildings incl. barns), 105 (sheds), 79/80/84/83 (roads, streets, tracks), 93 (streams), 132 (water)
+ *             (buildings incl. barns), 105 (sheds), 79/80/84/83 (roads, streets, tracks), 93 (streams), 132 (water);
+ *             with the detail of the topographic map (config maps.measured.detail, docs/W.md section 15) also 82
+ *             (footpaths), 75/76 (railways, sidings) and the attributes that tell a kept track from a field track, a
+ *             stream in a pipe from an open one, an orchard from a garden
  *   address   …/RUIAN/MapServer/1 (address points: `adresa`, `cislodomovni`, `psc`)
  *
  * One request at a time from the whole application (a slot, like Overpass), a User-Agent that names us, answers kept
@@ -52,6 +55,16 @@ final class MapCuzk implements MapProvider
         'land_138' => ['ZABAGED_POLOHOPIS', 138], 'land_139' => ['ZABAGED_POLOHOPIS', 139], 'land_134' => ['ZABAGED_POLOHOPIS', 134], 'land_135' => ['ZABAGED_POLOHOPIS', 135],
         'land_142' => ['ZABAGED_POLOHOPIS', 142], 'land_123' => ['ZABAGED_POLOHOPIS', 123], 'land_115' => ['ZABAGED_POLOHOPIS', 115],
     ];
+
+    /** the layers only the detail asks for (footpaths, railways, sidings); one that does not answer is left out, never a reason to fail a map */
+    public const DETAIL = ['path_82' => ['ZABAGED_POLOHOPIS', 82], 'rail_75' => ['ZABAGED_POLOHOPIS', 75], 'rail_76' => ['ZABAGED_POLOHOPIS', 76]];
+
+    /**
+     * The attributes the detail keeps with a layer's features: the kind of a track (026 kept, 025 not kept), of a stream
+     * (004 under the ground), of an orchard or garden (ZA garden), the number of a railway's tracks. Such a layer is kept
+     * in a file of its own name (`<layer>.a.json`), so an answer stored without attributes is never taken for one with them.
+     */
+    public const FIELDS = ['road_83' => 'typcesty_k', 'streams' => 'typtoku_k', 'land_135' => 'typ_pudy_k', 'rail_75' => 'pocetkolej', 'rail_76' => 'pocetkolej'];
 
     /**
      * The land-use layers by what they say of the ground: arable land (138), grass, kept greenery, gardens and woods
@@ -145,17 +158,19 @@ final class MapCuzk implements MapProvider
         $photo = $this->tiles($dir, 'orto', $box, $photoPx, fn (array $b, int $w, int $h) => $this->photo($b, $w, $h), 'jpg');
         $stage && $stage('outlines');
         $layers = [];
-        foreach (self::LAYERS as $name => [$service, $layer]) {
-            if (str_starts_with($name, 'land_')) {
+        $detail = (bool) config('maps.measured.detail', true);
+        foreach (self::LAYERS + ($detail ? self::DETAIL : []) as $name => [$service, $layer]) {
+            $fields = $detail ? (self::FIELDS[$name] ?? '') : '';
+            if (str_starts_with($name, 'land_') || isset(self::DETAIL[$name])) {
                 try {
-                    $layers[$name] = $this->layer($dir, $name, $service, $layer, $box);
+                    $layers[$name] = $this->layer($dir, $name, $service, $layer, $box, $fields);
                 } catch (MapDataUnavailable) {
                     $layers[$name] = null;                       // the ground's colour then comes from the photograph alone
                 }
 
                 continue;
             }
-            $layers[$name] = $this->layer($dir, $name, $service, $layer, $box);
+            $layers[$name] = $this->layer($dir, $name, $service, $layer, $box, $fields);
         }
         $land = array_map(fn (array $names) => array_values(array_filter(array_map(fn (string $n) => $layers[$n], $names))), self::LAND);
 
@@ -165,7 +180,11 @@ final class MapCuzk implements MapProvider
                 'ruian' => $layers['ruian'], 'buildings' => $layers['buildings'], 'sheds' => $layers['sheds'],
                 'roads' => ['79' => $layers['road_79'], '80' => $layers['road_80'], '84' => $layers['road_84'], '83' => $layers['road_83']],
                 'streams' => $layers['streams'], 'water' => $layers['water'], 'land' => $land,
-            ],
+            ] + ($detail ? [
+                'paths' => $layers['path_82'], 'rail' => ['75' => $layers['rail_75'], '76' => $layers['rail_76']],
+                // the kinds of land the builder can tell apart by height (params.detail.land): each a list of files
+                'landuse' => array_map(fn (array $names) => array_values(array_filter(array_map(fn (string $n) => $layers[$n], $names))), ['field' => ['land_138'], 'meadow' => ['land_139'], 'orchard' => ['land_135'], 'garden' => ['land_135']]),
+            ] : []),
         ];
     }
 
@@ -376,10 +395,10 @@ final class MapCuzk implements MapProvider
         return $body;
     }
 
-    /** The features of one layer inside the window, as one GeoJSON file (pages of a thousand joined). */
-    private function layer(string $dir, string $name, string $service, int $layer, array $box): string
+    /** The features of one layer inside the window, as one GeoJSON file (pages of a thousand joined); with `$fields` each keeps those attributes. */
+    private function layer(string $dir, string $name, string $service, int $layer, array $box, string $fields = ''): string
     {
-        $path = $dir.'/'.$name.'.json';
+        $path = $dir.'/'.$name.($fields !== '' ? '.a' : '').'.json';
         if ($this->fresh($path)) {
             return str_replace('\\', '/', $path);
         }
@@ -389,7 +408,7 @@ final class MapCuzk implements MapProvider
             try {
                 $res = Http::timeout(90)->retry(2, 1500, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])->get(sprintf(self::VECTOR, $service, $layer), [
                     'where' => '1=1', 'geometry' => implode(',', array_map(fn ($v) => sprintf('%.4f', $v), $box)), 'geometryType' => 'esriGeometryEnvelope', 'inSR' => 3857, 'outSR' => 4326,
-                    'spatialRel' => 'esriSpatialRelIntersects', 'outFields' => 'objectid', 'returnGeometry' => 'true', 'geometryPrecision' => 7, 'f' => 'geojson',
+                    'spatialRel' => 'esriSpatialRelIntersects', 'outFields' => $fields !== '' ? 'objectid,'.$fields : 'objectid', 'returnGeometry' => 'true', 'geometryPrecision' => 7, 'f' => 'geojson',
                     'resultOffset' => $offset, 'resultRecordCount' => 1000,
                 ]);
             } catch (\Throwable $e) {
@@ -400,7 +419,7 @@ final class MapCuzk implements MapProvider
                 throw new MapDataUnavailable('cuzk_down', $name.': '.$res->status().' '.mb_substr(trim(strip_tags($res->body())), 0, 80));
             }
             foreach ($got as $f) {
-                $features[] = ['type' => 'Feature', 'geometry' => $f['geometry'] ?? null];
+                $features[] = ['type' => 'Feature', 'geometry' => $f['geometry'] ?? null] + ($fields !== '' ? ['properties' => array_intersect_key((array) ($f['properties'] ?? []), array_flip(explode(',', $fields)))] : []);
             }
             $offset += count($got);
             if (count($got) < 1000) {

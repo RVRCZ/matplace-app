@@ -139,6 +139,8 @@ return [
     'part.trees' => 'Árboles',
     'part.field' => 'Campo',
     'part.paved' => 'Suelo pavimentado',
+    'part.paths' => 'Caminos y senderos',
+    'part.rail' => 'Ferrocarril',
     'part.roof_red' => 'Tejado: teja roja',
     'part.roof_brown' => 'Tejado: marrón',
     'part.roof_dark' => 'Tejado: oscuro',
