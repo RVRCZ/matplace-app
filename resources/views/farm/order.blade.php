@@ -21,6 +21,8 @@
         'farm.promo.applied', 'farm.promo.line', 'farm.promo.empty',
         // a giant statue: the deposit and the rest, the approval (docs/AW.md)
         'farm.giant.deposit', 'farm.giant.deposit_paid', 'farm.giant.pay_rest', 'farm.giant.rest_paid', 'farm.giant.approval', 'farm.giant.days', 'farm.giant.days_map', 'farm.giant.days.one', 'farm.giant.days.few', 'farm.giant.days_map.one', 'farm.giant.days_map.few',
+        // a series of trophies as one order (docs/AX.md §19): how many pieces are printed, the state of each
+        'trophy.series_order.progress', 'trophy.series_order.state.waiting', 'trophy.series_order.state.printing', 'trophy.series_order.state.done',
         'farm.order.pos_reason.empty', 'farm.order.pos_reason.main', 'farm.order.pos_reason.off', 'farm.order.pos_reason.kind', 'farm.order.pos_reason.low', 'farm.order.pos_reason.manual_only', 'farm.order.pos_reason.limit'];
     // a map of a place from measurements (docs/W.md section 13): its strength and supports are fixed, and a map composed of
     // tiles is confirmed by the operator before its tiles print: the same keys, the map's own words
@@ -193,6 +195,9 @@
 
                 @if($order->isGiant())
                     @include('farm._giant')
+                @endif
+                @if($order->isSeries())
+                    @include('farm._trophy_series')
                 @endif
 
                 {{-- print progress --}}

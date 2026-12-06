@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\StatuePrice;
+use App\Domain\Farm\TrophySeriesPrice;
 use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\TrophyGallery;
 use App\Domain\Tools\TrophyMaker;
@@ -33,7 +34,7 @@ use Tests\TestCase;
 
 /**
  * The trophy tool (docs/AX.md): the page in three languages, the ready-made figures, a trophy from a ready-made figure and from the customer's
- * own model without a generator, the price of one piece (the fixed price of its size) and of a series (computed, with the discount, or an inquiry),
+ * own model without a generator, the price of one piece (the fixed price of its size) and of a series (pieces × the band of the figure, one order; or an inquiry),
  * and a series of names from one generation. Real Python on realistic sizes (figures 80-200 mm, bases 60-130 mm); the generator is the fake one.
  */
 final class TrophyTest extends TestCase
@@ -622,7 +623,7 @@ final class TrophyTest extends TestCase
         // the tier of a trophy is by the height of its figure (the size asked for), not by a plinth wider than the figure is tall
         $this->assertEquals($this->tier(120.0), $q['total']);
         $this->assertEqualsWithDelta(120.0, (float) $file->bbox['z'] - (float) $file->tool_params['pedestal_h_mm'], 1.0);
-        $this->assertEquals(0, $q['discount']);
+        $this->assertEquals($q['total'], $q['unit']);
         $this->assertFalse($q['inquiry']);
         $print = ModelPainter::twinOf($file) ?? $file;
         $order = FarmOrder::where('token', basename($this->act()->postJson('/farm/orders', ['file' => $print->uuid, 'from' => 'tool'])->assertCreated()->json('url')))->firstOrFail();
@@ -658,10 +659,10 @@ final class TrophyTest extends TestCase
         $this->assertEquals($this->tier(120.0), (float) $order->price_total);
         $this->assertEqualsWithDelta(120.0, (float) $order->price['statue']['size_mm'], 0.1);
 
-        // a series is measured against the same tier: three pieces = three times the price of 120 mm
+        // a series is priced by the same height of the figure: three pieces = three times the series band up to 120 mm (docs/AX.md §19)
         $three = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=3')->assertOk()->json('quote');
-        $this->assertEqualsWithDelta($this->tier(120.0) * 3, $three['tier_total'], 0.01);
-        $this->assertEqualsWithDelta(max(0.0, $three['tier_total'] - $three['total']), $three['discount'], 0.01);
+        $this->assertEqualsWithDelta(app(TrophySeriesPrice::class)->bandFor(120.0)[1] * 3, $three['total'], 0.01);
+        $this->assertEquals(120, $three['band_mm']);
 
         // a trophy that does not say its figure's height (an older one) is measured: its height less its base
         $old = $file->replicate(['uuid']);
@@ -673,43 +674,40 @@ final class TrophyTest extends TestCase
         $this->assertEqualsWithDelta(120.0, (float) $statues->trophyFigure($old), 1.5);
     }
 
-    public function test_three_pieces_cost_the_computed_price_and_the_discount_is_the_fixed_prices_minus_it(): void
+    public function test_three_pieces_cost_three_times_the_band_of_the_figure_and_are_one_order(): void
     {
         $this->python();
         $file = $this->ball([], 'runner');
-        $tier = $this->tier(120.0);
+        $unit = app(TrophySeriesPrice::class)->bandFor(120.0)[1];
         $q = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=3')->assertOk()->json('quote');
         $this->assertSame(3, $q['count']);
         $this->assertFalse($q['inquiry']);
-        $this->assertEqualsWithDelta($tier * 3, $q['tier_total'], 0.01);
-        $this->assertLessThan($tier * 3, $q['total'], 'the computed price is lower');
-        $this->assertEqualsWithDelta($tier * 3 - $q['total'], $q['discount'], 0.01);
+        $this->assertEquals($unit, $q['unit']);
+        $this->assertEqualsWithDelta($unit * 3, $q['total'], 0.01);
 
-        // the order of the series says the very same, to the crown, and carries the discount
+        // the one order of the series says the very same, to the crown (docs/AX.md §19)
         $token = 'series-token-'.uniqid();
         $piece = $this->act()->postJson('/api/trophy/series/piece', ['file' => $file->uuid, 'token' => $token])->assertCreated()->json('file.uuid');
         $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => [['file' => $piece, 'copies' => 3]]])->assertCreated();
-        $this->assertCount(1, $r->json('orders'));
-        $order = FarmOrder::where('token', basename($r->json('orders.0.url')))->firstOrFail();
-        $this->assertSame(3, $order->copies);
+        $order = FarmOrder::where('token', basename($r->json('order.url')))->firstOrFail();
+        $this->assertTrue($order->isSeries());
+        $this->assertSame(1, $order->copies);
+        $this->assertSame(3, $order->series['pieces'][0]['copies']);
         $this->assertEquals($q['total'], (float) $order->price_total);
-        $series = $order->price['series'];
-        $this->assertSame(3, $series['pieces']);
-        $this->assertEqualsWithDelta($q['discount'], $series['discount'], 0.01);
-        $this->assertEqualsWithDelta($q['tier_total'], $series['tier_total'], 0.01);
-        $this->assertFalse($series['inquiry']);
+        $this->assertSame(3, $order->price['series']['pieces']);
+        $this->assertEquals($unit, $order->price['series']['unit']);
     }
 
-    public function test_when_the_computation_is_not_lower_there_is_no_discount_and_an_inquiry_goes_to_the_operator_not_a_payment(): void
+    public function test_a_figure_taller_than_every_band_goes_to_an_inquiry_to_the_operator_not_a_payment(): void
     {
         $this->python();
         $file = $this->ball([], 'runner');
-        // the fixed prices set low: the computed price of three pieces is not under them
-        app(FarmSettings::class)->set('statue_prices', [[300, 20]]);
+        // the bands set low: no band reaches a figure of 120 mm
+        app(FarmSettings::class)->set('trophy_series_prices', [[100, 300]]);
         $this->app->forgetScopedInstances();
         $q = $this->act()->getJson('/api/trophy/'.$file->uuid.'/quote?copies=3')->assertOk()->json('quote');
         $this->assertTrue($q['inquiry']);
-        $this->assertEquals(0, $q['discount']);
+        $this->assertNull($q['unit']);
 
         $token = 'series-token-'.uniqid();
         $piece = $this->act()->postJson('/api/trophy/series/piece', ['file' => $file->uuid, 'token' => $token])->assertCreated()->json('file.uuid');
@@ -753,16 +751,16 @@ final class TrophyTest extends TestCase
             Storage::disk('models')->assertExists('files/'.$f->uuid.'/source.stl');
         }
 
-        // three names = three orders, together: the daily limit of two orders is one request here
+        // three names = ONE order of three pieces (docs/AX.md §19): the daily limit counts it once
         $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
-        $this->assertCount(3, $r->json('orders'));
-        $orders = FarmOrder::orderBy('id')->get();
-        $this->assertCount(3, $orders);
-        foreach ($orders as $i => $o) {
-            $this->assertSame(1, $o->copies);
-            $this->assertStringContainsString($names[$i][0], (string) $o->note);
-            $this->assertStringContainsString('3', (string) $o->note);
-            $this->assertArrayHasKey('series', (array) $o->price);
+        $this->assertCount(1, $r->json('orders'));
+        $this->assertSame(1, FarmOrder::count());
+        $order = FarmOrder::firstOrFail();
+        $this->assertTrue($order->isSeries());
+        $this->assertSame(3, $order->price['series']['pieces']);
+        foreach ($names as $i => [$name]) {
+            $this->assertStringContainsString($name, (string) $order->note);
+            $this->assertSame($name, $order->series['pieces'][$i]['name']);
         }
         // a piece that is not of this series (another token) is not taken
         $this->act()->postJson('/api/trophy/series/order', ['token' => 'other-token-'.uniqid(), 'pieces' => $pieces])->assertNotFound();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
+use App\Domain\Farm\OrderService;
 use App\Domain\Generation\PedestalChanger;
 use App\Domain\Tools\TrophyColors;
 use App\Domain\Tools\TrophyGallery;
@@ -12,6 +13,7 @@ use App\Domain\Tools\TrophySeries;
 use App\Domain\Tools\TrophySideRefused;
 use App\Http\Controllers\Controller;
 use App\Models\AnonymousSession;
+use App\Models\FarmOrder;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use App\Support\Track;
@@ -143,7 +145,8 @@ class TrophyController extends Controller
 
     /**
      * GET /api/trophy/{file}/quote?copies=1,1,2&material= → the price of the pieces (the number of pieces of each distinct line): one piece is the
-     * fixed price of its size, more are the computed price with the discount against the fixed ones; `inquiry` when there is no discount to give
+     * fixed price of its size (the statue prices), more are pieces × the band of the figure (`unit`, `total`; docs/AX.md §19); `inquiry` when the
+     * farm has no band for the figure's size
      */
     public function quote(Request $request, ModelFile $modelFile, TrophySeries $series): JsonResponse
     {
@@ -212,8 +215,9 @@ class TrophyController extends Controller
     }
 
     /**
-     * POST /api/trophy/series/order {token, pieces: [{file, copies}], material?} → 201 {orders, quote}: an order for every distinct line.
-     * A series with no discount to give is refused here (`series_inquiry`): the page sends the inquiry instead.
+     * POST /api/trophy/series/order {token, pieces: [{file, copies}], material?} → 201 {order, orders, quote}: ONE order for the whole series
+     * (docs/AX.md §19): one price, one payment, one delivery; its pieces print as parts once it is paid. A series the farm has no band for is
+     * refused here (`series_inquiry`): the page sends the inquiry instead. `orders` (the one order) is kept for a page of before.
      */
     public function order(Request $request, TrophySeries $series): JsonResponse
     {
@@ -228,24 +232,55 @@ class TrophyController extends Controller
         if (! $quote || $quote['inquiry']) {
             return response()->json(['error' => 'series_inquiry', 'message' => __('trophy.inquiry.we_send')], 422);
         }
+        // the same series ordered twice (a second click, the page sent again): the order that waits for its payment
+        $open = FarmOrder::where('kind', FarmOrder::KIND_PRINT)->whereNull('paid_at')->where('status', FarmOrder::STATUS_AWAITING_CHOICES)->whereNotNull('series')->latest('id')
+            ->when($request->user(), fn ($q) => $q->where('user_id', $request->user()->id), fn ($q) => $q->whereNull('user_id')->where('anonymous_session_id', $this->session($request)?->id))
+            ->limit(20)->get()->first(fn (FarmOrder $o) => ($o->series['token'] ?? null) === $token);
         try {
-            $orders = $series->orders($items, $token, $request->user(), $request->user() ? null : $this->session($request), $material);
+            $order = $open ?? $series->order($items, $token, $request->user(), $request->user() ? null : $this->session($request), $material);
         } catch (FarmRefusal $e) {
             return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
         }
-        Track::event('trophy_series', $orders[0]->modelFile, ['pieces' => array_sum($copies), 'orders' => count($orders)]);
+        Track::event('trophy_series', $order->modelFile, ['pieces' => array_sum($copies), 'orders' => 1]);
+        $one = ['url' => route('farm.orders.show', $order), 'copies' => array_sum($copies), 'note' => (string) $order->note, 'color' => $order->color?->displayName()];
 
-        return response()->json(['quote' => $quote, 'orders' => array_map(fn ($o) => ['url' => route('farm.orders.show', $o), 'copies' => (int) $o->copies, 'note' => (string) $o->note, 'color' => $o->color?->displayName()], $orders)], 201);
+        return response()->json(['quote' => $quote, 'order' => $one, 'orders' => [$one]], 201);
     }
 
-    /** POST /api/trophy/series/inquiry {token, pieces, email, phone?, consent} → 201: no discount to give, the operator prices the series by hand (mail); nothing is ordered */
+    /**
+     * POST /api/trophy/order {file, color?} → 201 {url, color, color_missing}: one trophy straight to its order (docs/AX.md §19.3). With a
+     * colour (gold, silver, bronze) the order arrives with its spools chosen: the figure and the lettering from the farm's spool of that
+     * colour, the base from the black of the same machine (TrophyColors::pick); the customer only pays. A colour the farm has no spool for
+     * now (or none) leaves the colours to the order page, as for any model (`color_missing` says which was asked).
+     */
+    public function single(Request $request, OrderService $orders): JsonResponse
+    {
+        $data = $request->validate(['file' => ['required', 'uuid'], 'color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)], 'material' => ['nullable', 'string', 'max:40']]);
+        $file = ModelFile::where('uuid', $data['file'])->firstOrFail();
+        abort_unless($file->isReady() && $this->owns($request, TrophySeries::sourceOf($file)), 404);
+        $print = TrophySeries::printFile(TrophySeries::sourceOf($file));
+        abort_unless($print->isReady(), 409);
+        $color = TrophyColors::known($data['color'] ?? null);
+        $pick = $color !== null ? TrophyColors::pick($print, $color) : null;
+        $session = $request->user() ? null : $this->session($request);
+        try {
+            $order = $orders->create($request->user(), $print, 'standard', 'standard', null, 1, 1.0, $pick['color'] ?? null, 'auto', null, null, null, null, $pick['parts'] ?? null, $data['material'] ?? null, null, $session);
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
+        }
+        Track::event('trophy_single', $print, ['color' => $color ?? 'other', 'preset' => $pick !== null]);
+
+        return response()->json(['url' => route('farm.orders.show', $order), 'color' => $pick !== null ? $color : null, 'color_missing' => $color !== null && $pick === null ? $color : null], 201);
+    }
+
+    /** POST /api/trophy/series/inquiry {token, pieces, email, phone?, consent} → 201: no band for the figure's size, the operator prices the series by hand (mail); nothing is ordered */
     public function inquiry(Request $request, TrophySeries $series): JsonResponse
     {
         $request->validate(['email' => ['required', 'email', 'max:190'], 'phone' => ['nullable', 'string', 'max:40'], 'consent' => ['accepted']],
             ['email.required' => __('router.request.need_email'), 'email.email' => __('router.request.need_email'), 'consent.accepted' => __('router.request.need_consent')]);
         [$items, $copies, $token, $material] = $this->items($request);
         $quote = $series->quote($items[0]['file'], $copies, $request->user(), $this->session($request), $material)
-            ?? ['count' => array_sum($copies), 'total' => 0.0, 'tier_total' => 0.0, 'discount' => 0.0, 'inquiry' => true, 'currency' => 'CZK'];
+            ?? ['count' => array_sum($copies), 'total' => 0.0, 'unit' => null, 'size_mm' => null, 'band_mm' => null, 'inquiry' => true, 'currency' => 'CZK'];
         $series->inquiry($items, $token, (string) $request->input('email'), $request->input('phone'), $quote);
 
         return response()->json(['ok' => true, 'message' => __('trophy.inquiry.sent')], 201);

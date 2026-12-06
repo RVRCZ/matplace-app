@@ -2,25 +2,30 @@
 
 namespace App\Domain\Tools;
 
+use App\Domain\Farm\FarmGate;
+use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\StatuePrice;
+use App\Domain\Farm\TrophySeriesPrice;
 use App\Domain\Generation\PedestalChanger;
 use App\Engines\Repair\PythonTool;
 use App\Models\AnonymousSession;
 use App\Models\FarmOrder;
 use App\Models\ModelFile;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * A series of trophies with names (/tools/trophy, docs/AX.md): the figure is made once, every name is a base of its own from the
  * same closed figure (no new generation). The page makes the pieces one by one (piece()), asks the price of the whole
- * (quote()) and then either opens the orders (orders()) or, when the computed price is not lower than the fixed prices of the
- * size, sends the operator an inquiry (inquiry()).
+ * (quote(): pieces × the fixed band of the figure, TrophySeriesPrice) and then opens ONE order for the whole series (order(),
+ * docs/AX.md §19), or, when the farm has no band for the figure's size, sends the operator an inquiry (inquiry()).
  *
- * One piece = one model file with its coloured twin; every distinct name is one order whose copies are the pieces with that name
- * ("series" fallback of docs/AX.md: a part of an order is one filament, a piece with three colours is no part). The orders of a
- * series share `series_token` in the note and the file's tool_params.
+ * One piece = one model file with its coloured twin; every distinct line is a child order of the series' order once it is paid,
+ * whose copies are the pieces with that line (App\Domain\Farm\TrophySeriesPrints). The files of a series share `trophy_series`
+ * in their tool_params.
  *
  * A row may carry its placing and the colour of its figure (docs/AX.md §18; the owner, 5 Dec 2026): "Jan Novák; kapitán; 1. místo".
  * The placing is lettered in front by default (the owner, 6 Dec 2026): the big first line of the plaque, the row's name and second
@@ -360,7 +365,7 @@ final class TrophySeries
         return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'place' => $side === 'front' ? $place : null, 'series_placed' => $seriesPlaced ?? $fig['series_placed'], 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
-    /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */
+    /** The piece and its coloured twin carry the token of the series: from then on they are priced as a piece of a series (TrophySeriesPrice), not by the statue price of the size. */
     private function mark(ModelFile $piece, string $token, string $name, string $dedication, array $more = []): void
     {
         foreach (array_filter([$piece, ModelPainter::twinOf($piece)]) as $f) {
@@ -375,12 +380,12 @@ final class TrophySeries
     }
 
     /**
-     * What the series costs: the computed print price of every piece (the order's own price function, docs/AN.md §27) against the fixed
-     * prices of the size. One piece is the fixed price itself. Pieces with a name of their own are priced as the file at hand, one by one
-     * (the names change the grams by a gram or two; the orders are priced on their own file).
+     * What the series costs (docs/AX.md §19; the owner, 6 Dec 2026): one piece is the fixed price of its size (the statue prices, the
+     * order's own price function); two or more are pieces × the band of the figure's height (TrophySeriesPrice, `trophy_series_prices`),
+     * whatever the print computes to. A figure the bands do not reach (or no bands at all) has no price: `inquiry`, priced by hand.
      *
      * @param  list<int>  $copies  the pieces of each distinct line
-     * @return array{count: int, total: float, tier_total: float, discount: float, inquiry: bool, currency: string}|null null when the farm cannot name a price
+     * @return array{count: int, total: float, unit: ?float, size_mm: ?float, band_mm: ?float, inquiry: bool, currency: string}|null null when the farm cannot name a price
      */
     public function quote(ModelFile $file, array $copies, ?User $user, ?AnonymousSession $session, ?string $material = null): ?array
     {
@@ -395,66 +400,58 @@ final class TrophySeries
         if ($count === 1) {
             $q = $this->orders->quoteForFile($file, $user, $session, 1, $material);
 
-            return $q ? ['count' => 1, 'total' => (float) $q['total'], 'tier_total' => (float) $q['total'], 'discount' => 0.0, 'inquiry' => false, 'currency' => $q['currency']] : null;
+            return $q ? ['count' => 1, 'total' => (float) $q['total'], 'unit' => (float) $q['total'], 'size_mm' => null, 'band_mm' => null, 'inquiry' => false, 'currency' => $q['currency']] : null;
         }
-        $as = clone $file;
-        $as->tool_params = (array) $file->tool_params + ['trophy_series' => 'quote'];
-        $total = 0.0;
-        $tier = 0.0;
-        $inquiry = false;
-        $cache = [];
-        foreach ($copies as $n) {
-            $q = $cache[$n] ??= $this->orders->quoteForFile($as, $user, $session, (int) $n, $material);
-            if (! $q) {
-                return null;
-            }
-            $total += (float) $q['total'];
-            $tier += (float) ($q['series']['tier_total'] ?? $q['total']);
-            $inquiry = $inquiry || ! empty($q['series']['inquiry']);
+        if (! FarmGate::open($user) || (! $user && ! $session?->id)) {
+            return null;
         }
-        // the discount is the fixed prices minus the computation, over the whole series; no discount to give = the series is priced by hand
-        $discount = round($tier - $total, 2);
+        $band = app(TrophySeriesPrice::class)->forFile($file, $count);
+        if ($band === null) {
+            // no band for this size: the series is priced by hand (the inquiry of the page)
+            return ['count' => $count, 'total' => 0.0, 'unit' => null, 'size_mm' => app(StatuePrice::class)->trophyFigure($file), 'band_mm' => null, 'inquiry' => true, 'currency' => Money::CZK];
+        }
 
-        return ['count' => $count, 'total' => round($total, 2), 'tier_total' => round($tier, 2), 'discount' => max(0.0, $discount), 'inquiry' => $inquiry || $discount <= 0, 'currency' => 'CZK'];
+        return ['count' => $count, 'total' => (float) $band['total'], 'unit' => (float) $band['unit'], 'size_mm' => (float) $band['size_mm'], 'band_mm' => (float) $band['band_mm'], 'inquiry' => false, 'currency' => Money::CZK];
     }
 
     /**
-     * One order for every distinct line: the pieces with that name are its copies. They are made together, one request: the daily limit
-     * counts a series once. The note names the series, the number of the first piece and the names.
+     * The series as ONE order (docs/AX.md §19, "jak mapy"): one price (pieces × the band), one payment, one delivery. Its file is the first
+     * piece (the order page shows it); `series` lists every distinct line with its piece's file, copies, placing and colour. When it is paid
+     * every line becomes a child order printed in its own colours (TrophySeriesPrints). The daily limit counts it once.
      *
-     * A piece in the colour of its placing is ordered with its colours chosen (TrophyColors::pick): the figure and the lettering from
-     * the farm's gold, silver or copper spool, the base from the black of the same machine; the customer may change them on the order's
-     * page. When that spool is gone since the piece was made, and for a piece without a colour, the order is made as it always was.
+     * The order's first colour is the one of the first piece's figure (the order page names it; the pieces keep their own).
      *
      * @param  list<array{file: ModelFile, copies: int, name: string, dedication: string, place?: string, color?: ?string}>  $items
-     * @return list<FarmOrder>
+     *
+     * @throws FarmRefusal
      */
-    public function orders(array $items, string $token, ?User $user, ?AnonymousSession $session, ?string $material = null): array
+    public function order(array $items, string $token, ?User $user, ?AnonymousSession $session, ?string $material = null): FarmOrder
     {
         $total = array_sum(array_column($items, 'copies'));
-        $made = [];
-        $n = 1;
+        $rows = [];
         foreach ($items as $item) {
-            $line = self::line($item);
-            $first = $n;
-            $n += $item['copies'];
-            $note = __('trophy.order.note', ['from' => $first, 'to' => $n - 1, 'of' => $total, 'names' => $line !== '' ? $line : '—', 'token' => substr($token, 0, 8)]);
             $print = self::printFile($item['file']);
-            $pick = ($item['color'] ?? null) !== null ? TrophyColors::pick($print, $item['color']) : null;
-            $made[] = $this->orders->create($user, $print, 'standard', 'standard', null, $item['copies'], 1.0, $pick['color'] ?? null, 'auto', null, null, null, null, $pick['parts'] ?? null, $material, null, $session, ['note' => $note, 'series' => true]);
+            $rows[] = ['file' => $print->uuid, 'copies' => (int) $item['copies'], 'name' => (string) $item['name'], 'dedication' => (string) $item['dedication'],
+                'place' => (string) ($item['place'] ?? ''), 'color' => TrophyColors::known($item['color'] ?? null)];
         }
+        $first = self::printFile($items[0]['file']);
+        $plan = TrophyColors::plan($first, $rows[0]['color']);
+        $names = implode(', ', array_map(fn (array $r) => ($r['copies'] > 1 ? $r['copies'].' × ' : '').(self::line($r) ?: '—'), $rows));
+        $note = mb_substr(__('trophy.order.series_note', ['n' => $total, 'names' => $names, 'token' => substr($token, 0, 8)]), 0, 500);
 
-        return $made;
+        return $this->orders->create($user, $first, 'standard', 'standard', null, 1, 1.0, $plan ? (int) $plan['slot']->farm_color_id : null, 'auto', null, null, null, null, null, $material, null, $session,
+            ['note' => $note, 'series' => true, 'series_order' => ['token' => $token, 'pieces' => $rows]]);
     }
 
     /**
-     * The series is priced by hand: the operator gets the lines and the contact, nothing is ordered and nobody pays (docs/AX.md).
+     * The series is priced by hand (no band for the figure's size): the operator gets the lines and the contact, nothing is ordered and
+     * nobody pays (docs/AX.md §19).
      *
      * @param  list<array{file: ModelFile, copies: int, name: string, dedication: string}>  $items
      */
     public function inquiry(array $items, string $token, string $email, ?string $phone, array $quote): void
     {
-        $lines = [__('trophy.inquiry.mail_contact', ['email' => $email, 'phone' => $phone ?: '—']), __('trophy.inquiry.mail_price', ['computed' => number_format((float) $quote['total'], 0, ',', ' '), 'fixed' => number_format((float) $quote['tier_total'], 0, ',', ' ')])];
+        $lines = [__('trophy.inquiry.mail_contact', ['email' => $email, 'phone' => $phone ?: '—']), __('trophy.inquiry.mail_size', ['mm' => $quote['size_mm'] !== null ? (int) round((float) $quote['size_mm']) : '—'])];
         foreach ($items as $item) {
             $lines[] = $item['copies'].' × '.self::line($item).(($item['color'] ?? null) !== null ? ' ['.$item['color'].']' : '').' ('.$item['file']->uuid.')';
         }

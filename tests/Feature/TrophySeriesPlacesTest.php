@@ -7,6 +7,7 @@ use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\TrophyColors;
 use App\Domain\Tools\TrophySeries;
 use App\Engines\Repair\PythonTool;
+use App\Models\CreditTransaction;
 use App\Models\FarmAgent;
 use App\Models\FarmColor;
 use App\Models\FarmOrder;
@@ -17,7 +18,9 @@ use App\Models\User;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -101,6 +104,21 @@ final class TrophySeriesPlacesTest extends TestCase
         sort($hexes);
 
         return $hexes;
+    }
+
+    /**
+     * The series paid from credit (one payment, docs/AX.md §19): its pieces, the child orders, made at once (their slices not run).
+     *
+     * @return Collection<int, FarmOrder>
+     */
+    private function paid(FarmOrder $series)
+    {
+        CreditTransaction::create(['user_id' => $this->user->id, 'type' => CreditTransaction::TYPE_TOPUP, 'amount' => 5000, 'currency' => 'CZK']);
+        $state = $this->act()->getJson("/farm/orders/{$series->token}/status")->assertOk()->json();
+        Queue::fake();
+        $this->act()->postJson("/farm/orders/{$series->token}/pay", ['slot' => $state['colors'][0]['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $state['colors'][0]['total']])->assertOk();
+
+        return $series->refresh()->pieces()->get();
     }
 
     private function piece(ModelFile $base, string $token, array $body): array
@@ -263,19 +281,21 @@ final class TrophySeriesPlacesTest extends TestCase
         // the trophy on the page keeps its own colours
         $this->assertArrayNotHasKey('figure_color', $base->refresh()->tool_params);
 
-        // the price of the series is the computed one with the discount, as for names alone
+        // the price of the series: pieces × the band of the figure, as for names alone (docs/AX.md §19)
         $q = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=1,1,1,1')->assertOk()->json('quote');
         $this->assertSame(4, $q['count']);
-        $this->assertGreaterThan(0, $q['total']);
+        $this->assertEquals(4 * $q['unit'], $q['total']);
 
+        // ONE order; paid, every piece is a child order in its colours
         $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
-        $orders = FarmOrder::orderBy('id')->get();
+        $series = FarmOrder::where('token', basename($r->json('order.url')))->firstOrFail();
+        $this->assertArrayHasKey('series', (array) $series->price);
+        $orders = $this->paid($series);
         $this->assertCount(4, $orders);
         foreach ($orders as $i => $o) {
             [$name, , $place, $color, $spool] = $want[$i];
             $this->assertStringContainsString($name, (string) $o->note);
             $this->assertStringContainsString($place, (string) $o->note);
-            $this->assertArrayHasKey('series', (array) $o->price);
             // the order starts with the colours chosen: the figure's part from the spool of its placing, the base from the black of that machine
             $this->assertTrue($o->isByParts());
             $byHex = [];
@@ -310,13 +330,16 @@ final class TrophySeriesPlacesTest extends TestCase
         [$gold] = $this->piece($base, $token, ['name' => 'Jan Novák', 'place' => '1. místo', 'color' => 'gold']);
         [$silver, $r] = $this->piece($base, $token, ['name' => 'Karel Dvořák', 'place' => '2. místo', 'color' => 'silver']);
         $r->assertJsonPath('color_missing', 'silver');
-        // the order of the series is made: the gold piece with its spools, the one without a spool as an order always was (no colour chosen yet)
-        $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => [['file' => $gold->uuid, 'copies' => 1], ['file' => $silver->uuid, 'copies' => 1]]])->assertCreated();
-        $orders = FarmOrder::orderBy('id')->get();
+        // the order of the series is made: the gold piece with its spools, the one without a spool in the trophy's own colours on the
+        // machine nearest to them (its figure white or silver, its name gold, its base black)
+        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => [['file' => $gold->uuid, 'copies' => 1], ['file' => $silver->uuid, 'copies' => 1]]])->assertCreated();
+        $orders = $this->paid(FarmOrder::where('token', basename($r->json('order.url')))->firstOrFail());
         $this->assertCount(2, $orders);
         $this->assertContains($ids['zlatá'], array_column($orders[0]->partPlates(), 'color_id'));
-        $this->assertNull($orders[1]->farm_color_id);
-        $this->assertFalse($orders[1]->isByParts());
+        $this->assertNull($orders[1]->series['color']);
+        $this->assertTrue($orders[1]->isByParts());
+        $this->assertContains($ids['černá'], array_column($orders[1]->partPlates(), 'color_id'));
+        $this->assertContains($ids['zlatá'], array_column($orders[1]->partPlates(), 'color_id'));
 
         // a spool with too little on it, a grey one and one in a machine without a changer are not the colour
         FarmPrinter::where('key', 'kobra-s1-01')->firstOrFail()->slots()->where('farm_color_id', $ids['zlatá'])->update(['remaining_g' => 20]);

@@ -5,8 +5,10 @@
  * figure (photo, words) the viewer shows the logo of dots with the phase and the percent (particles.ts). The model stands on the stage on its base. Every change of the base, the height or the
  * name makes a new file from the closed figure kept on the server (no new generation) half a second after the visitor stops; the style and the size of a figure
  * from a photo are asked of the generator again only on the visitor's word. Under the tiles: the names of a series (one line one piece, "Jan Novák; Hráč
- * sezóny"), checked for their length at once, and the price – one piece the fixed price of its size, two or more the computed price with the discount against
- * the fixed ones, and when there is no discount to give an inquiry instead of a payment. Every number comes from the server.
+ * sezóny"), checked for their length at once, and the price – one piece the fixed price of its size, two or more pieces × the price of one piece by the
+ * height of the figure (docs/AX.md §19), ordered as ONE order; a size the farm has no price for goes to an inquiry instead. Every number comes from the server.
+ * One trophy may go straight to its order in gold, silver or bronze ("Barva trofeje"): the model is made in that colour and the order comes with its
+ * spools chosen; "Jiná barva" leaves the colours to the order page, as before.
  *
  * A line of the series may carry its placing and the colour of its figure (docs/AX.md §18): "Jan Novák; kapitán; 1. místo". The placing is lettered in
  * front (the big first line over the name and the second line; the owner, 6 Dec 2026) or on another chosen side of the base, the colour (gold, silver,
@@ -36,7 +38,7 @@ type ColorKey = 'gold' | 'silver' | 'bronze';
 const COLORS: ColorKey[] = ['gold', 'silver', 'bronze'];
 /** A colour of a placing as the farm has it now: its hex, whether a spool of it is loaded in a machine with a changer, and the spool's name. */
 interface ColorOffer { hex: string; available: boolean; spool: string | null }
-interface Quote { count: number; total: number; tier_total: number; discount: number; inquiry: boolean; currency: string }
+interface Quote { count: number; total: number; unit: number | null; size_mm: number | null; band_mm: number | null; inquiry: boolean; currency: string }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
 interface LineFit { width_mm: number; fits: boolean }
 interface Plan { face_mm: number; plaque_w: number; face_max_mm: number; fits: boolean; lines: { name: LineFit; dedication: LineFit; place?: LineFit }[]; sides?: Record<string, { fits: boolean; width_mm: number[] }>; colors?: Record<ColorKey, ColorOffer> }
@@ -160,7 +162,8 @@ export function bootTrophy(stage: Stage): void {
         if (one?.place && at && at !== 'front') o.sides = { ...sides(), [at]: [one.place, sides()[at]?.[1] ?? ''] };
         // always said, empty too: a placing taken away must leave the front
         o.place = one?.place && at === 'front' ? one.place : '';
-        o.figure_color = one?.color ?? null;
+        // … or, for one trophy, the colour chosen under the price (gold, silver, bronze): the model on the stage shows it
+        o.figure_color = soleColor();
         // a line of the series with a placing over its name and second line: the trophy on the stage stands on the series' taller base, so the
         // model and the price are those of every piece (always said: false brings the base of the slider back)
         o.series_placed = seriesPlaced();
@@ -290,6 +293,34 @@ export function bootTrophy(stage: Stage): void {
         if (rs.length !== 1 || rs[0].name === null) return null;
         const color = colorOf(rs[0]);
         return rs[0].place || color ? { place: rs[0].place ?? '', color: color && offer[color].available ? color : null } : null;
+    }
+    /** The colour chosen under the price for one trophy (docs/AX.md §19.3): gold, silver or bronze when the farm has its spool, else none ("Jiná barva"). */
+    function tintPicked(): ColorKey | null {
+        const v = radio('trophy_tint') as ColorKey;
+        return COLORS.includes(v) && offer[v]?.available ? v : null;
+    }
+    /** The colour of one trophy: the word or the placing of its one line first, else the colour chosen under the price; a series has none of its own. */
+    function soleColor(): ColorKey | null {
+        if (rows().length !== 1) return single()?.color ?? null;
+        return single()?.color ?? tintPicked();
+    }
+    /** The colours under the price: only for one trophy; one the farm has no spool for now is greyed with "teď není" and said. */
+    function showTint(): void {
+        const one = rows().length === 1;
+        $('trophy-tint').classList.toggle('hidden', !one);
+        COLORS.forEach((k) => {
+            const label = document.querySelector<HTMLElement>(`[data-tint-for="${k}"]`);
+            const input = label?.querySelector<HTMLInputElement>('input');
+            const out = !offer[k]?.available;
+            label?.querySelector('[data-tint-out]')?.classList.toggle('hidden', !out);
+            label?.classList.toggle('opacity-60', out);
+            if (input) input.disabled = out;
+        });
+        const asked = radio('trophy_tint') as ColorKey;
+        const missing = COLORS.includes(asked) && !offer[asked]?.available ? asked : null;
+        const note = $('trophy-tint-missing');
+        note.textContent = missing ? t('trophy.tint.missing', { color: t(`trophy.color.${missing}`) }) : '';
+        note.classList.toggle('hidden', !missing);
     }
     /** The first line that does not fit: at once by the characters the base takes, then by the width the server measured (the plan of the very same text). */
     const bad = (r: Row, i: number): boolean => (r.name ?? '').length > 24 || (r.dedication ?? '').length > 40 || (placeSide() !== null && (r.place ?? '').length > 24)
@@ -428,6 +459,7 @@ export function bootTrophy(stage: Stage): void {
     const soonPrice = (): void => { window.clearTimeout(quoteTimer); quoteTimer = window.setTimeout(() => { void priceNow(); }, 500); };
     const showPrice = (): void => {
         const rs = rows();
+        showTint();
         const amount = $('trophy-price-amount'); const note = $('trophy-price-note'); const disc = $('trophy-discount'); const inq = $('trophy-inquiry-note');
         disc.classList.add('hidden'); inq.classList.add('hidden');
         if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); return; }
@@ -436,10 +468,9 @@ export function bootTrophy(stage: Stage): void {
         if (!quote) { amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
         if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
         if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
+        // pieces × the price of one piece by the height of the figure (docs/AX.md §19)
         amount.textContent = money(quote.total);
-        note.textContent = t('trophy.price.series', { n: rs.length });
-        disc.textContent = t('trophy.price.discount', { amount: money(quote.discount) });
-        disc.classList.remove('hidden');
+        note.textContent = t('trophy.price.series', { n: quote.count, unit: quote.unit !== null ? money(quote.unit) : '–' });
     };
     const statusLine = (): void => {
         const el = $('tool-status');
@@ -790,6 +821,12 @@ export function bootTrophy(stage: Stage): void {
     heightEl.addEventListener('change', () => changed(true));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => { soonFit(); changed(true); }));
+    // the colour of one trophy: the model is made again in it (the base and the lines as they are), "Jiná barva" brings the trophy's own colours back
+    document.querySelectorAll<HTMLInputElement>('input[name="trophy_tint"]').forEach((r) => r.addEventListener('change', () => {
+        showTint();
+        const has = ((file?.tool?.params ?? {}) as { figure_color?: string | null }).figure_color ?? null;
+        if (file && rows().length === 1 && soleColor() !== has) soonRemake();
+    }));
     [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); if (file) soonRemake(); }));
     // the other sides: the button opens their tile, the picker chooses whose two lines the fields hold, the model turns to the side being typed
     const sideAdd = $('trophy-side-add');
@@ -842,10 +879,25 @@ export function bootTrophy(stage: Stage): void {
             // one piece: the fixed price of its size, the order of the figure page; a name typed as the one line goes on its base first
             // … and its placing and colour with it (options() reads the one line): a placing that does not fit its side stops the order with the reason
             const one = single();
+            const color = soleColor();
             const has = ((file.tool?.params ?? {}) as { figure_color?: string | null }).figure_color ?? null;
-            if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim() || !!one?.place || (one?.color ?? null) !== has || seriesPlaced() !== madePlaced())) {
-                nameEl.value = rs[0].name; dedEl.value = rs[0].dedication ?? ''; window.clearTimeout(timer);
+            const line = rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim() || !!one?.place || seriesPlaced() !== madePlaced());
+            if (line) { nameEl.value = rs[0].name as string; dedEl.value = rs[0].dedication ?? ''; }
+            if (line || color !== has) {
+                window.clearTimeout(timer);
                 if (!(await remake()) || !file) return;
+            }
+            if (color) {
+                // gold, silver or bronze: the order is made here with its spools chosen (TrophyColors::pick), the customer only pays
+                working = true; goState(); say(''); work(t('trophy.go.working'));
+                try {
+                    await ready(file);
+                    const res = await post(`${cfg.api}/order`, JSON.stringify({ file: file.uuid, color, material: stage.material() }), true);
+                    const b = await res.json().catch(() => ({})) as { url?: string; message?: string };
+                    if (res.ok && b.url) { location.href = b.url; return; }
+                    say(b.message ?? t('trophy.error.failed'));
+                } catch { say(t('trophy.error.failed')); } finally { work(''); working = false; goState(); }
+                return;
             }
             await stage.leave(`${cfg.home}?open=${file.print_uuid ?? file.uuid}`);
             return;
@@ -875,15 +927,15 @@ export function bootTrophy(stage: Stage): void {
             work(t('trophy.go.working'));
             if (quote?.inquiry) { work(''); $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
             const res = await post(`${cfg.api}/series/order`, JSON.stringify({ token, pieces, material: stage.material() }), true);
-            const b = await res.json().catch(() => ({})) as { orders?: { url: string; copies: number; note: string }[]; error?: string; message?: string };
+            const b = await res.json().catch(() => ({})) as { order?: { url: string; copies: number; note: string }; error?: string; message?: string };
             work('');
             if (res.status === 422 && b.error === 'series_inquiry') { $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
-            if (!res.ok || !b.orders) { say(b.message ?? t('trophy.error.failed')); return; }
+            if (!res.ok || !b.order) { say(b.message ?? t('trophy.error.failed')); return; }
+            // ONE order for the whole series (docs/AX.md §19): its page shows the pieces, the price and the delivery, and is paid once
             const ul = $('trophy-orders'); ul.innerHTML = '';
-            b.orders.forEach((o) => { const li = document.createElement('li'); li.innerHTML = `<a class="underline" href="${esc(o.url)}">${esc(o.note)}</a>`; ul.appendChild(li); });
+            const li = document.createElement('li'); li.innerHTML = `<a class="underline" href="${esc(b.order.url)}">${esc(b.order.note)}</a>`; ul.appendChild(li);
             $('trophy-done').classList.remove('hidden');
-            if (b.orders.length === 1) { location.href = b.orders[0].url; return; }
-            $('trophy-done').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            location.href = b.order.url;
         } catch { work(''); say(t('trophy.error.failed')); } finally { working = false; goState(); }
     }
     $('trophy-inq-send').addEventListener('click', async () => {

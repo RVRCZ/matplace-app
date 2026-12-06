@@ -23,6 +23,8 @@ use App\Domain\Farm\Palette;
 use App\Domain\Farm\PlateLayout;
 use App\Domain\Farm\PrintSettings;
 use App\Domain\Farm\Shipping;
+use App\Domain\Farm\TrophySeriesPrice;
+use App\Domain\Farm\TrophySeriesPrints;
 use App\Domain\Farm\Wallet;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Social\SocialPublisher;
@@ -30,6 +32,7 @@ use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\GiantInquiries;
 use App\Domain\Tools\GiantStatue;
 use App\Domain\Tools\MapVillage;
+use App\Domain\Tools\TrophyColors;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
 use App\Engines\Mesh\PreviewMesh;
@@ -640,8 +643,9 @@ class OrderController extends Controller
             return null;
         }
 
+        // a series of trophies (docs/AX.md §19) is an order of many pieces: a single design never takes its place
         return FarmOrder::where('kind', FarmOrder::KIND_PRINT)->where('status', FarmOrder::STATUS_AWAITING_CHOICES)->where('slice_run', 0)
-            ->whereNull('paid_at')->whereNull('designer_model_id')
+            ->whereNull('paid_at')->whereNull('designer_model_id')->whereNull('series')
             ->when($user, fn ($q) => $q->where('user_id', $user->id), fn ($q) => $q->whereNull('user_id')->where('anonymous_session_id', $session->id))
             ->whereHas('modelFile', fn ($q) => $q->where('origin', 'tool')->where('origin_ref', $file->origin_ref))
             ->latest('id')->first();
@@ -783,6 +787,10 @@ class OrderController extends Controller
             $quoting = OrderService::quoting($order);
             $first = $order->status === FarmOrder::STATUS_SLICED || $quoting ? FarmPrinterSlot::find((int) $data['slot']) : null;
             $offer = $first ? $this->orders->machineFor($order, $first, array_merge(array_values((array) ($data['change_slots'] ?? [])), array_values($order->isGiant() ? [] : (array) ($data['part_slots'] ?? [])))) : null;   // a giant statue: one colour, no part spools
+            // a series of trophies: its pieces have their own spools, the slot only names the colour shown (OrderFlow::pay)
+            if ($order->isSeries() && $first?->color && $first->printer) {
+                $offer = ['slot' => $first, 'color' => $first->color, 'printer' => $first->printer, 'enough' => true];
+            }
         } catch (FarmRefusal $e) {
             return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);   // spools of two machines, say
         }
@@ -1110,6 +1118,28 @@ class OrderController extends Controller
         ];
     }
 
+    /**
+     * A series of trophies on its page (TrophySeriesPrints): every piece with its line, colour and copies, the price of one piece, and once
+     * paid how many are printed. Null for every other order.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function seriesOf(FarmOrder $order): ?array
+    {
+        if (! $order->isSeries()) {
+            return null;
+        }
+        $parts = app(TrophySeriesPrints::class)->parts($order);
+        $fixed = (array) ($order->price['series'] ?? []);
+        $count = TrophySeriesPrice::count($order);
+
+        return [
+            'count' => $count, 'unit' => isset($fixed['unit']) ? (float) $fixed['unit'] : null, 'unit_text' => isset($fixed['unit']) ? Money::price((float) $fixed['unit'])->format() : null,
+            'done' => count(array_filter($parts, fn ($p) => $p['state'] === 'done')), 'printing' => count(array_filter($parts, fn ($p) => $p['state'] === 'printing')), 'paid' => $order->paid_at !== null,
+            'pieces' => array_map(fn (array $p) => $p + ['color_text' => $p['color'] ? __('trophy.color.'.$p['color']) : __('trophy.series_order.default_colors'), 'hex' => TrophyColors::hex($p['color'])], $parts),
+        ];
+    }
+
     /** Last camera picture of the customer's own print. */
     public function snapshot(Request $request, FarmOrder $order): BinaryFileResponse
     {
@@ -1342,6 +1372,11 @@ class OrderController extends Controller
             // a colour short of filament for this print (greyed on the page) comes after the ones with enough
                 ->sortBy(fn (array $c) => $c['enough'] ? 0 : 1)->values()->all()
             : [];
+        // a series of trophies (docs/AX.md §19): every piece has its colours already; the order names the first piece's colour and offers no other
+        if ($order->isSeries() && $colors) {
+            $own = array_values(array_filter($colors, fn (array $c) => $c['slot'] === $order->farm_printer_slot_id || $c['color_id'] === $order->farm_color_id));
+            $colors = array_map(fn (array $c) => ['enough' => true] + $c, $own ? [$own[0]] : [$colors[0]]);
+        }
 
         // every change of the design: where, the colour it was designed in, and the spool chosen for it so far
         $stored = $order->colorSlots();
@@ -1466,6 +1501,8 @@ class OrderController extends Controller
             'plates' => $order->plates,
             'plates_done' => $order->plates_done,
             'giant' => $this->giantOf($order),
+            // a series of trophies as one order: its pieces with their lines and colours, how far each is (docs/AX.md §19)
+            'series' => $this->seriesOf($order),
             'plate_copies' => $order->plate_copies,
             'plate_layout' => $order->plateLayout(),
             // the copies of one plate of parts in a grid [columns, rows] (docs/AL.md §10.13, §14.8); null for a single piece or a plate per part

@@ -1,0 +1,92 @@
+{
+    "trophy.price.series": [
+        "Cena za :n kusů: :unit za kus podle výšky figury.",
+        "Price for :n pieces: :unit a piece by the height of the figure.",
+        "Precio de :n piezas: :unit por pieza según la altura de la figura."
+    ],
+    "trophy.go.hint": [
+        "Jedna figura jde rovnou do objednávky. Série se jmény je jedna objednávka: jedna platba a jedna zásilka.",
+        "A single figure goes straight to the order. A series with names is one order: one payment and one parcel.",
+        "Una sola figura va directa al pedido. Una serie con nombres es un solo pedido: un pago y un paquete."
+    ],
+    "trophy.order.done": [
+        "Objednávka série je založená:",
+        "The order of the series is made:",
+        "El pedido de la serie está creado:"
+    ],
+    "trophy.order.series_note": [
+        "Série trofejí, :n ks: :names (série :token)",
+        "Trophy series, :n pieces: :names (series :token)",
+        "Serie de trofeos, :n piezas: :names (serie :token)"
+    ],
+    "trophy.inquiry.mail_size": [
+        "Výška figury :mm mm: pro ni není nastavená cena série (nastavení farmy, ceny kusu série trofejí).",
+        "Figure height :mm mm: no series price is set for it (farm settings, trophy series prices).",
+        "Altura de la figura :mm mm: no hay precio de serie para ella (ajustes de la granja, precios de serie de trofeos)."
+    ],
+    "trophy.series_order.title": [
+        "Série trofejí: :n ks",
+        "Trophy series: :n pieces",
+        "Serie de trofeos: :n piezas"
+    ],
+    "trophy.series_order.price": [
+        ":n × :unit (cena kusu podle výšky figury)",
+        ":n × :unit (the price of a piece by the height of the figure)",
+        ":n × :unit (precio por pieza según la altura de la figura)"
+    ],
+    "trophy.series_order.note": [
+        "Jedna objednávka, jedna platba, jedna zásilka. Každý kus se tiskne zvlášť ve svých barvách: figura a nápis podle umístění, podstavec černý.",
+        "One order, one payment, one parcel. Every piece is printed on its own in its colours: the figure and the inscription by the placing, the base black.",
+        "Un pedido, un pago, un paquete. Cada pieza se imprime por separado en sus colores: la figura y la inscripción según el puesto, la base negra."
+    ],
+    "trophy.series_order.progress": [
+        "Vytištěno :done z :total",
+        "Printed :done of :total",
+        "Impresas :done de :total"
+    ],
+    "trophy.series_order.state.waiting": [
+        "čeká",
+        "waiting",
+        "en espera"
+    ],
+    "trophy.series_order.state.printing": [
+        "tiskne se",
+        "printing",
+        "imprimiéndose"
+    ],
+    "trophy.series_order.state.done": [
+        "hotovo",
+        "done",
+        "lista"
+    ],
+    "trophy.series_order.default_colors": [
+        "výchozí barvy",
+        "usual colours",
+        "colores habituales"
+    ],
+    "trophy.tint.title": [
+        "Barva trofeje",
+        "Colour of the trophy",
+        "Color del trofeo"
+    ],
+    "trophy.tint.other": [
+        "Jiná barva",
+        "Another colour",
+        "Otro color"
+    ],
+    "trophy.tint.other.hint": [
+        "vyberete v objednávce",
+        "chosen in the order",
+        "se elige en el pedido"
+    ],
+    "trophy.tint.note": [
+        "Zlatá, stříbrná nebo bronzová: figura i nápis v té barvě, podstavec černý. Objednávka už má barvy vybrané, jen zaplatíte.",
+        "Gold, silver or bronze: the figure and the inscription in that colour, the base black. The order comes with its colours chosen, you only pay.",
+        "Dorado, plateado o bronce: la figura y la inscripción en ese color, la base negra. El pedido llega con sus colores elegidos, solo pagas."
+    ],
+    "trophy.tint.missing": [
+        "Barvu :color teď na farmě nemáme. Barvu vyberete na stránce objednávky.",
+        "We do not have :color on the farm right now. You choose the colour on the order page.",
+        "Ahora no tenemos :color en la granja. El color se elige en la página del pedido."
+    ]
+}

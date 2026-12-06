@@ -38,11 +38,17 @@ final class Dispatcher
         });
     }
 
-    /** Queued orders of a printer in the order they will print. The parts of a giant statue wait for any machine (GiantPrints), not here. */
+    /**
+     * Queued orders of a printer in the order they will print. The parts of a giant statue wait for any machine (GiantPrints), not here.
+     * A series of trophies prints nothing itself; each of its pieces is sliced for its own machine and waits in that machine's queue
+     * like any order, once the series is queued (paid and, when the farm asks for it, approved: TrophySeriesPrints).
+     */
     public function queue(FarmPrinter $printer)
     {
-        return FarmOrder::where('farm_printer_id', $printer->id)->where('status', FarmOrder::STATUS_QUEUED)
-            ->where('giant', false)->where('kind', '!=', FarmOrder::KIND_PIECE)->orderBy('queued_at')->orderBy('id')->get();
+        return FarmOrder::where('farm_printer_id', $printer->id)->where('status', FarmOrder::STATUS_QUEUED)->where('giant', false)
+            ->where(fn ($q) => $q->where(fn ($own) => $own->where('kind', '!=', FarmOrder::KIND_PIECE)->whereNull('series'))
+                ->orWhere(fn ($piece) => $piece->where('kind', FarmOrder::KIND_PIECE)->whereNotNull('series')->whereHas('parent', fn ($p) => $p->whereIn('status', GiantPrints::RUNNING))))
+            ->orderBy('queued_at')->orderBy('id')->get();
     }
 
     private function start(FarmPrinter $printer, FarmOrder $order): FarmPrintJob
@@ -79,6 +85,9 @@ final class Dispatcher
     {
         if ($order->isGiant()) {
             return app(GiantPrints::class)->estimate($order, $this);   // its parts print on many machines at once
+        }
+        if ($order->isSeries()) {
+            return $this->seriesEstimate($order, $settings);   // its pieces print on their own machines
         }
         $printer = $order->printer;
         if (! $printer || ! in_array($order->status, [FarmOrder::STATUS_PAID, FarmOrder::STATUS_QUEUED, FarmOrder::STATUS_PRINTING], true)) {
@@ -125,5 +134,31 @@ final class Dispatcher
         };
 
         return ['start_in' => $wait, 'finish_in' => $wait + $own, 'ahead' => $ahead + ($job ? 1 : 0), 'blocked' => $blocked];
+    }
+
+    /**
+     * A series of trophies: the first of its pieces to start and the last to finish, each in the queue of its own machine. While the
+     * series waits for the operator its pieces do too.
+     *
+     * @return array{start_in: int, finish_in: int, ahead: int, blocked: string|null}|null
+     */
+    private function seriesEstimate(FarmOrder $order, FarmSettings $settings): ?array
+    {
+        if (! in_array($order->status, [FarmOrder::STATUS_PAID, ...GiantPrints::RUNNING], true)) {
+            return null;
+        }
+        $times = $order->pieces()->with(['printer', 'parent'])->get()
+            ->reject(fn (FarmOrder $p) => in_array($p->status, [...GiantPrints::PRINTED, FarmOrder::STATUS_CANCELLED], true))
+            ->map(fn (FarmOrder $p) => $this->estimate($p, $settings))->filter()->values();
+        if ($times->isEmpty()) {
+            return null;
+        }
+        $blocked = match (true) {
+            FarmState::holds($order) => 'pause',
+            $order->status === FarmOrder::STATUS_PAID => $order->isIndividual() && $order->approved_at === null ? 'individual' : 'approval',
+            default => $times->pluck('blocked')->filter()->first(),
+        };
+
+        return ['start_in' => (int) $times->min('start_in'), 'finish_in' => (int) $times->max('finish_in'), 'ahead' => (int) $times->min('ahead'), 'blocked' => $blocked];
     }
 }

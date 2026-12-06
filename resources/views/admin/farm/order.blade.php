@@ -30,11 +30,16 @@
     </section>
 @endif
 
-@if($order->isPiece() && $order->parent)
+@if($order->isSeriesPiece() && $order->parent)
+    <p class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm" data-piece-of>Kus {{ $order->piece }} z {{ $order->parent->plates }} série trofejí <a class="underline" href="{{ route('admin.farm.orders.show', $order->parent) }}">{{ $order->parent->number }}</a>: {{ \App\Domain\Farm\TrophySeriesPrints::line((array) $order->series) }}@if($order->series['color'] ?? null) · {{ __('trophy.color.'.$order->series['color']) }}@endif. Vytištěný kus se započítá do série sám; zastavený kus vytiskněte znovu samostatně.</p>
+@elseif($order->isPiece() && $order->parent)
     <p class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm" data-piece-of>Díl {{ $order->piece }} z {{ $order->parent->plates }} velké sochy <a class="underline" href="{{ route('admin.farm.orders.show', $order->parent) }}">{{ $order->parent->number }}</a>. Vytištěný díl se započítá do sochy sám.</p>
 @endif
 @if($order->isGiant())
     @include('admin.farm._giant')
+@endif
+@if($order->isSeries())
+    @include('admin.farm._trophy_series')
 @endif
 
 <div class="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">

@@ -112,7 +112,16 @@ final class OrderFlow
         if ($order->isGiant()) {
             $partSlotIds = null;
         }
-        $offer = $this->orders->machineFor($order, $slot, array_merge((array) $changeSlotIds, [$secondSlotId], array_values((array) $partSlotIds)));
+        // a series of trophies (docs/AX.md §19): its pieces have their own colours and machines (TrophySeriesPrints), the order itself
+        // prints nothing; the slot only names the colour the order page showed, no spool is checked for it
+        $series = $order->isSeries();
+        if ($series) {
+            [$changeSlotIds, $secondSlotId, $partSlotIds] = [null, null, null];
+            $slot->loadMissing(['color.material', 'printer']);
+            $offer = $slot->color && $slot->printer ? ['slot' => $slot, 'color' => $slot->color, 'printer' => $slot->printer, 'enough' => true] : null;
+        } else {
+            $offer = $this->orders->machineFor($order, $slot, array_merge((array) $changeSlotIds, [$secondSlotId], array_values((array) $partSlotIds)));
+        }
         if (! $offer) {
             throw new FarmRefusal('color_gone');
         }
@@ -121,12 +130,12 @@ final class OrderFlow
         }
         // a design whose colours share a layer prints on one plate of a machine with a changer (its copies together on it,
         // docs/AL.md §10.13), or not at all
-        if ($order->modelFile?->onePlateRequired() && ! $offer['printer']->changesSpools()) {
+        if (! $series && $order->modelFile?->onePlateRequired() && ! $offer['printer']->changesSpools()) {
             throw new FarmRefusal('one_plate_needed');
         }
         // a painted 3MF in its colours prints on one plate of a machine with a changer (any number of copies), never by parts
         // (a map in its colours: on a tool changer alone, MapColours)
-        if ($order->isByParts() && PaintedColors::painted($order->modelFile) && ! $offer['printer']->printsColoursOf($order->modelFile)) {
+        if (! $series && $order->isByParts() && PaintedColors::painted($order->modelFile) && ! $offer['printer']->printsColoursOf($order->modelFile)) {
             throw new FarmRefusal('painted_one_plate');
         }
 
@@ -214,6 +223,18 @@ final class OrderFlow
                 // its parts become orders of their own, sliced one after another; none prints before the operator's approval
                 app(GiantPrints::class)->start($order);
                 $situation = $order->isIndividual() ? 'individual' : 'approval';
+            } elseif ($series) {
+                // a series of trophies: every piece becomes an order of its own in its colours, sliced one after another
+                // (TrophySeriesPrints); they print once the series is queued: at once, or after the operator's approval
+                app(TrophySeriesPrints::class)->start($order);
+                if ($order->isIndividual()) {
+                    $situation = 'individual';
+                } elseif ($this->settings->get('require_approval')) {
+                    $situation = 'approval';
+                } else {
+                    $this->move($order, FarmOrder::STATUS_QUEUED, 'system');
+                    $situation = 'queued';
+                }
             } elseif ($quoted || $wanted !== ($order->slice_params['profile_fingerprint'] ?? null) || $offer['printer']->id !== $slicedFor || $partsChanged || $toolChanged) {
                 // priced before the slice: sliced now, for the spool paid for. Or this spool (or this kind on this machine)
                 // prints with other slicer settings than the order was sliced with, or sits in another machine: slice
@@ -395,10 +416,10 @@ final class OrderFlow
             $this->notifyCustomer($order);
         }
         $this->adminEvent($order, $to, $actor);
-        // a giant statue and its parts move together (App\Domain\Farm\GiantPrints)
+        // a giant statue (or a series of trophies) and its parts move together (App\Domain\Farm\GiantPrints)
         if ($order->isPiece()) {
             app(GiantPrints::class)->pieceMoved($order, $this);
-        } elseif ($order->isGiant()) {
+        } elseif ($order->hasPieces()) {
             app(GiantPrints::class)->parentMoved($order, $this, $actor, $actorId);
         }
 
@@ -533,6 +554,14 @@ final class OrderFlow
         if ($order->isGiant()) {
             return;   // its parts are taken by the machines as they get free
         }
+        if ($order->isSeries()) {
+            // a series of trophies prints nothing itself: its pieces sliced meanwhile wait in their machines' queues for it
+            foreach ($order->pieces()->with('printer')->where('status', FarmOrder::STATUS_QUEUED)->get()->pluck('printer')->filter()->unique('id') as $printer) {
+                app(Dispatcher::class)->kick($printer);
+            }
+
+            return;
+        }
         if ($order->printer) {
             app(Dispatcher::class)->kick($order->printer);
             // a manual machine: a person must start the print. Said in the "paid" mail when the order is being paid right
@@ -551,7 +580,7 @@ final class OrderFlow
         // the same moment the customer's money becomes final, the designer of the printed model gets the reward
         $this->wallet->creditRoyalty($order);
         BuildFarmTimelapse::dispatch($order->id);
-        if (! $order->isGiant() && ($slot = $order->slot)) {
+        if (! $order->hasPieces() && ($slot = $order->slot)) {
             // a statue's filament left the spools with its parts; what really left the spool when we know it, else the estimate
             $used = (float) ($order->actual_grams ?? $order->est_grams ?? 0);
             $slot->update(['remaining_g' => max(0, $slot->remaining_g - $used)]);
@@ -580,7 +609,7 @@ final class OrderFlow
         // a cancelled print that already ran is paid for as far as it got: the handling fee in full, time and material
         // by the printed share (a failed print is the farm's problem and costs nothing)
         $progress = $cancelPrint ? (float) $jobs->whereIn('status', [FarmPrintJob::STATUS_PRINTING, FarmPrintJob::STATUS_PAUSED])->max('progress') : 0.0;
-        if ($cancelPrint && $order->isGiant()) {
+        if ($cancelPrint && $order->hasPieces()) {
             $progress = 100 * app(GiantPrints::class)->printedShare($order);   // its parts ran, not the order itself
         }
         $keep = $progress > 0 ? $this->shareOfPrice((array) $order->price, $progress / 100) : 0.0;
@@ -921,7 +950,9 @@ final class OrderFlow
             $file && $file->origin === 'tool' ? $this->t('line_model_tool', ['name' => $name, 'tool' => $file->kind()]) : $this->t('line_model', ['name' => $name]),
         ];
         if ($order->isPiece()) {
-            $lines[] = $this->t('line_piece', ['n' => (int) $order->piece, 'of' => (int) $order->parent?->plates, 'part' => OrderService::partLabel($file, $order->piecePart()), 'number' => (string) $order->parent?->number]);
+            // a piece of a series of trophies is named by its line ("Jan Novák; 1. místo"), a part of a statue by its part
+            $part = $order->isSeriesPiece() ? TrophySeriesPrints::line((array) $order->series) : OrderService::partLabel($file, $order->piecePart());
+            $lines[] = $this->t($order->isSeriesPiece() ? 'line_series_piece' : 'line_piece', ['n' => (int) $order->piece, 'of' => (int) $order->parent?->plates, 'part' => $part, 'number' => (string) $order->parent?->number]);
         }
         if ($spools = $order->spoolText() ?: (string) $order->color?->name) {
             $lines[] = $this->t('line_spools', ['spools' => $spools]);

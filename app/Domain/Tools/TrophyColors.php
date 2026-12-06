@@ -134,6 +134,51 @@ final class TrophyColors
     }
 
     /**
+     * The spools of a piece of a series ordered as one order (docs/AX.md §19, TrophySeriesPrints), on ONE machine that changes spools by
+     * itself: with a colour, the machine of that colour's spool (spool()) and the parts in it as pick() gives them; without one (or when
+     * the colour's spool is gone) the trophy's own colours (gold figure or white, black base, gold name), every part from the spool of
+     * the machine nearest to its colour, the machine whose spools come nearest altogether. `slot` is the spool of the first part (the
+     * order's first colour), `parts` the colours of the others (OrderService::spoolsForParts). Null when no machine with a changer holds
+     * spools for it, or the file has no parts in colours.
+     *
+     * @return array{slot: FarmPrinterSlot, parts: array<string, int>, color: ?string}|null
+     */
+    public static function plan(ModelFile $print, mixed $key, string $quality = 'standard'): ?array
+    {
+        $parts = OrderService::designParts($print);
+        if (count($parts) < 2) {
+            return null;
+        }
+        $key = self::known($key);
+        if ($key !== null && ($pick = self::pick($print, $key, $quality)) !== null && ($slot = self::spool($key, $quality)) !== null) {
+            $machine = collect([$slot])->concat(app(OrderService::class)->secondSpools($slot));
+            $first = $machine->first(fn (FarmPrinterSlot $s) => (int) $s->farm_color_id === (int) $pick['color']) ?? $slot;
+
+            return ['slot' => $first, 'parts' => $pick['parts'], 'color' => $key];
+        }
+        $hexes = array_map(fn (string $part) => (string) PaintedColors::partHex($print, $part), $parts);
+        $best = null;
+        foreach (self::loaded($quality)->groupBy('farm_printer_id') as $spools) {
+            $ids = [];
+            $cost = 0.0;
+            foreach ($parts as $i => $part) {
+                $near = $spools->sortBy(fn (FarmPrinterSlot $s) => [Palette::distance((string) $s->color->hex, $hexes[$i]) + ($s->color->isPatterned() ? 0.01 : 0), $s->id])->first();
+                $ids[$part] = $near;
+                $cost += Palette::distance((string) $near->color->hex, $hexes[$i]);
+            }
+            if ($best === null || $cost < $best['cost'] - 0.001) {
+                $best = ['cost' => $cost, 'ids' => $ids];
+            }
+        }
+        if ($best === null) {
+            return null;
+        }
+        $first = $best['ids'][$parts[0]];
+
+        return ['slot' => $first, 'parts' => array_map(fn (FarmPrinterSlot $s) => (int) $s->farm_color_id, array_slice($best['ids'], 1, null, true)), 'color' => null];
+    }
+
+    /**
      * Every spool a multi-colour print can start from now: enabled, loaded with enough, in an enabled machine that is online, takes the
      * quality and changes spools by itself (the rules of OrderService::offeredColors, machine by machine).
      *

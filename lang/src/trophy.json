@@ -365,9 +365,9 @@
         "Precio fijo según la altura de la figura."
     ],
     "trophy.price.series": [
-        "Cena za :n kusů, spočítaná z tisku.",
-        "Price for :n pieces, computed from the print.",
-        "Precio de :n piezas, calculado a partir de la impresión."
+        "Cena za :n kusů: :unit za kus podle výšky figury.",
+        "Price for :n pieces: :unit a piece by the height of the figure.",
+        "Precio de :n piezas: :unit por pieza según la altura de la figura."
     ],
     "trophy.price.discount": [
         "Sleva za sérii: :amount",
@@ -410,14 +410,14 @@
         "Trabajando…"
     ],
     "trophy.go.hint": [
-        "Jedna figura jde rovnou do objednávky. Série se jmény se založí jako zakázky pro každé jméno.",
-        "A single figure goes straight to the order. A series with names is made into an order for each name.",
-        "Una sola figura va directa al pedido. Una serie con nombres se convierte en un pedido por cada nombre."
+        "Jedna figura jde rovnou do objednávky. Série se jmény je jedna objednávka: jedna platba a jedna zásilka.",
+        "A single figure goes straight to the order. A series with names is one order: one payment and one parcel.",
+        "Una sola figura va directa al pedido. Una serie con nombres es un solo pedido: un pago y un paquete."
     ],
     "trophy.order.done": [
-        "Zakázky jsou založené. U každé vyberte barvu a zaplaťte:",
-        "The orders are made. Pick the colour and pay on each one:",
-        "Los pedidos están creados. En cada uno elige el color y paga:"
+        "Objednávka série je založená:",
+        "The order of the series is made:",
+        "El pedido de la serie está creado:"
     ],
     "trophy.order.note": [
         "Série trofejí, kusy :from–:to z :of: :names (série :token)",
