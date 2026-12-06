@@ -879,6 +879,7 @@ telefon 390 × 844) na soukromé databázi; snímky jsou v `C:	mp\map_toolerify
 - **Neověřeno:** tisk, Orca 2.5, server, platba, potvrzení složené mapy obsluhou a její dílčí zakázky, pruh
   „Spočítat cenu“ (cena před řezem byla zapnutá), anglická a španělská stránka v prohlížeči.
 
+<<<<<<< HEAD
 ## 15. Hledání místa: registr ČÚZK, odkaz z mapy, souřadnice (6. 12. 2026, větev `feature/map-place-search`)
 
 Místo mapy z měření (typ „místo“) se hledá jen ve státním registru (RÚIAN) vlastní vyhledávací službou ČÚZK; druhé
@@ -920,3 +921,88 @@ i uložené parametry jsou beze změny. Město a krajina (z OpenStreetMap, po ce
   na místním serveru proti živé službě v šířce 1280 a 390 px (`C:\tmp\map_search\*.png`, `walk_log_*.json`).
   **Neověřeno:** server (odchozí spojení na `ags.cuzk.cz` tam už běží kvůli měřením), anglická a španělská stránka
   v prohlížeči, skutečný telefon, chování při výpadku ČÚZK naživo (jen v testech).
+=======
+## 15. Podrobnosti polohopisu ZABAGED®: potoky, cesty, pěšiny, železnice, druhy pozemků výškou (6. 12. 2026, `feature/map-zabaged`)
+
+Po vytištěném vzorku Štěnovic: potok nebyl vidět, silnice sotva, pěšiny a železnice chyběly. Příčina v kódu: čára
+měla nejmenší šířku 0,75 mm (2,5 buňky sítě 0,3 mm), potok se po převodu na buňky trhal a pěšiny (vrstva 82) ani
+železnice (75, 76) se ze ZABAGED vůbec nečetly. Vše je pořád jen z ČÚZK (CC BY 4.0), nic z OpenStreetMap.
+
+### Co se čte navíc (`MapCuzk`, jen se zapnutým `maps.measured.detail`)
+
+- vrstvy `path_82` (Pěšina), `rail_75` (Železniční trať), `rail_76` (Vlečka): `MapCuzk::DETAIL`; vrstva, která
+  neodpoví, se vynechá (mapa kvůli ní nespadne);
+- atributy (`MapCuzk::FIELDS`): `typcesty_k` u Cesty (026 udržovaná, 025 neudržovaná), `typtoku_k` u Vodního toku
+  (004 podzemní), `typ_pudy_k` u Ovocného sadu a zahrady (ZA zahrada), `pocetkolej` u železnice. Vrstva s atributy se
+  ukládá pod vlastním jménem `<vrstva>.a.json`, takže starší odpověď bez atributů se za ni nikdy nevezme;
+- `layers.paths`, `layers.rail` {75, 76}, `layers.landuse` {field, meadow, orchard, garden} v `params.json`.
+  O 3 dotazy na okno víc (82, 75, 76), stejná keš 30 dní, stejný limit `map:cuzk`.
+
+### Co stroj staví (`map_measured.py`, `params.detail`)
+
+`detail.lines` (výchozí zapnuto, `MAP_MEASURED_DETAIL`):
+
+| druh | zdroj | šířka ve skutečnosti | nejméně na modelu | v tělese | v barevném projektu |
+|---|---|---|---|---|---|
+| silnice, dálnice | 79 | 7 m | 1,5 mm | koryto 0,4 mm | díl `roads` |
+| silnice neevidovaná, ulice | 80, 84 | 5 a 5,5 m | 1,2 mm | koryto 0,4 mm | `roads` |
+| cesta udržovaná | 83 (026) | 3,5 m | 1,2 mm | koryto 0,4 mm | `roads` |
+| cesta neudržovaná, pěšina | 83 (025), 82 | 2,5 a 1,5 m | 0,9 mm | koryto 0,2 mm (jedna vrstva) | nový díl `paths` |
+| železnice, vlečka | 75, 76 | 5 m + 4,5 m za druhou kolej; 4 m | 1,5 mm | násep +0,4 mm, čárkovaně po 1,8 mm | nový díl `rail` |
+| vodní tok | 93 (bez 004) | 2,5 m | 1,2 mm | koryto 0,4 mm | `water` (vlastní těleso) |
+
+Nejmenší šířky jsou `MIN_LINE` 1,2 mm (tři stopy trysky 0,4) a `MIN_PATH` 0,9 mm (dvě stopy), a nikdy méně než
+4, resp. 3 buňky sítě (u desky 350 mm je buňka 0,52 mm, čára pak má nejméně 2,1 mm). Čára na nejmenší šířce se kreslí
+o buňku širší, protože síť bere střed buňky. Potok se po převodu na buňky uzavírá (mezery o jednu buňku), zbytek
+pěšiny podél silnice, podél které vede, se zahodí. Kde se dvě čáry kříží: železnice běží dál, silnice je most přes
+vodu, pěšina lávka. Železnice je čárkovaná (mapová značka): kusy náspu 1,8 mm, mezi nimi stejně dlouhé mezery
+zpevněné plochy, takže se od silnice pozná tvarem i tehdy, když s ní sdílí nástroj. Bez `detail.lines` staví stroj přesně jako kola 1–4 (Štěnovice 250 m / 200 mm: 473 094
+trojúhelníků jako vzorek z 5. 12.).
+
+`detail.land` (výchozí vypnuto, `MAP_LAND_STEP` = 0,2 nebo 0,4 mm): druhy pozemků se liší výškou, ne barvou.
+Každý druh leží o `step × úroveň` nad obyčejnou zemí, vše v barvě země (pole pak není vlastní barva, ubude jeden
+nástroj). Úrovně `maps.measured.land_levels`: pole 0, louka (139) 1, sad (135 mimo zahrady) 2; zahrady a les
+zůstávají rovné (`garden => 1` zvedne bloky zahrad mezi ulicemi). Úroveň dostane jen plocha široká aspoň 3 buňky a
+velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda si nechávají zem, jak byla změřena (plocha
+k nim klesne během jedné buňky), takže se jejich tvar nemění.
+
+`detail.tools` (výchozí 0, `MAP_TOOLS`): díly barevného projektu sdílejí nástroje tiskárny. Pořadí slučování
+`SHARE`: kolej → silnice, památka → světlá střecha, tmavá střecha → silnice, světlá střecha → zpevněná plocha,
+cesty → zpevněná plocha, pole → cesty, hnědá střecha → pálená. Štěnovice na 8 nástrojů: tráva | zpevněná + světlé
+střechy | silnice + tmavé střechy | cesty | voda | pálené | hnědé | stromy. `notes.detail` nese šířky, úrovně a
+nástroje.
+
+### Přepínače (`config/maps.php`, `measured`)
+
+`detail` (`MAP_MEASURED_DETAIL`, výchozí zapnuto), `land_step` (`MAP_LAND_STEP`, 0), `land_levels`, `tools`
+(`MAP_TOOLS`, 0). Z příkazové řádky: `matplace:map-place … --plain --land=0.4 --levels=field:0,meadow:1 --tools=8`.
+Stránka ani texty nástroje se neměnily, jen dva názvy dílů (`map.part.paths`, `map.part.rail`).
+
+### Licence a uvedení zdroje (ověřeno na stránkách ČÚZK 6. 12. 2026)
+
+ZABAGED® je od 1. 7. 2023 otevřená data pod CC BY 4.0, stejně jako DMR 5G, DMP, Ortofoto a RÚIAN; podmínky ČÚZK
+výslovně dovolují „užívat komerčně i nekomerčně“ a „vytvářet vlastní produkty“. Povinnosti: uvést zdroj ve tvaru
+„ČÚZK, [rok]“, zpřístupnit podmínky užití odkazem a u upraveného díla popsat úpravu. Dnešní text v souborech
+(`© ČÚZK (…), CC BY 4.0`) rok ani popis úpravy nemá: viz „Co zbývá“.
+
+### Čísla (lokálně, deska 200 mm, buňka 0,3 mm)
+
+Jsou v `C:\tmp\map_zabaged\cisla_a_zdroje.txt` (díly, trojúhelníky, šířky měřené na dílech, nástroje, řez).
+
+### Testy (`MapMeasuredTest`, bez sítě)
+
+`test_the_detail_draws_streams_paths_and_railways_as_parts_a_nozzle_prints`,
+`test_without_the_detail_the_map_is_built_as_before_and_nothing_more_is_asked`,
+`test_the_kinds_of_land_can_be_told_apart_by_height_in_the_ground_s_colour`.
+
+### Co není ověřené a co zbývá
+
+- Nic se netisklo. Řez PrusaSlicerem 2.9.7 (profil Core One INDX 8T z PC, ne cesta farmy) ukázal potok i cesty ve
+  vlastních nástrojích; Orca a farma neověřeny.
+- Složená mapa z dílů (`MapVillage`): čáry se kreslí podle polohy, stupně pozemků ale zahazují malé plochy podle
+  okna dílu, na švu mezi díly se tedy stupeň může lišit. Neměřeno.
+- Uvedení zdroje: doplnit rok dat a „data upravena“ do souborů, na stránku a na štítek výrobku.
+- Hranice obce, mosty a hráze (73, 22), značené turistické trasy (vrstva 150, KČT, v ZABAGED od roku 2025) a
+  významné body se nečtou.
+- Barva cest `#E6D9B4` je blízko barvě pole; kde je pole barevně, sdílejí cesty nástroj se zpevněnou plochou.
+>>>>>>> origin/feature/map-zabaged

@@ -59,8 +59,8 @@ final class MapBuilder
      * What a place from measurements shows, each in its colour in the design (the print is one colour): a small fixed
      * palette, the same as engines/python/map_measured.py COLOURS. The ground is grass, a field or paved, a roof one of four.
      */
-    public const DESIGN = ['ground' => '#70a554', 'field' => '#cdb978', 'paved' => '#a8a8a2', 'roads' => '#5f5f64', 'water' => '#3f7fd0', 'roof_red' => '#b2543a', 'roof_brown' => '#765244',
-        'roof_dark' => '#545860', 'roof_light' => '#c4c4c0', 'monuments' => '#d9cfb8', 'trees' => '#2e6e37',
+    public const DESIGN = ['ground' => '#70a554', 'field' => '#cdb978', 'paved' => '#a8a8a2', 'roads' => '#5f5f64', 'paths' => '#e6d9b4', 'rail' => '#35353a', 'water' => '#3f7fd0', 'roof_red' => '#b2543a',
+        'roof_brown' => '#765244', 'roof_dark' => '#545860', 'roof_light' => '#c4c4c0', 'monuments' => '#d9cfb8', 'trees' => '#2e6e37',
         // a design stored before round 3 (docs/W.md section 12) named all houses as one part
         'houses' => '#edeae0'];
 
@@ -290,7 +290,26 @@ final class MapBuilder
     /** The same, over files already on disk (a fixture): nothing is fetched. */
     public static function measuredOf(array $clean, array $sources, array $monuments = []): array
     {
-        return $sources + ['monuments' => array_values($monuments), 'font' => str_replace('\\', '/', ParametricGenerator::fontPath('sans')), 'params' => $clean];
+        return $sources + ['monuments' => array_values($monuments), 'font' => str_replace('\\', '/', ParametricGenerator::fontPath('sans')), 'params' => $clean] + self::detail();
+    }
+
+    /**
+     * The detail of the topographic map a place is built with (config/maps.php `measured`, docs/W.md section 15): lines
+     * by their kind at widths a nozzle prints, the kinds of land as steps of height, parts sharing the tools of a
+     * printer. Nothing when all of it is off: the builder then works as before the detail existed.
+     *
+     * @return array{detail?: array<string, mixed>}
+     */
+    public static function detail(): array
+    {
+        $step = (float) config('maps.measured.land_step', 0);
+        $detail = array_filter([
+            'lines' => (bool) config('maps.measured.detail', true),
+            'land' => $step > 0 ? ['step' => $step, 'levels' => (array) config('maps.measured.land_levels', ['field' => 0, 'meadow' => 1, 'orchard' => 2])] : null,
+            'tools' => (int) config('maps.measured.tools', 0),
+        ]);
+
+        return $detail ? ['detail' => $detail] : [];
     }
 
     /** The same, over files already on disk (a fixture, the examples): nothing is fetched. */

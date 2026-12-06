@@ -140,6 +140,8 @@ return [
     'part.trees' => 'Stromy',
     'part.field' => 'Pole',
     'part.paved' => 'Zpevněná plocha',
+    'part.paths' => 'Cesty a pěšiny',
+    'part.rail' => 'Železnice',
     'part.roof_red' => 'Střecha: pálená taška',
     'part.roof_brown' => 'Střecha: hnědá',
     'part.roof_dark' => 'Střecha: tmavá',

@@ -26,6 +26,7 @@ class MapPlace extends Command
         {--library : lay only monuments already in the library (nothing is generated)} {--out= : folder for the files (default storage/app/tmp/map-place)}
         {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)} {--top= : the true height of the top in metres (for --keep: a spire the survey measures too low)}
         {--credits : fill in the credits of the photographs in the monuments library (Wikimedia Commons) and stop}
+        {--plain : without the detail of the topographic map (lines as before it)} {--land= : the kinds of land as steps of this many mm (0.2, 0.4)} {--levels= : their levels, e.g. field:0,meadow:1,orchard:2,garden:1} {--tools= : parts share the filaments of a printer with this many tools}
         {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}';
 
     protected $description = 'Build a faithful model of a place in Czechia from the survey\'s measurements (the map tool\'s "place" type)';
@@ -69,6 +70,16 @@ class MapPlace extends Command
         }
         if ($this->option('library')) {
             config(['maps.monuments.per_map' => 0]);
+        }
+        config(['maps.measured.detail' => ! $this->option('plain') && config('maps.measured.detail', true)]);
+        if (is_numeric($this->option('land'))) {
+            config(['maps.measured.land_step' => (float) $this->option('land')]);
+        }
+        if (preg_match_all('/([a-z]+):(\d)/', (string) $this->option('levels'), $lv)) {
+            config(['maps.measured.land_levels' => array_combine($lv[1], array_map('intval', $lv[2]))]);
+        }
+        if (is_numeric($this->option('tools'))) {
+            config(['maps.measured.tools' => (int) $this->option('tools')]);
         }
         $out = rtrim((string) ($this->option('out') ?: storage_path('app/tmp/map-place')), '/\\');
         File::ensureDirectoryExists($out);
