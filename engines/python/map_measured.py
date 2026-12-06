@@ -99,6 +99,17 @@ SHARE = (("rail", "roads"), ("field", "ground"), ("monuments", "roof_light"), ("
 # never joined, whatever the count: a filament of its own for each (the rest joins the ground only on a printer with too few tools)
 OWN = ("roads", "paved", "paths")
 ROOF0 = PARTS.index("roof_red")
+# towers (the owner, 6 Dec 2026: "věže jsou dominanty, musí být vždy"): a fitted roof reaches the 97th percentile of a house's
+# measured heights, and a tower is a few per cent of a church's footprint, so it was cut off at the nave's roof. What stands
+# clearly over the rest of the house is a tower and is built as it was measured (docs/W.md section 10)
+TOWER_BODY = 85          # percentile of a house's measured heights that is its body (the roofs a tower stands over)
+TOWER_RISE = 5.0         # m: a tower's points stand this much over the body …
+TOWER_PEAK = 8.0         # m: … its top at least this much …
+TOWER_LEAST = 12.0       # m: … and this high over the ground (a chimney, a dormer, a lift's housing are none)
+TOWER_AREA = 6.0         # m2: what is smaller where it leaves the body is a chimney or a lamp
+TOWER_WIDE = 2.0         # m: as wide at least (a sliver along an outline is the wall of a taller neighbour)
+TOWER_LEAF = 0.5         # share of a tower's points green as leaves: more is a tree's crown over the roof
+TOWER_SPILL = 0.35       # share of the ground round it (2 m, outside any outline) as high as its half: more is a crown
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
 DESIGN_MOST = 1500000    # triangles: the colour file stays under this (the site reads the colours of a 3MF up to 2 000 000)
@@ -687,34 +698,22 @@ def build(params, dst):
     dist = ndimage.distance_transform_cdt(lab > 0, metric="chessboard").astype(np.float32) * M
     least = max(3, int(12 * q * q))
     seam_roof = None
-    for i, sl in enumerate(ndimage.find_objects(lab)):
-        if sl is None:
-            continue
-        b = lab[sl] == i + 1
-        if b.sum() < least:
-            continue
-        if tile and any(a_.start < L_ < a_.stop for a_ in sl for L_ in (halo * S, N - halo * S)):
-            # a house that stands across a cut between two tiles: each tile sees another piece of it, so no roof is
-            # fitted to it; it is built as it was measured, point by point, and both tiles build the same
-            if seam_roof is None:
-                seam_roof = ndimage.median_filter(surf, qp(5, 3) | 1)
-            up = b & (surf[sl] - ground[sl] > 2.0)
-            roof[sl][up] = np.maximum(seam_roof[sl][up], ground[sl][up] + 2.2)
-            gbm[sl][up] = ground[sl][up]
-            count["as_measured"] = count.get("as_measured", 0) + 1
-            continue
+
+    def fit(sl, b, g, skip=None):
+        """
+        The roof fitted to a house's measured heights: (heights over the footprint's points, kind, decided by the photograph).
+        `skip` (over the footprint's points): left out of what the roof is fitted to (a tower; else the nave's roof rose
+        towards the tower's height).
+        """
         h = surf[sl][b]
-        g = float(np.median(ground[sl][b]))
-        real = h[h - g > 2.0]
-        gbm[sl][b] = g
-        if len(real) < max(8 * q * q, 0.2 * b.sum()):
-            count["nothing"] += 1
-            continue
-        o = roof[sl]
-        if (slope_m[sl][b][h - g > 2.0] < 0.25).mean() > 0.55:
-            o[b] = np.maximum(steps[sl][b], g + 2.2)
-            count["flat"] += 1
-            continue
+        use = h - g > 2.0
+        if skip is not None and (use & ~skip).sum() >= max(8 * q * q, 0.1 * b.sum()):
+            use = use & ~skip
+        else:
+            skip = None
+        real = h[use]
+        if (slope_m[sl][b][use] < 0.25).mean() > 0.55:
+            return np.maximum(steps[sl][b], g + 2.2), "flat", False
         eave, ridge = float(np.percentile(real, 15)), float(np.percentile(real, 97))
         rise = max(ridge - eave, 0)
         eave = max(eave, g + 2.2)
@@ -733,27 +732,134 @@ def build(params, dst):
             u = pts[:, 0] * c_ - pts[:, 1] * s_ - mx
             v = pts[:, 0] * s_ + pts[:, 1] * c_ - my
             hm_, gm_ = sm[sl][b], grey[sl][b]
+            on = slice(None) if skip is None else ~skip
             cand = []
             for across, half, longer in ((v, w2 / 2, w1 >= w2), (u, w1 / 2, w1 < w2)):
                 mod = eave + rise * np.clip(1 - np.abs(across) / max(half, M), 0, 1)
                 inner = np.abs(across) > 0.15 * half
                 pos, neg = (across > 0) & inner, (across < 0) & inner
                 jump = abs(float(gm_[pos].mean()) - float(gm_[neg].mean())) if pos.any() and neg.any() else 0.0
-                cand.append((float(np.sqrt(np.mean((mod - hm_) ** 2))) - (0.08 if longer else 0.0), mod, longer, jump))
+                cand.append((float(np.sqrt(np.mean(((mod - hm_) ** 2)[on]))) - (0.08 if longer else 0.0), mod, longer, jump))
             cand.sort(key=lambda c: c[0])
             pick = cand[0]
             photo = max(cand, key=lambda c: c[3])
             clear = abs(cand[0][3] - cand[1][3]) > 12
             if clear and photo is not cand[0] and cand[1][0] - cand[0][0] < 0.25:
-                pick = photo
-                count["by_photo"] = count.get("by_photo", 0) + 1
-            o[b] = pick[1]
-            count["saddle"] += 1
-        else:
-            dd = dist[sl][b]
-            slope = 0 if rise < 0.8 else float(np.clip(rise / max(float(np.percentile(dd, 98)), M), 0.25, 1.4))
-            o[b] = eave + np.minimum(slope * dd, rise)
-            count["hipped"] += 1
+                return photo[1], "saddle", True
+            return pick[1], "saddle", False
+        dd = dist[sl][b]
+        slope = 0 if rise < 0.8 else float(np.clip(rise / max(float(np.percentile(dd, 98)), M), 0.25, 1.4))
+        return eave + np.minimum(slope * dd, rise), "hipped", False
+
+    # towers: the measured heights lightly cleaned (a median of about 1.5 m; a spire's tip two points wide stays), and
+    # what tells a tree's crown hanging over a roof from a tower: leaves are green with little blue (a copper roof is as
+    # blue as it is green), and a crown goes on beyond the outline as high as it is
+    tall_src = None
+    leaf = (ortN[..., 1] > ortN[..., 0] + 8) & (ortN[..., 1] > ortN[..., 2] + 15)
+    tower_at = np.zeros(surf.shape, bool)
+    towers = []
+    crowns = {"leaves": 0, "spill": 0}                    # what looked like a tower and was a tree's crown (notes.towers_passed_over)
+    pad_t = qp(8) + 2
+
+    def tower_cores(sl, b, g, real):
+        """The tower cores of a house (a mask over its slice), each tested; None when there is none."""
+        body = float(np.percentile(real, TOWER_BODY))
+        tw = tall_src[sl]
+        cand = b & (tw > body + TOWER_RISE)
+        if not cand.any():
+            return None, body
+        cand = ndimage.binary_opening(cand, disc(max(2, int(round(TOWER_WIDE / M)))))
+        lb_, n_ = ndimage.label(cand)
+        core = np.zeros_like(b)
+        for j_, tsl in enumerate(ndimage.find_objects(lb_)):
+            mk = lb_[tsl] == j_ + 1
+            top = float(tw[tsl][mk].max())
+            if mk.sum() * M * M < TOWER_AREA or top - body < TOWER_PEAK or top - g < TOWER_LEAST:
+                continue
+            if float(leaf[sl][tsl][mk].mean()) > TOWER_LEAF:
+                crowns["leaves"] += 1
+                continue
+            # the ground round it, outside every outline (a window a little wider than the house's)
+            r0, c0 = sl[0].start + tsl[0].start, sl[1].start + tsl[1].start
+            wr = slice(max(r0 - pad_t, 0), min(r0 + mk.shape[0] + pad_t, N))
+            wc = slice(max(c0 - pad_t, 0), min(c0 + mk.shape[1] + pad_t, N))
+            big = np.zeros((wr.stop - wr.start, wc.stop - wc.start), bool)
+            big[r0 - wr.start:r0 - wr.start + mk.shape[0], c0 - wc.start:c0 - wc.start + mk.shape[1]] = mk
+            ring = ndimage.binary_dilation(big, iterations=qp(8)) & ~big & (lab[wr, wc] == 0) & ~outside[wr, wc]
+            if ring.any() and float((above[wr, wc][ring] > 0.5 * (top - g)).mean()) > TOWER_SPILL:
+                crowns["spill"] += 1
+                continue
+            core[tsl] |= mk
+        return (core if core.any() else None), body
+
+    for i, sl in enumerate(ndimage.find_objects(lab)):
+        if sl is None:
+            continue
+        b = lab[sl] == i + 1
+        if b.sum() < least:
+            continue
+        if tile and any(a_.start < L_ < a_.stop for a_ in sl for L_ in (halo * S, N - halo * S)):
+            # a house that stands across a cut between two tiles: each tile sees another piece of it, so no roof is
+            # fitted to it; it is built as it was measured, point by point, and both tiles build the same (a tower too)
+            if seam_roof is None:
+                seam_roof = ndimage.median_filter(surf, qp(5, 3) | 1)
+            up = b & (surf[sl] - ground[sl] > 2.0)
+            roof[sl][up] = np.maximum(seam_roof[sl][up], ground[sl][up] + 2.2)
+            gbm[sl][up] = ground[sl][up]
+            count["as_measured"] = count.get("as_measured", 0) + 1
+            continue
+        h = surf[sl][b]
+        g = float(np.median(ground[sl][b]))
+        real = h[h - g > 2.0]
+        gbm[sl][b] = g
+        if len(real) < max(8 * q * q, 0.2 * b.sum()):
+            count["nothing"] += 1
+            continue
+        if tall_src is None:
+            seam_roof = ndimage.median_filter(surf, qp(5, 3) | 1) if seam_roof is None else seam_roof
+            tall_src = np.maximum(seam_roof, ndimage.grey_opening(surf, size=(2, 2)))
+        core, body = tower_cores(sl, b, g, real)
+        o = roof[sl]
+        skip = None
+        if core is not None:
+            # the roof is fitted to the house without its towers and their feet (2 m round them)
+            skip = (ndimage.binary_dilation(core, iterations=qp(8)) & b)[b]
+        vals, kind, by_photo = fit(sl, b, g, skip)
+        o[b] = vals
+        count[kind] += 1
+        if by_photo:
+            count["by_photo"] = count.get("by_photo", 0) + 1
+        if core is None:
+            continue
+        # a tower is all that stands over the fitted roof (2 m and more) and touches a core, as far as 4 m from it: the
+        # tower down to its foot on the roof, not only what stands over the nave
+        tw = tall_src[sl]
+        up = ndimage.binary_dilation(core, iterations=qp(16)) & b & (tw > o + 2.0)
+        lb_, _n = ndimage.label(up | core)
+        part = np.isin(lb_, np.unique(lb_[core])) & (lb_ > 0)
+        o[part] = np.maximum(o[part], tw[part])
+        tower_at[sl] |= part
+        lt_, nt_ = ndimage.label(part)
+        for j_ in range(1, nt_ + 1):
+            mk = lt_ == j_
+            rr_, cc2_ = np.nonzero(mk)
+            towers.append({"top_m": round(float(tw[mk].max()) - g, 1), "body_m": round(body - g, 1), "area_m2": round(float(mk.sum()) * M * M, 1),
+                           "px": [int(sl[0].start + rr_.mean()), int(sl[1].start + cc2_.mean())]})
+    # a tower's tip that is narrower than a nozzle draws (a spire, a lantern) stands MIN_W wide at its full height, the way
+    # a monument's does (stand_thin); a small tip is cut flat where it gets thinner. Only the tower and its own house change
+    if tower_at.any():
+        wide_t = max(3, int(round(MIN_W / (M * scale))))
+        lt_, _n = ndimage.label(ndimage.binary_dilation(tower_at, iterations=2 * wide_t))
+        for j_, tsl in enumerate(ndimage.find_objects(lt_)):
+            mine = (lt_[tsl] == j_ + 1) & np.isfinite(roof[tsl])
+            Ht = np.where(mine, (roof[tsl] - gbm[tsl]) * scale, 0.0)
+            done = stand_thin(Ht, wide_t)
+            if done["thickened"] or done["cut"]:
+                put = mine & ndimage.binary_dilation(tower_at[tsl], iterations=wide_t)
+                roof[tsl][put] = gbm[tsl][put] + Ht[put] / scale
+                for tw_ in towers:
+                    if tsl[0].start <= tw_["px"][0] < tsl[0].stop and tsl[1].start <= tw_["px"][1] < tsl[1].stop:
+                        tw_["tip"] = done
     t = lap("roofs", t)
 
     # the colour of every roof (one of four) by what the photograph shows, and where any building stands at all
@@ -981,6 +1087,11 @@ def build(params, dst):
     gb_all = gbm[idx[0], idx[1]] if idx is not None else gbm
     Zg = mm(ground[np.ix_(vi, vi)]).astype(np.float64)
     Zr = mm(gb_all[np.ix_(vi, vi)]).astype(np.float64) + ((roof_all - gb_all) * scale)[np.ix_(vi, vi)]
+    if (tower_at & B).any():
+        # a tower's corners take the highest point a cell round them: a tip as wide as a nozzle draws is not missed by
+        # the corners of the grid (they take every second or third measured point)
+        tw_c = ndimage.maximum_filter(np.where(tower_at & B, roof - gbm, -np.inf), size=max(2, int(math.ceil(N / m)) + 1))[np.ix_(vi, vi)]
+        Zr = np.where(np.isfinite(tw_c), np.maximum(Zr, mm(gb_all[np.ix_(vi, vi)]) + tw_c * scale), Zr)
     # a tree's tip is cut flat where it gets narrower than a printer can draw (about 0.85 mm): the top of a cone a few
     # tenths of a millimetre wide prints as a blob and a string, and costs a move and a retraction in every layer
     tip = max(2, int(round(0.85 / CELL))) + 1
@@ -1475,6 +1586,10 @@ def build(params, dst):
         "ground_share": ground_share, "roof_colours": roof_count, "no_data": round(nodata, 3), "printable": dict(fit, min_wall_mm=MIN_W), "print": print_stats,
         "regions": [], "color_changes": [], "warnings": warnings, "clock": clock, "seconds": round(time.time() - t0, 2),
     }
+    # the towers built as measured: their top over the ground (m), the house's body they stand over, where (mm on the plate)
+    notes["towers_passed_over"] = crowns
+    notes["towers"] = [{"top_m": tw_["top_m"], "body_m": tw_["body_m"], "area_m2": tw_["area_m2"], "at_mm": [round(tw_["px"][1] * SIDE / NN - x0, 1), round(SIDE - tw_["px"][0] * SIDE / NN - y0, 1)]}
+                       | ({"tip": tw_["tip"]} if "tip" in tw_ else {}) for tw_ in towers if B[tw_["px"][0], tw_["px"][1]]]   # a monument laid on the house took its place
     if fine or land_step > 0:
         # what the detail made: the least widths in mm on the model by the kind of line, the land's steps, and which parts
         # share a filament on a printer with eight tools
@@ -1613,6 +1728,53 @@ def disc(d):
     return (yy - r) ** 2 + (xx - r) ** 2 <= (d / 2.0) ** 2
 
 
+def stand_thin(H, wide):
+    """
+    What stands free and is narrower than a printer draws (`wide` cells, MIN_W), in a height field H (mm over its floor,
+    changed in place): level by level, the pieces at that height that are thinner than `wide` all through (a spire's tip, a
+    column's shaft, a cross, the top of a pinnacle; a thin rib on a thick wall is part of the wall and stays). A tall one
+    (1.5 mm and more) is thickened to `wide` at every level, as high as it was; a small one (a finial) is cut flat where it
+    gets thinner. Returns {"thickened": n, "cut": n}. Used for a monument's relief and for a measured tower.
+    """
+    from scipy import ndimage
+    done = {"thickened": 0, "cut": 0}
+    low = H.copy()  # the height from which a point is such a piece
+    top = float(H.max())
+    levels = np.arange(top - SLAB / 2, 0.3, -SLAB)
+    for z in levels:
+        at = H >= z
+        lab_, n_ = ndimage.label(at)
+        if not n_:
+            continue
+        r_in = ndimage.maximum(ndimage.distance_transform_edt(at), lab_, np.arange(1, n_ + 1))
+        thin = np.concatenate(([False], 2 * r_in - 1 < wide))[lab_]
+        low[thin] = z - SLAB / 2
+    lab_, n_ = ndimage.label(H - low > 0)
+    tall = ndimage.maximum(H - low, lab_, np.arange(1, n_ + 1)) if n_ else []
+    for i, sl in enumerate(ndimage.find_objects(lab_)):
+        sl = tuple(slice(max(a_.start - wide, 0), a_.stop + wide) for a_ in sl)
+        part = lab_[sl] == i + 1
+        if tall[i] < 1.5:
+            # a small one (a finial, the tip of a pinnacle): cut flat where it gets thinner; a roof's ridge loses a hair
+            H[sl][part] = low[sl][part]
+            done["cut"] += 1
+            continue
+        # a tall one: MIN_W wide at every level, as high as it was
+        done["thickened"] += 1
+        Hs = np.where(part, H[sl], 0.0)
+        for z in levels:
+            at = Hs >= z
+            if not at.any():
+                continue
+            if z < float(low[sl][part].min()):
+                break
+            d = int(math.ceil((wide - (2 * float(ndimage.distance_transform_edt(at).max()) - 1)) / 2))
+            if d > 0:
+                fat = ndimage.binary_dilation(at, disc(2 * d + 1))
+                H[sl][fat] = np.maximum(H[sl][fat], min(z + SLAB / 2, float(Hs.max())))
+    return done
+
+
 def monument_relief(MF, V, F, floor):
     """
     A monument's model (corners in plate millimetres, any triangles) as a relief the printer can make without supports:
@@ -1649,45 +1811,8 @@ def monument_relief(MF, V, F, floor):
     # smoothed, an edge or a wall (where smoothing would move it by more) is left as it is
     soft = ndimage.gaussian_filter(H, 1.0)
     H = np.where(inside & (np.abs(soft - H) < 0.08), soft, H)
-    done = {"thickened": 0, "cut": 0, "cell_mm": round(cell, 3)}
-    # what stands free and is narrower than a printer draws: level by level, the pieces of the model at that height
-    # that are thinner than MIN_W all through (a spire's tip, a column's shaft, a cross, the top of a pinnacle; a thin
-    # rib on a thick wall is part of the wall and stays). `low` = the height from which a point is such a piece
     wide = max(3, int(round(MIN_W / cell)))
-    low = H.copy()
-    top = float(H.max())
-    levels = np.arange(top - SLAB / 2, 0.3, -SLAB)
-    for z in levels:
-        at = H >= z
-        lab_, n_ = ndimage.label(at)
-        if not n_:
-            continue
-        r_in = ndimage.maximum(ndimage.distance_transform_edt(at), lab_, np.arange(1, n_ + 1))
-        thin = np.concatenate(([False], 2 * r_in - 1 < wide))[lab_]
-        low[thin] = z - SLAB / 2
-    lab_, n_ = ndimage.label(H - low > 0)
-    tall = ndimage.maximum(H - low, lab_, np.arange(1, n_ + 1)) if n_ else []
-    for i, sl in enumerate(ndimage.find_objects(lab_)):
-        sl = tuple(slice(max(a_.start - wide, 0), a_.stop + wide) for a_ in sl)
-        part = lab_[sl] == i + 1
-        if tall[i] < 1.5:
-            # a small one (a finial, the tip of a pinnacle): cut flat where it gets thinner; a roof's ridge loses a hair
-            H[sl][part] = low[sl][part]
-            done["cut"] += 1
-            continue
-        # a tall one: MIN_W wide at every level, as high as it was
-        done["thickened"] += 1
-        Hs = np.where(part, H[sl], 0.0)
-        for z in levels:
-            at = Hs >= z
-            if not at.any():
-                continue
-            if z < float(low[sl][part].min()):
-                break
-            d = int(math.ceil((wide - (2 * float(ndimage.distance_transform_edt(at).max()) - 1)) / 2))
-            if d > 0:
-                fat = ndimage.binary_dilation(at, disc(2 * d + 1))
-                H[sl][fat] = np.maximum(H[sl][fat], min(z + SLAB / 2, float(Hs.max())))
+    done = dict(stand_thin(H, wide), cell_mm=round(cell, 3))
     cells = no_pinch(ndimage.binary_opening(H > 0, np.ones((2, 2), bool)))
     if not cells.any():
         return None, done

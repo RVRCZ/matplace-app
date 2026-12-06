@@ -471,6 +471,58 @@ class MapMeasuredTest extends TestCase
     }
 
     /**
+     * "Věže jsou dominanty, musí být vždy" (Roman, 6 Dec 2026): a tower is a few per cent of its church's footprint, and the
+     * fitted roof (eaves at the 15th, ridge at the 97th percentile of the measured heights) cut it off at the nave. Now what
+     * stands clearly over the rest of a house is built as measured, in the house's roof colour; a tree's crown hanging over a
+     * roof (green as leaves in the photograph) is no tower.
+     */
+    public function test_a_tower_stands_as_measured_and_a_crown_over_a_roof_is_no_tower(): void
+    {
+        $this->needsPython();
+        $dir = MapData::root().'/towers';
+        File::ensureDirectoryExists($dir);
+        File::put($dir.'/in_dmp.tif', self::fixture('dmp.tif'));
+        // the house 8 × 14 m at 17 m west, 24 m north of the middle gets a tower 3 × 3 m standing 25 m over its roof with a
+        // tip 1 m wide 6 m higher; the house 11 × 10 m at 30 m east, 54 m south (under trees already) a crown 22 m over its roof
+        $code = 'import sys, numpy as np; from PIL import Image; a = np.array(Image.open(sys.argv[1])).astype(np.float32); '
+            .'r, c = 102, 116; a[r-3:r+3, c-3:c+3] = a[r-12:r+12, c-8:c+8].max() + 25.0; a[r-1:r+1, c-1:c+1] += 6.0; '
+            .'r, c = 258, 210; a[r-3:r+3, c-3:c+3] = a[r-10:r+10, c-11:c+11].max() + 22.0; Image.fromarray(a).save(sys.argv[2])';
+        (new Process([(string) config('engines.python.bin'), '-c', $code, $dir.'/in_dmp.tif', $dir.'/dmp.tif']))->mustRun();
+        $im = imagecreatefromstring(self::fixture('orto.jpg'));
+        imagefilledrectangle($im, 414, 510, 426, 522, imagecolorallocate($im, 46, 128, 38));
+        ob_start();
+        imagejpeg($im, null, 95);
+        $this->fakeServices(files: ['dmp.tif' => (string) file_get_contents($dir.'/dmp.tif'), 'orto.jpg' => (string) ob_get_clean()]);
+
+        [$file, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertCount(1, $notes['towers'], json_encode($notes['towers']));
+        $tower = $notes['towers'][0];
+        $this->assertGreaterThan(25.0, $tower['top_m']);
+        $this->assertGreaterThan($tower['body_m'] + 20, $tower['top_m']);
+        $this->assertGreaterThanOrEqual(1, $notes['towers_passed_over']['leaves'], 'the crown over the roof is a tree: '.json_encode([$notes['towers_passed_over'], $notes['towers']]));
+        // it stands at its full height (houses keep their own: 1 : 830 is 1.2 mm a metre), in one closed printable solid
+        $this->assertGreaterThan($tower['top_m'] * 1.2, (float) $info['bbox']['z']);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertSame([], $notes['printable']['empty']);
+        // and its top is painted as a roof, not as the ground
+        $stl = (string) file_get_contents(Storage::disk('models')->path($file->storage_path));
+        $n = unpack('V', $stl, 80)[1];
+        [$top, $at] = [-1.0, -1];
+        for ($i = 0; $i < $n; $i++) {
+            $o = 84 + 50 * $i;
+            $z = max(unpack('g', $stl, $o + 20)[1], unpack('g', $stl, $o + 32)[1], unpack('g', $stl, $o + 44)[1]);
+            if ($z > $top) {
+                [$top, $at] = [$z, $i];
+            }
+        }
+        $this->assertEqualsWithDelta((float) $info['bbox']['z'], $top, 0.01);
+        $group = collect($notes['groups'])->first(fn (array $g) => $g['from'] <= $at && $at < $g['to']);
+        $this->assertStringStartsWith('roof_', $group['part']);
+    }
+
+    /**
      * Lines and land for the tests of the detail (docs/W.md section 15), metres east and north of the window's middle: an
      * open stream and one led under the ground, a footpath, a field track and a kept one, a railway of one track, a meadow.
      */
