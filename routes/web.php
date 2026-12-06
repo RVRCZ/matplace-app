@@ -563,6 +563,7 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('tools/map/suggest', [MapApiController::class, 'suggest'])->middleware('throttle:90,1,map_suggest')->name('tools.map.suggest');
     Route::post('tools/map/pick', [MapApiController::class, 'pick'])->middleware('throttle:30,1,map_pick')->name('tools.map.pick');
     Route::post('tools/map/locate', [MapApiController::class, 'locate'])->middleware('throttle:30,1,map_locate')->name('tools.map.locate');
+    Route::post('tools/map/move', [MapApiController::class, 'move'])->middleware('throttle:60,1,map_move')->name('tools.map.move');
     Route::post('tools/map/preview', [MapApiController::class, 'preview'])->middleware('throttle:20,1,map_preview')->name('tools.map.preview');
     Route::post('tools/map', [MapApiController::class, 'create'])->middleware('throttle:10,1,map_create')->name('tools.map');
     Route::get('tools/map/{modelFile}/design.stl', [MapApiController::class, 'design'])->middleware('file')->name('tools.map.design');

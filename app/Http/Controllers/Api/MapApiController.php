@@ -79,6 +79,28 @@ class MapApiController extends Controller
     }
 
     /**
+     * POST /api/tools/map/move {lat, lon, north_m?, east_m?} → {place}: the centre of a window moved by metres before the
+     * map is built (dragged in the aerial photograph or by the arrows, a quarter of the side; Roman, 6 Dec 2026), the same
+     * way the page moved it before (111 320 m a degree). Kept inside Czechia by the check of coordinates typed
+     * (MapPlaceSearch::country): 422 `outside` beyond the border, where there are no measurements.
+     */
+    public function move(Request $request, MapPlaceSearch $search): JsonResponse
+    {
+        $v = $request->validate(['lat' => ['required', 'numeric', 'min:-85', 'max:85'], 'lon' => ['required', 'numeric', 'min:-180', 'max:180'],
+            'north_m' => ['nullable', 'numeric', 'min:-5000', 'max:5000'], 'east_m' => ['nullable', 'numeric', 'min:-5000', 'max:5000']]);
+        $lat = (float) $v['lat'];
+        $point = ['lat' => round($lat + (float) ($v['north_m'] ?? 0) / 111320, 6), 'lon' => round((float) $v['lon'] + (float) ($v['east_m'] ?? 0) / (111320 * cos(deg2rad($lat))), 6)];
+        $country = $search->country($point['lat'], $point['lon']);
+        if ($country['inside'] === false) {
+            return response()->json(['error' => 'outside', 'message' => __('map.move.outside')], 422);
+        }
+        $name = sprintf('%.5f, %.5f', $point['lat'], $point['lon']);
+
+        return response()->json(['place' => ['name' => $name, 'kind' => 'point', 'country' => 'Česko',
+            'display' => $name.(($country['name'] ?? '') !== '' ? ' · '.$country['name'] : '')] + $point]);
+    }
+
+    /**
      * POST /api/tools/map/locate {text} → {place} the point a pasted link of a map site or plain coordinates name
      * (MapPlaceLink: only the text is read, the link is never opened). 422 with the reason in the visitor's words: a short
      * link, no coordinates, a point abroad (no measurements there).

@@ -17,6 +17,7 @@
         suggest: @json(route('api.tools.map.suggest')),
         pick: @json(route('api.tools.map.pick')),
         locate: @json(route('api.tools.map.locate')),
+        move: @json(route('api.tools.map.move')),
         preview: @json(route('api.tools.map.preview')),
         create: @json(route('api.tools.map')),
         price: @json(route('api.sales.price')),
@@ -27,7 +28,7 @@
         i18n: {{ \Illuminate\Support\Js::from(collect(['searching', 'none', 'pick', 'chosen', 'preview.loading', 'preview.failed', 'build.go', 'build.again', 'build.queued', 'build.ready', 'build.failed', 'build.stale', 'build.stage',
             'price.loading', 'price.failed', 'price.tiles.one', 'price.tiles.few', 'price.tiles.many', 'price.discount', 'price.frame', 'price.label', 'price.net', 'price.vat', 'price.gross', 'facts.tiles', 'facts.one', 'no_place', 'copied'])
             ->mapWithKeys(fn ($k) => [$k => __('sales.js.'.$k)])->merge(collect(['stage.queued', 'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid', 'stage.writing', 'stage.done',
-            'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'kind.place', 'kind.municipality', 'kind.part', 'kind.road', 'kind.address', 'kind.point'])->mapWithKeys(fn ($k) => ['map.'.$k => __('map.'.$k)]))->all()) }},
+            'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'move.centre', 'move.outside', 'move.moving', 'kind.place', 'kind.municipality', 'kind.part', 'kind.road', 'kind.address', 'kind.point'])->mapWithKeys(fn ($k) => ['map.'.$k => __('map.'.$k)]))->all()) }},
     };
 </script>
 @endpush
@@ -127,10 +128,21 @@
             <h2 class="text-lg font-bold">2 · {{ __('sales.form.preview') }}</h2>
             <div id="so-preview-box" class="{{ $offer ? '' : 'hidden' }}">
                 <div class="relative overflow-hidden rounded-xl border border-line bg-white">
-                    <img id="so-aerial" alt="{{ __('sales.form.preview.alt') }}" class="block aspect-square w-full object-contain">
+                    <img id="so-aerial" alt="{{ __('sales.form.preview.alt') }}" class="block aspect-square w-full touch-none select-none object-contain" draggable="false">
                     <div id="so-aerial-busy" class="absolute inset-0 hidden items-center justify-center bg-white/70 text-sm text-muted">{{ __('sales.js.preview.loading') }}</div>
                 </div>
                 <p id="so-facts" class="mt-1 text-sm text-muted" aria-live="polite"></p>
+                {{-- one window moved before it is built: dragged in the photograph, or a quarter of the side by an arrow (as on /tools/map) --}}
+                <div class="mt-2 {{ $area === 'window' ? '' : 'hidden' }}" data-so-when="window" @if($sent) data-locked @endif>
+                    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('map.move.label') }}">
+                        <span class="text-sm font-medium">{{ __('map.move.label') }}</span>
+                        @foreach(['n' => '↑', 's' => '↓', 'w' => '←', 'e' => '→'] as $way => $arrow)
+                            <button type="button" class="btn-quiet !min-h-11 gap-1 !px-3 !py-1 text-sm" data-so-move="{{ $way }}" @disabled($sent)><span aria-hidden="true">{{ $arrow }}</span>{{ __('map.move.'.$way) }}</button>
+                        @endforeach
+                    </div>
+                    <p id="so-move-centre" class="mt-1 text-xs text-muted" aria-live="polite"></p>
+                    <p class="hint !text-xs">{{ __('map.move.hint') }}</p>
+                </div>
             </div>
             <p id="so-preview-empty" class="hint {{ $offer ? 'hidden' : '' }}">{{ __('sales.form.preview.empty') }}</p>
             <div class="flex flex-wrap items-center gap-3">

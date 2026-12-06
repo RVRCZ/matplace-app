@@ -3978,5 +3978,14 @@
     "map.go.colours": "Pedir en color",
     "map.colours.preparing": "Preparando la impresión en color…",
     "map.colours.note": "En color imprimimos en la impresora con cambio de herramientas: cada color queda donde lo muestra el modelo, con las bobinas más parecidas a los colores del lugar.",
-    "map.order.one": "O pedir en un solo color"
+    "map.order.one": "O pedir en un solo color",
+    "map.move.label": "Mover el recorte",
+    "map.move.hint": "Arrastre la fotografía aérea o muévala un cuarto del lado con las flechas. El modelo se construye de nuevo para el nuevo centro.",
+    "map.move.n": "Al norte",
+    "map.move.s": "Al sur",
+    "map.move.e": "Al este",
+    "map.move.w": "Al oeste",
+    "map.move.centre": "Centro: :lat, :lon",
+    "map.move.outside": "Ahí ya está la frontera de Chequia y no tenemos mediciones. El recorte se quedó donde estaba.",
+    "map.move.moving": "Moviendo el recorte…"
 }

@@ -1133,3 +1133,17 @@ barvě“** (dosavadní cesta, čisté jednobarevné těleso mapy).
 Test `MapMeasuredTest::test_a_measured_map_continues_as_a_colour_order_on_the_tool_changer_only` (mapa z fixtury,
 `MAP_TOOLS=8`, Kobra X i INDX se stejnými barvami: zakázka na INDX, nabídka jen INDX, jedna barva jde, bez INDX
 `painted_one_plate`/`tool_changer` a nabídka jedné barvy). Neověřeno: skutečný řez Orcou na INDX z aplikace a tisk.
+
+## 19. Posun výřezu před stavbou (6. 12. 2026, `feature/map-side-free`)
+
+Roman: výřez šel posunout jen novými souřadnicemi nebo jiným místem. U jednoho okna přesné mapy (stránka nástroje i
+nová nabídka obchodníka) teď jde **táhnout leteckým snímkem** (místo jde s prstem, střed na opačnou stranu; klepnutí
+jako dřív přesune střed na to místo) a **šipkami Na sever / Na jih / Na východ / Na západ** o čtvrtinu strany. Pod
+snímkem je nový střed („Střed: 49.67120, 13.39870“), hlavní tlačítko pak postaví model znovu pro nový střed (stejný
+rozsah i deska); v nabídce se nový střed propíše do náhledu, ceny a stavby jako každá změna.
+
+`POST /api/tools/map/move {lat, lon, north_m?, east_m?}` (`MapApiController::move`, 60/min; posun nejvýš ±5 km)
+přepočítá střed stejně jako dřívější klepnutí (111 320 m na stupeň) a drží ho v Česku kontrolou souřadnic
+(`MapPlaceSearch::country`): za hranicí 422 `outside` („Tam už je hranice Česka…“), výřez zůstane. Texty
+`lang/src/map_move.json` (cs/en/es), testy `tests/Feature/MapMoveTest.php` (posun, návrat, hranice mimo rámec i za
+ním podle registru, nesmysly, stránka ve třech jazycích). Prohlížečem neověřeno (táhnutí na telefonu).

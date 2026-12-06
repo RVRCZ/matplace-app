@@ -3980,5 +3980,14 @@
     "map.go.colours": "Objednat v barvách",
     "map.colours.preparing": "Připravuji barevný tisk…",
     "map.colours.note": "Barevně tiskneme na tiskárně s výměnou nástrojů: každá barva leží tam, kde ji ukazuje model, cívky vybereme nejbližší barvám místa.",
-    "map.order.one": "Nebo objednat v jedné barvě"
+    "map.order.one": "Nebo objednat v jedné barvě",
+    "map.move.label": "Posunout výřez",
+    "map.move.hint": "Táhněte leteckým snímkem, nebo posuňte o čtvrtinu strany šipkami. Model se pak postaví znovu pro nový střed.",
+    "map.move.n": "Na sever",
+    "map.move.s": "Na jih",
+    "map.move.e": "Na východ",
+    "map.move.w": "Na západ",
+    "map.move.centre": "Střed: :lat, :lon",
+    "map.move.outside": "Tam už je hranice Česka a měření nemáme. Výřez zůstal, kde byl.",
+    "map.move.moving": "Posouvám výřez…"
 }

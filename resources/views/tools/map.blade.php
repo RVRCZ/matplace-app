@@ -10,7 +10,7 @@
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
             'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
-            'go.colours', 'colours.preparing', 'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
+            'go.colours', 'colours.preparing', 'move.centre', 'move.outside', 'move.moving', 'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
@@ -27,6 +27,7 @@
         suggest: @json(route('api.tools.map.suggest')),
         pick: @json(route('api.tools.map.pick')),
         locate: @json(route('api.tools.map.locate')),
+        move: @json(route('api.tools.map.move')),
         preview: @json(route('api.tools.map.preview')),
         create: @json(route('api.tools.map')),
         home: @json(route('home')),
@@ -186,13 +187,23 @@
         <div id="map-preview-box" class="hidden">
             <div class="lbl">{{ __('map.place.preview') }}</div>
             <div class="relative mt-2 overflow-hidden rounded-xl border border-line bg-white">
-                <img id="map-preview" alt="" class="block aspect-square w-full cursor-crosshair">
+                <img id="map-preview" alt="" class="block aspect-square w-full cursor-move touch-none select-none" draggable="false">
                 <div id="map-preview-busy" class="absolute inset-0 hidden items-center justify-center bg-white/70 text-sm text-muted">{{ __('map.place.preview.loading') }}</div>
             </div>
             <p id="map-preview-facts" class="mt-1 text-xs text-muted" aria-live="polite"></p>
+            {{-- a place's one window moved before it is built: dragged in the photograph, or a quarter of the side by an arrow --}}
+            <div class="mt-2" data-when="type=place"><div data-when="area=window">
+                <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('map.move.label') }}">
+                    <span class="text-sm font-medium text-ink">{{ __('map.move.label') }}</span>
+                    @foreach(['n' => '↑', 's' => '↓', 'w' => '←', 'e' => '→'] as $way => $arrow)
+                        <button type="button" class="btn-quiet !min-h-9 gap-1 !px-2.5 !py-1 text-sm" data-map-move="{{ $way }}"><span aria-hidden="true">{{ $arrow }}</span>{{ __('map.move.'.$way) }}</button>
+                    @endforeach
+                </div>
+                <p id="map-move-centre" class="mt-1 text-xs text-muted" aria-live="polite"></p>
+            </div></div>
             <p class="hint !text-xs" data-when="type=city,landscape">{{ __('map.place.preview.hint') }}</p>
             <div data-when="type=place">
-                <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }}</p>
+                <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }} {{ __('map.move.hint') }}</p>
                 <p class="hint !text-xs" data-when="area=village,rect">{{ __('map.place.preview.hint.tiles') }}</p>
             </div>
         </div>

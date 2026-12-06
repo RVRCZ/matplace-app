@@ -7,7 +7,7 @@ import type { FacePaint } from './viewer';
 import { Viewer, hexRgb } from './viewer';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { suggest: string; pick: string; locate: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; ownSide?: { min: number; max: number; step: number }; state: State | null; i18n: Record<string, string> }
+interface Cfg { suggest: string; pick: string; locate: string; move: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; ownSide?: { min: number; max: number; step: number }; state: State | null; i18n: Record<string, string> }
 interface State { id: number; sent: boolean; params: Record<string, unknown>; place: Place; model: string | null; frame: boolean; label: boolean }
 interface Place { name: string; lat: number; lon: number; display?: string; kind?: string }
 interface Suggestion { text: string; key: string; kind: string }
@@ -123,9 +123,49 @@ function bootOfferForm(): void {
         const muni = $('so-municipality') as HTMLInputElement;
         if (!muni.value.trim() || muni.dataset.auto === '1') { muni.value = p.name.replace(/^(obec|město|městys)\s+/i, ''); muni.dataset.auto = '1'; }
         ($('so-build') as HTMLButtonElement).disabled = sent;
+        showCentre();
         changed();
     };
     $('so-municipality').addEventListener('input', (e) => { (e.target as HTMLElement).dataset.auto = '0'; });
+
+    // ── one window moved before it is built (as on /tools/map): the server moves the centre by metres, inside Czechia ──
+    const sideNow = (): number => Number(pick('side') || 500);
+    const showCentre = (): void => { $('so-move-centre').textContent = place ? t('map.move.centre', { lat: place.lat.toFixed(5), lon: place.lon.toFixed(5) }) : ''; };
+    let moving = false;
+    const moveBy = async (north: number, east: number): Promise<void> => {
+        if (!place || sent || composition() || moving || (Math.abs(north) < 0.5 && Math.abs(east) < 0.5)) return;
+        moving = true;
+        const said = $('so-move-centre'); said.textContent = t('map.move.moving');
+        try {
+            const res = await post(cfg.move, { lat: place.lat, lon: place.lon, north_m: Math.round(north), east_m: Math.round(east) });
+            if (!res.ok) { showCentre(); said.textContent = `${said.textContent} · ${await reason(res)}`; return; }
+            const p = (await res.json()).place as Place;
+            place = { ...place, lat: p.lat, lon: p.lon };
+            showCentre();
+            changed();
+        } catch { showCentre(); } finally { moving = false; }
+    };
+    form.querySelectorAll<HTMLButtonElement>('[data-so-move]').forEach((b) => b.addEventListener('click', () => {
+        const q = sideNow() / 4; const way = b.dataset.soMove;
+        void moveBy(way === 'n' ? q : way === 's' ? -q : 0, way === 'e' ? q : way === 'w' ? -q : 0);
+    }));
+    const shot = $('so-aerial') as HTMLImageElement;
+    let drag: { x: number; y: number; far: boolean } | null = null;
+    shot.addEventListener('pointerdown', (e) => { if (!place || sent || composition()) return; drag = { x: e.clientX, y: e.clientY, far: false }; shot.setPointerCapture(e.pointerId); });
+    shot.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 5) drag.far = true;
+        if (drag.far) shot.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    shot.addEventListener('pointerup', (e) => {
+        if (!drag) return;
+        const box = shot.getBoundingClientRect(); const side = sideNow();
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; const far = drag.far;
+        drag = null; shot.style.transform = '';
+        if (far) void moveBy(dy / box.height * side, -dx / box.width * side);
+    });
+    shot.addEventListener('pointercancel', () => { drag = null; shot.style.transform = ''; });
     const offer = (list: Suggestion[]): void => {
         const box = $('so-places'); box.innerHTML = '';
         list.forEach((s) => {
@@ -296,6 +336,7 @@ function bootOfferForm(): void {
 
     // an offer opened again: its settings, its preview, its model
     applyWhen();
+    showCentre();
     if (cfg.state && place) {
         builtKey = keyOf({ ...params(), lat: place.lat, lon: place.lon });
         void preview(); if (!sent) void price();
