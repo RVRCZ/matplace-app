@@ -1124,11 +1124,20 @@ SIDE_TURN_DEG = {"back": 180.0, "right": 90.0, "left": -90.0}
 
 
 # the placing of a series piece on the front (extras "place"; the owner, 6 Dec 2026: "umístění by mělo být vpředu"): the big first
-# line, the name and the second line under it. The three lines share the waist in these parts of the base's height, the
-# placing the largest; TrophyMaker::MIN_HEIGHT_PLACED in the app says the same least heights (mm of the finished file) at which
-# three lines of 3 mm capitals still fit: the square and the round plinth, the plate, the hexagon's face, the column's shaft
-FRONT3_BANDS = (0.30, 0.20, 0.16)
-FRONT3_MIN_H = {"square": 20.0, "plaque": 20.0, "round": 20.0, "round_plate": 21.0, "hexagon": 21.0, "column": 32.0}
+# line, the name and the second line under it. The three lines share the waist the lettering stands on (the zone between the
+# foot and the cap: 0.66 of the height on the square and the round plinth, 0.70 on the plate, 0.68 on the hexagon's face, the
+# straight part of the column's shaft) in these parts of it, the placing the largest. A capital is 0.72 of its band.
+FRONT3_BANDS = (0.385, 0.335, 0.28)
+# The least height (mm of the finished file) of a base whose front carries the three lines (the owner, 6 Dec 2026: the name stays
+# big): a zone of FRONT3_ZONE_MM, which sets the placing at 8 mm capitals, the name at 7 and the second line at 5 to 5.8 (on the
+# plate, the hexagon and the column a line is kept inside its band with its accents and tails: a second line with both,
+# "kapitán", at 5; a narrow face narrows a long line, as it always did). TrophyMaker::MIN_HEIGHT_PLACED in the app says the same
+# heights (a test keeps them equal); the app gives the whole series that height when any of its pieces carries the three lines
+# (series_placed), the engine grows a base with three lines to it on the automatic height. The column's zone is its shaft: the
+# height less the plinth and mouldings (0.28), the capital (at most 5 mm) and its slab (0.07): 0.65 of it less 5.8 mm.
+# docs/AX.md §18.2.
+FRONT3_ZONE_MM = 29.0
+FRONT3_MIN_H = {"square": 44.0, "plaque": 44.0, "round": 44.0, "round_plate": 42.0, "hexagon": 43.0, "column": 54.0}
 
 
 def front_lines(extras):
@@ -1141,12 +1150,12 @@ def front_lines(extras):
     return [t for t in (place, str(e.get("name", "")).strip()[:24], str(e.get("dedication", "")).strip()[:40]) if t]
 
 
-def front3_bands(ped_h, zone, least):
+def front3_bands(zone, least):
     """
-    The heights of the three bands of a front with a placing: FRONT3_BANDS of the base's height, none under `least` (the band of
-    a 3 mm capital), all three inside `zone`; the caller has made the base tall enough for them (FRONT3_MIN_H).
+    The heights of the three bands of a front with a placing: FRONT3_BANDS of the zone the lettering stands on, none under `least`
+    (the band of a 3 mm capital), all three inside `zone`; the caller has made the base tall enough for them (FRONT3_MIN_H).
     """
-    bands = [max(least, s * ped_h) for s in FRONT3_BANDS]
+    bands = [max(least, s * zone) for s in FRONT3_BANDS]
     over = sum(bands) - zone
     if over > 0:
         # every band gives up a share of what it has over the least, the big one the most: none goes under the least while the
@@ -1393,7 +1402,7 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
             bands = [min(0.66 * ped_h, zone)]
         elif len(lines) == 3:
             # a placing over the name and the second line (front_lines): three bands, the placing the big one
-            bands = front3_bands(ped_h, zone, least)
+            bands = front3_bands(zone, least)
         else:
             # the name is the big line, the second the small one; on a low base both keep a readable size
             small = max(least, min(0.24 * ped_h, 0.38 * zone))
@@ -1509,8 +1518,9 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         lines = front_lines(extras)
         u = float(extras.get("unit") or 1.0)
         u = u if 0.2 <= u <= 5.0 else 1.0
-        if len(lines) == 3:
-            # a placing over the name and the second line: the base is as tall as three lines need
+        if len(lines) == 3 and asked <= 0:
+            # a placing over the name and the second line on the automatic height: the base is as tall as three lines need (an asked
+            # height is the app's, already at least TrophyMaker::MIN_HEIGHT_PLACED: the unit is an estimate, the asked height is exact)
             ped_h = max(ped_h, FRONT3_MIN_H[kind] / u)
         arc = math.radians(ROUND_ARC_DEG)
         # a whole statuette: the reach of what stands on it from the base's centre, not a circle round the figure's middle
@@ -1530,7 +1540,7 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 y_top = ped_h * 0.86
                 if len(lines) == 3:
                     # the placing, the name, the second line (front_lines)
-                    bands = front3_bands(ped_h, 0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
+                    bands = front3_bands(0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
                 else:
                     bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
                     bands = [b * ped_h for b in bands]
@@ -1578,8 +1588,8 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     elif plinth and kind in TROPHY_LETTERED:
         # under a trophy every base carries the lines (docs/AX.md §12); without `trophy` the hexagon and the column below are what they were
         unit = float(extras.get("unit") or 1.0)
-        # a front with a placing over two lines needs room for three (FRONT3_MIN_H)
-        least_h = FRONT3_MIN_H[kind] if len(front_lines(extras)) == 3 else TROPHY_MIN_H[kind]
+        # a front with a placing over two lines needs room for three (FRONT3_MIN_H; an asked height is the app's, already that tall)
+        least_h = FRONT3_MIN_H[kind] if len(front_lines(extras)) == 3 and asked <= 0 else TROPHY_MIN_H[kind]
         ped_h = max(least_h / (unit if 0.2 <= unit <= 5.0 else 1.0), ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0))
         solid = lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, overlap if z_top is None else z_top, note)
     elif kind == "square" and not plinth:
@@ -1612,8 +1622,9 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         lines = front_lines(extras)
         u = float(extras.get("unit") or 1.0)
         u = u if 0.2 <= u <= 5.0 else 1.0
-        if len(lines) == 3:
-            # a placing over the name and the second line: the plinth is as tall as three lines need
+        if len(lines) == 3 and asked <= 0:
+            # a placing over the name and the second line on the automatic height: the plinth is as tall as three lines need (an asked
+            # height is the app's, already at least TrophyMaker::MIN_HEIGHT_PLACED: the unit is an estimate, the asked height is exact)
             ped_h = max(ped_h, FRONT3_MIN_H[kind] / u)
         w, d = 2 * r * 1.05, 2 * r * 0.9
         # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
@@ -1646,7 +1657,7 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 y_top = ped_h * 0.86
                 if len(lines) == 3:
                     # a placing over the name and the second line (front_lines): the placing is the big line, the other two under it
-                    bands = front3_bands(ped_h, 0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
+                    bands = front3_bands(0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
                 else:
                     bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
                     bands = [b * ped_h for b in bands]

@@ -3963,11 +3963,12 @@
     "sales.js.copied": "Copiado",
     "trophy.side.front.on": "delantero",
     "trophy.places.side.front": "Delante (encima del nombre)",
-    "trophy.places.side.note.front": "El puesto va delante como primera línea, grande; el nombre y la segunda línea debajo, la placa lleva una línea más. Una línea sin puesto lleva delante solo el nombre y la segunda línea, como antes.",
+    "trophy.places.side.note.front": "El puesto va delante como primera línea, grande; el nombre y la segunda línea debajo. Si una línea tiene puesto, nombre y segunda línea, toda la serie lleva una base más alta para que el nombre siga grande. Una línea sin puesto lleva delante solo el nombre y la segunda línea.",
     "trophy.places.at.front": "delante",
     "trophy.places.at.back": "detrás",
     "trophy.places.at.left": "a la izquierda",
     "trophy.places.at.right": "a la derecha",
     "trophy.places.preview": "Color :color: «:place» irá :where. El modelo muestra por ahora solo el color; la pieza con su puesto se hace al pedir.",
-    "trophy.places.preview.front": "delante encima del nombre"
+    "trophy.places.preview.front": "delante encima del nombre",
+    "trophy.places.height": "Toda la serie lleva una base de :mm mm (tres líneas delante), todas las piezas igual de altas. El modelo y el precio ya cuentan con ella."
 }

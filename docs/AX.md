@@ -380,15 +380,63 @@ without a back). A row without a placing keeps today's front exactly.
 
 | row | front |
 | --- | --- |
-| `Jan Novák; kapitán; 1. místo` | three lines: placing / name / second line, bands 0.30 / 0.20 / 0.16 of the base's height (`FRONT3_BANDS`) |
+| `Jan Novák; kapitán; 1. místo` | three lines: placing / name / second line, bands 0.385 / 0.335 / 0.28 of the lettering's zone (`FRONT3_BANDS`) |
 | `Petr Svoboda; ; 2. místo` | two lines: the placing in the big band, the name in the small one (the two-line front of always) |
 | `Karel Dvořák; brankář` | as always |
 
-The plaque grows for the placing like for a long name (`plan()` counts it as a line of the front, `plaque_w`). Three lines need
-height: a base lower than `TrophyMaker::MIN_HEIGHT_PLACED` (`mesh_tool.FRONT3_MIN_H`) grows to it, a taller one keeps its
-height – square, round 20 mm, plate and hexagon 21 mm, column 32 mm. At the default 30 mm only the column grows (30 → 32 mm);
-a square base of 30 mm under a 120 mm figure sets the lines at outline heights of about 7.2 / 4.8 / 5.0 mm (two lines:
-10.2 / 7.5 mm). The figure and the price rule are untouched: the pieces are still re-makes of the one figure.
+The plaque grows for the placing like for a long name (`plan()` counts it as a line of the front, `plaque_w`).
+
+**One taller base for the whole series** (the owner, 6 Dec 2026: three lines on the 30 mm base made the name smaller than
+on two lines, and only some pieces grew). Three lines share the zone the lettering stands on (the waist between the foot and
+the cap: 0.66 of the height on the square and the round plinth, 0.70 on the plate, 0.68 on the hexagon's face, the straight
+part of the column's shaft) as 0.385 / 0.335 / 0.28 (`FRONT3_BANDS`, a capital is 0.72 of its band). A zone of 29 mm
+(`FRONT3_ZONE_MM`) sets the placing at 8 mm capitals, the name at 7, the second line at 5–5.8, so the base is at least
+`TrophyMaker::MIN_HEIGHT_PLACED` (`mesh_tool.FRONT3_MIN_H`, a test keeps the two equal):
+
+| base | height with a placing in front | until 6 Dec |
+| --- | --- | --- |
+| square, plaque, round | 44 mm | 20 mm |
+| round with a plate | 42 mm | 21 mm |
+| hexagon | 43 mm | 21 mm |
+| column | 54 mm (its shaft is the zone: less the plinth and mouldings, the capital and its slab) | 32 mm |
+
+All are under `PedestalChanger::HEIGHT_MAX` (60 mm); a taller base the customer asked for keeps its height (the page's slider
+ends at 40 mm, so on the page the series' height wins).
+
+When **any** row of a series carries its placing in front over a name and a second line, the **whole** series stands on that
+base: the trophy on the page and every piece, the ones with a placing of two lines (`Petr; ; 2. místo`) and without one too.
+The page says `series_placed: true` (`trophy.ts seriesPlaced()`) with the trophy's options (`make`, `{file}/base`: the trophy
+on the stage is made again as soon as the series comes to need the taller base or stops needing it) and with every
+`series/piece`; nothing said = as the trophy on the page was made (TrophyMaker `trophy.series_placed`, a figure from a photo
+`tool_params.series_placed`). `TrophyMaker::clean` and `PedestalChanger::change` raise `pedestal_h` to the least height (the
+automatic height too: on a figure from a photo the engine's unit is only an estimate, a floor from it made 55 mm of 44);
+the engine raises a base with three lines by itself only on the automatic height. A series without such a row
+keeps the heights it had: no new key, the very same files (checked byte for byte against the engine of ed3d7fd2 on all six
+bases with two lines, with the back/left/right lettering, a placing with no second line, a 44 mm hexagon).
+
+The **price** follows the real base: a series is priced from the file on the page (`quote()`: its volume and bounding box,
+`OrderService::quoteForFile`), which is the taller one, and the order asks the first piece, as tall. Measured on chess_3 at
+120 mm, square: 236 cm³ at 30 mm, 301 cm³ at 44 mm.
+
+Measured capitals (mm of the finished file, chess_3 at 120 mm, "1. místo / Jan Novák / kapitán", the plaque the plan asks):
+
+| base | height | placing / name / second line | two lines at 30 mm |
+| --- | --- | --- | --- |
+| square, plaque, round | 44 | 8.05 / 7.0 / 5.85 | 7.1 / 5.2 |
+| column | 54 | 8.2 / 7.1 / 5.1 | 6.3 / 3.4 |
+| round with a plate (face 38 mm) | 42 | 5.6 / 4.0 / 5.1 | the face narrows the name the same way |
+| hexagon (face 39 mm) | 43 | 5.8 / 4.1 / 5.1 | the face narrows the name the same way |
+
+On the plate and the hexagon the **width** of the face holds the name back, not the height (as on two lines): "Jan Novák" at
+7 mm capitals needs a face of 66 mm, a plate 95 mm across or a hexagon 130 mm across corners. Not widened (open, §18.6).
+A piece without a placing on the taller base has its two lines in the bands of always (0.42 / 0.24 of the height): its
+second line may come out taller than a name its face narrows (7.6 against 7.1 on the square).
+
+**The other sides** on the taller base: their bands grow with the height (0.42 / 0.24 within the room), a line its face
+narrows stays at the size the width allows and is never refused for the height (narrowing gives the same capital at any
+height): square at 30 → 44 mm, back "Turnaj 2026 / FC Štěnovice" 6.4 / 4.9 → 6.4 / 5.8, left "Okresní přebor mládeže /
+Plzeň-jih 2026" 3.1 / 4.4 → 3.1 / 5.4, right "Sezóna 2026 / TJ Sokol" 6.0 / 5.2 → 6.0 / 7.6; column 30 → 54 mm, back
+5.4 / 3.6 → 6.7 / 6.1. The figure and the price rule are untouched: the pieces are still re-makes of the one figure.
 
 What the front cannot hold is refused like a side: `plan()` refuses a placing no plaque could hold (24 characters, 86 % of the
 widest face at 3 mm capitals) and `series/piece` answers 422 `side_too_long` with `side: front` ("Nápis na přední straně se
@@ -449,8 +497,9 @@ One typed line with a placing or a colour is the trophy itself: before it goes t
 placing in front (`options()` sends `place`, empty when there is none) or on the chosen side (`sides`) and the figure in the
 colour (`figure_color`).
 
-API: `series/piece` takes `place`, `place_side` (front, back, left, right; front unless said), `color`; `make` and
-`{file}/base` take `place` and `figure_color` (null takes them away, nothing said keeps them); `fit` takes `place_side`.
+API: `series/piece` takes `place`, `place_side` (front, back, left, right; front unless said), `color`, `series_placed`; `make`
+and `{file}/base` take `place`, `figure_color` and `series_placed` (null takes them away, nothing said keeps them); `fit` takes
+`place_side`. With a row of three lines in front the box says "Celá série bude mít podstavec 44 mm (vpředu tři řádky)…".
 
 ### 18.5 Tests
 
@@ -460,7 +509,10 @@ three colours from one figure and their orders with the farm's spools, the missi
 `tests/Feature/TrophyPlaceFrontTest.php` (6 Dec): the front as the default (three lines, the placing the biggest, the letters
 frontmost, the back untouched), a placing with a name and no second line, the low base that grows for the third line, the
 front refused by the plan and by the engine, back / left / right as before, one trophy remade with and without its placing,
-the order of front-placed pieces with their spools, a figure from a photo, the page.
+the order of front-placed pieces with their spools, a figure from a photo, the page. Added the same day: every piece of a
+series with three lines in front on one taller base (three lines, two, none, nothing said) and the trophy on the page with
+it, the price higher than on 30 mm and the order's price as the page's, back to 30 mm without it; a column series with a back;
+a long left line that keeps its width-held size; the least heights equal in PHP and Python, `clean()`.
 
 ### 18.6 Not done / open
 
@@ -470,3 +522,7 @@ the order of front-placed pieces with their spools, a figure from a photo, the p
 * A piece without a colour is still ordered with no colour chosen (as every series order was); only coloured pieces come
   with their spools.
 * Unverified by a print: silk silver and copper lettering on the black base.
+* The plate and the hexagon: their face, not the height, narrows the name of three lines (4 mm capitals for "Jan Novák" on a
+  120 mm figure, as on two lines). A wider plate for a series with placings would be the owner's call (the base grows under
+  the figure).
+* A 44 mm base (54 mm column) under a 120 mm figure is not yet seen printed.
