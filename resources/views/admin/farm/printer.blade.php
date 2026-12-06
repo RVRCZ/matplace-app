@@ -160,7 +160,14 @@
 
             {{-- prints that stopped on this printer and wait for the operator's word: not in the queue, nothing starts them (docs/AL.md §25) --}}
             @foreach(($overview['stopped'] ?? collect()) as $so)
-                <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" data-stopped-order="{{ $so->number }}"><a class="font-semibold underline" href="{{ route('admin.farm.orders.show', $so) }}">{{ $so->number }}</a> · {{ __('farm.admin.stopped.title') }}</p>
+                <div class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" data-stopped-order="{{ $so->number }}">
+                    <p><a class="font-semibold underline" href="{{ route('admin.farm.orders.show', $so) }}">{{ $so->number }}</a> · {{ __('farm.admin.stopped.title') }}</p>
+                    {{-- the same two words as on the order's page (the owner, 6 Dec 2026: cancel it right from the printer) --}}
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <form method="post" action="{{ route('admin.farm.orders.reprint', $so) }}">@csrf<button class="btn-quiet text-sm" @disabled(! $so->canMoveTo(\App\Models\FarmOrder::STATUS_QUEUED))>{{ __('farm.admin.stopped.reprint') }}</button></form>
+                        <form method="post" action="{{ route('admin.farm.orders.status', $so) }}" onsubmit="return confirm(@js(__('farm.admin.stopped.cancel_confirm')))">@csrf<input type="hidden" name="to" value="cancelled"><button class="btn-quiet text-sm text-red-700" data-stopped-cancel="{{ $so->number }}">{{ __('farm.admin.stopped.cancel') }}</button></form>
+                    </div>
+                </div>
             @endforeach
 
             <h3 class="mt-4 text-sm font-bold">{{ __('farm.admin.queue') }}</h3>
@@ -168,7 +175,13 @@
                 @forelse($row['queue'] as $q)
                     <li class="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
                         <span><a class="underline" href="{{ route('admin.farm.orders.show', $q['order']) }}">{{ $q['order']->number }}</a> · {{ $q['order']->modelFile?->original_name }} · {{ $q['order']->spoolText() ?: $q['order']->color?->name }}@if($q['order']->manualOnly()) <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800" data-manual-only>{{ __('farm.admin.manual_only_badge') }}</span>@endif</span>
-                        @if($q['eta'])<span class="text-xs text-slate-600">{{ __('farm.admin.eta', ['start' => $dur($q['eta']['start_in']), 'finish' => $dur($q['eta']['finish_in'])]) }}</span>@endif
+                        <span class="flex items-center gap-2">
+                            @if($q['eta'])<span class="text-xs text-slate-600">{{ __('farm.admin.eta', ['start' => $dur($q['eta']['start_in']), 'finish' => $dur($q['eta']['finish_in'])]) }}</span>@endif
+                            {{-- off the queue at once, the money back (the owner, 6 Dec 2026) --}}
+                            @if($q['order']->canMoveTo(\App\Models\FarmOrder::STATUS_CANCELLED))
+                                <form method="post" action="{{ route('admin.farm.orders.status', $q['order']) }}" onsubmit="return confirm(@js(__('farm.admin.stopped.cancel_confirm')))">@csrf<input type="hidden" name="to" value="cancelled"><button class="text-xs font-semibold text-red-700 underline" data-queue-cancel="{{ $q['order']->number }}">{{ __('farm.admin.stopped.cancel') }}</button></form>
+                            @endif
+                        </span>
                     </li>
                 @empty
                     <li class="text-slate-500">{{ __('farm.admin.queue_empty') }}</li>

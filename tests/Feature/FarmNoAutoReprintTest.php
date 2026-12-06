@@ -203,7 +203,9 @@ class FarmNoAutoReprintTest extends TestCase
             ->assertSee(route('admin.farm.orders.reprint', $order), false);
         $this->actingAs($this->admin)->get(route('admin.farm.dashboard'))->assertOk()
             ->assertSee('data-stopped-order="'.$order->number.'"', false)->assertSee('Tisk zastaven, čeká na pokyn obsluhy');
-        $this->actingAs($this->admin)->get(route('admin.farm.printers.show', $printer))->assertOk()->assertSee('data-stopped-order="'.$order->number.'"', false);
+        $this->actingAs($this->admin)->get(route('admin.farm.printers.show', $printer))->assertOk()->assertSee('data-stopped-order="'.$order->number.'"', false)
+            // cancelled or printed again right from the printer's page (the owner, 6 Dec 2026)
+            ->assertSee('data-stopped-cancel="'.$order->number.'"', false)->assertSee(route('admin.farm.orders.reprint', $order), false);
         $this->actingAs($this->admin)->get(route('admin.farm.orders', ['status' => 'stopped']))->assertOk()->assertSee($order->number);
     }
 
