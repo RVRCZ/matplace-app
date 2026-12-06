@@ -25,7 +25,7 @@ use Illuminate\View\View;
  */
 class UserController extends Controller
 {
-    public const ROLES = ['admin', 'designer'];
+    public const ROLES = ['admin', 'designer', 'salesperson'];
 
     public function index(Request $request, UnverifiedAccounts $unverified): View
     {

@@ -29,6 +29,9 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
 
     public const ROLE_ADMIN = 'admin';
 
+    /** a field salesperson: makes and sends offers of municipality models (docs/W.md section 17), sees nothing of the farm */
+    public const ROLE_SALES = 'salesperson';
+
     protected $fillable = [
         'name', 'email', 'password', 'phone', 'locale', 'country', 'street', 'zip', 'city', 'lat', 'lng', 'avatar_path',
         'notify_email', 'notify_push', 'legacy_user_id', 'legacy_printer_id', 'legacy_designer_id', 'email_verified_at', 'phone_verified_at',
@@ -147,6 +150,12 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     public function isAdmin(): bool
     {
         return $this->hasRole(self::ROLE_ADMIN);
+    }
+
+    /** The offers area (/nabidky): a salesperson, or an admin (who sees every salesperson's offers). */
+    public function canSell(): bool
+    {
+        return $this->isAdmin() || $this->hasRole(self::ROLE_SALES);
     }
 
     /** Switch a role on (creates the row) or off (keeps data, marks disabled). */

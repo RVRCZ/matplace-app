@@ -88,6 +88,8 @@
                 <a href="{{ route('tools') }}" class="nav-link">{{ __('footer.tools') }}</a>
                 <a href="{{ route('home') }}" class="nav-link max-sm:hidden">{{ __('nav.price') }}</a>
                 @auth
+                    {{-- a field salesperson's offers (docs/W.md section 17); nobody else sees the link --}}
+                    @if(auth()->user()->canSell())<a href="{{ route('sales.offers.index') }}" class="nav-link font-medium" data-sales-nav>{{ __('sales.nav') }}</a>@endif
                     <a href="{{ route('account') }}" class="nav-link font-medium">{{ __('nav.account') }}</a>
                     {{-- signing out is reachable from every page, not only from the bottom of the account --}}
                     <form method="post" action="{{ route('logout') }}" class="max-sm:hidden">@csrf<button type="submit" class="nav-link">{{ __('auth.logout') }}</button></form>

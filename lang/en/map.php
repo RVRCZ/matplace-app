@@ -239,7 +239,10 @@ return [
     'error.too_many_tiles' => 'The village would have more than :max tiles. Choose a larger window per tile (500 m), or a rectangle of tiles.',
     'credits.photos' => 'Models of monuments after photographs from Wikimedia Commons: :list.',
     'scale.strip' => 'The scale is that of the map itself; the strip with the name (12 mm) is in front of the map, outside its window.',
-    'attribution.cuzk' => 'Faithful model of a place: © ČÚZK (DMP 1G, DMR 5G, Ortofoto ČR, RÚIAN, ZABAGED®), CC BY 4.0 · monuments from photographs on Wikimedia Commons',
+    // the source line the ČÚZK licence asks for (App\Support\CuzkCredit): the year, the terms linked, the change described
+    'attribution.cuzk' => 'Data source: ČÚZK, :year (ZABAGED®, DMR 5G, DMP, Ortofoto ČR, RÚIAN), licence CC BY 4.0, data modified (3D model)',
+    'attribution.cuzk.terms' => 'ČÚZK terms of use',
+    'attribution.monuments' => 'Monuments from photographs on Wikimedia Commons.',
     'attribution' => 'Data © OpenStreetMap contributors (ODbL) · Heights: Mapzen / AWS Open Data',
     'better' => 'Exact data instead of a guess by an AI: in Czechia measured roofs, trees and terrain house by house, elsewhere buildings with their heights, roads, water and relief. Scale and size for your printer bed, a larger area in tiles that meet, no account and free.',
 ];

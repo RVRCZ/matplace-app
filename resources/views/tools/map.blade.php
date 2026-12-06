@@ -81,7 +81,8 @@
             <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
             <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
             <p class="text-xs text-muted">{{ __('map.attribution') }}</p>
-            <p class="text-xs text-muted">{{ __('map.attribution.cuzk') }}</p>
+            {{-- the source line the ČÚZK licence asks for: the year, the terms linked, the change described (App\Support\CuzkCredit) --}}
+            <p class="text-xs text-muted" data-cuzk-credit>{{ \App\Support\CuzkCredit::line() }} · <a class="underline" href="{{ \App\Support\CuzkCredit::TERMS }}" target="_blank" rel="noopener">{{ __('map.attribution.cuzk.terms') }}</a> · {{ __('map.attribution.monuments') }}</p>
         </div>
     </details>
 @endsection

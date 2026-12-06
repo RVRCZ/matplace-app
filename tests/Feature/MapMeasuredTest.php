@@ -14,6 +14,7 @@ use App\Engines\DTO\Dimensions;
 use App\Engines\Farm\PythonPrintPreparer;
 use App\Engines\Repair\PythonTool;
 use App\Models\ModelFile;
+use App\Support\CuzkCredit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -649,13 +650,15 @@ class MapMeasuredTest extends TestCase
             app()->setLocale($locale);
             foreach (['o.type.place', 'o.type.place.hint', 'c.plate', 'c.ground', 'flag.trees', 'flag.monuments', 't.name.place', 'one_colour', 'colors.hint.place', 'attribution.cuzk', 'part.ground', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_dark', 'part.monuments', 'part.trees'] as $key) {
                 $this->assertNotSame('map.'.$key, __('map.'.$key), $locale.' '.$key);
-                $this->assertStringContainsString(e(__('map.'.$key)), $html, $locale.' '.$key);
+                // (the source line carries the year: the page says it as App\Support\CuzkCredit words it)
+                $this->assertStringContainsString(e($key === 'attribution.cuzk' ? CuzkCredit::line() : __('map.'.$key)), $html, $locale.' '.$key);
             }
             foreach (['stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid', 'queued.place', 'facts.place', 'facts.place.monuments',
                 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours', 'error.cuzk_down', 'error.no_measurements', 'o.side.150', 'o.side.250'] as $key) {
                 $this->assertNotSame('map.'.$key, __('map.'.$key), $locale.' '.$key);
             }
-            $this->assertStringContainsString('© ČÚZK', $html);
+            $this->assertStringContainsString('ČÚZK, '.now()->year, $html);
+            $this->assertStringContainsString(e(CuzkCredit::TERMS), $html);
             $this->assertStringContainsString('CC BY 4.0', $html);
             // the place from measurements is what the page opens with; its sizes and plates are offered
             $this->assertMatchesRegularExpression('/data-choice="type" value="place"[^>]*checked/', $html);

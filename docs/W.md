@@ -1004,3 +1004,88 @@ Jsou v `C:\tmp\map_zabaged\cisla_a_zdroje.txt` (díly, trojúhelníky, šířky 
 - Hranice obce, mosty a hráze (73, 22), značené turistické trasy (vrstva 150, KČT, v ZABAGED od roku 2025) a
   významné body se nečtou.
 - Barva cest `#E6D9B4` je blízko barvě pole; kde je pole barevně, sdílejí cesty nástroj se zpevněnou plochou.
+
+## 17. Nabídky obchodníků: model obce na místě, cena, e-mail, odpověď (6. 12. 2026, `feature/sales-offers`)
+
+Obchodníci v terénu nabízejí starostům barevný 3D model obce z mapy z měření (sekce 10–16). Není to CRM: pošta,
+kalendář a kontakty zůstávají v Google Workspace. Na matplace je jen to, co je potřeba na místě z telefonu nebo
+tabletu: náhled modelu obce, cena hned, nabídka e-mailem, výsledek, další.
+
+### Role a kde co je
+
+- **Role `salesperson`** (`User::ROLE_SALES`, `user_roles.role` má 20 znaků, hodnota 11): admin ji zapne na
+  `/admin/users/{id}` (stejný přepínač jako admin a designer). `User::canSell()` = salesperson nebo admin.
+  Middleware `sales` (`EnsureSalesperson`): host → přihlášení, ostatní 403. Obchodník nemá roli admin, takže
+  `/admin/*` ho pošle na účet (jako každého); v hlavičce a na účtu vidí odkaz „Nabídky“.
+- **Obchodník:** `/nabidky` (seznam), `/nabidky/nova` (nová nabídka), `/nabidky/{id}` (rozpracovaná, nebo detail
+  odeslané). Vidí jen své nabídky (cizí 403), admin všechny.
+- **Admin:** `/admin/sales` (všechny nabídky, filtr obchodník / stav / od–do / jen k vyřízení, součty podle obchodníka,
+  CSV `/admin/sales/export.csv` se stejným filtrem, tlačítko „Vyřízeno“), `/admin/sales/prices` (ceník). V horní
+  liště adminu „Nabídky“ s počtem zájmů k vyřízení.
+- **Příjemce:** `/nabidka/{token}` (48 znaků, `Str::random`), `noindex`; draft ani špatný token se neotevře (404).
+
+### Nová nabídka (`resources/views/sales/form.blade.php`, `resources/js/calc/sales.ts`)
+
+1. Obec: hledání v registru ČÚZK (`/api/tools/map/suggest|pick|locate`, sekce 15), co model ukáže: jeden čtverec,
+   celá obec z dílů, obdélník sloupce × řady; kolik území ukáže díl (150–1000 m, díl složené mapy 150–500 m); deska
+   180/250/350 mm s cenou dílu; stromy, památky.
+2. Náhled: letecký snímek hned (`/api/tools/map/preview`, u složené mapy mřížka dílů), 3D model tlačítkem „Postavit 3D
+   model“ (`POST /api/tools/map`, fronta, průběh podle `map.stage`, prohlížeč obarvený jako na stránce nástroje).
+   Mezitím jde vyplnit příjemce. Model postavený z jiného nastavení se k nabídce nepřipojí (stránka i server
+   porovnávají bod, výřez, desku, mřížku, stromy a památky); nabídka odeslaná bez modelu si ho postaví sama
+   (`MapBuilder::create`, vlastník = obchodník) a veřejná stránka ho ukáže, až bude hotový.
+3. Cena hned: `POST /api/sales/price` (počítá server, tatáž čísla, se kterými nabídka odejde).
+4. Příjemce: obec, kontaktní osoba, funkce, e-mail, telefon, osobní věta do e-mailu (příjemce ji čte), poznámka jen
+   pro obchodníka (nikam se neposílá), další krok dne.
+5. „Uložit rozpracované“ / „Odeslat nabídku“. Odeslaná nabídka si nechává model a cenu; měnit jde příjemce a poznámky.
+
+Složené mapy (celá obec, obdélník) zůstávají veřejnosti vypnuté (`maps.compositions` / `MAP_COMPOSITIONS` se
+neměnilo): `MapVillage::offeredTo($user)` pustí náhled a stavbu složené mapy jen obchodníkům a adminům; veřejná
+stránka nástroje, cena a objednávka složené mapy (`tiles/quote`, `tiles/order`) dál poslouchají jen přepínač.
+Obchodník a admin nemají denní limit map (`MapApiController::create`).
+
+### Ceník (`App\Domain\Sales\SalesPrices`, nastavení farmy `sales_prices`, výchozí v `config/farm.php`)
+
+Cena = díly × cena dílu podle desky − sleva podle počtu dílů + rámeček + štítek; celé koruny bez DPH, DPH navrch.
+Sleva: řádek s nejvyšším „od kolika dílů“, kterého počet dosáhne. Rámeček a štítek jsou příplatky za celou
+nabídku a jen cenové položky (model nemá pruh s názvem). **Výchozí čísla jsou PLACEHOLDER** (nikdo je neschválil):
+díl 180 mm 2 900 Kč, 250 mm 4 900 Kč, 350 mm 7 900 Kč; sleva od 4 dílů 5 %, od 9 dílů 10 %, od 16 dílů 15 %;
+rámeček 1 200 Kč, štítek 600 Kč; DPH 21 %; platnost 30 dní; „do 4 týdnů od objednávky“; „Ceny jsou uvedeny bez DPH,
+DPH 21 % se připočítává. Platba na fakturu.“ Dokud admin neuloží ceník se zaškrtnutým „Ceny jsou potvrzené“
+(`confirmed`), nabídka nejde odeslat (náhled a cena ano, s upozorněním). Nabídka ukládá cenu, se kterou odešla
+(`price` JSON s rozpisem a fakty, `price_net`, `price_gross`).
+
+### E-mail a veřejná stránka
+
+`SalesOfferMail` (markdown `mail.sales_offer`, jazyk nabídky, odpověď jde obchodníkovi): obrázek (barevný model shora
+`original.stl.top.png`, když je postavený jeden čtverec; jinak letecký snímek uložený při odeslání do
+`storage/app/private/sales_offers/{token}/aerial.jpg`; adresa `/nabidka/{token}/obrazek`), co model ukazuje, velikost
+a díly, měřítko, tabulka ceny bez/s DPH, platnost, dodací lhůta, poznámka k DPH, jméno, e-mail a telefon obchodníka,
+tlačítko na veřejnou stránku a řádek zdroje. Veřejná stránka: 3D model (`/nabidka/{token}/model.stl`, přes token,
+uuid souboru se neukazuje) nebo obrázek, totéž co e-mail, „Máme zájem“ (zpráva, fakturační údaje: název, IČO, adresa,
+kontakt; vše nepovinné) a „Zatím ne“ (důvod). Bez platby online, na fakturu. Zájem → stav `interested`, k vyřízení
+v adminu, e-mail `SalesOfferAnswerMail` adminovi (`admin_email`) a obchodníkovi; zakázka farmy se nezakládá.
+Odmítnutí → `declined`. Objednaná nabídka zůstane objednaná, ať příjemce klikne cokoli. Po platnosti stránka řekne,
+že vypršela, a zájem přijme dál. Žádný slib lidského designéra ani „farmy v Praze“ (test to hlídá v e-mailu).
+
+**Řádek zdroje** (`App\Support\CuzkCredit`, klíč `map.attribution.cuzk` s `:year`): „Zdroj dat: ČÚZK, {rok}
+(ZABAGED®, DMR 5G, DMP, Ortofoto ČR, RÚIAN), licence CC BY 4.0, data upravena (3D model)“ s odkazem na podmínky
+ČÚZK; stejně na stránce nástroje mapy, v nabídce, v e-mailu a na veřejné stránce. Soubory (3MF) mají dál
+`MapCuzk::CREDIT` bez roku (viz Co zbývá).
+
+### Stavy a seznam
+
+`draft` rozpracováno, `sent` odesláno, `interested` zájem, `considering` rozmyslí si, `declined` odmítnuto,
+`ordered` objednáno (sloupec 24 znaků, nejdelší hodnota 11). V seznamu obchodníka jedním klepnutím (jen u odeslané),
+poznámka, „další krok dne“ (seznam řadí podle něj), „Poslat znovu“ (cena zůstává), „Kopírovat odkaz“, „Otevřít
+nabídku“. Odpověď příjemce stav nastaví sama.
+
+### Soubory
+
+`database/migrations/2026_12_06_100000_create_sales_offers_table.php`, `app/Models/SalesOffer.php`,
+`app/Domain/Sales/{SalesPrices,SalesOffers}.php`, `app/Http/Controllers/Sales/OfferController.php`,
+`app/Http/Controllers/SalesOfferPageController.php`, `app/Http/Controllers/Admin/SalesAdminController.php`,
+`app/Http/Middleware/EnsureSalesperson.php`, `app/Mail/{SalesOfferMail,SalesOfferAnswerMail}.php`,
+`app/Support/CuzkCredit.php`, `resources/views/{sales/*,admin/sales/*,mail/sales_offer.blade.php}`,
+`resources/js/calc/sales.ts`, texty `lang/src/sales_offers.json` (cs/en/es, `scripts/lang_add.py`).
+Testy `tests/Feature/SalesOffersTest.php` (9).
