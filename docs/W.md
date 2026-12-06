@@ -1048,7 +1048,8 @@ Obchodník a admin nemají denní limit map (`MapApiController::create`).
 
 Cena = díly × cena dílu podle desky − sleva podle počtu dílů + rámeček + štítek; celé koruny bez DPH, DPH navrch.
 Sleva: řádek s nejvyšším „od kolika dílů“, kterého počet dosáhne. Rámeček a štítek jsou příplatky za celou
-nabídku a jen cenové položky (model nemá pruh s názvem). **Výchozí čísla jsou PLACEHOLDER** (nikdo je neschválil):
+nabídku a jen cenové položky (model nemá pruh s názvem; štítek s názvem obce dotiskne farma zvlášť naším nástrojem,
+majitel 6. 12. 2026). Památky jsou u obchodníka zapnuté jako výchozí (majitel 6. 12. 2026). **Výchozí čísla jsou PLACEHOLDER** (nikdo je neschválil; majitel 6. 12.: „ceny zatím nech“):
 díl 180 mm 2 900 Kč, 250 mm 4 900 Kč, 350 mm 7 900 Kč; sleva od 4 dílů 5 %, od 9 dílů 10 %, od 16 dílů 15 %;
 rámeček 1 200 Kč, štítek 600 Kč; DPH 21 %; platnost 30 dní; „do 4 týdnů od objednávky“; „Ceny jsou uvedeny bez DPH,
 DPH 21 % se připočítává. Platba na fakturu.“ Dokud admin neuloží ceník se zaškrtnutým „Ceny jsou potvrzené“
