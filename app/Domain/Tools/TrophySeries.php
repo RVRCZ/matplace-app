@@ -305,16 +305,20 @@ final class TrophySeries
      * and lettering (TrophyColors). A colour the farm has no spool for now is not given: the piece is in the colours a trophy always had
      * and says so (`trophy_piece.color_missing`).
      *
+     * `$seriesPlaced` says that some piece of the series carries its placing in front over a name and a second line: every piece then
+     * stands on that taller base (TrophyMaker::MIN_HEIGHT_PLACED; the owner, 6 Dec 2026: the whole series has one base height), a piece
+     * without a placing too. Null = as the trophy on the page was made (the page makes it so before the pieces).
+     *
      * @throws \RuntimeException the base could not be made
      */
-    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication, ?float $plaqueW = null, ?string $place = null, ?string $side = null, ?string $color = null): ModelFile
+    public function piece(ModelFile $base, string $token, ?string $name, ?string $dedication, ?float $plaqueW = null, ?string $place = null, ?string $side = null, ?string $color = null, ?bool $seriesPlaced = null): ModelFile
     {
         $base = self::sourceOf($base);
         $now = $this->namesOf($base);
         $color = TrophyColors::known($color);
         $given = $color !== null && TrophyColors::spool($color) !== null ? $color : null;
         $place = mb_substr(trim((string) $place), 0, 24);
-        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW, $place, $side, $given);
+        $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW, $place, $side, $given, $seriesPlaced);
         $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication'],
             ($place !== '' ? ['place' => $place, 'place_side' => $side] : []) + ($given !== null ? ['color' => $given] : []) + ($color !== null && $given === null ? ['color_missing' => $color] : []));
 
@@ -330,14 +334,16 @@ final class TrophySeries
         return ['name' => (string) ($state['name'] ?? $own['name'] ?? ''), 'dedication' => (string) ($state['dedication'] ?? $own['dedication'] ?? '')];
     }
 
-    private function make(ModelFile $base, string $name, string $dedication, ?float $plaqueW = null, string $place = '', ?string $side = null, ?string $color = null): ModelFile
+    private function make(ModelFile $base, string $name, string $dedication, ?float $plaqueW = null, string $place = '', ?string $side = null, ?string $color = null, ?bool $seriesPlaced = null): ModelFile
     {
         if (TrophyMaker::isMade($base)) {
             $was = TrophyMaker::state($base);
 
             // the colour is the piece's own, never the one of the trophy on the page: no colour = the colours a trophy always had
             // the placing is the piece's own too: in front, or none (never the one of the trophy on the page)
+            // the height is the series' own: the taller base of a series with three lines in front on every piece (the trophy's pedestal_h else)
             return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW, 'figure_color' => $color, 'place' => $side === 'front' ? $place : null,
+                'series_placed' => $seriesPlaced ?? ! empty($was['series_placed']),
                 'sides' => self::sidesWith((array) ($was['sides'] ?? []), $place, $side, $was['pedestal'] ?? null)] + $was);
         }
         $own = (array) $base->tool_params;
@@ -351,7 +357,7 @@ final class TrophySeries
         }
 
         // the other sides are the series' own: every piece carries what the figure on the page has there (docs/AX.md §16), but for its placing
-        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'place' => $side === 'front' ? $place : null, 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
+        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'place' => $side === 'front' ? $place : null, 'series_placed' => $seriesPlaced ?? $fig['series_placed'], 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
     /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */

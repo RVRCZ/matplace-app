@@ -64,10 +64,12 @@ final class TrophyMaker
     public const MIN_HEIGHT = ['round_plate' => 14.0, 'hexagon' => 14.0, 'column' => 22.0];
 
     /**
-     * The least height (mm) of a base whose front carries a placing over the name and the second line (three lines of 3 mm capitals;
-     * docs/AX.md §18.2, mesh_tool.FRONT3_MIN_H says the same): the base grows to it, a taller one keeps its height.
+     * The least height (mm) of a base whose front carries a placing over the name and the second line (docs/AX.md §18.2; the owner,
+     * 6 Dec 2026: the name stays big): the placing at 8 mm capitals, the name at 7, the second line at 5 (mesh_tool.FRONT3_MIN_H and
+     * FRONT3_BANDS say the same; a narrow face narrows a long line as it always did). The base grows to it, a taller one keeps its
+     * height; a series with such a piece gives every piece and the trophy on the page this height (`series_placed`).
      */
-    public const MIN_HEIGHT_PLACED = ['square' => 20.0, 'plaque' => 20.0, 'round' => 20.0, 'round_plate' => 21.0, 'hexagon' => 21.0, 'column' => 32.0];
+    public const MIN_HEIGHT_PLACED = ['square' => 44.0, 'plaque' => 44.0, 'round' => 44.0, 'round_plate' => 42.0, 'hexagon' => 43.0, 'column' => 54.0];
 
     /**
      * What goes before the visitor's words when a figure is made from a description (docs/AX.md §8): a statuette for a trophy,
@@ -125,9 +127,14 @@ final class TrophyMaker
         // the placing of a series piece on the front (docs/AX.md §18.2): the big first line over the name and the second line
         $place = $named ? mb_substr(trim((string) ($o['place'] ?? '')), 0, 24) : '';
         $three = $place !== '' && trim((string) ($o['name'] ?? '')) !== '' && trim((string) ($o['dedication'] ?? '')) !== '';
+        // a series with such a piece: every piece and the trophy on the page stand on that taller base (the owner, 6 Dec 2026)
+        $series = $named && filter_var($o['series_placed'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $high = null;
         if ($range !== null && is_numeric($asked) && (float) $asked > 0) {
-            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::minHeight($type, $three) : $range['min'], (float) $asked)), 1);
+            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::minHeight($type, $three || $series) : $range['min'], (float) $asked)), 1);
+        } elseif ($range !== null && ($three || $series)) {
+            // the automatic height is far lower than three lines need: the base is as tall as they need
+            $high = self::minHeight($type, true);
         }
         $lowpoly = ($o['style'] ?? 'lowpoly') === 'lowpoly';
 
@@ -143,6 +150,8 @@ final class TrophyMaker
         ] + (($sides = self::cleanSides($o['sides'] ?? null, $type)) ? ['sides' => $sides] : [])
             // the placing on the front; a trophy without it keeps the params it always had (no key at all)
             + ($place !== '' ? ['place' => $place] : [])
+            // a piece of a series whose front carries a placing somewhere: the series' taller base; without it no key at all
+            + ($series ? ['series_placed' => true] : [])
             // the colour of the figure and the lettering by a placing (TrophyColors); a trophy without it keeps the params and the colours it always had
             + (($color = TrophyColors::known($o['figure_color'] ?? null)) ? ['figure_color' => $color] : []);
     }
@@ -305,6 +314,8 @@ final class TrophyMaker
             'original_name' => $name.'.stl', 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'tool', 'origin_ref' => self::ORIGIN_REF, 'status' => ModelFile::STATUS_UPLOADED,
             'tool_params' => ['trophy' => $o + $meta, 'pedestal' => $o['pedestal'], 'name' => $o['name'], 'dedication' => $o['dedication'], 'pedestal_h' => $o['pedestal_h']]
+                // the series' taller base (the page reads it beside the other params, as for a figure from a photo)
+                + (! empty($o['series_placed']) ? ['series_placed' => true] : [])
                 + $measured + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($o['style'] === 'lowpoly' ? ['lowpoly' => true] : [])
                 + (isset($o['figure_color']) ? ['figure_color' => $o['figure_color']] : []),
         ]);

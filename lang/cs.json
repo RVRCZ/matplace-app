@@ -3815,11 +3815,12 @@
     "map.error.cuzk_search_down": "Hledání v registru ČÚZK teď neodpovídá. Zkuste to za chvíli, nebo vložte odkaz z mapy či souřadnice.",
     "trophy.side.front.on": "přední",
     "trophy.places.side.front": "Vpředu (nad jménem)",
-    "trophy.places.side.note.front": "Umístění bude vpředu jako první, velký řádek; jméno a druhý řádek pod ním, cedulka má o řádek víc. Řádek bez umístění má vpředu jen jméno a druhý řádek jako dosud.",
+    "trophy.places.side.note.front": "Umístění bude vpředu jako první, velký řádek; jméno a druhý řádek pod ním. Má-li některý řádek umístění, jméno i druhý řádek, stojí celá série na vyšším podstavci, aby jméno zůstalo velké. Řádek bez umístění má vpředu jen jméno a druhý řádek.",
     "trophy.places.at.front": "vpředu",
     "trophy.places.at.back": "vzadu",
     "trophy.places.at.left": "vlevo",
     "trophy.places.at.right": "vpravo",
     "trophy.places.preview": "Barva :color: „:place“ bude :where. Model zatím ukazuje jen barvu, kus s umístěním vznikne při objednávce.",
-    "trophy.places.preview.front": "vpředu nad jménem"
+    "trophy.places.preview.front": "vpředu nad jménem",
+    "trophy.places.height": "Celá série bude mít podstavec :mm mm (vpředu tři řádky), každý kus stejně vysoký. Model a cena s ním už počítají."
 }

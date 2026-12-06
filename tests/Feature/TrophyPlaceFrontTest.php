@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Files\PaintedColors;
+use App\Domain\Generation\PedestalChanger;
 use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\TrophyColors;
 use App\Domain\Tools\TrophyMaker;
@@ -136,9 +137,12 @@ final class TrophyPlaceFrontTest extends TestCase
         $this->assertGreaterThan($caps[1], $caps[0]);
         $this->assertGreaterThanOrEqual(3.0, min($caps));
         $this->assertCount(2, $this->caps($base), 'the trophy on the page keeps its two lines');
-        // a 30 mm base holds the three lines: it keeps its height, the figure its size
-        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 0.2);
-        $this->assertEqualsWithDelta((float) $base->bbox['z'], (float) $piece->bbox['z'], 0.5);
+        // three lines need the taller base (the owner, 6 Dec 2026: the name stays big): the 30 mm base grows to it, the figure keeps its size
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $p['pedestal_h_mm'], 0.3);
+        $this->assertEqualsWithDelta((float) $base->bbox['z'] + TrophyMaker::MIN_HEIGHT_PLACED['square'] - 30.0, (float) $piece->bbox['z'], 0.5);
+        // the name is as big as on the front of two lines, the second line at least 5 mm (outlines: accents and tails count)
+        $this->assertGreaterThanOrEqual(0.95 * $this->caps($base)[0], $caps[1]);
+        $this->assertGreaterThanOrEqual(5.0, $caps[2]);
         // more lettering in front than on the trophy with two lines there
         $this->assertGreaterThan($this->frontLettering($base), $this->frontLettering($piece));
         $mesh = app(MeshRepair::class)->check($piece->absoluteStlPath());
@@ -174,15 +178,150 @@ final class TrophyPlaceFrontTest extends TestCase
         $this->assertEqualsWithDelta(12.0, (float) $base->tool_params['pedestal_h_mm'], 0.2);
         $token = 'series-token-'.uniqid();
         $three = $this->piece($base, $token, ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo']);
-        // three lines of 3 mm capitals need 20 mm on a square plinth (TrophyMaker::MIN_HEIGHT_PLACED): the base grows to it
+        // three lines need 44 mm on a square plinth (TrophyMaker::MIN_HEIGHT_PLACED): the base grows to it
         $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $three->tool_params['pedestal_h'], 0.01);
         $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $three->tool_params['pedestal_h_mm'], 0.3);
         $this->assertCount(3, $this->caps($three));
+        // asked without a word of the series (series_placed: the page always says it) a piece is as the trophy on the page was made:
         // two lines (no second line) fit the low base as they always did; a row without a placing keeps it too
         $two = $this->piece($base, $token, ['name' => 'Petr Svoboda', 'dedication' => '', 'place' => '2. místo']);
         $this->assertEqualsWithDelta(12.0, (float) $two->tool_params['pedestal_h_mm'], 0.2);
         $plain = $this->piece($base, $token, ['name' => 'Karel Dvořák', 'dedication' => 'brankář']);
         $this->assertEqualsWithDelta(12.0, (float) $plain->tool_params['pedestal_h_mm'], 0.2);
+    }
+
+    // ── one base height for the whole series (the owner, 6 Dec 2026) ──────────────────────────────────────
+
+    public function test_every_piece_of_a_series_with_three_lines_in_front_shares_the_taller_base_and_the_price_follows(): void
+    {
+        $this->python();
+        $body = ['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120];
+        // the trophy as it stands before a line with a placing is typed: 30 mm, no new key
+        $plain = $this->made($body);
+        $this->assertEqualsWithDelta(30.0, (float) $plain->tool_params['pedestal_h_mm'], 0.2);
+        $this->assertArrayNotHasKey('series_placed', $plain->tool_params);
+        $this->assertArrayNotHasKey('series_placed', $plain->tool_params['trophy']);
+        // the page makes the trophy again on the series' base once a line carries a placing over its name and second line
+        $r = $this->act()->postJson('/api/trophy/'.$plain->uuid.'/base', $body + ['series_placed' => true, 'pedestal_h' => 30])->assertCreated();
+        $base = $this->ready($r->json('file.uuid'));
+        $tall = TrophyMaker::MIN_HEIGHT_PLACED['square'];
+        $this->assertTrue($base->tool_params['series_placed']);
+        $this->assertEqualsWithDelta($tall, (float) $base->tool_params['pedestal_h'], 0.01);
+        $this->assertEqualsWithDelta($tall, (float) $base->tool_params['pedestal_h_mm'], 0.3);
+        $this->assertCount(2, $this->caps($base), 'the trophy on the page keeps its own two lines on the taller base');
+
+        $token = 'series-token-'.uniqid();
+        $pieces = [
+            'three' => $this->piece($base, $token, ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo', 'series_placed' => true]),
+            'two' => $this->piece($base, $token, ['name' => 'Karel Dvořák', 'dedication' => '', 'place' => '2. místo', 'series_placed' => true]),
+            'plain' => $this->piece($base, $token, ['name' => 'Eva Malá', 'dedication' => 'brankářka', 'series_placed' => true]),
+            // nothing said: as the trophy on the page was made
+            'inherit' => $this->piece($base, $token, ['name' => 'Ivo Tichý', 'dedication' => 'obránce']),
+        ];
+        foreach ($pieces as $k => $f) {
+            $this->assertEqualsWithDelta($tall, (float) $f->tool_params['pedestal_h_mm'], 0.3, $k);
+            $this->assertEqualsWithDelta((float) $base->bbox['z'], (float) $f->bbox['z'], 0.5, $k.': every piece as tall as the others');
+        }
+        $this->assertCount(3, $this->caps($pieces['three']));
+        $this->assertCount(2, $this->caps($pieces['two']));
+        $this->assertCount(2, $this->caps($pieces['plain']));
+        $this->assertArrayNotHasKey('place', $pieces['plain']->tool_params['trophy']);
+        // the three lines: the placing over the name, the name as big as on the trophy of two lines at 30 mm, the second line at least 5 mm
+        $caps = $this->caps($pieces['three']);
+        $this->assertGreaterThan($caps[1], $caps[0]);
+        $this->assertGreaterThanOrEqual(0.95 * $this->caps($plain)[0], $caps[1]);
+        $this->assertGreaterThanOrEqual(5.0, $caps[2]);
+
+        // the price of the series is computed from the real taller base: more material than the 30 mm one
+        $this->assertGreaterThan((float) $plain->volume_mm3, (float) $base->volume_mm3);
+        $low = $this->act()->getJson('/api/trophy/'.$plain->uuid.'/quote?copies=1,1,1,1')->assertOk()->json('quote');
+        $high = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=1,1,1,1')->assertOk()->json('quote');
+        $this->assertGreaterThan($low['total'], $high['total']);
+        // … and the order of the pieces asks the same price as the page showed (its pieces are as tall as the trophy on the page)
+        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => array_map(fn (ModelFile $f) => ['file' => $f->uuid, 'copies' => 1], array_values($pieces))]);
+        if ($r->status() === 201) {
+            $this->assertEqualsWithDelta($high['total'], (float) $r->json('quote.total'), 0.05 * $high['total']);
+        } else {
+            $this->assertSame('series_inquiry', $r->json('error'), $r->getContent());
+            $this->assertTrue($high['inquiry']);
+        }
+
+        // the placings gone (the page says false): the trophy is back on the slider's base
+        $r = $this->act()->postJson('/api/trophy/'.$base->uuid.'/base', $body + ['series_placed' => false, 'pedestal_h' => 30])->assertCreated();
+        $back = $this->ready($r->json('file.uuid'));
+        $this->assertEqualsWithDelta(30.0, (float) $back->tool_params['pedestal_h_mm'], 0.2);
+        $this->assertArrayNotHasKey('series_placed', $back->tool_params);
+        $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'series_placed' => 'maybe'])->assertStatus(422)->assertJsonValidationErrors('series_placed');
+    }
+
+    public function test_a_column_series_is_uniform_and_the_other_sides_still_fit_the_taller_base(): void
+    {
+        $this->python();
+        $sides = ['back' => ['Turnaj 2026', 'FC Štěnovice']];
+        $low = $this->made(['figure' => 'chess_3', 'pedestal' => 'column', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120, 'sides' => $sides]);
+        $base = $this->made(['figure' => 'chess_3', 'pedestal' => 'column', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120, 'sides' => $sides, 'series_placed' => true]);
+        $tall = TrophyMaker::MIN_HEIGHT_PLACED['column'];
+        $this->assertEqualsWithDelta($tall, (float) $base->tool_params['pedestal_h_mm'], 0.3);
+        $token = 'series-token-'.uniqid();
+        $three = $this->piece($base, $token, ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo', 'series_placed' => true]);
+        $plain = $this->piece($base, $token, ['name' => 'Eva Malá', 'dedication' => 'brankářka', 'series_placed' => true]);
+        foreach ([$three, $plain] as $f) {
+            $this->assertEqualsWithDelta($tall, (float) $f->tool_params['pedestal_h_mm'], 0.3);
+            $this->assertEqualsWithDelta((float) $base->bbox['z'], (float) $f->bbox['z'], 0.5);
+            $this->assertSame(['back' => ['Turnaj 2026', 'FC Štěnovice']], $f->tool_params['trophy']['sides']);
+        }
+        $caps = $this->caps($three);
+        $this->assertCount(3, $caps);
+        $this->assertGreaterThan($caps[1], $caps[0]);
+        // the back's lines on the taller shaft: set, not refused, none smaller than on the 30 mm column
+        $was = $low->tool_params['text_sides']['back']['cap_mm'];
+        $now = $three->tool_params['text_sides']['back']['cap_mm'];
+        $this->assertCount(2, $now);
+        foreach ($now as $i => $cap) {
+            $this->assertGreaterThanOrEqual((float) $was[$i] - 0.05, (float) $cap);
+        }
+    }
+
+    public function test_a_long_line_on_a_narrow_side_keeps_the_size_its_width_allows_on_the_taller_base(): void
+    {
+        $this->python();
+        $sides = ['back' => ['Turnaj 2026', 'FC Štěnovice'], 'left' => ['Okresní přebor mládeže', 'Plzeň-jih 2026'], 'right' => ['Sezóna 2026', 'TJ Sokol']];
+        $low = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120, 'sides' => $sides]);
+        $piece = $this->piece($low, 'series-token-'.uniqid(), ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo', 'series_placed' => true]);
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $piece->tool_params['pedestal_h_mm'], 0.3);
+        foreach (['back', 'left', 'right'] as $side) {
+            $was = $low->tool_params['text_sides'][$side]['cap_mm'];
+            $now = $piece->tool_params['text_sides'][$side]['cap_mm'];
+            foreach ($now as $i => $cap) {
+                // a line its face narrows stays at the size the width allows (not refused), the others grow with the base
+                $this->assertGreaterThanOrEqual((float) $was[$i] - 0.05, (float) $cap, $side.' '.$i);
+                $this->assertGreaterThanOrEqual(3.0, (float) $cap);
+            }
+        }
+        // the long left line is held by the width: the same size as on the 30 mm base
+        $this->assertEqualsWithDelta((float) $low->tool_params['text_sides']['left']['cap_mm'][0], (float) $piece->tool_params['text_sides']['left']['cap_mm'][0], 0.1);
+    }
+
+    public function test_the_least_heights_say_the_same_in_the_app_and_in_the_engine(): void
+    {
+        $py = (string) file_get_contents(base_path('engines/python/mesh_tool.py'));
+        $this->assertSame(1, preg_match('/^FRONT3_MIN_H = \{(.*)\}$/m', $py, $m));
+        preg_match_all('/"(\w+)": ([0-9.]+)/', $m[1], $pairs, PREG_SET_ORDER);
+        $engine = [];
+        foreach ($pairs as [, $k, $v]) {
+            $engine[$k] = (float) $v;
+        }
+        $this->assertSame(TrophyMaker::MIN_HEIGHT_PLACED, $engine);
+        foreach (TrophyMaker::MIN_HEIGHT_PLACED as $h) {
+            $this->assertLessThanOrEqual(PedestalChanger::HEIGHT_MAX, $h);
+        }
+        // the automatic height with the series' word, the customer's taller one kept, no key without it
+        $this->assertSame(44.0, TrophyMaker::clean(['pedestal' => 'square', 'pedestal_h' => 0, 'series_placed' => true])['pedestal_h']);
+        $this->assertSame(50.0, TrophyMaker::clean(['pedestal' => 'square', 'pedestal_h' => 50, 'series_placed' => true])['pedestal_h']);
+        $this->assertSame(54.0, TrophyMaker::clean(['pedestal' => 'column', 'pedestal_h' => 30, 'series_placed' => true])['pedestal_h']);
+        $this->assertArrayNotHasKey('series_placed', TrophyMaker::clean(['pedestal' => 'square', 'series_placed' => false]));
+        $this->assertSame(30.0, TrophyMaker::clean(['pedestal' => 'square'])['pedestal_h']);
+        $this->assertArrayNotHasKey('series_placed', TrophyMaker::clean(['pedestal' => 'none', 'series_placed' => true]));
     }
 
     // ── what does not fit ─────────────────────────────────────────────────────────────────────────────
@@ -320,6 +459,12 @@ final class TrophyPlaceFrontTest extends TestCase
         $this->assertSame('1. místo', $piece->tool_params['place']);
         $this->assertSame('front', $piece->tool_params['trophy_piece']['place_side']);
         $this->assertTrue(app(MeshRepair::class)->check($piece->absoluteStlPath())->watertight);
+        // three lines in front: the base of the series is the taller one; a piece of it without a placing stands on it too
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $piece->tool_params['pedestal_h_mm'], 0.3);
+        $plain = $this->piece($figure, 'series-token-'.uniqid(), ['name' => 'Eva Malá', 'dedication' => 'brankářka', 'series_placed' => true]);
+        $this->assertTrue($plain->tool_params['series_placed']);
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $plain->tool_params['pedestal_h_mm'], 0.3);
+        $this->assertEqualsWithDelta((float) $piece->bbox['z'], (float) $plain->bbox['z'], 0.5);
         // its own base request keeps the placing unless told otherwise
         $r = $this->act()->postJson('/api/trophy/'.$piece->uuid.'/base', ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => null])->assertCreated();
         $this->assertArrayNotHasKey('place', $this->ready($r->json('file.uuid'))->tool_params);

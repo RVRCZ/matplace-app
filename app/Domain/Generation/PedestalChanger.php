@@ -249,6 +249,8 @@ final class PedestalChanger
             'sides' => (array) ($own['sides'] ?? []),
             // the placing of a series piece on the front of a trophy's base (docs/AX.md §18.2), as it was made
             'place' => (string) ($own['place'] ?? ''),
+            // a piece (or the figure on the page) of a series whose front carries a placing somewhere: the series' taller base
+            'series_placed' => ! empty($own['series_placed']),
             'sink' => (int) ($own['sink'] ?? 0),
             'tidy' => (bool) ($own['tidy'] ?? true),
             // only a bust made with the whole figure kept beside it (source_full.stl) can be cut again or tilted
@@ -274,8 +276,14 @@ final class PedestalChanger
         // the placing of a series piece on the front (docs/AX.md §18.2): only a trophy's lettered base carries it
         $place = $trophy && self::lined((string) $pedestal['type'], $trophy) ? mb_substr(trim((string) ($pedestal['place'] ?? '')), 0, 24) : '';
         $three = $place !== '' && trim((string) ($pedestal['name'] ?? '')) !== '' && trim((string) ($pedestal['dedication'] ?? '')) !== '';
+        // a series with such a piece: every piece and the figure on the page stand on that taller base (the owner, 6 Dec 2026)
+        $series = $trophy && self::lined((string) $pedestal['type'], $trophy) && filter_var($pedestal['series_placed'] ?? false, FILTER_VALIDATE_BOOLEAN);
         if ($high !== null && $trophy && in_array($pedestal['type'], self::TROPHY_LINED, true)) {
-            $high = max(TrophyMaker::minHeight((string) $pedestal['type'], $three), $high);        // a plinth with lines, as low as it has room for them
+            $high = max(TrophyMaker::minHeight((string) $pedestal['type'], $three || $series), $high);        // a plinth with lines, as low as it has room for them
+        } elseif ($series || ($three && $trophy && in_array($pedestal['type'], self::TROPHY_LINED, true))) {
+            // the automatic height is far lower than three lines need: the base is as tall as they need (said here, not left to the
+            // engine: its unit is an estimate on a figure from a photo, the height asked of it is exact)
+            $high = TrophyMaker::minHeight((string) $pedestal['type'], true);
         }
         $disk = Storage::disk(ModelFile::DISK);
         $uuid = (string) Str::uuid();
@@ -352,7 +360,7 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + ($place !== '' ? ['place' => $place] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
+            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + ($place !== '' ? ['place' => $place] : []) + ($series ? ['series_placed' => true] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
                 // a trophy in the colour of its placing (TrophyColors; ModelPainter::auto reads it)
                 + (($color = TrophyColors::known($pedestal['figure_color'] ?? null)) ? ['figure_color' => $color] : []),
         ]);

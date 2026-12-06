@@ -3813,11 +3813,12 @@
     "map.error.cuzk_search_down": "The search of the ČÚZK register is not answering right now. Try again in a moment, or paste a map link or coordinates.",
     "trophy.side.front.on": "front",
     "trophy.places.side.front": "Front (above the name)",
-    "trophy.places.side.note.front": "The placing goes on the front as the first, big line; the name and the second line under it, the plate gets one more line. A row without a placing has just the name and the second line on the front, as before.",
+    "trophy.places.side.note.front": "The placing goes on the front as the first, big line; the name and the second line under it. When a row has a placing, a name and a second line, the whole series stands on a taller base so that the name stays big. A row without a placing has just the name and the second line on the front.",
     "trophy.places.at.front": "front",
     "trophy.places.at.back": "back",
     "trophy.places.at.left": "left",
     "trophy.places.at.right": "right",
     "trophy.places.preview": "Colour :color: “:place” goes :where. The model shows only the colour for now; the piece with its placing is made at the order.",
-    "trophy.places.preview.front": "on the front above the name"
+    "trophy.places.preview.front": "on the front above the name",
+    "trophy.places.height": "The whole series gets a :mm mm base (three lines on the front), every piece equally tall. The model and the price already count with it."
 }

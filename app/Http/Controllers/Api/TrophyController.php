@@ -126,7 +126,9 @@ class TrophyController extends Controller
                     // the colour of the figure: what the request says (nothing said = the one the figure has)
                     'figure_color' => array_key_exists('figure_color', $data) ? $data['figure_color'] : ($modelFile->tool_params['figure_color'] ?? null),
                     // the placing in front: what the request says (nothing said = the one the figure has)
-                    'place' => array_key_exists('place', $data) ? $data['place'] : ($fig['place'] ?? null)], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
+                    'place' => array_key_exists('place', $data) ? $data['place'] : ($fig['place'] ?? null),
+                    // the series' taller base: what the request says (nothing said = as the figure has it)
+                    'series_placed' => array_key_exists('series_placed', $data) ? (bool) $data['series_placed'] : $fig['series_placed']], 'keep', (int) $fig['sink'], (bool) $fig['tidy']);
             } else {
                 abort(404);
             }
@@ -162,16 +164,18 @@ class TrophyController extends Controller
     }
 
     /**
-     * POST /api/trophy/series/piece {file, token, name?, dedication?, place?, place_side?, color?} → 201 {file, color, color_missing}: one piece of a
+     * POST /api/trophy/series/piece {file, token, name?, dedication?, place?, place_side?, color?, series_placed?} → 201 {file, color, color_missing}: one piece of a
      * series (a base with this name from the closed figure). `place` is its placing, lettered on the side `place_side` (the front unless said:
-     * the big first line over the name and the second line);
+     * the big first line over the name and the second line); `series_placed` that some piece of the series has three lines in front, so every
+     * piece stands on that taller base (docs/AX.md §18.2; nothing said = as the trophy on the page was made);
      * `color` (gold, silver, bronze) the colour of its figure and lettering. A colour the farm has no spool for is not given: the piece comes in
      * the colours a trophy always had and `color_missing` names what was asked.
      */
     public function piece(Request $request, TrophySeries $series): JsonResponse
     {
         $data = $request->validate(['file' => ['required', 'uuid'], 'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM],
-            'place' => ['nullable', 'string', 'max:24'], 'place_side' => ['nullable', 'in:'.implode(',', TrophySeries::PLACE_SIDES)], 'color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)]]);
+            'place' => ['nullable', 'string', 'max:24'], 'place_side' => ['nullable', 'in:'.implode(',', TrophySeries::PLACE_SIDES)], 'color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)],
+            'series_placed' => ['nullable', 'boolean']]);
         $base = ModelFile::where('uuid', $data['file'])->firstOrFail();
         abort_unless($base->isReady() && $this->owns($request, TrophySeries::sourceOf($base)), 404);
         $placeSide = $data['place_side'] ?? TrophySeries::DEFAULT_PLACE_SIDE;
@@ -192,7 +196,8 @@ class TrophyController extends Controller
         try {
             // a row with a name and an empty second line ("Karel Dvořák; ; 2. místo": the empty field arrives as null) has no second line;
             // only a piece without a name of its own takes the file's
-            $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? (isset($data['name']) ? '' : null), isset($data['plaque_w']) ? (float) $data['plaque_w'] : $plan['plaque_w'], $data['place'] ?? null, $placeSide, $data['color'] ?? null);
+            $piece = $series->piece($base, $data['token'], $data['name'] ?? null, $data['dedication'] ?? (isset($data['name']) ? '' : null), isset($data['plaque_w']) ? (float) $data['plaque_w'] : $plan['plaque_w'], $data['place'] ?? null, $placeSide, $data['color'] ?? null,
+                isset($data['series_placed']) ? (bool) $data['series_placed'] : null);
         } catch (TrophySideRefused $e) {
             return $this->sideRefused($e);
         } catch (\RuntimeException|\InvalidArgumentException $e) {
@@ -286,6 +291,8 @@ class TrophyController extends Controller
             'figure_color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)],
             // the placing as the big first line of the front over the name and the second line (docs/AX.md §18.2); null takes it away
             'place' => ['nullable', 'string', 'max:24'],
+            // a series with a placing over a name and a second line in front somewhere: this trophy stands on that taller base (docs/AX.md §18.2)
+            'series_placed' => ['nullable', 'boolean'],
         ] + $this->sideRules();
     }
 

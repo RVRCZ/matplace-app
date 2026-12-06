@@ -27,6 +27,8 @@ import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refus
 
 interface Cfg {
     api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; sides: Record<string, Side[]>; textMin: number; textMax: number; maxPieces: number;
+    /** The least height (mm) of each base under a series whose front carries a placing over the name and the second line (TrophyMaker::MIN_HEIGHT_PLACED). */
+    placedHeight: Record<string, number>;
     bases: { figure: string[]; pet: string[] }; go: string; i18n: Record<string, string>;
     colors: Record<ColorKey, ColorOffer>; colorWords: Record<ColorKey, string[]>; baseHex: string;
 }
@@ -87,6 +89,7 @@ export function bootTrophy(stage: Stage): void {
     let timer: number | undefined;
     let quoteTimer: number | undefined;
     let seq = 0;
+    let placedOn: { uuid: string; placed: boolean } | null = null;        // the file this page made and whether it asked for the series' taller base
     const coarse = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
     let fresh = false;                       // the next model on the stage is the first of its trophy: the hint about the lettering may come
     // the hint over the stage, at the base: "your lettering comes here". Only for a trophy made without a line; gone once one is typed or it is closed.
@@ -158,6 +161,9 @@ export function bootTrophy(stage: Stage): void {
         // always said, empty too: a placing taken away must leave the front
         o.place = one?.place && at === 'front' ? one.place : '';
         o.figure_color = one?.color ?? null;
+        // a line of the series with a placing over its name and second line: the trophy on the stage stands on the series' taller base, so the
+        // model and the price are those of every piece (always said: false brings the base of the slider back)
+        o.series_placed = seriesPlaced();
         return o;
     };
     const showValues = (): void => {
@@ -242,6 +248,16 @@ export function bootTrophy(stage: Stage): void {
     const placeSides = (): PlaceSide[] => (pet() || !cfg.named.includes(radio('trophy_base') || cfg.defBase) ? [] : ['front', ...sidesHere()]);
     /** The side the placings are lettered on: the chosen one when the base has it, else the front; null on a base with no lettering. */
     const placeSide = (): PlaceSide | null => { const here = placeSides(); const s = placeSideEl.value as PlaceSide; return here.includes(s) ? s : (here[0] ?? null); };
+    /**
+     * Whether a line of the series carries its placing in front over a name and a second line (three lines): then the whole series, the trophy
+     * on the stage too, stands on one taller base (TrophyMaker::MIN_HEIGHT_PLACED; the owner, 6 Dec 2026), so the name stays big and every
+     * piece is as tall as the others.
+     */
+    const seriesPlaced = (): boolean => placeSide() === 'front' && rows().some((r) => !!r.name && !!r.dedication && !!r.place);
+    /** Whether the trophy on the stage was made on that taller base: as this page asked for it, else as its params say (a figure from a photo has none to show). */
+    const madePlaced = (): boolean => (file && placedOn?.uuid === file.uuid ? placedOn.placed : !!((file?.tool?.params ?? {}) as { series_placed?: boolean }).series_placed);
+    /** The height of that base: the series' least one, or the slider's when it is taller. */
+    const placedHeight = (): number => Math.max(Number(heightEl.value) || 0, cfg.placedHeight[radio('trophy_base') || cfg.defBase] ?? 0);
     const rows = (): Row[] => {
         const out: Row[] = [];
         namesEl.value.split(/\r?\n/).forEach((line) => {
@@ -306,6 +322,11 @@ export function bootTrophy(stage: Stage): void {
         const front = placeSide() === 'front';
         document.querySelector('[data-place-note="front"]')?.classList.toggle('hidden', !front);
         document.querySelector('[data-place-note="side"]')?.classList.toggle('hidden', front);
+        // the taller base of the whole series, said with its height
+        const tall = seriesPlaced();
+        const heightNote = $('trophy-place-height');
+        heightNote.textContent = tall ? t('trophy.places.height', { mm: placedHeight() }) : '';
+        heightNote.classList.toggle('hidden', !tall);
         const count = new Map<ColorKey, number>();
         rs.forEach((r) => { const c = colorOf(r); if (c) count.set(c, (count.get(c) ?? 0) + 1); });
         const shown = COLORS.filter((k) => count.has(k) && offer[k].available);
@@ -475,8 +496,10 @@ export function bootTrophy(stage: Stage): void {
         const long = window.setTimeout(() => { if (busyPhoto || dots) return; mine = true; stage.busy(false); showWork(t('trophy.making'), null); }, LONG_MS);
         let shown = false;
         try {
-            const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(options()), true);
+            const body = options();
+            const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(body), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
+            if (b.file) placedOn = { uuid: b.file.uuid, placed: !!body.series_placed };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) {
                 // the lettering of a side (or the front with a placing) does not fit its real width: said at the side's fields and over the viewer; the trophy stays as it was
                 sideRefused = { side: b.side, text: refusedText(b.side, sent), message: b.message ?? t('trophy.error.failed') };
@@ -497,8 +520,10 @@ export function bootTrophy(stage: Stage): void {
     const makeFrom = async (body: Record<string, unknown>): Promise<void> => {
         say(''); stage.error(null); showWork(t('trophy.making'), null);
         try {
-            const res = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), ...body }), true);
+            const sent = { ...options(), ...body };
+            const res = await post(`${cfg.api}/make`, JSON.stringify(sent), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
+            if (b.file) placedOn = { uuid: b.file.uuid, placed: !!sent.series_placed };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) sideRefused = { side: b.side, text: refusedText(b.side, sides()), message: b.message ?? '' };
             if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); showSides(); return; }
             if (await useFile(b.file)) await endWork(true); else failWork(t('trophy.upload.failed'));
@@ -790,10 +815,12 @@ export function bootTrophy(stage: Stage): void {
     $('trophy-side-show').addEventListener('click', () => look(sideNow()));
     $('trophy-side-front').addEventListener('click', () => look('front'));
     $('trophy-side-clear').addEventListener('click', () => { side1.value = ''; side2.value = ''; sideTyped(); look('front'); });
-    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
+    /** The trophy on the stage is made again when the series comes to need the taller base or no longer needs it (its model and price follow). */
+    const syncPlaced = (): void => { if (file && !working && seriesPlaced() !== madePlaced()) soonRemake(); };
+    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); syncPlaced(); });
     // the colours by the placing on or off, the side of the placings: the list and the pieces change, the price is asked again
     byPlaceEl.addEventListener('change', () => { renderList(); goState(); soonPrice(); });
-    placeSideEl.addEventListener('change', () => { renderList(); goState(); soonFit(); });
+    placeSideEl.addEventListener('change', () => { renderList(); goState(); soonFit(); syncPlaced(); });
     countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);
     showValues(); showBases(); renderList(); statusLine(); goState(); soonFit();
@@ -816,13 +843,15 @@ export function bootTrophy(stage: Stage): void {
             // … and its placing and colour with it (options() reads the one line): a placing that does not fit its side stops the order with the reason
             const one = single();
             const has = ((file.tool?.params ?? {}) as { figure_color?: string | null }).figure_color ?? null;
-            if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim() || !!one?.place || (one?.color ?? null) !== has)) {
+            if (rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim() || !!one?.place || (one?.color ?? null) !== has || seriesPlaced() !== madePlaced())) {
                 nameEl.value = rs[0].name; dedEl.value = rs[0].dedication ?? ''; window.clearTimeout(timer);
                 if (!(await remake()) || !file) return;
             }
             await stage.leave(`${cfg.home}?open=${file.print_uuid ?? file.uuid}`);
             return;
         }
+        // the trophy on the stage is the series' preview and its price: on the base every piece will have (the taller one with a placing over two lines)
+        if (seriesPlaced() !== madePlaced()) { window.clearTimeout(timer); if (!(await remake()) || !file) return; }
         working = true; goState(); say(''); token = newToken();
         try {
             const gs = groups(rs);
@@ -834,6 +863,8 @@ export function bootTrophy(stage: Stage): void {
                 // the placing of the piece in front or on the chosen side, its figure in its colour (one the farm lacks comes back as missing: the usual colours)
                 if (gs[i].place) { body.place = gs[i].place; body.place_side = placeSide() ?? 'front'; }
                 if (gs[i].color) body.color = gs[i].color;
+                // one base height for the whole series: every piece stands on the taller one when any carries three lines in front
+                body.series_placed = seriesPlaced();
                 const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
                 const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
                 if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); stage.error(b.message ?? t('trophy.error.failed')); return; }
