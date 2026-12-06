@@ -91,7 +91,13 @@ RAIL_DASH = 1.8          # mm: a railway is drawn in pieces this long with gaps 
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
 # parts that take another part's filament when the printer has fewer tools than the design has colours, in this order
 # (the first pair whose both parts are there is joined, until the count fits): [part, the part whose filament it takes]
-SHARE = (("rail", "roads"), ("monuments", "roof_light"), ("monuments", "paved"), ("roof_dark", "roads"), ("roof_light", "paved"), ("paths", "paved"), ("field", "paths"), ("roof_brown", "roof_red"))
+# the owner, 6 Dec 2026: "budovy se nesmí spojovat s cestami, cesty musí mít samostatnou barvu, zpevněné plochy a pěšiny také":
+# the roads, the paved ground and the paths each keep a filament of their own and a house never takes theirs. Parts join only
+# their own kind: the railway the roads, a field the ground, a monument and the roofs the roofs, the trees the ground last
+SHARE = (("rail", "roads"), ("field", "ground"), ("monuments", "roof_light"), ("monuments", "roof_dark"), ("monuments", "roof_red"),
+         ("roof_brown", "roof_red"), ("roof_light", "roof_dark"), ("roof_dark", "roof_red"), ("trees", "ground"))
+# never joined, whatever the count: a filament of its own for each (the rest joins the ground only on a printer with too few tools)
+OWN = ("roads", "paved", "paths")
 ROOF0 = PARTS.index("roof_red")
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
@@ -202,11 +208,17 @@ def share_tools(parts, most):
         if most <= 0 or len(tools) <= most:
             break
         ta, tb = at(a), at(b)
-        if ta is not None and tb is not None and ta is not tb:
+        # a part that already took another's filament stays there ("monuments" → "paved" is only for a map without light roofs)
+        if ta is not None and tb is not None and ta is not tb and ta[0] == a:
             tb += ta
             tools.remove(ta)
     while most > 0 and len(tools) > most:
-        tools[0] += tools.pop()
+        # the last tool that is not a road, the paved ground or a path joins the ground (the first tool)
+        last = next((t for t in reversed(tools[1:]) if t[0] not in OWN), None)
+        if last is None:
+            break
+        tools.remove(last)
+        tools[0] += last
     return tools
 
 

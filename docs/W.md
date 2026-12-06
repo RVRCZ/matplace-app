@@ -966,9 +966,12 @@ velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda s
 k nim klesne během jedné buňky), takže se jejich tvar nemění.
 
 `detail.tools` (výchozí 0, `MAP_TOOLS`): díly barevného projektu sdílejí nástroje tiskárny. Pořadí slučování
-`SHARE`: kolej → silnice, památka → světlá střecha, tmavá střecha → silnice, světlá střecha → zpevněná plocha,
-cesty → zpevněná plocha, pole → cesty, hnědá střecha → pálená. Štěnovice na 8 nástrojů: tráva | zpevněná + světlé
-střechy | silnice + tmavé střechy | cesty | voda | pálené | hnědé | stromy. `notes.detail` nese šířky, úrovně a
+`SHARE` (6. 12. 2026 přeskládáno, majitel: „budovy se nesmí spojovat s cestami, cesty musí mít samostatnou barvu,
+zpevněné plochy a pěšiny také“): silnice, zpevněné plochy a cesty/pěšiny mají vždy vlastní filament (`OWN`), nikdy se
+nespojují s ničím jiným než kolej → silnice. Ostatní se slučuje jen s vlastním druhem: pole → tráva, památka → světlá /
+tmavá / pálená střecha, hnědá → pálená, světlá → tmavá střecha, tmavá → pálená, nakonec stromy → tráva. Díl, který už
+sdílí cizí filament, se dál nestěhuje. Na 8 nástrojů: tráva (+ pole) | zpevněná | silnice + kolej | cesty | voda |
+pálené + hnědé | tmavé + světlé střechy + památky | stromy. `notes.detail` nese šířky, úrovně a
 nástroje.
 
 ### Přepínače (`config/maps.php`, `measured`)
