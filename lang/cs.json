@@ -4005,5 +4005,13 @@
     "trophy.tint.other": "Jiná barva",
     "trophy.tint.other.hint": "vyberete v objednávce",
     "trophy.tint.note": "Zlatá, stříbrná nebo bronzová: figura i nápis v té barvě, podstavec černý. Objednávka už má barvy vybrané, jen zaplatíte.",
-    "trophy.tint.missing": "Barvu :color teď na farmě nemáme. Barvu vyberete na stránce objednávky."
+    "trophy.tint.missing": "Barvu :color teď na farmě nemáme. Barvu vyberete na stránce objednávky.",
+    "trophy.series.preview": "Náhled ukazuje 1. kus série: :what",
+    "trophy.series.preview.one": "Náhled ukazuje trofej podle řádku série: :what",
+    "trophy.series.tint": "Kusy bez vlastní barvy: :color (barva vybraná u ceny).",
+    "trophy.text.series": "V sérii jsou napsané řádky: model ukazuje 1. kus série. Tato pole platí, až řádky série smažete.",
+    "trophy.tint.title.series": "Barva kusů bez vlastní barvy",
+    "trophy.tint.note.series": "Kus s umístěním 1.–3. nebo s barvou napsanou na konci řádku má svou barvu. Ostatní kusy budou v barvě vybrané tady: figura i nápis, podstavec černý.",
+    "trophy.tint.other.series": "Výchozí barvy",
+    "trophy.tint.other.series.hint": "podle stylu trofeje"
 }

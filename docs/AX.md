@@ -12,6 +12,9 @@ Tiles: style (faceted / smooth, "Hrubost"), size (height of the figure 80-200 mm
 the inscription (two lines), the names of a series, the price. Each change of base/height/name makes a **new file from the closed figure kept beside the file (`source.stl`) without a generation**, 500 ms after the last touch.
 For a figure from a photo, style and size are made with the generator again only on the visitor's word ("Vytvořit znovu z fotky", counts as another generation). After a make the stage shows the coloured twin
 (`print_uuid`, `paintGroups`) with flat facets for the faceted style.
+6. 12. 2026 Roman: výchozí styl hladký. The smooth style is the one chosen when the page opens (first of the two tiles) and the one a request
+naming no style gets (`TrophyMaker::DEFAULT_STYLE`, `clean()`; until then the faceted one). The faceted style stays one click away (`style:
+lowpoly`); a figure from a photo goes to the generator as `smooth` (a person's figure: no style named, as always; an animal: `realistic`).
 
 Colours: only the automatic ones (gold figure, black base, gold name). `ModelPainter::auto` has no per-file palette choice, so the colour tile is a note, not a picker. Not built: name side for a figure from a photo that is a person (animals keep the generator's `name_side` default), wrapping of a long name onto two lines.
 
@@ -620,3 +623,42 @@ languages. Updated: `TrophyTest` (3 pieces = 3 × band, one order; inquiry by no
 * The parent's estimate of minutes and grams is the first piece's × the count until the pieces are sliced (then their sums).
 * A piece's colours are chosen at the payment from the spools loaded then; the page showed the colours of the moment it was made.
 * `trophy.price.discount` and the old `trophy.order.note` texts are no longer used.
+
+### 19.6 The stage shows what is made: the first piece of a series; the colour under the price for pieces without one (6 Dec 2026, `fix/trophy-series-preview`)
+
+The owner, 6 Dec 2026: a trophy with "2. místo" in silver, then lines added to "Série se jmény": the lettering on the base turned to
+"1. místo" while the colour stayed silver. The cause was on the page: the stage was made again only when the series came to need the
+taller base (`syncPlaced`); that remake took the placing of the first line but kept the name of the front fields, and the colour came from
+the single-trophy rules (`soleColor`: the first line's colour when the farm had its spool, else the colour under the price – so a "1. místo"
+whose gold was not loaded fell back to the silver chosen for the single trophy). With two or more lines nothing remade the stage at all.
+The server was not at fault: `figure_color: null` on `{file}/base` takes the colour away (a test says so).
+
+The rule now (`trophy.ts`):
+
+* **Nothing typed in the series box**: the stage is the front fields (name, second line) in the colour chosen under the price, as before.
+* **Lines typed** (one or more): the stage is the **first line's piece exactly as `series/piece` makes it** – its name and second line (a
+  line without a name of its own takes the front's, as the server does), its placing in front or on the chosen side, its colour, the series'
+  base height. One line is the trophy itself (it was always ordered with the line's text; the front fields are no longer overwritten). A note
+  in the series box says it: "Náhled ukazuje 1. kus série: Jan Novák · kapitán · 1. místo · zlatá" (one line: "…trofej podle řádku série…"),
+  and one under the front fields: "V sérii jsou napsané řádky: model ukazuje 1. kus série. Tato pole platí, až řádky série smažete."
+* **The colour of a piece** (`pieceColor`): its own (the word at the end of its line, or its placing 1.–3. with "Barvy podle umístění" on)
+  when the farm has that spool; an own colour the farm lacks gives the trophy's usual colours (as `color_missing` always did); a piece
+  **without a colour of its own takes the colour chosen under the price**. So a silver trophy with plain lines added stays silver on every
+  piece without a placing, and the series box says "Kusy bez vlastní barvy: stříbrná (barva vybraná u ceny)." The list of the lines shows
+  every piece in the colour it will be made in, the legend counts them so.
+* The picker under the price therefore stays for a series too, as "Barva kusů bez vlastní barvy" with "Výchozí barvy / podle stylu trofeje"
+  in place of "Jiná barva" (a series has no colour form on its order page).
+* **The order**: the page sends `color` with every piece, the tint for those without one, so `series/piece` marks `trophy_piece.color`, the
+  parent's `series.pieces[].color` and `TrophyColors::plan()` of each child order are exactly the colours the list and the stage showed. One
+  trophy is ordered (`POST api/trophy/order`) in the colour it stands on the stage in. No server change was needed.
+* **Back to one**: deleting the lines brings the front fields and the colour under the price back on the stage (the tint is never reset).
+* **When the stage is made again**: the page keeps what the file on the stage was made with (`madeLook`: name, second line, placing,
+  colour, the series' base, the other sides) and makes it again 500 ms after any change makes that differ (`syncLook`): the front fields, the
+  first line, the switch, the side of the placings, the colour under the price, the spools the farm has. Typing the second and later lines
+  makes nothing again. Before an order the stage is made again if it is not yet what the page says.
+
+Tests: `TrophySeriesOrderTest::test_the_stage_is_the_first_piece_and_the_pieces_without_a_colour_take_the_one_under_the_price` (a silver
+single trophy, nothing said keeps silver, null takes it away; the stage made as the first line, its piece with the same lines, placing,
+colour, base and palette; two plain pieces silver as sent; one order gold/silver/silver, paid: child orders with the silver spool and the
+black base) and `test_the_trophy_starts_smooth_and_the_page_says_what_the_stage_shows` (smooth default in `clean()` and on the page in three
+languages, the new notes and texts).

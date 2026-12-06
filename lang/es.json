@@ -4003,5 +4003,13 @@
     "trophy.tint.other": "Otro color",
     "trophy.tint.other.hint": "se elige en el pedido",
     "trophy.tint.note": "Dorado, plateado o bronce: la figura y la inscripción en ese color, la base negra. El pedido llega con sus colores elegidos, solo pagas.",
-    "trophy.tint.missing": "Ahora no tenemos :color en la granja. El color se elige en la página del pedido."
+    "trophy.tint.missing": "Ahora no tenemos :color en la granja. El color se elige en la página del pedido.",
+    "trophy.series.preview": "La vista previa muestra la 1.ª pieza de la serie: :what",
+    "trophy.series.preview.one": "La vista previa muestra el trofeo según la línea de la serie: :what",
+    "trophy.series.tint": "Piezas sin color propio: :color (el color elegido junto al precio).",
+    "trophy.text.series": "La serie tiene sus líneas escritas: el modelo muestra la 1.ª pieza de la serie. Estos campos valen cuando borre las líneas de la serie.",
+    "trophy.tint.title.series": "Color de las piezas sin color propio",
+    "trophy.tint.note.series": "Una pieza con puesto 1.º–3.º o con un color escrito al final de su línea tiene su propio color. Las demás piezas saldrán en el color elegido aquí: la figura y la inscripción, la base negra.",
+    "trophy.tint.other.series": "Colores habituales",
+    "trophy.tint.other.series.hint": "según el estilo del trofeo"
 }

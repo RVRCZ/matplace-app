@@ -15,6 +15,10 @@
  * bronze) is a word at the end of the line or follows the placing ("barvy podle umístění", on from the start). The list under the lines shows where the
  * placing goes and the colour of every piece; the dots of the legend show each colour on the model without making the pieces, with a note over the stage
  * of where its placing will be.
+ *
+ * The stage shows what is made (docs/AX.md §19.6; the owner, 6 Dec 2026): nothing typed in the series box = the front fields in the colour chosen
+ * under the price; lines typed = their FIRST piece, its text and its colour, with a note of it in the series box. A piece without a colour of its
+ * own is made in the colour chosen under the price, which for a series reads "the colour of the pieces without their own".
  */
 import type { Stage } from './tool_page';
 import type { FileInfo } from './api';
@@ -80,7 +84,7 @@ export function bootTrophy(stage: Stage): void {
 
     let file: Info | null = null;            // the model on the stage (a figure on its base; never the coloured twin)
     let kind: 'photo' | 'figure' | 'file' = 'figure';      // a figure from words is a 'file' once made: its style and size need no generator
-    let madeWith = { style: 'lowpoly', faces: Number(facesEl.value), size: cfg.def };     // what a figure from a photo was generated with
+    let madeWith = { style: 'smooth', faces: Number(facesEl.value), size: cfg.def };     // what a figure from a photo was generated with
     let quote: Quote | null = null;
     let plan: Plan | null = null;            // what the server measured of the lines in the font of the models: the width of each, the plaque it needs
     let planFor = '';                        // the text the plan was measured for
@@ -91,7 +95,7 @@ export function bootTrophy(stage: Stage): void {
     let timer: number | undefined;
     let quoteTimer: number | undefined;
     let seq = 0;
-    let placedOn: { uuid: string; placed: boolean } | null = null;        // the file this page made and whether it asked for the series' taller base
+    let madeLook: { uuid: string; key: string } | null = null;        // the file on the stage and what of the lettering and the colour it was made with (lookOf)
     const coarse = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
     let fresh = false;                       // the next model on the stage is the first of its trophy: the hint about the lettering may come
     // the hint over the stage, at the base: "your lettering comes here". Only for a trophy made without a line; gone once one is typed or it is closed.
@@ -150,20 +154,23 @@ export function bootTrophy(stage: Stage): void {
     };
     const options = (): Record<string, unknown> => {
         // the height always goes with the rest: 0 is the automatic one (no word at all would be the trophy's own 30 mm, TrophyMaker::clean)
-        const o: Record<string, unknown> = { pedestal: radio('trophy_base') || cfg.defBase, style: radio('trophy_style') || 'lowpoly', faces: Number(facesEl.value), target_mm: Number(sizeEl.value), pedestal_h: Math.max(0, Number(heightEl.value) || 0) };
+        const o: Record<string, unknown> = { pedestal: radio('trophy_base') || cfg.defBase, style: radio('trophy_style') || 'smooth', faces: Number(facesEl.value), target_mm: Number(sizeEl.value), pedestal_h: Math.max(0, Number(heightEl.value) || 0) };
         if (plan && planFor === planKey() && plan.plaque_w > plan.face_mm) o.plaque_w = plan.plaque_w;
-        // the lines always go with the rest, empty ones too: a line taken away must leave the base (what is not said stays as the trophy has it)
-        o.name = nameEl.value.trim();
-        o.dedication = dedEl.value.trim();
+        // the stage shows what is made (docs/AX.md §19.6; the owner, 6 Dec 2026): with lines typed in the series box the FIRST piece – its name,
+        // second line, placing and colour, exactly as series/piece makes it; without them the front fields and the colour under the price.
+        // The lines always go with the rest, empty ones too: a line taken away must leave the base (what is not said stays as the trophy has it)
+        const first = lead();
+        const own = !!first?.name;        // a line without a name of its own takes the front's lines, as series/piece does
+        o.name = own ? (first?.name ?? '') : nameEl.value.trim();
+        o.dedication = own ? (first?.dedication ?? '') : dedEl.value.trim();
         o.sides = sides();
-        // one line in the series with a placing or a colour is the trophy itself: its placing in front (over the name) or on the chosen side, its figure in the colour
-        const one = single();
+        // the first piece's placing in front (over the name) or on the chosen side
         const at = placeSide();
-        if (one?.place && at && at !== 'front') o.sides = { ...sides(), [at]: [one.place, sides()[at]?.[1] ?? ''] };
+        if (first?.place && at && at !== 'front') o.sides = { ...sides(), [at]: [first.place, sides()[at]?.[1] ?? ''] };
         // always said, empty too: a placing taken away must leave the front
-        o.place = one?.place && at === 'front' ? one.place : '';
-        // … or, for one trophy, the colour chosen under the price (gold, silver, bronze): the model on the stage shows it
-        o.figure_color = soleColor();
+        o.place = first?.place && at === 'front' ? first.place : '';
+        // the colour of the figure and the lettering (always said: null brings the trophy's own colours back)
+        o.figure_color = stageColor();
         // a line of the series with a placing over its name and second line: the trophy on the stage stands on the series' taller base, so the
         // model and the price are those of every piece (always said: false brings the base of the slider back)
         o.series_placed = seriesPlaced();
@@ -257,8 +264,6 @@ export function bootTrophy(stage: Stage): void {
      * piece is as tall as the others.
      */
     const seriesPlaced = (): boolean => placeSide() === 'front' && rows().some((r) => !!r.name && !!r.dedication && !!r.place);
-    /** Whether the trophy on the stage was made on that taller base: as this page asked for it, else as its params say (a figure from a photo has none to show). */
-    const madePlaced = (): boolean => (file && placedOn?.uuid === file.uuid ? placedOn.placed : !!((file?.tool?.params ?? {}) as { series_placed?: boolean }).series_placed);
     /** The height of that base: the series' least one, or the slider's when it is taller. */
     const placedHeight = (): number => Math.max(Number(heightEl.value) || 0, cfg.placedHeight[radio('trophy_base') || cfg.defBase] ?? 0);
     const rows = (): Row[] => {
@@ -287,27 +292,40 @@ export function bootTrophy(stage: Stage): void {
         });
         return [...g.values()];
     };
-    /** The one typed line of the series when it carries a placing or a colour: it is the trophy itself, made so before it is ordered. */
-    function single(): { place: string; color: ColorKey | null } | null {
-        const rs = rows();
-        if (rs.length !== 1 || rs[0].name === null) return null;
-        const color = colorOf(rs[0]);
-        return rs[0].place || color ? { place: rs[0].place ?? '', color: color && offer[color].available ? color : null } : null;
+    /**
+     * The piece the stage shows (docs/AX.md §19.6): the first line typed in the series box – one line is the trophy itself, more are a series
+     * whose first piece stands on the stage – or null when nothing is typed (the front fields, for one trophy or for pieces all alike).
+     */
+    function lead(): Row | null {
+        return namesEl.value.trim() === '' ? null : (rows()[0] ?? null);
     }
-    /** The colour chosen under the price for one trophy (docs/AX.md §19.3): gold, silver or bronze when the farm has its spool, else none ("Jiná barva"). */
+    /** The colour chosen under the price (docs/AX.md §19.3): gold, silver or bronze when the farm has its spool, else none ("Jiná barva"). */
     function tintPicked(): ColorKey | null {
         const v = radio('trophy_tint') as ColorKey;
         return COLORS.includes(v) && offer[v]?.available ? v : null;
     }
-    /** The colour of one trophy: the word or the placing of its one line first, else the colour chosen under the price; a series has none of its own. */
-    function soleColor(): ColorKey | null {
-        if (rows().length !== 1) return single()?.color ?? null;
-        return single()?.color ?? tintPicked();
+    /**
+     * The colour a piece is made in: its own (the word of its line, or its placing with the switch on) when the farm has a spool of it – one
+     * the farm lacks gives the trophy's usual colours, as series/piece answers `color_missing` – and a piece without one takes the colour
+     * chosen under the price (the owner, 6 Dec 2026: a silver trophy with lines added stays silver where the lines say nothing).
+     */
+    function pieceColor(r: Row): ColorKey | null {
+        const c = colorOf(r);
+        return c ? (offer[c]?.available ? c : null) : tintPicked();
     }
-    /** The colours under the price: only for one trophy; one the farm has no spool for now is greyed with "teď není" and said. */
+    /** The colour of the trophy on the stage: the first piece's, or (nothing typed) the one chosen under the price. */
+    function stageColor(): ColorKey | null {
+        return pieceColor(lead() ?? { name: null, dedication: null });
+    }
+    /** What of the lettering and the colour a file was made with: the stage is made again whenever this differs from what it shows. */
+    const lookOf = (o: Record<string, unknown>): string => JSON.stringify([o.name ?? '', o.dedication ?? '', o.place ?? '', o.figure_color ?? null, !!o.series_placed, o.sides ?? {}]);
+    /** Whether the trophy on the stage is what the page now says it is (the front fields or the first piece of the series, its colour, its base). */
+    const looksMade = (): boolean => !!file && madeLook?.uuid === file.uuid && madeLook.key === lookOf(options());
+    /** The colours under the price: for one trophy its colour, for a series the colour of the pieces without one of their own; one the farm has no spool for now is greyed with "teď není" and said. */
     function showTint(): void {
         const one = rows().length === 1;
-        $('trophy-tint').classList.toggle('hidden', !one);
+        document.querySelectorAll<HTMLElement>('[data-tint-one]').forEach((el) => el.classList.toggle('hidden', !one));
+        document.querySelectorAll<HTMLElement>('[data-tint-series]').forEach((el) => el.classList.toggle('hidden', one));
         COLORS.forEach((k) => {
             const label = document.querySelector<HTMLElement>(`[data-tint-for="${k}"]`);
             const input = label?.querySelector<HTMLInputElement>('input');
@@ -359,7 +377,8 @@ export function bootTrophy(stage: Stage): void {
         heightNote.textContent = tall ? t('trophy.places.height', { mm: placedHeight() }) : '';
         heightNote.classList.toggle('hidden', !tall);
         const count = new Map<ColorKey, number>();
-        rs.forEach((r) => { const c = colorOf(r); if (c) count.set(c, (count.get(c) ?? 0) + 1); });
+        // a row without a colour of its own is in the colour chosen under the price
+        rs.forEach((r) => { const c = colorOf(r) ?? tintPicked(); if (c) count.set(c, (count.get(c) ?? 0) + 1); });
         const shown = COLORS.filter((k) => count.has(k) && offer[k].available);
         const lacking = COLORS.filter((k) => count.has(k) && !offer[k].available);
         if (tint && !shown.includes(tint)) { tint = null; applyTint(); }
@@ -400,8 +419,9 @@ export function bootTrophy(stage: Stage): void {
                 const isBad = bad(r, i);
                 const li = document.createElement('li');
                 li.className = isBad ? 'font-medium text-danger' : 'text-ink';
-                const c = colorOf(r);
-                // the colour the piece is made in; one the farm has no spool for is named and said to be missing (the piece comes in the usual colours)
+                const c = colorOf(r) ?? tintPicked();
+                // the colour the piece is made in (its own, else the one chosen under the price); one the farm has no spool for is named and said
+                // to be missing (the piece comes in the usual colours)
                 const colour = !c ? '' : offer[c].available ? ` ${dot(c)} <span class="text-muted">${esc(colorName(c))}</span>` : ` <span class="text-muted line-through">${esc(colorName(c))}</span> <span class="text-danger">${esc(t('trophy.color.out'))}</span>`;
                 // the placing with where it goes ("1. místo (vpředu)"); a base with no side for it letters none, the placing only gives the colour
                 const at = placeSide();
@@ -415,7 +435,35 @@ export function bootTrophy(stage: Stage): void {
         countEl.disabled = typed;
         if (typed) countEl.value = String(Math.min(total, cfg.maxPieces));
         showPlaces();
+        showLead(rs);
     };
+    /**
+     * What the stage shows, said where the lines are typed (the owner, 6 Dec 2026: the lettering changed to the first line's placing while
+     * the colour stayed the one of the single trophy): with lines typed the stage is their first piece – its text and its colour – and the
+     * front fields wait until the lines are gone; a colour chosen under the price colours the pieces without one of their own.
+     */
+    function showLead(rs: Row[]): void {
+        const first = lead();
+        const note = $('trophy-series-preview');
+        const overridden = $('trophy-text-series');
+        overridden.classList.toggle('hidden', !first);
+        if (!first) { note.textContent = ''; note.classList.add('hidden'); } else {
+            const c = colorOf(first);
+            const shade = pieceColor(first);
+            // the colour as it will be made: its own, the one under the price, or the usual colours (a colour the farm lacks is named as missing)
+            const colour = shade ? colorName(shade) : c ? `${colorName(c)} ${t('trophy.color.out')} → ${t('trophy.series_order.default_colors')}` : t('trophy.series_order.default_colors');
+            const name = first.name ? [first.name, first.dedication ?? ''] : [nameEl.value.trim(), dedEl.value.trim()];
+            const what = [...name, first.place ?? '', colour].filter((x) => x !== '').join(' · ');
+            note.innerHTML = `${shade ? `${dot(shade)} ` : ''}${esc(t(rs.length > 1 ? 'trophy.series.preview' : 'trophy.series.preview.one', { what }))}`;
+            note.classList.remove('hidden');
+        }
+        // the pieces without a colour of their own take the one chosen under the price: said in the series box
+        const tinted = tintPicked();
+        const plain = rs.length > 1 && !!tinted && rs.some((r) => !colorOf(r));
+        const tintNote = $('trophy-series-tint');
+        tintNote.textContent = plain && tinted ? t('trophy.series.tint', { color: colorName(tinted) }) : '';
+        tintNote.classList.toggle('hidden', !plain);
+    }
     /** The text the server measures: the lines of the textarea, or the name and the second line of the tiles, at the size of the figure. */
     const planKey = (): string => JSON.stringify([namesEl.value, nameEl.value.trim(), dedEl.value.trim(), countEl.value, sizeEl.value, radio('trophy_base'), sides(), placeSide()]);
     const refreshFit = async (): Promise<void> => {
@@ -431,6 +479,7 @@ export function bootTrophy(stage: Stage): void {
         $('trophy-text-limit').textContent = t('trophy.text.limit', { mm: Math.round(plan.face_max_mm) });
         renderList(); showPrice(); goState(); showSides();
         soonPrice();
+        syncLook();        // a colour the farm no longer has (or has again) changes what the stage is to show
     };
     let fitTimer: number | undefined;
     /** Once per edit, 300 ms after the last key: the server measures the text with the font. */
@@ -530,7 +579,7 @@ export function bootTrophy(stage: Stage): void {
             const body = options();
             const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(body), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
-            if (b.file) placedOn = { uuid: b.file.uuid, placed: !!body.series_placed };
+            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(body) };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) {
                 // the lettering of a side (or the front with a placing) does not fit its real width: said at the side's fields and over the viewer; the trophy stays as it was
                 sideRefused = { side: b.side, text: refusedText(b.side, sent), message: b.message ?? t('trophy.error.failed') };
@@ -539,8 +588,12 @@ export function bootTrophy(stage: Stage): void {
             if (!res.ok || !b.file) { remakeFailed(b.message ?? t('trophy.error.failed')); return false; }
             shown = await useFile(b.file);
         } catch { remakeFailed(t('trophy.error.failed')); } finally { window.clearTimeout(long); stage.busy(false); if (mine && dots) await endWork(shown); working = false; goState(); }
+        // what was typed or chosen while it was being made: made too (only after a success, so that a failing make is not asked again and again)
+        if (shown) syncLook();
         return shown;
     };
+    /** The stage is made again (half a second after the last touch) when it does not show what the page now says: the front or the first piece, its colour, its base. */
+    function syncLook(): void { if (file && !working && !looksMade()) soonRemake(); }
     /** A re-make failed: the model on the stage stays as it was, the reason goes over the viewer (the window with its own line is gone). */
     const remakeFailed = (text: string): void => { say(text); stage.error(text); revealIfHidden($('tool-error'), 'center'); };
     // any change asks the server anew: a side refused for its width may fit a bigger figure, a taller or a wider base
@@ -554,10 +607,10 @@ export function bootTrophy(stage: Stage): void {
             const sent = { ...options(), ...body };
             const res = await post(`${cfg.api}/make`, JSON.stringify(sent), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
-            if (b.file) placedOn = { uuid: b.file.uuid, placed: !!sent.series_placed };
+            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(sent) };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) sideRefused = { side: b.side, text: refusedText(b.side, sides()), message: b.message ?? '' };
             if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); showSides(); return; }
-            if (await useFile(b.file)) await endWork(true); else failWork(t('trophy.upload.failed'));
+            if (await useFile(b.file)) { await endWork(true); syncLook(); } else failWork(t('trophy.upload.failed'));
         } catch { failWork(t('trophy.error.failed')); }
     };
 
@@ -722,10 +775,11 @@ export function bootTrophy(stage: Stage): void {
             if (!g?.file) { refuse('photo', 0, { code: failedWith === 'photo_unfit' ? 'unfit' : 'failed' }); return; }
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
+            // the generator knows the two lines of the front only: the placing, the colour, the series' base and the other sides come with a new base, at once
+            madeLook = { uuid: g.file.uuid, key: lookOf({ name: o.name, dedication: o.dedication }) };
             const shown = await useFile(g.file);
             await endWork(shown);
-            // the generator knows the front only: what was typed for the other sides comes with a new base, at once
-            if (shown && Object.keys(sides()).length) soonRemake();
+            if (shown) syncLook();
         } catch { refuse('photo', 0, { code: 'failed' }); } finally { busyPhoto = false; stage.busy(false); updatePhoto(); updateDescribe(); }
     };
 
@@ -748,12 +802,15 @@ export function bootTrophy(stage: Stage): void {
             const g = await follow(b.generation, t('trophy.describe.working'));
             if (!g) { refuse('describe', 0, { code: 'failed', error: 'failed', message: t('trophy.describe.failed') }); return; }
             showWork(t('trophy.making'), 100);
-            const made = await post(`${cfg.api}/make`, JSON.stringify({ ...options(), generation: g.token }), true);
+            const sent = options();
+            const made = await post(`${cfg.api}/make`, JSON.stringify({ ...sent, generation: g.token }), true);
             const m = await made.json().catch(() => ({})) as { file?: FileInfo; message?: string };
             if (!made.ok || !m.file) { failWork(m.message ?? t('trophy.describe.failed')); return; }
             kind = 'file';
+            madeLook = { uuid: m.file.uuid, key: lookOf(sent) };
             const shown = await useFile(m.file);
             await endWork(shown);
+            if (shown) syncLook();
         } catch { failWork(t('trophy.describe.failed')); } finally { busyPhoto = false; stage.busy(false); updateDescribe(); updatePhoto(); }
     };
     describeEl?.addEventListener('input', () => { say(''); clearRefusals(drop); updateDescribe(); });
@@ -822,12 +879,12 @@ export function bootTrophy(stage: Stage): void {
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_style"]').forEach((r) => r.addEventListener('change', () => changed(kind !== 'photo')));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_base"]').forEach((r) => r.addEventListener('change', () => { soonFit(); changed(true); }));
     // the colour of one trophy: the model is made again in it (the base and the lines as they are), "Jiná barva" brings the trophy's own colours back
+    // … and for a series the colour of the pieces without one of their own, the first of which may be the one on the stage
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_tint"]').forEach((r) => r.addEventListener('change', () => {
-        showTint();
-        const has = ((file?.tool?.params ?? {}) as { figure_color?: string | null }).figure_color ?? null;
-        if (file && rows().length === 1 && soleColor() !== has) soonRemake();
+        showTint(); renderList(); syncLook();
     }));
-    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); if (file) soonRemake(); }));
+    // the front fields: the stage shows them unless lines are typed in the series box (then its first piece stands there)
+    [nameEl, dedEl].forEach((el) => el.addEventListener('input', () => { if (el.value.trim() !== '') { hintOff = true; hint(false); } soonFit(); renderList(); syncLook(); }));
     // the other sides: the button opens their tile, the picker chooses whose two lines the fields hold, the model turns to the side being typed
     const sideAdd = $('trophy-side-add');
     const sideBox = $('trophy-side-box');
@@ -852,12 +909,12 @@ export function bootTrophy(stage: Stage): void {
     $('trophy-side-show').addEventListener('click', () => look(sideNow()));
     $('trophy-side-front').addEventListener('click', () => look('front'));
     $('trophy-side-clear').addEventListener('click', () => { side1.value = ''; side2.value = ''; sideTyped(); look('front'); });
-    /** The trophy on the stage is made again when the series comes to need the taller base or no longer needs it (its model and price follow). */
-    const syncPlaced = (): void => { if (file && !working && seriesPlaced() !== madePlaced()) soonRemake(); };
-    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); syncPlaced(); });
+    // the lines of the series: the stage follows their first piece (its text, colour and the series' base); the lines after it change only the list
+    // and the price, so typing them makes nothing again
+    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); syncLook(); });
     // the colours by the placing on or off, the side of the placings: the list and the pieces change, the price is asked again
-    byPlaceEl.addEventListener('change', () => { renderList(); goState(); soonPrice(); });
-    placeSideEl.addEventListener('change', () => { renderList(); goState(); soonFit(); syncPlaced(); });
+    byPlaceEl.addEventListener('change', () => { renderList(); goState(); soonPrice(); syncLook(); });
+    placeSideEl.addEventListener('change', () => { renderList(); goState(); soonFit(); syncLook(); });
     countEl.addEventListener('input', () => { renderList(); goState(); soonFit(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);
     showValues(); showBases(); renderList(); statusLine(); goState(); soonFit();
@@ -875,18 +932,15 @@ export function bootTrophy(stage: Stage): void {
         if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) })); return; }
         const badSide = sideBad();
         if (badSide) { say(badSide.message); return; }
+        // the trophy on the stage is what is ordered (one piece) or the series' preview and its price (the first piece, on the base every piece
+        // will have): made again first when it is not yet what the page says; a placing that does not fit its side stops the order with the reason
+        if (!looksMade()) {
+            window.clearTimeout(timer);
+            if (!(await remake()) || !file) return;
+        }
         if (rs.length === 1) {
-            // one piece: the fixed price of its size, the order of the figure page; a name typed as the one line goes on its base first
-            // … and its placing and colour with it (options() reads the one line): a placing that does not fit its side stops the order with the reason
-            const one = single();
-            const color = soleColor();
-            const has = ((file.tool?.params ?? {}) as { figure_color?: string | null }).figure_color ?? null;
-            const line = rs[0].name !== null && (rs[0].name !== nameEl.value.trim() || (rs[0].dedication ?? '') !== dedEl.value.trim() || !!one?.place || seriesPlaced() !== madePlaced());
-            if (line) { nameEl.value = rs[0].name as string; dedEl.value = rs[0].dedication ?? ''; }
-            if (line || color !== has) {
-                window.clearTimeout(timer);
-                if (!(await remake()) || !file) return;
-            }
+            // one piece: the fixed price of its size, the order of the figure page, in the colour it stands on the stage in (its line's, else the one under the price)
+            const color = stageColor();
             if (color) {
                 // gold, silver or bronze: the order is made here with its spools chosen (TrophyColors::pick), the customer only pays
                 working = true; goState(); say(''); work(t('trophy.go.working'));
@@ -902,8 +956,6 @@ export function bootTrophy(stage: Stage): void {
             await stage.leave(`${cfg.home}?open=${file.print_uuid ?? file.uuid}`);
             return;
         }
-        // the trophy on the stage is the series' preview and its price: on the base every piece will have (the taller one with a placing over two lines)
-        if (seriesPlaced() !== madePlaced()) { window.clearTimeout(timer); if (!(await remake()) || !file) return; }
         working = true; goState(); say(''); token = newToken();
         try {
             const gs = groups(rs);
@@ -914,7 +966,9 @@ export function bootTrophy(stage: Stage): void {
                 if (gs[i].name !== null) { body.name = gs[i].name; body.dedication = gs[i].dedication; }
                 // the placing of the piece in front or on the chosen side, its figure in its colour (one the farm lacks comes back as missing: the usual colours)
                 if (gs[i].place) { body.place = gs[i].place; body.place_side = placeSide() ?? 'front'; }
-                if (gs[i].color) body.color = gs[i].color;
+                // … a piece without a colour of its own in the one chosen under the price (as the list and the stage show it)
+                const color = gs[i].color ?? tintPicked();
+                if (color) body.color = color;
                 // one base height for the whole series: every piece stands on the taller one when any carries three lines in front
                 body.series_placed = seriesPlaced();
                 const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
@@ -955,6 +1009,7 @@ export function bootTrophy(stage: Stage): void {
     const from = new URLSearchParams(location.search).get('from');
     if (from && /^[0-9a-f-]{36}$/.test(from)) {
         showWork(t('trophy.upload.working'), null);
-        void stage.fetchFile(from).then((f) => { kind = 'figure'; return useFile(f); }).then((shown) => (shown ? endWork(true) : failWork(t('trophy.upload.failed')))).catch(() => { failWork(t('trophy.upload.failed')); });
+        // the file is taken as the page now says it is: it is made again only on the visitor's next change
+        void stage.fetchFile(from).then((f) => { kind = 'figure'; madeLook = { uuid: f.uuid, key: lookOf(options()) }; return useFile(f); }).then((shown) => (shown ? endWork(true) : failWork(t('trophy.upload.failed')))).catch(() => { failWork(t('trophy.upload.failed')); });
     }
 }

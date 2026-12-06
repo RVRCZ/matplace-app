@@ -353,7 +353,8 @@ final class TrophySeriesPlacesTest extends TestCase
         $this->python();
         $this->spools();
         // the trophy itself may be made in a colour (one piece with a placing): the figure and the lettering silver
-        $one = $this->made(['figure' => 'ball', 'name' => 'Jan Novák', 'target_mm' => 120, 'figure_color' => 'silver']);
+        // faceted named: the trophy starts smooth since 6 Dec 2026 (docs/AX.md §19.6)
+        $one = $this->made(['figure' => 'ball', 'name' => 'Jan Novák', 'style' => 'lowpoly', 'target_mm' => 120, 'figure_color' => 'silver']);
         $this->assertSame('silver', $one->tool_params['figure_color']);
         $this->assertSame(['#1b1b1d', '#c0c2c5'], $this->sorted(PaintedColors::printed(ModelPainter::twinOf($one)->refresh())));
         // another name keeps the colour; the word "no colour" takes it away

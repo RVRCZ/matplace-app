@@ -85,7 +85,8 @@ final class TrophyTest extends TestCase
     /** A trophy of a ready-made figure with a named plaque of the automatic height (120 mm tall in all, base included: a realistic size). */
     private function ball(array $more = [], string $figure = 'ball'): ModelFile
     {
-        $r = $this->act()->postJson('/api/trophy/make', $more + ['figure' => $figure, 'pedestal' => 'plaque', 'pedestal_h' => 0, 'name' => 'Hráč sezóny', 'target_mm' => 120]);
+        // the faceted trophy these tests were written for: named since the smooth style is the default (6 Dec 2026, docs/AX.md §19.6)
+        $r = $this->act()->postJson('/api/trophy/make', $more + ['figure' => $figure, 'pedestal' => 'plaque', 'pedestal_h' => 0, 'name' => 'Hráč sezóny', 'style' => 'lowpoly', 'target_mm' => 120]);
         $this->assertSame(201, $r->status(), $r->getContent());
         $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
         $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
@@ -845,7 +846,8 @@ final class TrophyTest extends TestCase
     public function test_a_player_stands_on_the_plinth_and_the_plinth_follows_the_feet(): void
     {
         $this->python();
-        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'table_tennis', 'target_mm' => 120]);
+        // measured on the faceted figure (the default until 6 Dec 2026)
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'table_tennis', 'style' => 'lowpoly', 'target_mm' => 120]);
         $this->assertSame(201, $r->status(), $r->getContent());
         $file = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
         $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);

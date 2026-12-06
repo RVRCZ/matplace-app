@@ -1,0 +1,42 @@
+{
+    "trophy.series.preview": [
+        "Náhled ukazuje 1. kus série: :what",
+        "The preview shows the 1st piece of the series: :what",
+        "La vista previa muestra la 1.ª pieza de la serie: :what"
+    ],
+    "trophy.series.preview.one": [
+        "Náhled ukazuje trofej podle řádku série: :what",
+        "The preview shows the trophy as the line of the series says: :what",
+        "La vista previa muestra el trofeo según la línea de la serie: :what"
+    ],
+    "trophy.series.tint": [
+        "Kusy bez vlastní barvy: :color (barva vybraná u ceny).",
+        "Pieces without a colour of their own: :color (the colour chosen by the price).",
+        "Piezas sin color propio: :color (el color elegido junto al precio)."
+    ],
+    "trophy.text.series": [
+        "V sérii jsou napsané řádky: model ukazuje 1. kus série. Tato pole platí, až řádky série smažete.",
+        "The series has its lines typed: the model shows the 1st piece of the series. These fields apply once the lines of the series are deleted.",
+        "La serie tiene sus líneas escritas: el modelo muestra la 1.ª pieza de la serie. Estos campos valen cuando borre las líneas de la serie."
+    ],
+    "trophy.tint.title.series": [
+        "Barva kusů bez vlastní barvy",
+        "Colour of the pieces without their own",
+        "Color de las piezas sin color propio"
+    ],
+    "trophy.tint.note.series": [
+        "Kus s umístěním 1.–3. nebo s barvou napsanou na konci řádku má svou barvu. Ostatní kusy budou v barvě vybrané tady: figura i nápis, podstavec černý.",
+        "A piece with a 1st–3rd placing or a colour written at the end of its line has its own colour. The other pieces come in the colour chosen here: the figure and the inscription, the base black.",
+        "Una pieza con puesto 1.º–3.º o con un color escrito al final de su línea tiene su propio color. Las demás piezas saldrán en el color elegido aquí: la figura y la inscripción, la base negra."
+    ],
+    "trophy.tint.other.series": [
+        "Výchozí barvy",
+        "Usual colours",
+        "Colores habituales"
+    ],
+    "trophy.tint.other.series.hint": [
+        "podle stylu trofeje",
+        "by the style of the trophy",
+        "según el estilo del trofeo"
+    ]
+}

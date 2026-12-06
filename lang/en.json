@@ -4003,5 +4003,13 @@
     "trophy.tint.other": "Another colour",
     "trophy.tint.other.hint": "chosen in the order",
     "trophy.tint.note": "Gold, silver or bronze: the figure and the inscription in that colour, the base black. The order comes with its colours chosen, you only pay.",
-    "trophy.tint.missing": "We do not have :color on the farm right now. You choose the colour on the order page."
+    "trophy.tint.missing": "We do not have :color on the farm right now. You choose the colour on the order page.",
+    "trophy.series.preview": "The preview shows the 1st piece of the series: :what",
+    "trophy.series.preview.one": "The preview shows the trophy as the line of the series says: :what",
+    "trophy.series.tint": "Pieces without a colour of their own: :color (the colour chosen by the price).",
+    "trophy.text.series": "The series has its lines typed: the model shows the 1st piece of the series. These fields apply once the lines of the series are deleted.",
+    "trophy.tint.title.series": "Colour of the pieces without their own",
+    "trophy.tint.note.series": "A piece with a 1st–3rd placing or a colour written at the end of its line has its own colour. The other pieces come in the colour chosen here: the figure and the inscription, the base black.",
+    "trophy.tint.other.series": "Usual colours",
+    "trophy.tint.other.series.hint": "by the style of the trophy"
 }

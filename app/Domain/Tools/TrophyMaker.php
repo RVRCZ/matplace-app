@@ -36,6 +36,12 @@ final class TrophyMaker
     /** The base a trophy starts with. */
     public const DEFAULT_TYPE = 'square';
 
+    /**
+     * The style a trophy starts with: smooth (the owner, 6 Dec 2026: "udělej výchozí hladký styl"; until then the faceted one). A request that
+     * names no style gets it; the faceted style stays one click away ("Hranatý", `style: lowpoly`).
+     */
+    public const DEFAULT_STYLE = 'smooth';
+
     /** Triangles of the faceted style a trophy starts with: the same as on the pet and figure pages (the owner, 3 Dec 2026: 2500 everywhere). */
     public const FACES_DEFAULT = PedestalChanger::FACES_DEFAULT;
 
@@ -136,7 +142,7 @@ final class TrophyMaker
             // the automatic height is far lower than three lines need: the base is as tall as they need
             $high = self::minHeight($type, true);
         }
-        $lowpoly = ($o['style'] ?? 'lowpoly') === 'lowpoly';
+        $lowpoly = ($o['style'] ?? self::DEFAULT_STYLE) === 'lowpoly';
 
         return [
             'pedestal' => $type, 'target_mm' => $target, 'pedestal_h' => $high,
