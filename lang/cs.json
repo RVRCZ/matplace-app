@@ -3906,7 +3906,7 @@
     "sales.mail.subject": "Nabídka: 3D model obce :place",
     "sales.mail.hello": "Dobrý den,",
     "sales.mail.hello_named": "Dobrý den, :name,",
-    "sales.mail.intro": "posílám nabídku barevného 3D modelu obce :place, vytištěného na 3D tiskárně podle přesných státních dat ČÚZK.",
+    "sales.mail.intro": "Nabízíme vám barevný 3D model obce :place, vytištěný na 3D tiskárně podle přesných státních dat ČÚZK.",
     "sales.mail.picture_alt": "Náhled modelu: :place",
     "sales.mail.valid": "Nabídka platí do :date.",
     "sales.mail.delivery": "Dodací lhůta: :text.",

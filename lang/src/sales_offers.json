@@ -99,7 +99,7 @@
     "sales.mail.subject": ["Nabídka: 3D model obce :place", "Offer: a 3D model of :place", "Oferta: modelo 3D de :place"],
     "sales.mail.hello": ["Dobrý den,", "Hello,", "Buenos días:"],
     "sales.mail.hello_named": ["Dobrý den, :name,", "Hello :name,", "Buenos días, :name:"],
-    "sales.mail.intro": ["posílám nabídku barevného 3D modelu obce :place, vytištěného na 3D tiskárně podle přesných státních dat ČÚZK.", "here is our offer of a colour 3D model of :place, 3D printed from the exact state data of ČÚZK.", "le envío la oferta de un modelo 3D en color de :place, impreso en 3D según los datos estatales exactos del ČÚZK."],
+    "sales.mail.intro": ["Nabízíme vám barevný 3D model obce :place, vytištěný na 3D tiskárně podle přesných státních dat ČÚZK.", "We offer you a colour 3D model of :place, 3D printed from the exact state data of ČÚZK.", "Le ofrecemos un modelo 3D en color de :place, impreso en 3D según los datos estatales exactos del ČÚZK."],
     "sales.mail.picture_alt": ["Náhled modelu: :place", "Preview of the model: :place", "Vista previa del modelo: :place"],
     "sales.mail.valid": ["Nabídka platí do :date.", "The offer is valid until :date.", "La oferta es válida hasta el :date."],
     "sales.mail.delivery": ["Dodací lhůta: :text.", "Delivery: :text.", "Plazo de entrega: :text."],

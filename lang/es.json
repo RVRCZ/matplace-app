@@ -3904,7 +3904,7 @@
     "sales.mail.subject": "Oferta: modelo 3D de :place",
     "sales.mail.hello": "Buenos días:",
     "sales.mail.hello_named": "Buenos días, :name:",
-    "sales.mail.intro": "le envío la oferta de un modelo 3D en color de :place, impreso en 3D según los datos estatales exactos del ČÚZK.",
+    "sales.mail.intro": "Le ofrecemos un modelo 3D en color de :place, impreso en 3D según los datos estatales exactos del ČÚZK.",
     "sales.mail.picture_alt": "Vista previa del modelo: :place",
     "sales.mail.valid": "La oferta es válida hasta el :date.",
     "sales.mail.delivery": "Plazo de entrega: :text.",

@@ -3904,7 +3904,7 @@
     "sales.mail.subject": "Offer: a 3D model of :place",
     "sales.mail.hello": "Hello,",
     "sales.mail.hello_named": "Hello :name,",
-    "sales.mail.intro": "here is our offer of a colour 3D model of :place, 3D printed from the exact state data of ČÚZK.",
+    "sales.mail.intro": "We offer you a colour 3D model of :place, 3D printed from the exact state data of ČÚZK.",
     "sales.mail.picture_alt": "Preview of the model: :place",
     "sales.mail.valid": "The offer is valid until :date.",
     "sales.mail.delivery": "Delivery: :text.",
