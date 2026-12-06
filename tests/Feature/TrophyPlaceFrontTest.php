@@ -1,0 +1,339 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Files\PaintedColors;
+use App\Domain\Tools\ModelPainter;
+use App\Domain\Tools\TrophyColors;
+use App\Domain\Tools\TrophyMaker;
+use App\Engines\Contracts\MeshRepair;
+use App\Engines\Repair\PythonTool;
+use App\Models\FarmAgent;
+use App\Models\FarmColor;
+use App\Models\FarmOrder;
+use App\Models\FarmPrinter;
+use App\Models\GenerationRequest;
+use App\Models\ModelFile;
+use App\Models\User;
+use Database\Seeders\FarmSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * The placing of a series piece in front (docs/AX.md §18.2; the owner, 6 Dec 2026: "umístění by mělo být vpředu"): the big first line
+ * of the plaque, the row's name and second line under it; the plaque grows for the line and the base for the third line. A row without
+ * a placing keeps its front; the back, the left and the right stay choices that work as before. Real Python on ready-made figures.
+ */
+final class TrophyPlaceFrontTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['engines.generator' => 'fake', 'ai.anthropic.api_key' => 'k', 'ai.daily_limits.generate_guest' => 40, 'ai.daily_limits.generate_user' => 40, 'engines.repair' => 'trimesh',
+            'farm.slice_on_demand' => true, 'farm.quote_before_slice' => true, 'farm.public' => true, 'farm.settings.admin_email' => 'farm@example.com']);
+        Storage::fake('models');
+        Storage::fake('farm');
+        Storage::fake('local');
+        Mail::fake();
+        $this->seed(FarmSeeder::class);
+        $this->user = User::factory()->create(['email' => 'customer@example.com']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+    }
+
+    private function python(): void
+    {
+        if (! app(PythonTool::class)->available()) {
+            $this->markTestSkipped('Python is not installed.');
+        }
+    }
+
+    private function act(): static
+    {
+        return $this->actingAs($this->user);
+    }
+
+    private function made(array $body): ModelFile
+    {
+        $r = $this->act()->postJson('/api/trophy/make', $body);
+        $this->assertSame(201, $r->status(), $r->getContent());
+
+        return $this->ready($r->json('file.uuid'));
+    }
+
+    private function ready(string $uuid): ModelFile
+    {
+        $file = ModelFile::where('uuid', $uuid)->firstOrFail();
+        $this->assertTrue($file->refresh()->isReady(), $file->status.' '.$file->error);
+
+        return $file;
+    }
+
+    private function piece(ModelFile $base, string $token, array $body): ModelFile
+    {
+        $r = $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token] + $body);
+        $this->assertSame(201, $r->status(), $r->getContent());
+
+        return $this->ready($r->json('file.uuid'));
+    }
+
+    /** The heights of the lettering's lines on the front as the engine set them, top to bottom. */
+    private function caps(ModelFile $f): array
+    {
+        return array_map('floatval', (array) ($f->tool_params['text_cap_mm'] ?? []));
+    }
+
+    /** How many triangles of the lettering lie in the front quarter of the base's depth (the front looks to -Y). */
+    private function frontLettering(ModelFile $f): int
+    {
+        $twin = ModelPainter::twinOf($f);
+        $states = (string) Storage::disk('models')->get('files/'.$twin->uuid.'/paint/states.bin');
+        $stl = (string) file_get_contents($f->absoluteStlPath());
+        $n = unpack('V', substr($stl, 80, 4))[1];
+        $letters = [];
+        [$lo, $hi] = [INF, -INF];
+        for ($i = 0; $i < $n; $i++) {
+            $part = ord($states[$i] ?? chr(0));
+            if ($part === 0) {
+                continue;
+            }
+            $v = unpack('g12', substr($stl, 84 + 50 * $i, 48));
+            $y = ($v[5] + $v[8] + $v[11]) / 3;
+            if ($part === 2) {
+                $letters[] = $y;
+            }
+            [$lo, $hi] = [min($lo, $y), max($hi, $y)];
+        }
+
+        return count(array_filter($letters, fn (float $y) => $y < $lo + 0.25 * ($hi - $lo)));
+    }
+
+    // ── the default side and the lines of the front ─────────────────────────────────────────────────────
+
+    public function test_the_placing_goes_in_front_by_default_over_the_name_and_the_second_line(): void
+    {
+        $this->python();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120, 'sides' => ['back' => ['FC Vejprnice', '']]]);
+        $token = 'series-token-'.uniqid();
+
+        $piece = $this->piece($base, $token, ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo']);
+        $p = $piece->tool_params;
+        $this->assertSame('1. místo', $p['trophy']['place']);
+        $this->assertSame(['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo', 'place_side' => 'front'], $p['trophy_piece']);
+        // the back stays the series' own: the placing took nothing of it
+        $this->assertSame(['back' => ['FC Vejprnice', '']], $p['trophy']['sides']);
+        // three lines in front: the placing the biggest, the name and the second line under it; capitals of at least 3 mm
+        $caps = $this->caps($piece);
+        $this->assertCount(3, $caps);
+        $this->assertGreaterThan($caps[1], $caps[0]);
+        $this->assertGreaterThanOrEqual(3.0, min($caps));
+        $this->assertCount(2, $this->caps($base), 'the trophy on the page keeps its two lines');
+        // a 30 mm base holds the three lines: it keeps its height, the figure its size
+        $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 0.2);
+        $this->assertEqualsWithDelta((float) $base->bbox['z'], (float) $piece->bbox['z'], 0.5);
+        // more lettering in front than on the trophy with two lines there
+        $this->assertGreaterThan($this->frontLettering($base), $this->frontLettering($piece));
+        $mesh = app(MeshRepair::class)->check($piece->absoluteStlPath());
+        $this->assertTrue($mesh->watertight);
+        $this->assertSame(1, $mesh->shells);
+
+        // a row without a placing keeps the front it always had: two lines, no key
+        $plain = $this->piece($base, $token, ['name' => 'Karel Dvořák', 'dedication' => 'brankář']);
+        $this->assertArrayNotHasKey('place', $plain->tool_params['trophy']);
+        $this->assertCount(2, $this->caps($plain));
+        $this->assertSame(['name' => 'Karel Dvořák', 'dedication' => 'brankář'], $plain->tool_params['trophy_piece']);
+        $this->assertSame(0, GenerationRequest::count(), 'nothing is generated again');
+    }
+
+    public function test_a_placing_with_a_name_and_no_second_line_is_a_front_of_two_lines(): void
+    {
+        $this->python();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120]);
+        $piece = $this->piece($base, 'series-token-'.uniqid(), ['name' => 'Petr Svoboda', 'place' => '2. místo']);
+        $caps = $this->caps($piece);
+        // the placing takes the big line, the name the small one: the front of two lines as it always was
+        $this->assertCount(2, $caps);
+        $this->assertGreaterThan($caps[1], $caps[0]);
+        $this->assertSame('2. místo', $piece->tool_params['trophy']['place']);
+        $this->assertEqualsWithDelta(30.0, (float) $piece->tool_params['pedestal_h_mm'], 0.2);
+        $this->assertGreaterThan($this->frontLettering($base), $this->frontLettering($piece));
+    }
+
+    public function test_a_low_base_grows_for_the_third_line_and_a_row_without_a_placing_keeps_it(): void
+    {
+        $this->python();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'style' => 'smooth', 'target_mm' => 120, 'pedestal_h' => 12]);
+        $this->assertEqualsWithDelta(12.0, (float) $base->tool_params['pedestal_h_mm'], 0.2);
+        $token = 'series-token-'.uniqid();
+        $three = $this->piece($base, $token, ['name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => '1. místo']);
+        // three lines of 3 mm capitals need 20 mm on a square plinth (TrophyMaker::MIN_HEIGHT_PLACED): the base grows to it
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $three->tool_params['pedestal_h'], 0.01);
+        $this->assertEqualsWithDelta(TrophyMaker::MIN_HEIGHT_PLACED['square'], (float) $three->tool_params['pedestal_h_mm'], 0.3);
+        $this->assertCount(3, $this->caps($three));
+        // two lines (no second line) fit the low base as they always did; a row without a placing keeps it too
+        $two = $this->piece($base, $token, ['name' => 'Petr Svoboda', 'dedication' => '', 'place' => '2. místo']);
+        $this->assertEqualsWithDelta(12.0, (float) $two->tool_params['pedestal_h_mm'], 0.2);
+        $plain = $this->piece($base, $token, ['name' => 'Karel Dvořák', 'dedication' => 'brankář']);
+        $this->assertEqualsWithDelta(12.0, (float) $plain->tool_params['pedestal_h_mm'], 0.2);
+    }
+
+    // ── what does not fit ─────────────────────────────────────────────────────────────────────────────
+
+    public function test_a_front_that_cannot_hold_its_lines_is_refused_by_the_name_of_the_front(): void
+    {
+        $this->python();
+        // the fit check: the front is the default side, a placing no plaque could hold is told
+        $plan = $this->getJson('/api/trophy/fit?target_mm=120&pedestal=square&names='.rawurlencode("Jan; kapitán; 1. místo\nPetr; ; ".str_repeat('W', 24)))->assertOk()->json();
+        $this->assertTrue($plan['lines'][0]['place']['fits']);
+        $this->assertFalse($plan['lines'][1]['place']['fits']);
+        $this->assertFalse($plan['fits']);
+        // in front the placing is a line of the plaque: a long one grows it like a long name, on the left it does not
+        $long = rawurlencode('Jan; ; Mistr okresu 2026 dorost');
+        $front = $this->getJson('/api/trophy/fit?target_mm=120&pedestal=square&names='.$long)->assertOk()->json();
+        $left = $this->getJson('/api/trophy/fit?target_mm=120&pedestal=square&place_side=left&names='.$long)->assertOk()->json();
+        $this->assertGreaterThan($left['plaque_w'], $front['plaque_w']);
+        // a base with no lettering (none) letters no placing anywhere
+        $none = $this->getJson('/api/trophy/fit?target_mm=120&pedestal=none&names='.rawurlencode('Jan; ; '.str_repeat('W', 24)))->assertOk()->json();
+        $this->assertArrayNotHasKey('place', $none['lines'][0]);
+
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120]);
+        $before = ModelFile::count();
+        $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => 'series-token-'.uniqid(), 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 24)])
+            ->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'front')->assertJsonFragment(['message' => __('trophy.error.side_long', ['side' => __('trophy.side.front.on'), 'mm' => 130])]);
+        $this->assertSame($before, ModelFile::count(), 'nothing is made');
+
+        // the engine refuses what its real front cannot hold (a small figure, a long placing, no wider plaque asked): nothing is made, the front is named
+        $r = $this->act()->postJson('/api/trophy/make', ['figure' => 'chess_3', 'style' => 'smooth', 'target_mm' => 80, 'name' => 'Jan Novák', 'dedication' => 'kapitán', 'place' => 'WWWWWWWWWWWWWWWWWWWW']);
+        $r->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'front');
+        $this->assertStringContainsString(__('trophy.side.front.on'), (string) $r->json('message'));
+        $this->assertSame($before, ModelFile::count());
+    }
+
+    // ── the other sides stay choices ──────────────────────────────────────────────────────────────────
+
+    public function test_the_back_the_left_and_the_right_work_as_before(): void
+    {
+        $this->python();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120, 'sides' => ['back' => ['FC Vejprnice', 'Turnaj 2026']]]);
+        $token = 'series-token-'.uniqid();
+        $back = $this->piece($base, $token, ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => '1. místo', 'place_side' => 'back']);
+        $this->assertSame(['1. místo', 'Turnaj 2026'], $back->tool_params['trophy']['sides']['back']);
+        $this->assertArrayNotHasKey('place', $back->tool_params['trophy']);
+        $this->assertCount(2, $this->caps($back), 'the front carries the name and the second line only');
+        $left = $this->piece($base, $token, ['name' => 'Ivo Tichý', 'place' => '2.', 'place_side' => 'left']);
+        $this->assertSame(['2.', ''], $left->tool_params['trophy']['sides']['left']);
+        $this->assertSame(['FC Vejprnice', 'Turnaj 2026'], $left->tool_params['trophy']['sides']['back']);
+        $this->assertArrayNotHasKey('place', $left->tool_params['trophy']);
+        $right = $this->piece($base, $token, ['name' => 'Eva Malá', 'place' => '3.', 'place_side' => 'right']);
+        $this->assertSame(['3.', ''], $right->tool_params['trophy']['sides']['right']);
+        $this->assertSame('right', $right->tool_params['trophy_piece']['place_side']);
+    }
+
+    // ── one trophy with a placing, the order ─────────────────────────────────────────────────────────
+
+    public function test_one_trophy_with_a_placing_is_remade_with_it_in_front_and_without_it_again(): void
+    {
+        $this->python();
+        $one = $this->made(['figure' => 'ball', 'name' => 'Jan Novák', 'dedication' => 'Turnaj 2026', 'target_mm' => 120]);
+        // what the page sends for one typed line "Jan Novák; Turnaj 2026; 1. místo" with the front chosen
+        $r = $this->act()->postJson('/api/trophy/'.$one->uuid.'/base', ['name' => 'Jan Novák', 'dedication' => 'Turnaj 2026', 'place' => '1. místo', 'figure_color' => null, 'sides' => []])->assertCreated();
+        $placed = $this->ready($r->json('file.uuid'));
+        $this->assertSame('1. místo', $placed->tool_params['trophy']['place']);
+        $this->assertCount(3, $this->caps($placed));
+        // another name keeps the placing (nothing said = kept), an empty one takes it away
+        $r = $this->act()->postJson('/api/trophy/'.$placed->uuid.'/base', ['name' => 'Petr Svoboda'])->assertCreated();
+        $this->assertSame('1. místo', $this->ready($r->json('file.uuid'))->tool_params['trophy']['place']);
+        $r = $this->act()->postJson('/api/trophy/'.$placed->uuid.'/base', ['name' => 'Jan Novák', 'place' => ''])->assertCreated();
+        $gone = $this->ready($r->json('file.uuid'));
+        $this->assertArrayNotHasKey('place', $gone->tool_params['trophy']);
+        $this->assertCount(2, $this->caps($gone));
+        // a series piece of a trophy with a placing never inherits it
+        $piece = $this->piece($placed, 'series-token-'.uniqid(), ['name' => 'Karel Dvořák']);
+        $this->assertArrayNotHasKey('place', $piece->tool_params['trophy']);
+        $this->act()->postJson('/api/trophy/'.$one->uuid.'/base', ['place' => str_repeat('x', 25)])->assertStatus(422)->assertJsonValidationErrors('place');
+    }
+
+    public function test_pieces_with_the_placing_in_front_are_ordered_with_their_colours(): void
+    {
+        $this->python();
+        $s1 = FarmPrinter::where('key', 'kobra-s1-01')->firstOrFail();
+        [$runner] = FarmAgent::issue('test agent');
+        $s1->update(['mode' => FarmPrinter::MODE_AGENT, 'farm_agent_id' => $runner->id, 'last_seen_at' => now(), 'state' => FarmPrinter::STATE_IDLE]);
+        $ids = [];
+        foreach ($s1->slots()->orderBy('slot')->get()->values() as $i => $slot) {
+            $name = ['černá', 'zlatá', 'stříbrná', 'měděná'][$i] ?? null;
+            $color = $name ? FarmColor::whereHas('material', fn ($m) => $m->where('code', 'PLA')->where('finish', 'silk'))->where('name', $name)->orderBy('id')->get()->first(fn (FarmColor $c) => ! $c->isPatterned()) : null;
+            $slot->update(['farm_color_id' => $color?->id, 'remaining_g' => $color ? 800 : 0, 'enabled' => (bool) $color]);
+            if ($name) {
+                $ids[$name] = $color->id;
+            }
+        }
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120]);
+        $token = 'series-token-'.uniqid();
+        $pieces = [];
+        foreach ([['Jan Novák', 'kapitán', '1. místo', 'gold', 'zlatá'], ['Karel Dvořák', '', '2. místo', 'silver', 'stříbrná']] as [$name, $second, $place, $color, $spool]) {
+            $f = $this->piece($base, $token, ['name' => $name, 'dedication' => $second, 'place' => $place, 'color' => $color]);
+            $this->assertSame($place, $f->tool_params['trophy']['place']);
+            $this->assertSame($color, $f->tool_params['figure_color']);
+            $twin = ModelPainter::twinOf($f)->refresh();
+            $hexes = array_values(array_unique(array_map('strtolower', PaintedColors::printed($twin))));
+            sort($hexes);
+            $want = ['#1b1b1d', TrophyColors::HEX[$color]];
+            sort($want);
+            $this->assertSame($want, $hexes, 'the figure and the lettering (the placing too) in the colour, the base black');
+            $pieces[] = ['file' => $f->uuid, 'copies' => 1];
+        }
+        $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
+        $orders = FarmOrder::orderBy('id')->get();
+        $this->assertCount(2, $orders);
+        foreach ([['1. místo', 'gold', 'zlatá'], ['2. místo', 'silver', 'stříbrná']] as $i => [$place, $color, $spool]) {
+            $this->assertStringContainsString($place, (string) $orders[$i]->note);
+            $this->assertTrue($orders[$i]->isByParts());
+            $byHex = [];
+            foreach ($orders[$i]->partPlates() as $plate) {
+                $byHex[strtolower((string) PaintedColors::partHex($orders[$i]->modelFile, (string) $plate['part']))] = (int) $plate['color_id'];
+            }
+            $this->assertSame($ids[$spool], $byHex[TrophyColors::HEX[$color]]);
+            $this->assertSame($ids['černá'], $byHex['#1b1b1d']);
+        }
+    }
+
+    // ── a figure from a photo, the page ──────────────────────────────────────────────────────────────
+
+    public function test_a_figure_from_a_photo_takes_its_placing_in_front_too(): void
+    {
+        $this->python();
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => true, 'subject' => 'person', 'reason' => ''])]]])]);
+        $gen = $this->act()->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'figure', 'tool' => 'trophy', 'consent' => 1, 'pedestal' => 'square', 'pedestal_h' => 30,
+            'pedestal_name' => 'Jan Novák', 'pedestal_dedication' => 'Hráč sezóny', 'style' => 'lowpoly', 'target_mm' => 120], ['Accept' => 'application/json']);
+        $gen->assertCreated()->assertJsonPath('generation.status', 'done');
+        $figure = $this->ready($gen->json('generation.file.uuid'));
+        $piece = $this->piece($figure, 'series-token-'.uniqid(), ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => '1. místo']);
+        $this->assertSame('1. místo', $piece->tool_params['place']);
+        $this->assertSame('front', $piece->tool_params['trophy_piece']['place_side']);
+        $this->assertTrue(app(MeshRepair::class)->check($piece->absoluteStlPath())->watertight);
+        // its own base request keeps the placing unless told otherwise
+        $r = $this->act()->postJson('/api/trophy/'.$piece->uuid.'/base', ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => null])->assertCreated();
+        $this->assertArrayNotHasKey('place', $this->ready($r->json('file.uuid'))->tool_params);
+    }
+
+    public function test_the_page_puts_the_placing_in_front_unless_another_side_is_chosen(): void
+    {
+        app()->setLocale('cs');
+        $html = $this->get('/tools/trophy')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<option value="front" selected>Vpředu \(nad jménem\)<\/option>/u', $html);
+        foreach (['data-place-note="front"', 'id="trophy-place-preview"', 'se napíše vpředu nad jméno', 'trophy.places.preview'] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        $this->get('/en/tools/trophy')->assertOk()->assertSee('Front (above the name)');
+        $this->get('/es/tools/trophy')->assertOk()->assertSee('Delante (encima del nombre)');
+    }
+}

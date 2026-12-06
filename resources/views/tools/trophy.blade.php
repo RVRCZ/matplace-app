@@ -8,9 +8,10 @@
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'param.go.buy', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
         'trophy.describe.working', 'trophy.describe.failed', 'trophy.describe.need', 'trophy.done',
         'trophy.error.side_too_long', 'trophy.error.side_long', 'trophy.side.back.on', 'trophy.side.left.on', 'trophy.side.right.on', 'trophy.side.width', 'trophy.side.hint', 'trophy.side.hint.many',
-        'trophy.color.gold', 'trophy.color.silver', 'trophy.color.bronze', 'trophy.color.out', 'trophy.color.missing',
+        'trophy.color.gold', 'trophy.color.silver', 'trophy.color.bronze', 'trophy.color.out', 'trophy.color.missing', 'trophy.side.front.on',
+        'trophy.places.at.front', 'trophy.places.at.back', 'trophy.places.at.left', 'trophy.places.at.right', 'trophy.places.preview', 'trophy.places.preview.front',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
-    $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
+    $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['color' => ':color', 'place' => ':place', 'where' => ':where', 'n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
@@ -129,7 +130,8 @@
     <p id="trophy-names-note" class="text-xs text-muted">{{ __('trophy.series.hint', ['max' => \App\Domain\Tools\TrophySeries::MAX_PIECES]) }}</p>
     <p id="trophy-series-sides" class="hidden text-xs text-muted">{{ __('trophy.series.sides') }}</p>
     {{-- a row with a placing or a colour (docs/AX.md §18; the owner, 5 Dec 2026): the colours by the placing in one switch (on from the start), the side the
-         placing is lettered on, and the colours of the rows as a legend whose dots show each on the model without making the pieces --}}
+         placing is lettered on (the front unless chosen otherwise: the owner, 6 Dec 2026), and the colours of the rows as a legend whose dots show each on the
+         model without making the pieces --}}
     <div id="trophy-places" class="hidden space-y-2 rounded-lg border border-line p-3">
         <label class="flex cursor-pointer items-start gap-2 text-sm">
             <input id="trophy-by-place" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-ink" aria-describedby="trophy-by-place-note">
@@ -138,12 +140,14 @@
         <div id="trophy-place-side-row">
             <label class="lbl">{{ __('trophy.places.side') }}
                 <select id="trophy-place-side" class="field mt-1" aria-describedby="trophy-place-side-note">
+                    <option value="front" selected>{{ __('trophy.places.side.front') }}</option>
                     @foreach (['back', 'left', 'right'] as $s)
                         <option value="{{ $s }}">{{ __('trophy.side.'.$s) }}</option>
                     @endforeach
                 </select>
             </label>
-            <p id="trophy-place-side-note" class="mt-1 text-xs text-muted">{{ __('trophy.places.side.note') }}</p>
+            {{-- what the chosen side means: in front one more line over the name, elsewhere the first line of that side --}}
+            <p id="trophy-place-side-note" class="mt-1 text-xs text-muted"><span data-place-note="front">{{ __('trophy.places.side.note.front') }}</span><span data-place-note="side" class="hidden">{{ __('trophy.places.side.note') }}</span></p>
         </div>
         <p id="trophy-place-none" class="hidden text-xs text-muted">{{ __('trophy.places.no_side') }}</p>
         <div id="trophy-legend-row" class="hidden flex-wrap items-center gap-2 text-xs text-muted">
@@ -177,6 +181,9 @@
     <x-icon name="arrow-up" class="h-4 w-4 text-action-dark" /><span class="max-lg:hidden">{{ __('trophy.hint.here') }}</span><span class="lg:hidden">{{ __('trophy.hint.here.phone') }}</span>
     <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="{{ __('trophy.hint.close') }}"><x-icon name="x" class="h-4 w-4" /></button>
 </div>
+{{-- a colour of the legend shown on the model: where its placing will be (the model shows the colour only; the piece with the placing is made at the
+     order). trophy.ts moves it over the viewer; on a phone it stands under the view button, off the base it talks about --}}
+<div id="trophy-place-preview" class="absolute left-1/2 top-16 z-10 hidden lg:bottom-3 lg:top-auto w-max max-w-[94%] -translate-x-1/2 items-center gap-1.5 rounded-2xl border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink shadow-md" role="status" aria-live="polite"></div>
 {{-- lettering on another side of the base: the hint says where it is and turns the model there and back (trophy.ts moves it over the viewer) --}}
 <div id="trophy-side-hint" class="absolute left-1/2 top-14 z-10 lg:top-3 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
     <span data-side-hint-text></span>

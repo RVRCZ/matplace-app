@@ -196,11 +196,12 @@ final class TrophySeriesPlacesTest extends TestCase
         $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120, 'sides' => ['back' => ['FC Vejprnice', 'Turnaj 2026'], 'left' => ['2026']]]);
         $token = 'series-token-'.uniqid();
 
-        // the placing takes the first line of the back; the second line of the back stays the series'; the left stays
-        [$first] = $this->piece($base, $token, ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => '1. místo']);
+        // the placing chosen for the back takes its first line; the second line of the back stays the series'; the left stays
+        [$first] = $this->piece($base, $token, ['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => '1. místo', 'place_side' => 'back']);
         $this->assertSame(['back' => ['1. místo', 'Turnaj 2026'], 'left' => ['2026', '']], $first->tool_params['trophy']['sides']);
         $this->assertSame(['back', 'left'], array_keys($first->tool_params['text_sides']));
         $this->assertSame(['name' => 'Petr Svoboda', 'dedication' => 'kapitán', 'place' => '1. místo', 'place_side' => 'back'], $first->tool_params['trophy_piece']);
+        $this->assertArrayNotHasKey('place', $first->tool_params['trophy']);          // nothing on the front but the name and the second line
 
         // a row without a placing: the common back as it is
         [$plain] = $this->piece($base, $token, ['name' => 'Karel Dvořák']);
@@ -219,9 +220,11 @@ final class TrophySeriesPlacesTest extends TestCase
         $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 18), 'place_side' => 'right'])
             ->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'right');
         $this->assertSame($before, ModelFile::count());
-        // … and one no face could hold is refused before anything is tried
-        $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 24)])
+        // … and one no face could hold is refused before anything is tried, on the back and in front (where a placing goes unless said)
+        $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 24), 'place_side' => 'back'])
             ->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'back');
+        $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 24)])
+            ->assertStatus(422)->assertJsonPath('error', 'side_too_long')->assertJsonPath('side', 'front');
         // a placing over 24 characters is not taken at all
         $this->act()->postJson('/api/trophy/series/piece', ['file' => $base->uuid, 'token' => $token, 'name' => 'Ivo Tichý', 'place' => str_repeat('W', 25)])->assertStatus(422)->assertJsonValidationErrors('place');
 
@@ -244,7 +247,9 @@ final class TrophySeriesPlacesTest extends TestCase
             $this->assertSame($color, $file->tool_params['figure_color']);
             $this->assertSame($color, $file->tool_params['trophy']['figure_color']);
             $this->assertSame($color, $file->tool_params['trophy_piece']['color']);
-            $this->assertSame([$place, ''], $file->tool_params['trophy']['sides']['back']);
+            // the placing in front over the name (the default side), no other side lettered
+            $this->assertSame($place, $file->tool_params['trophy']['place']);
+            $this->assertArrayNotHasKey('sides', $file->tool_params['trophy']);
             // the figure and the lettering in the colour, the base black
             $twin = ModelPainter::twinOf($file)->refresh();
             $this->assertSame(ModelFile::STATUS_READY, $twin->status, (string) $twin->error);
@@ -297,7 +302,7 @@ final class TrophySeriesPlacesTest extends TestCase
         $r->assertJsonPath('color', null)->assertJsonPath('color_missing', 'silver');
         $this->assertArrayNotHasKey('figure_color', $none->tool_params);
         $this->assertSame('silver', $none->tool_params['trophy_piece']['color_missing']);
-        $this->assertSame(['2. místo', ''], $none->tool_params['trophy']['sides']['back']);          // the placing is lettered all the same
+        $this->assertSame('2. místo', $none->tool_params['trophy']['place']);          // the placing is lettered all the same
         $this->assertSame(['#1b1b1d', '#d4a531', '#f4f4f2'], $this->sorted(PaintedColors::printed(ModelPainter::twinOf($none)->refresh())));
 
         $ids = $this->spools(['stříbrná']);

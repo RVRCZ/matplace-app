@@ -1123,6 +1123,42 @@ TROPHY_SIDES = {"square": ("back", "left", "right"), "plaque": ("back", "left", 
 SIDE_TURN_DEG = {"back": 180.0, "right": 90.0, "left": -90.0}
 
 
+# the placing of a series piece on the front (extras "place"; the owner, 6 Dec 2026: "umístění by mělo být vpředu"): the big first
+# line, the name and the second line under it. The three lines share the waist in these parts of the base's height, the
+# placing the largest; TrophyMaker::MIN_HEIGHT_PLACED in the app says the same least heights (mm of the finished file) at which
+# three lines of 3 mm capitals still fit: the square and the round plinth, the plate, the hexagon's face, the column's shaft
+FRONT3_BANDS = (0.30, 0.20, 0.16)
+FRONT3_MIN_H = {"square": 20.0, "plaque": 20.0, "round": 20.0, "round_plate": 21.0, "hexagon": 21.0, "column": 32.0}
+
+
+def front_lines(extras):
+    """
+    The lines of a base's front, top to bottom: the name and the second line as always; a trophy's placing (extras "place") goes
+    before them as the big first line. Without a placing this is the list the front always had.
+    """
+    e = extras or {}
+    place = str(e.get("place", "")).strip()[:24] if e.get("trophy") else ""
+    return [t for t in (place, str(e.get("name", "")).strip()[:24], str(e.get("dedication", "")).strip()[:40]) if t]
+
+
+def front3_bands(ped_h, zone, least):
+    """
+    The heights of the three bands of a front with a placing: FRONT3_BANDS of the base's height, none under `least` (the band of
+    a 3 mm capital), all three inside `zone`; the caller has made the base tall enough for them (FRONT3_MIN_H).
+    """
+    bands = [max(least, s * ped_h) for s in FRONT3_BANDS]
+    over = sum(bands) - zone
+    if over > 0:
+        # every band gives up a share of what it has over the least, the big one the most: none goes under the least while the
+        # zone holds three of them (it always does on a base of FRONT3_MIN_H), the order of the sizes stays
+        spare = sum(b - least for b in bands)
+        k = max(0.0, 1.0 - over / spare) if spare > 0 else 0.0
+        bands = [least + (b - least) * k for b in bands]
+        if sum(bands) > zone:
+            bands = [b * zone / sum(bands) for b in bands]
+    return bands
+
+
 def side_lines(kind, extras):
     """The lines asked for on the other sides of this trophy base: {side: [line, …]} of the sides it has, without the empty ones."""
     sides = (extras or {}).get("sides")
@@ -1271,7 +1307,8 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
     fig = extras.get("figure_xy")
     if isinstance(fig, (list, tuple)) and len(fig) == 2:
         R = max(R, 0.5 * TROPHY_PLINTH_SHARE * max(float(fig[0]), float(fig[1])), 0.5 * float(extras.get("plinth_min") or 0))
-    lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
+    # the name and the second line; a piece's placing before them (front_lines)
+    lines = front_lines(extras)
     font = extras.get("font")
     if not (lines and font and os.path.isfile(font)):
         lines = []
@@ -1354,19 +1391,29 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
         raise_mm, sunk = 1.2 / u, 0.2 / u            # how far a letter stands out of its face, and how far it sits in it
         if len(lines) == 1:
             bands = [min(0.66 * ped_h, zone)]
+        elif len(lines) == 3:
+            # a placing over the name and the second line (front_lines): three bands, the placing the big one
+            bands = front3_bands(ped_h, zone, least)
         else:
             # the name is the big line, the second the small one; on a low base both keep a readable size
             small = max(least, min(0.24 * ped_h, 0.38 * zone))
             bands = [max(least, min(0.42 * ped_h, zone - small)), small]
         y_top = z_hi - max(0.0, zone - sum(bands)) / 2
         limit = 0.86 * face
+        placed = len(lines) > len([t for t in (str(extras.get("name", "")).strip(), str(extras.get("dedication", "")).strip()) if t])
         note["text_cap_mm"] = []
         for line, band in zip(lines, bands):
-            cs, info = S.text(M, [line], font, band * 0.72)
+            cap = band * 0.72
+            cs, info = S.text(M, [line], font, cap)
             tw, th = S.size(cs)
             if tw > limit:
+                cap *= limit / tw
                 cs = S.fit(cs, width_mm=limit)
                 tw, th = S.size(cs)
+            if placed and min(cap, band / 1.58) * u < pet_kind.MIN_CAP - 0.05:
+                # a front with a placing that cannot hold its lines at the least capital height (narrowed to its face, or a band under the
+                # least): refused like a side (letter_sides). The fit of the accents below is the front's as always: the least band holds them
+                note.setdefault("sides_refused", {})["front"] = round(float(face * u), 1)
             if th > 0.9 * band:
                 # accents above and tails below: the line stays inside its band, the lines never touch
                 cs = S.fit(cs, height_mm=0.9 * band)
@@ -1459,6 +1506,12 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         # wrapped round the front (the arc that reads from the front, ROUND_ARC_DEG). It reaches a quarter beyond the figure like
         # the plaque, and grows for a longer line (plaque_w = the face the line needs: the arc is as long as that face's lettering)
         ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
+        lines = front_lines(extras)
+        u = float(extras.get("unit") or 1.0)
+        u = u if 0.2 <= u <= 5.0 else 1.0
+        if len(lines) == 3:
+            # a placing over the name and the second line: the base is as tall as three lines need
+            ped_h = max(ped_h, FRONT3_MIN_H[kind] / u)
         arc = math.radians(ROUND_ARC_DEG)
         # a whole statuette: the reach of what stands on it from the base's centre, not a circle round the figure's middle
         R = float(extras["contact_r"]) if float(extras.get("contact_r") or 0) > 0 else r * 1.05
@@ -1470,13 +1523,17 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         note["plinth_xy"] = [2 * float(R), 2 * float(R)]
         solid, _, _ = pet_kind._profiled(M, M.CrossSection.circle(R, 96), ped_h, True)
         solid = solid + M.Manifold.cylinder(overlap + 0.01, R, R, 96).translate([0, 0, ped_h - 0.01])
-        lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
         font = extras.get("font")
+        placed = bool(lines) and bool(str(extras.get("place", "")).strip()) and bool(extras.get("trophy"))
         if lines and font and os.path.isfile(font):
             try:
                 y_top = ped_h * 0.86
-                bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
-                bands = [b * ped_h for b in bands]
+                if len(lines) == 3:
+                    # the placing, the name, the second line (front_lines)
+                    bands = front3_bands(ped_h, 0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
+                else:
+                    bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
+                    bands = [b * ped_h for b in bands]
                 if len(bands) == 2 and bands[1] * 0.72 < pet_kind.MIN_CAP:
                     bands[1] = pet_kind.MIN_CAP / 0.72
                     bands[0] = max(pet_kind.MIN_CAP / 0.72, min(bands[0], ped_h * 0.86 - bands[1]))
@@ -1484,11 +1541,16 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 zt = (overlap if z_top is None else z_top) - (ped_h + overlap)
                 for i, line in enumerate(lines):
                     band = bands[i]
-                    cs, info = S.text(M, [line], font, band * 0.72)
+                    cap = band * 0.72
+                    cs, info = S.text(M, [line], font, cap)
                     tw, th = S.size(cs)
                     if tw > R * arc:
+                        cap *= R * arc / tw
                         cs = S.fit(cs, width_mm=R * arc)
                         tw, th = S.size(cs)
+                    if placed and cap * u < pet_kind.MIN_CAP - 0.05:
+                        # a front with a placing that cannot hold its lines at the least capital height: refused like a side (letter_sides)
+                        note.setdefault("sides_refused", {})["front"] = round(float(R * arc / 0.86 * u), 1)
                     note["text_cap_mm"].append(round(float(th), 1))
                     note.setdefault("text_width_mm", []).append(round(float(tw), 1))
                     note["face_width_mm"] = round(float(R * arc / 0.86), 1)
@@ -1516,7 +1578,9 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     elif plinth and kind in TROPHY_LETTERED:
         # under a trophy every base carries the lines (docs/AX.md §12); without `trophy` the hexagon and the column below are what they were
         unit = float(extras.get("unit") or 1.0)
-        ped_h = max(TROPHY_MIN_H[kind] / (unit if 0.2 <= unit <= 5.0 else 1.0), ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0))
+        # a front with a placing over two lines needs room for three (FRONT3_MIN_H)
+        least_h = FRONT3_MIN_H[kind] if len(front_lines(extras)) == 3 else TROPHY_MIN_H[kind]
+        ped_h = max(least_h / (unit if 0.2 <= unit <= 5.0 else 1.0), ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0))
         solid = lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, overlap if z_top is None else z_top, note)
     elif kind == "square" and not plinth:
         solid = stepped(rounded(2 * r, 2 * r, r * 0.12))
@@ -1545,6 +1609,12 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         solid = M.Manifold.revolve(M.CrossSection([np.array(pts)]), 128) + M.Manifold.cylinder(overlap + 0.01, rt, rt, 96).translate([0, 0, ped_h - 0.01])
     elif plinth:
         ped_h = ped_h * 2.6 if asked > 0 else max(ped_h * 2.6, 12.0)
+        lines = front_lines(extras)
+        u = float(extras.get("unit") or 1.0)
+        u = u if 0.2 <= u <= 5.0 else 1.0
+        if len(lines) == 3:
+            # a placing over the name and the second line: the plinth is as tall as three lines need
+            ped_h = max(ped_h, FRONT3_MIN_H[kind] / u)
         w, d = 2 * r * 1.05, 2 * r * 0.9
         # a wider face for a longer name (the trophy series, docs/AX.md): the plinth only grows
         w = max(w, float(extras.get("plaque_w") or 0))
@@ -1569,13 +1639,17 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
         # a plinth with a foot and a cap; the name stands on the waist between them, which is the box it always was
         solid, _, _ = pet_kind._profiled(M, rounded(w, d, 2.0), ped_h, True)
         solid = solid + rounded(w, d, 2.0).extrude(overlap + 0.01).translate([0, 0, ped_h - 0.01])
-        lines = [t for t in (str(extras.get("name", "")).strip()[:24], str(extras.get("dedication", "")).strip()[:40]) if t]
         font = extras.get("font")
+        placed = bool(lines) and bool(str(extras.get("place", "")).strip()) and bool(extras.get("trophy"))
         if lines and font and os.path.isfile(font):
             try:
                 y_top = ped_h * 0.86
-                bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
-                bands = [b * ped_h for b in bands]
+                if len(lines) == 3:
+                    # a placing over the name and the second line (front_lines): the placing is the big line, the other two under it
+                    bands = front3_bands(ped_h, 0.66 * ped_h, pet_kind.MIN_CAP / 0.72 / u)
+                else:
+                    bands = [0.66] if len(lines) == 1 else [0.42, 0.24]
+                    bands = [b * ped_h for b in bands]
                 if len(bands) == 2 and bands[1] * 0.72 < pet_kind.MIN_CAP:
                     # a low plinth: the dedication keeps a readable size and the name takes what is left of the waist
                     bands[1] = pet_kind.MIN_CAP / 0.72
@@ -1584,11 +1658,16 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                 for i, line in enumerate(lines):
                     # the name is the big line, the dedication the small one; a name alone takes the whole waist
                     band = bands[i]
-                    cs, info = S.text(M, [line], font, band * 0.72)
+                    cap = band * 0.72
+                    cs, info = S.text(M, [line], font, cap)
                     tw, th = S.size(cs)
                     if tw > w * 0.86:
+                        cap *= w * 0.86 / tw
                         cs = S.fit(cs, width_mm=w * 0.86)
                         tw, th = S.size(cs)
+                    if placed and cap * u < pet_kind.MIN_CAP - 0.05:
+                        # a front with a placing that cannot hold its lines at the least capital height: refused like a side (letter_sides)
+                        note.setdefault("sides_refused", {})["front"] = round(float(w * u), 1)
                     note["text_cap_mm"].append(round(float(th), 1))
                     note.setdefault("text_width_mm", []).append(round(float(tw), 1))
                     note["face_width_mm"] = round(float(w), 1)
@@ -2881,7 +2960,7 @@ def main(argv):
                             if extras.get("trophy"):
                                 # the figure's footprint, for a plinth that holds the whole of it (pedestal_mesh "plaque")
                                 own = dict(own, figure_xy=[float(m.extents[0]), float(m.extents[1])])
-                                if kind in TROPHY_LETTERED or side_lines(kind, extras):
+                                if kind in TROPHY_LETTERED or side_lines(kind, extras) or str(extras.get("place", "")).strip():
                                     # how many millimetres of the finished file one unit of the model is here: the lettered bases
                                     # say their capitals, faces and least heights in real millimetres (lettered_plinth)
                                     e = m.extents.copy()

@@ -64,6 +64,12 @@ final class TrophyMaker
     public const MIN_HEIGHT = ['round_plate' => 14.0, 'hexagon' => 14.0, 'column' => 22.0];
 
     /**
+     * The least height (mm) of a base whose front carries a placing over the name and the second line (three lines of 3 mm capitals;
+     * docs/AX.md §18.2, mesh_tool.FRONT3_MIN_H says the same): the base grows to it, a taller one keeps its height.
+     */
+    public const MIN_HEIGHT_PLACED = ['square' => 20.0, 'plaque' => 20.0, 'round' => 20.0, 'round_plate' => 21.0, 'hexagon' => 21.0, 'column' => 32.0];
+
+    /**
      * What goes before the visitor's words when a figure is made from a description (docs/AX.md §8): a statuette for a trophy,
      * sculptural, in one solid piece, standing, with no base of its own (ours comes under it).
      */
@@ -81,10 +87,10 @@ final class TrophyMaker
 
     public function __construct(private readonly ModelNormalizer $normalizer) {}
 
-    /** The least height (mm) of this base when it carries the lines. */
-    public static function minHeight(string $type): float
+    /** The least height (mm) of this base when it carries the lines; `$three` = a placing over the name and the second line on its front. */
+    public static function minHeight(string $type, bool $three = false): float
     {
-        return self::MIN_HEIGHT[$type] ?? self::NAMED_MIN_MM;
+        return $three ? (self::MIN_HEIGHT_PLACED[$type] ?? self::NAMED_MIN_MM) : (self::MIN_HEIGHT[$type] ?? self::NAMED_MIN_MM);
     }
 
     /**
@@ -116,9 +122,12 @@ final class TrophyMaker
         $range = PedestalChanger::heightRange(false, $type, $target);
         // no word about the height = the trophy's own 30 mm; a word that is nothing or 0 (the slider at "auto", a trophy made so) = the automatic one
         $asked = array_key_exists('pedestal_h', $o) ? $o['pedestal_h'] : self::DEFAULT_PEDESTAL_MM;
+        // the placing of a series piece on the front (docs/AX.md §18.2): the big first line over the name and the second line
+        $place = $named ? mb_substr(trim((string) ($o['place'] ?? '')), 0, 24) : '';
+        $three = $place !== '' && trim((string) ($o['name'] ?? '')) !== '' && trim((string) ($o['dedication'] ?? '')) !== '';
         $high = null;
         if ($range !== null && is_numeric($asked) && (float) $asked > 0) {
-            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::minHeight($type) : $range['min'], (float) $asked)), 1);
+            $high = round(min((float) PedestalChanger::HEIGHT_MAX, max($named ? self::minHeight($type, $three) : $range['min'], (float) $asked)), 1);
         }
         $lowpoly = ($o['style'] ?? 'lowpoly') === 'lowpoly';
 
@@ -132,6 +141,8 @@ final class TrophyMaker
             'faces' => $lowpoly ? max(PedestalChanger::FACES_MIN, min(PedestalChanger::FACES_MAX, (int) ($o['faces'] ?? self::FACES_DEFAULT))) : null,
             // the lettering of the other sides; a trophy without it keeps the params it always had (no key at all)
         ] + (($sides = self::cleanSides($o['sides'] ?? null, $type)) ? ['sides' => $sides] : [])
+            // the placing on the front; a trophy without it keeps the params it always had (no key at all)
+            + ($place !== '' ? ['place' => $place] : [])
             // the colour of the figure and the lettering by a placing (TrophyColors); a trophy without it keeps the params and the colours it always had
             + (($color = TrophyColors::known($o['figure_color'] ?? null)) ? ['figure_color' => $color] : []);
     }
@@ -248,7 +259,7 @@ final class TrophyMaker
         $newSource = dirname($abs).'/source.stl';
         try {
             $this->normalizer->toPrintableStl($sourceStl, $abs, $o['target_mm'], false, ['pedestal', 'solid'], array_filter([
-                'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null, 'sides' => $o['sides'] ?? null,
+                'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null, 'sides' => $o['sides'] ?? null, 'place' => $o['place'] ?? null,
                 // the size is the height of the figure alone ("Výška figury"), the whole base comes under it: 120 mm on a 30 mm base is about
                 // 150 mm in all, and the fixed price is the one of 120 mm (StatuePrice::trophyFigure, docs/AX.md §9)
                 'height' => true, 'figure_height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,

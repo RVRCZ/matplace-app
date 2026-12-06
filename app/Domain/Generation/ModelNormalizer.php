@@ -98,7 +98,7 @@ final class ModelNormalizer
         $ext = strtolower(pathinfo($inPath, PATHINFO_EXTENSION));
 
         if ($this->python->available()) {
-            if (! empty($extras['name']) || ! empty($extras['dedication']) || ! empty($extras['sides'])) {
+            if (! empty($extras['name']) || ! empty($extras['dedication']) || ! empty($extras['sides']) || ! empty($extras['place'])) {
                 // Montserrat at its boldest (shape2d.text reads a variable family so): sturdy strokes for a 0.4 mm nozzle
                 // and the Czech accents; DejaVu stays as the spare when the file is not there
                 $font = base_path('engines/fonts/Montserrat-wght.ttf');

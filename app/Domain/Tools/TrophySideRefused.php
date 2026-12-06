@@ -17,7 +17,8 @@ final class TrophySideRefused extends \RuntimeException
     public static function from(array $report): ?self
     {
         foreach ((array) ($report['sides_refused'] ?? []) as $side => $mm) {
-            if (in_array($side, ['back', 'left', 'right'], true)) {
+            // the front too: a placing over the name and the second line that its front cannot hold (docs/AX.md §18.2)
+            if (in_array($side, ['front', 'back', 'left', 'right'], true)) {
                 return new self($side, (float) $mm);
             }
         }

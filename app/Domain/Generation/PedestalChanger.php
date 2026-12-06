@@ -247,6 +247,8 @@ final class PedestalChanger
             'dedication' => $own['dedication'] ?? $req->description['pedestal_dedication'] ?? '',
             // the lettering of the other sides of a trophy's base (TrophyMaker::SIDES), as it was made
             'sides' => (array) ($own['sides'] ?? []),
+            // the placing of a series piece on the front of a trophy's base (docs/AX.md §18.2), as it was made
+            'place' => (string) ($own['place'] ?? ''),
             'sink' => (int) ($own['sink'] ?? 0),
             'tidy' => (bool) ($own['tidy'] ?? true),
             // only a bust made with the whole figure kept beside it (source_full.stl) can be cut again or tilted
@@ -269,8 +271,11 @@ final class PedestalChanger
         }
         $trophy = ! empty($req->description['trophy']);
         $high = $this->askedHeight($pedestal['pedestal_h'] ?? null, false, (string) $pedestal['type'], (float) ($req->target_mm ?: config('ai.default_target_mm', 80)));
+        // the placing of a series piece on the front (docs/AX.md §18.2): only a trophy's lettered base carries it
+        $place = $trophy && self::lined((string) $pedestal['type'], $trophy) ? mb_substr(trim((string) ($pedestal['place'] ?? '')), 0, 24) : '';
+        $three = $place !== '' && trim((string) ($pedestal['name'] ?? '')) !== '' && trim((string) ($pedestal['dedication'] ?? '')) !== '';
         if ($high !== null && $trophy && in_array($pedestal['type'], self::TROPHY_LINED, true)) {
-            $high = max(TrophyMaker::minHeight((string) $pedestal['type']), $high);        // a plinth with lines, as low as it has room for them
+            $high = max(TrophyMaker::minHeight((string) $pedestal['type'], $three), $high);        // a plinth with lines, as low as it has room for them
         }
         $disk = Storage::disk(ModelFile::DISK);
         $uuid = (string) Str::uuid();
@@ -299,6 +304,7 @@ final class PedestalChanger
             'name' => $named ? ($pedestal['name'] ?? null) : null,
             'dedication' => $plaque ? ($pedestal['dedication'] ?? null) : null,
             'sides' => $sides ?: null,
+            'place' => $place !== '' ? $place : null,
             'front' => $front,
             'sink' => $sink > 0 ? $sink / 100 : null,
             'tidy' => $tidy ?: null,
@@ -346,7 +352,7 @@ final class PedestalChanger
             'uuid' => $uuid, 'owner_user_id' => $f->owner_user_id, 'anonymous_session_id' => $f->anonymous_session_id,
             'original_name' => $f->original_name, 'ext' => 'stl', 'mime' => 'model/stl', 'size_bytes' => filesize($abs), 'sha256' => hash_file('sha256', $abs),
             'storage_path' => $rel, 'origin' => 'generated', 'origin_ref' => $f->origin_ref, 'status' => ModelFile::STATUS_UPLOADED,
-            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
+            'tool_params' => ['pedestal' => $pedestal['type'], 'name' => $named ? (string) ($pedestal['name'] ?? '') : '', 'dedication' => $plaque ? (string) ($pedestal['dedication'] ?? '') : '', 'sink' => $sink, 'tidy' => $tidy, 'cut_shift' => $cutShift, 'pitch' => $pitch, 'pedestal_h' => $high] + ($sides ? ['sides' => $sides] : []) + ($place !== '' ? ['place' => $place] : []) + $this->measured($report) + (! empty($report['sides']) ? ['text_sides' => $report['sides']] : []) + ($now['lowpoly'] ? ['lowpoly' => true] : []) + ($glbFit ? ['glb' => $glbFit] : [])
                 // a trophy in the colour of its placing (TrophyColors; ModelPainter::auto reads it)
                 + (($color = TrophyColors::known($pedestal['figure_color'] ?? null)) ? ['figure_color' => $color] : []),
         ]);
