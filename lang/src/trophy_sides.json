@@ -42,8 +42,8 @@
         "La inscripción del lado :side no cabe ni en la base más ancha (:mm mm, como máximo 24 caracteres y 40 en la segunda línea). Acórtala."
     ],
     "trophy.series.sides": [
-        "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu. Jen umístění z řádku série nahradí první řádek své strany.",
-        "The inscriptions on the other sides are common to the whole series: the same on every piece. Only the placing of a row takes the first line of its side.",
-        "Las inscripciones de los otros lados son comunes a toda la serie: iguales en cada pieza. Solo el puesto de una línea ocupa la primera línea de su lado."
+        "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu. Umístění z řádku série je vpředu; zvolíte-li pro něj jinou stranu, nahradí první řádek té strany.",
+        "The inscriptions on the other sides are common to the whole series: the same on every piece. The placing of a row goes on the front; if you choose another side for it, it takes the first line of that side.",
+        "Las inscripciones de los otros lados son comunes a toda la serie: iguales en cada pieza. El puesto de una línea va delante; si eliges otro lado para él, ocupa la primera línea de ese lado."
     ]
 }

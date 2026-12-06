@@ -372,15 +372,39 @@ Two rows are one piece with two copies only when name, second line, placing and 
 
 ### 18.2 The placing on the base
 
-The placing is the **first (big) line of one chosen side** (the back unless the page says left or right; only sides the base
-has, `TrophyMaker::SIDES`); the second line of that side stays the series' own (`TrophySeries::sidesWith`). A row without a
-placing has the side as the common lettering says: the fallback. A base without another side (none, an animal's base)
-letters no placing: it only gives the colour.
+**In front by default** (the owner, 6 Dec 2026: "umístění by mělo být vpředu"; `TrophySeries::DEFAULT_PLACE_SIDE`): the placing is
+the big first line of the plaque, the row's name and its second line go under it. The engine takes it as extras `place`
+(`mesh_tool.front_lines`: `[place, name, dedication]`), stored as `trophy.place` (a figure from a photo: `tool_params.place`);
+a trophy without it has no new key and its front is the very file of before (checked byte for byte on all five bases, with and
+without a back). A row without a placing keeps today's front exactly.
 
-Fit: on the back the placing is planned like a line of the front and the base grows for it (`plan()`,
-`lines[i].place = {width_mm, fits}`); on the left or the right nothing grows: `plan()` refuses only what no face could hold
-and the engine refuses what does not fit the real side, with the explanation of §17 (422 `side_too_long`, the piece is not
-made). A placing takes at most 24 characters.
+| row | front |
+| --- | --- |
+| `Jan Novák; kapitán; 1. místo` | three lines: placing / name / second line, bands 0.30 / 0.20 / 0.16 of the base's height (`FRONT3_BANDS`) |
+| `Petr Svoboda; ; 2. místo` | two lines: the placing in the big band, the name in the small one (the two-line front of always) |
+| `Karel Dvořák; brankář` | as always |
+
+The plaque grows for the placing like for a long name (`plan()` counts it as a line of the front, `plaque_w`). Three lines need
+height: a base lower than `TrophyMaker::MIN_HEIGHT_PLACED` (`mesh_tool.FRONT3_MIN_H`) grows to it, a taller one keeps its
+height – square, round 20 mm, plate and hexagon 21 mm, column 32 mm. At the default 30 mm only the column grows (30 → 32 mm);
+a square base of 30 mm under a 120 mm figure sets the lines at outline heights of about 7.2 / 4.8 / 5.0 mm (two lines:
+10.2 / 7.5 mm). The figure and the price rule are untouched: the pieces are still re-makes of the one figure.
+
+What the front cannot hold is refused like a side: `plan()` refuses a placing no plaque could hold (24 characters, 86 % of the
+widest face at 3 mm capitals) and `series/piece` answers 422 `side_too_long` with `side: front` ("Nápis na přední straně se
+nevejde…"); the engine notes `sides_refused.front` when a line of a front with a placing would be under 3 mm capitals on its real
+face (a small figure, a long placing, no wider plaque asked), `TrophySideRefused` names the front and nothing is made.
+
+**On another side** (the page's picker: Vpředu / Zadní / Levá / Pravá; only sides the base has, `TrophyMaker::SIDES`) the placing
+is that side's **first (big) line**, its second line stays the series' own (`TrophySeries::sidesWith`), exactly as before: a row
+without a placing has the side as the common lettering says. On the back the placing is planned like a line of the front and
+the base grows for it; on the left or the right nothing grows: `plan()` refuses only what no face could hold and the engine
+refuses what does not fit the real side (§17). A base without lettering (none) or an animal's base letters no placing: it only
+gives the colour. A placing takes at most 24 characters.
+
+A row with a name and an empty second line (`Karel Dvořák; ; 2. místo`) has no second line (`series/piece`: an empty
+`dedication` arrives as null; until 6 Dec it then took the second line of the trophy on the page, which with a placing in
+front would have made three lines); only a piece without a name of its own takes the file's lines.
 
 ### 18.3 The colours
 
@@ -413,27 +437,36 @@ gone since it was made, is ordered as a series piece always was (no colour chose
 ### 18.4 The page
 
 Under the lines of the series a box appears once a line carries a placing or a colour: the switch "Barvy podle umístění",
-the side the placings go to (the sides of the chosen base), the colours the farm lacks, and a legend of the colours in use
-("zlatá × 2"). A dot of the legend shows the model on the stage in that colour (the colour runs of the painted twin, every
-run but the base's recoloured in the browser: no piece is made for it); the same dot again returns the model's own colours.
-The list under the lines shows every piece with its placing and a dot of its colour.
+"Kam napsat umístění" (Vpředu (nad jménem) first and chosen, then the other sides of the chosen base) with a note of what the
+choice means, the colours the farm lacks, and a legend of the colours in use ("zlatá × 2"). A dot of the legend shows the
+model on the stage in that colour (the colour runs of the painted twin, every run but the base's recoloured in the browser:
+no piece is made for it) and a note over the stage says where its placing will be ("Barva zlatá: „1. místo“ bude vpředu nad
+jménem. Model zatím ukazuje jen barvu…"); the same dot again returns the model's own colours. The placing itself is not drawn
+on the stage: that would be a re-make of the trophy per colour. The list under the lines shows every piece with its placing,
+where it goes ("1. místo (vpředu)") and a dot of its colour; the hint of the three fields says the placing is written in front.
 
 One typed line with a placing or a colour is the trophy itself: before it goes to the order it is made again with the
-placing on the chosen side and the figure in the colour (`options()` sends `sides` and `figure_color`).
+placing in front (`options()` sends `place`, empty when there is none) or on the chosen side (`sides`) and the figure in the
+colour (`figure_color`).
 
-API: `series/piece` takes `place`, `place_side`, `color`; `make` and `{file}/base` take `figure_color` (null takes it
-away); `fit` takes `place_side`.
+API: `series/piece` takes `place`, `place_side` (front, back, left, right; front unless said), `color`; `make` and
+`{file}/base` take `place` and `figure_color` (null takes them away, nothing said keeps them); `fit` takes `place_side`.
 
 ### 18.5 Tests
 
 `tests/Feature/TrophySeriesPlacesTest.php`: the rows (old ones unchanged), teams and groups, the fit of a placing by its
 side, the placing on the chosen side and the fallback to the common side, the refusal of a side that does not fit, pieces in
 three colours from one figure and their orders with the farm's spools, the missing spool, a trophy made in a colour, the page.
+`tests/Feature/TrophyPlaceFrontTest.php` (6 Dec): the front as the default (three lines, the placing the biggest, the letters
+frontmost, the back untouched), a placing with a name and no second line, the low base that grows for the third line, the
+front refused by the plan and by the engine, back / left / right as before, one trophy remade with and without its placing,
+the order of front-placed pieces with their spools, a figure from a photo, the page.
 
 ### 18.6 Not done / open
 
-* The 3D preview of a colour does not show the placing on the back: only a made piece carries it (one typed line is made
-  before the order; a series is made piece by piece at the order, as before).
+* The 3D preview of a colour does not show the placing: only a made piece carries it (one typed line is made before the
+  order; a series is made piece by piece at the order, as before). The note over the stage says where it will be.
+* An animal's base takes no placing in front (its plaque is the pet engine's own): the placing only colours it.
 * A piece without a colour is still ordered with no colour chosen (as every series order was); only coloured pieces come
   with their spools.
 * Unverified by a print: silk silver and copper lettering on the black base.

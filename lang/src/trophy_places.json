@@ -5,11 +5,11 @@
         "1st place gold, 2nd silver, 3rd bronze: the figure and the inscription, the base stays black. A whole team with the same placing gets the same colour. A row may also name its colour as its last word.",
         "1.er puesto dorado, 2.º plateado, 3.º bronce: la figura y la inscripción, la base sigue negra. Todo un equipo con el mismo puesto recibe el mismo color. Una línea también puede nombrar su color como última palabra."
     ],
-    "trophy.places.side": ["Umístění napsat na stranu", "Write the placing on the side", "Escribir el puesto en el lado"],
+    "trophy.places.side": ["Kam napsat umístění", "Where to write the placing", "Dónde escribir el puesto"],
     "trophy.places.side.note": [
-        "Umístění je první (velký) řádek této strany; její druhý řádek zůstává společný pro celou sérii. Řádek bez umístění má stranu podle společného nápisu.",
-        "The placing is the first (big) line of this side; its second line stays common to the whole series. A row without a placing has the side as the common inscription says.",
-        "El puesto es la primera línea (grande) de este lado; su segunda línea sigue siendo común a toda la serie. Una línea sin puesto lleva el lado según la inscripción común."
+        "Na této straně je umístění první (velký) řádek; její druhý řádek zůstává společný pro celou sérii. Řádek bez umístění má stranu podle společného nápisu.",
+        "On this side the placing is the first (big) line; its second line stays common to the whole series. A row without a placing has the side as the common inscription says.",
+        "En este lado el puesto es la primera línea (grande); su segunda línea sigue siendo común a toda la serie. Una línea sin puesto lleva el lado según la inscripción común."
     ],
     "trophy.places.no_side": [
         "Tento podstavec nemá další stranu pro nápis: umístění určí jen barvu.",

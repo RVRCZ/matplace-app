@@ -23,9 +23,10 @@ use Illuminate\Support\Facades\Cache;
  * series share `series_token` in the note and the file's tool_params.
  *
  * A row may carry its placing and the colour of its figure (docs/AX.md §18; the owner, 5 Dec 2026): "Jan Novák; kapitán; 1. místo".
- * The placing is lettered on one chosen side of the base in place of that side's first line (a row without one keeps the side as
- * the series has it); the colour (TrophyColors: gold, silver, bronze) is a word of the row or follows the placing. Pieces in other
- * colours are still bases of the one figure: nothing is generated again.
+ * The placing is lettered in front by default (the owner, 6 Dec 2026): the big first line of the plaque, the row's name and second
+ * line under it. On the back, the left or the right side it takes the place of that side's first line (a row without one keeps the
+ * side as the series has it). The colour (TrophyColors: gold, silver, bronze) is a word of the row or follows the placing. Pieces in
+ * other colours are still bases of the one figure: nothing is generated again.
  */
 final class TrophySeries
 {
@@ -108,9 +109,24 @@ final class TrophySeries
         return TrophyColors::known($row['color'] ?? null) ?? ($byPlace ? TrophyColors::fromPlace((string) ($row['place'] ?? '')) : null);
     }
 
+    /** The sides a placing may be lettered on: the front first (the default), then the other sides of the base. */
+    public const PLACE_SIDES = ['front', 'back', 'left', 'right'];
+
+    /** The side a placing goes to when none is said. */
+    public const DEFAULT_PLACE_SIDE = 'front';
+
+    /** Whether this base can carry a placing on that side: the front of every base with lines, the other sides it has (TrophyMaker::SIDES). */
+    public static function placeSideOk(?string $side, ?string $type): bool
+    {
+        $type ??= TrophyMaker::DEFAULT_TYPE;
+
+        return $side === 'front' ? in_array($type, TrophyMaker::NAMED, true) : in_array($side, TrophyMaker::SIDES[$type] ?? [], true);
+    }
+
     /**
      * The other sides of one piece: the series' own with the placing of the piece as the first line of the chosen side (the second
-     * line of that side stays the series'). A base without that side, or a piece without a placing, keeps the sides as they are.
+     * line of that side stays the series'). A base without that side, a piece without a placing, or a placing in front keeps the sides
+     * as they are.
      *
      * @param  array<string, array{0: string, 1: string}>  $sides
      * @return array<string, array{0: string, 1: string}>
@@ -118,7 +134,7 @@ final class TrophySeries
     public static function sidesWith(array $sides, ?string $place, ?string $side, ?string $type): array
     {
         $place = trim((string) $place);
-        if ($place === '' || ! in_array($side, TrophyMaker::SIDES[$type ?? TrophyMaker::DEFAULT_TYPE] ?? [], true)) {
+        if ($place === '' || $side === 'front' || ! in_array($side, TrophyMaker::SIDES[$type ?? TrophyMaker::DEFAULT_TYPE] ?? [], true)) {
             return $sides;
         }
 
@@ -167,18 +183,20 @@ final class TrophySeries
      * are as deep as what stands on it needs: here only a line that no face could hold is refused (`sides.<side>.fits`); whether it fits the
      * real side is said when the trophy is made (TrophySideRefused), with the width of that side.
      *
-     * A row's placing (`place`) is the first line of the side `$placeSide` on that piece (sidesWith): on the back it is planned like a
-     * line of the front and the base grows for it, on the left or the right only what no face could hold is refused here, as for the
-     * series' own lettering there. `lines[i].place` says how it fared; a base without that side letters no placing and checks none.
+     * A row's placing (`place`) goes to the side `$placeSide` of that piece. In front (the default) it is the big first line of the plaque
+     * over the name and the second line: planned like a line of the front, the plaque grows for it (the base grows in height for the third
+     * line in the engine, TrophyMaker::MIN_HEIGHT_PLACED). On the back it is that side's first line (sidesWith), planned the same way; on
+     * the left or the right only what no face could hold is refused here, as for the series' own lettering there. `lines[i].place` says
+     * how it fared; a base without that side letters no placing and checks none.
      *
      * @param  list<array{name: ?string, dedication: ?string, place?: ?string}>  $rows
      * @param  array<string, array{0: string, 1: string}>  $sides
      * @return array{face_mm: float, plaque_w: float, face_max_mm: float, fits: bool, lines: list<array{name: array{width_mm: float, fits: bool}, dedication: array{width_mm: float, fits: bool}, place?: array{width_mm: float, fits: bool}}>, sides: array<string, array{fits: bool, width_mm: list<float>}>}
      */
-    public function plan(array $rows, float $targetMm, ?string $type = null, array $sides = [], ?string $placeSide = 'back'): array
+    public function plan(array $rows, float $targetMm, ?string $type = null, array $sides = [], ?string $placeSide = self::DEFAULT_PLACE_SIDE): array
     {
         $pieces = count($rows);
-        $placeSide = in_array($placeSide, TrophyMaker::SIDES[$type ?? TrophyMaker::DEFAULT_TYPE] ?? [], true) ? $placeSide : null;
+        $placeSide = self::placeSideOk($placeSide, $type) ? $placeSide : null;
         $places = $placeSide === null ? [] : array_filter(array_map(fn (array $r) => trim((string) ($r['place'] ?? '')), $rows), fn (string $p) => $p !== '');
         if ($placeSide === 'back') {
             // the back is as wide as the front: a placing there is one more line the base has to hold
@@ -231,6 +249,10 @@ final class TrophySeries
             $w = $placeSide === 'back' ? [] : $this->measure(array_values($places), self::MIN_CAP_MM);
             foreach (array_keys($places) as $n => $i) {
                 $one = $placeSide === 'back' ? $placed[$n]['name'] : ['width_mm' => round($w[$n], 1), 'fits' => mb_strlen($places[$i]) <= 24 && $w[$n] <= self::FACE_FILL * $faceMax];
+                if ($placeSide === 'front' && $one['fits']) {
+                    // in front the placing is one more line of the plaque: the plaque grows for it like for the name
+                    $need = max($need, $w[$n] * $prefer / self::MIN_CAP_MM / self::FACE_FILL);
+                }
                 $all = $all && $one['fits'];
                 $lines[$i]['place'] = $one;
             }
@@ -278,7 +300,8 @@ final class TrophySeries
      * One piece of a series: the base file with this name on its base (the figure of $base is not generated again). Always a file of its
      * own, even for the name the base has: the base is the preview of the page and must not become a piece of the series.
      *
-     * `$place` is the placing of the piece, lettered as the first line of the side `$side` (sidesWith); `$color` the colour of its figure
+     * `$place` is the placing of the piece: in front the big first line over the name and the second line, on another side `$side` the
+     * first line of that side (sidesWith); `$color` the colour of its figure
      * and lettering (TrophyColors). A colour the farm has no spool for now is not given: the piece is in the colours a trophy always had
      * and says so (`trophy_piece.color_missing`).
      *
@@ -313,7 +336,8 @@ final class TrophySeries
             $was = TrophyMaker::state($base);
 
             // the colour is the piece's own, never the one of the trophy on the page: no colour = the colours a trophy always had
-            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW, 'figure_color' => $color,
+            // the placing is the piece's own too: in front, or none (never the one of the trophy on the page)
+            return $this->maker->remake($base, ['name' => $name, 'dedication' => $dedication, 'plaque_w' => $plaqueW, 'figure_color' => $color, 'place' => $side === 'front' ? $place : null,
                 'sides' => self::sidesWith((array) ($was['sides'] ?? []), $place, $side, $was['pedestal'] ?? null)] + $was);
         }
         $own = (array) $base->tool_params;
@@ -327,7 +351,7 @@ final class TrophySeries
         }
 
         // the other sides are the series' own: every piece carries what the figure on the page has there (docs/AX.md §16), but for its placing
-        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
+        return $this->changer->change($base, ['type' => $fig['type'], 'name' => $name, 'dedication' => $dedication, 'sides' => self::sidesWith((array) ($fig['sides'] ?? []), $place, $side, $fig['type']), 'place' => $side === 'front' ? $place : null, 'pedestal_h' => $fig['pedestal_h'], 'plaque_w' => $plaqueW, 'figure_color' => $color], 'keep', (int) $fig['sink'], (bool) $fig['tidy'], (int) ($own['cut_shift'] ?? 0), (int) ($own['pitch'] ?? 0));
     }
 
     /** The piece and its coloured twin carry the token of the series: from then on they are priced by computation, not by the fixed price of the size. */
