@@ -1,0 +1,51 @@
+{
+    "map.place.hint.cuzk": [
+        "Obec, část obce, ulice nebo adresa v Česku. Hledáme ve státním registru adres (RÚIAN, ČÚZK). Vybrané místo je střed mapy.",
+        "A municipality, a part of one, a street or an address in Czechia. We search the state register of addresses (RÚIAN, ČÚZK). The place you pick is the centre of the map.",
+        "Un municipio, una parte de él, una calle o una dirección en Chequia. Buscamos en el registro estatal de direcciones (RÚIAN, ČÚZK). El lugar elegido es el centro del mapa."
+    ],
+    "map.place.none.cuzk": [
+        "V registru adres jsme nic takového nenašli. Zkuste název obce, ulici nebo adresu, nebo vložte odkaz z mapy či souřadnice.",
+        "We found nothing like that in the register of addresses. Try the name of a municipality, a street or an address, or paste a map link or coordinates.",
+        "No encontramos nada parecido en el registro de direcciones. Pruebe con el nombre de un municipio, una calle o una dirección, o pegue un enlace de un mapa o unas coordenadas."
+    ],
+    "map.kind.part": ["část obce", "part of a municipality", "parte de un municipio"],
+    "map.link.label": [
+        "Nebo vložte odkaz z mapy či souřadnice",
+        "Or paste a map link or coordinates",
+        "O pegue un enlace de un mapa o unas coordenadas"
+    ],
+    "map.link.placeholder": ["https://… nebo 49.6712, 13.3987", "https://… or 49.6712, 13.3987", "https://… o 49.6712, 13.3987"],
+    "map.link.use": ["Použít", "Use", "Usar"],
+    "map.link.reading": ["Čtu…", "Reading…", "Leyendo…"],
+    "map.link.hint": [
+        "Celá adresa zkopírovaná z mapy v prohlížeči, nebo souřadnice (i ve stupních a minutách). Z odkazu čteme jen souřadnice, nic se neotevírá.",
+        "The whole address copied from a map in your browser, or coordinates (degrees and minutes work too). We only read the coordinates in the link; nothing is opened.",
+        "La dirección completa copiada de un mapa en el navegador, o unas coordenadas (también en grados y minutos). Del enlace solo leemos las coordenadas; no se abre nada."
+    ],
+    "map.link.short_link": [
+        "Zkrácený odkaz souřadnice neobsahuje. Otevřete ho v prohlížeči a vložte sem celou adresu z adresního řádku, nebo napište souřadnice (například 49.6712, 13.3987).",
+        "A short link does not contain the coordinates. Open it in your browser and paste the whole address from the address bar here, or type the coordinates (for example 49.6712, 13.3987).",
+        "Un enlace corto no contiene las coordenadas. Ábralo en el navegador y pegue aquí la dirección completa de la barra de direcciones, o escriba las coordenadas (por ejemplo 49.6712, 13.3987)."
+    ],
+    "map.link.link_without": [
+        "V odkazu jsme souřadnice nenašli. Posuňte mapu na své místo a zkopírujte celou adresu z adresního řádku, nebo napište souřadnice (například 49.6712, 13.3987).",
+        "We found no coordinates in the link. Move the map to your place and copy the whole address from the address bar, or type the coordinates (for example 49.6712, 13.3987).",
+        "No encontramos coordenadas en el enlace. Mueva el mapa hasta su lugar y copie la dirección completa de la barra de direcciones, o escriba las coordenadas (por ejemplo 49.6712, 13.3987)."
+    ],
+    "map.link.no_coordinates": [
+        "Tohle nevypadá jako odkaz z mapy ani jako souřadnice. Vložte celý odkaz, nebo souřadnice ve tvaru 49.6712, 13.3987.",
+        "This does not look like a map link or coordinates. Paste the whole link, or coordinates written like 49.6712, 13.3987.",
+        "Esto no parece un enlace de un mapa ni unas coordenadas. Pegue el enlace completo, o unas coordenadas como 49.6712, 13.3987."
+    ],
+    "map.link.outside": [
+        "Tohle místo leží mimo Česko. Mapu z měření děláme jen pro Česko, kde máme data ČÚZK.",
+        "This place lies outside Czechia. We make the map from measurements only for Czechia, where we have the ČÚZK data.",
+        "Este lugar está fuera de Chequia. Hacemos el mapa a partir de mediciones solo para Chequia, donde tenemos los datos de ČÚZK."
+    ],
+    "map.error.cuzk_search_down": [
+        "Hledání v registru ČÚZK teď neodpovídá. Zkuste to za chvíli, nebo vložte odkaz z mapy či souřadnice.",
+        "The search of the ČÚZK register is not answering right now. Try again in a moment, or paste a map link or coordinates.",
+        "La búsqueda en el registro de ČÚZK no responde ahora. Inténtelo en un momento, o pegue un enlace de un mapa o unas coordenadas."
+    ]
+}

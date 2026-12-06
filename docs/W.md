@@ -878,3 +878,45 @@ telefon 390 × 844) na soukromé databázi; snímky jsou v `C:	mp\map_toolerify
   425 min / 165,5 g / 620 Kč (−4,2 % času; kolo 4 mělo 419 min).
 - **Neověřeno:** tisk, Orca 2.5, server, platba, potvrzení složené mapy obsluhou a její dílčí zakázky, pruh
   „Spočítat cenu“ (cena před řezem byla zapnutá), anglická a španělská stránka v prohlížeči.
+
+## 15. Hledání místa: registr ČÚZK, odkaz z mapy, souřadnice (6. 12. 2026, větev `feature/map-place-search`)
+
+Místo mapy z měření (typ „místo“) se hledá jen ve státním registru (RÚIAN) vlastní vyhledávací službou ČÚZK; druhé
+pole čte souřadnice z vloženého odkazu nebo z textu. Obě cesty končí stejným objektem místa
+`{name, kind, country, display, lat, lon}`, který stránka bere odjakživa (`choose()` v `map.ts`), takže náhled, stavba
+i uložené parametry jsou beze změny. Město a krajina (z OpenStreetMap, po celém světě) hledají dál obecným hledáním
+(`/api/tools/map/places`).
+
+- **Služby ČÚZK** (`App\Domain\Tools\MapPlaceSearch`, ptá se jen server, prohlížeč nikdy):
+  `https://ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/exts/GeocodeSOE/suggest?text=…&maxSuggestions=24&f=json`
+  (našeptávač: `text`, `magicKey`, `type`), `…/GeocodeSOE/find?text=…&magicKey=…&outSR=4326&maxLocations=1&f=json`
+  (bod vybraného, WGS 84), `…/RUIAN/MapServer/12/query` (bod → obec, bez geometrie: je bod v Česku?). Popis
+  rozhraní: `geoportal.cuzk.gov.cz/Dokumenty/Rozhrani_GeocodeSOE.pdf` a `Vyuziti_extenze_GeococeSOE_a_funkce_QUERY.pdf`.
+  Zdarma, bez klíče a registrace, komerční užití dovoleno (Podmínky poskytování síťových služeb ČÚZK, data RÚIAN
+  CC BY 4.0); číselný limit není, ale kdo služby přetěžuje, může být odříznut. Proto: odpovědi se drží (návrhy 1 den,
+  vybrané místo a obec bodu 30 dní), dotazy sdílejí s měřeními jeden limit 4 za sekundu (`map:cuzk`), požadavek čeká
+  nejdéle 8 s.
+- **Nabízené vrstvy:** obec, část obce (jen když se nejmenuje stejně jako obec nad ní), ulice, adresní místo; nejvýš 8.
+  Katastrální území, ZSJ a další vrstvy služba vrací také, stránka je vynechává.
+- **API:** `POST /api/tools/map/suggest {q, whole?}` (90/min; `whole` = celé jméno, zkouší i tvary z
+  `IntakePlace::tries`: „Prahy“ → „Praha“), `POST /api/tools/map/pick {key, text}` (30/min; 404 `place_gone`),
+  `POST /api/tools/map/locate {text}` (30/min; 422 `short_link` / `link_without` / `no_coordinates` / `outside`).
+  Služba neodpovídá → 503 `cuzk_search_down` s větou pro zákazníka, plný limit → 503 `busy`.
+- **Odkaz a souřadnice** (`App\Domain\Tools\MapPlaceLink`, čistá funkce textu, nic se nestahuje): desetinné stupně,
+  stupně a minuty, stupně-minuty-vteřiny, písmena N/S/E/W i česká S/J/V/Z; Google Maps (`!3d…!4d…` před `@…`, `q`,
+  `ll`, `query`, `destination`, cesta `/place/lat,lon`), mapy.cz a mapy.com (`x` je délka, `y` šířka; `id=lon,lat`
+  se `source=coor`; `q`), OpenStreetMap (`mlat/mlon` před `#map=z/lat/lon`), obecně `lat`+`lon|lng`, `ll`, `center`,
+  `cp`. Zkrácené odkazy (maps.app.goo.gl, goo.gl, mapy.cz/s, osm.org/go, bit.ly…) se odmítnou s prosbou o celý
+  odkaz nebo souřadnice. Dvě čísla bez písmen: šířka první; obráceně jen když jedině tak vyjde bod v Česku.
+- **Mimo Česko:** bod mimo obdélník Česka se odmítne bez dotazu; uvnitř obdélníku rozhodne registr (bod v žádné
+  obci = cizina, např. Drážďany). Když registr neodpoví, bod se pustí dál (výšky řeknou zbytek při stavbě).
+- **Stránka:** návrhy pod polem při psaní (300 ms po poslední klávese, od 2 znaků, jen typ „místo“), šipka dolů
+  přejde do seznamu; „Hledat“/Enter u typu „místo“ ukáže návrhy registru (jediný vezme hned), odkaz nebo souřadnice
+  v hlavním poli se přečtou stejně jako ve druhém poli. Přání z úvodní stránky (`search(true)`), které registr nezná
+  (město v cizině), jde dál do obecného hledání jako dřív.
+- **Texty:** `lang/src/map_place_search.json` (cs/en/es). **Testy:** `tests/Unit/MapPlaceLinkTest.php` (87 vstupů),
+  `tests/Feature/MapPlaceSearchTest.php` (11; ČÚZK přes `Http::fake`).
+- **Ověřeno 6. 12. 2026 z PC:** živé odpovědi služby (`C:\tmp\map_search\cuzk_live_responses*.json`), průchod stránkou
+  na místním serveru proti živé službě v šířce 1280 a 390 px (`C:\tmp\map_search\*.png`, `walk_log_*.json`).
+  **Neověřeno:** server (odchozí spojení na `ags.cuzk.cz` tam už běží kvůli měřením), anglická a španělská stránka
+  v prohlížeči, skutečný telefon, chování při výpadku ČÚZK naživo (jen v testech).

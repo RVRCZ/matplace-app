@@ -3797,5 +3797,18 @@
     "trophy.color.silver": "silver",
     "trophy.color.bronze": "bronze",
     "trophy.color.out": "not loaded now",
-    "trophy.color.missing": "We do not have :color on the farm right now: these pieces come in the trophy's usual colours (as without a placing)."
+    "trophy.color.missing": "We do not have :color on the farm right now: these pieces come in the trophy's usual colours (as without a placing).",
+    "map.place.hint.cuzk": "A municipality, a part of one, a street or an address in Czechia. We search the state register of addresses (RÚIAN, ČÚZK). The place you pick is the centre of the map.",
+    "map.place.none.cuzk": "We found nothing like that in the register of addresses. Try the name of a municipality, a street or an address, or paste a map link or coordinates.",
+    "map.kind.part": "part of a municipality",
+    "map.link.label": "Or paste a map link or coordinates",
+    "map.link.placeholder": "https://… or 49.6712, 13.3987",
+    "map.link.use": "Use",
+    "map.link.reading": "Reading…",
+    "map.link.hint": "The whole address copied from a map in your browser, or coordinates (degrees and minutes work too). We only read the coordinates in the link; nothing is opened.",
+    "map.link.short_link": "A short link does not contain the coordinates. Open it in your browser and paste the whole address from the address bar here, or type the coordinates (for example 49.6712, 13.3987).",
+    "map.link.link_without": "We found no coordinates in the link. Move the map to your place and copy the whole address from the address bar, or type the coordinates (for example 49.6712, 13.3987).",
+    "map.link.no_coordinates": "This does not look like a map link or coordinates. Paste the whole link, or coordinates written like 49.6712, 13.3987.",
+    "map.link.outside": "This place lies outside Czechia. We make the map from measurements only for Czechia, where we have the ČÚZK data.",
+    "map.error.cuzk_search_down": "The search of the ČÚZK register is not answering right now. Try again in a moment, or paste a map link or coordinates."
 }
