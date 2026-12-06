@@ -879,7 +879,6 @@ telefon 390 × 844) na soukromé databázi; snímky jsou v `C:	mp\map_toolerify
 - **Neověřeno:** tisk, Orca 2.5, server, platba, potvrzení složené mapy obsluhou a její dílčí zakázky, pruh
   „Spočítat cenu“ (cena před řezem byla zapnutá), anglická a španělská stránka v prohlížeči.
 
-<<<<<<< HEAD
 ## 15. Hledání místa: registr ČÚZK, odkaz z mapy, souřadnice (6. 12. 2026, větev `feature/map-place-search`)
 
 Místo mapy z měření (typ „místo“) se hledá jen ve státním registru (RÚIAN) vlastní vyhledávací službou ČÚZK; druhé
@@ -921,8 +920,8 @@ i uložené parametry jsou beze změny. Město a krajina (z OpenStreetMap, po ce
   na místním serveru proti živé službě v šířce 1280 a 390 px (`C:\tmp\map_search\*.png`, `walk_log_*.json`).
   **Neověřeno:** server (odchozí spojení na `ags.cuzk.cz` tam už běží kvůli měřením), anglická a španělská stránka
   v prohlížeči, skutečný telefon, chování při výpadku ČÚZK naživo (jen v testech).
-=======
-## 15. Podrobnosti polohopisu ZABAGED®: potoky, cesty, pěšiny, železnice, druhy pozemků výškou (6. 12. 2026, `feature/map-zabaged`)
+
+## 16. Podrobnosti polohopisu ZABAGED®: potoky, cesty, pěšiny, železnice, druhy pozemků výškou (6. 12. 2026, `feature/map-zabaged`)
 
 Po vytištěném vzorku Štěnovic: potok nebyl vidět, silnice sotva, pěšiny a železnice chyběly. Příčina v kódu: čára
 měla nejmenší šířku 0,75 mm (2,5 buňky sítě 0,3 mm), potok se po převodu na buňky trhal a pěšiny (vrstva 82) ani
@@ -1005,4 +1004,3 @@ Jsou v `C:\tmp\map_zabaged\cisla_a_zdroje.txt` (díly, trojúhelníky, šířky 
 - Hranice obce, mosty a hráze (73, 22), značené turistické trasy (vrstva 150, KČT, v ZABAGED od roku 2025) a
   významné body se nečtou.
 - Barva cest `#E6D9B4` je blízko barvě pole; kde je pole barevně, sdílejí cesty nástroj se zpevněnou plochou.
->>>>>>> origin/feature/map-zabaged
