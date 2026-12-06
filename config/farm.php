@@ -171,6 +171,23 @@ return [
         // a giant statue whose whole calculated price (CZK) is above this is never priced on the page: the visitor sends an inquiry, the
         // farm sends an offer by e-mail, 60 % in advance, the rest before shipping or at pickup (Roman, 5 Dec 2026); 0 = every statue is ordered straight
         'giant_inquiry_from' => 3000,
+        // the salespeople's price list of municipality models (App\Domain\Sales\SalesPrices, docs/W.md section 17), edited at
+        // /admin/sales/prices. PLACEHOLDER numbers nobody has decided yet: `confirmed` stays false until the admin saves the list
+        // with "the prices are confirmed", and no offer can be sent before that. Amounts in CZK without VAT.
+        'sales_prices' => [
+            // a tile (one printed plate) by the plate's side in mm
+            'tile' => ['180' => 2900, '250' => 4900, '350' => 7900],
+            // [from this many tiles, percent off the tiles]
+            'discounts' => [[4, 5], [9, 10], [16, 15]],
+            // optional surcharges per offer: a frame round the model, a label with the municipality's name
+            'frame' => 1200,
+            'label' => 600,
+            'vat_percent' => 21,
+            'valid_days' => 30,
+            'delivery' => 'do 4 týdnů od objednávky',
+            'vat_note' => 'Ceny jsou uvedeny bez DPH, DPH 21 % se připočítává. Platba na fakturu.',
+            'confirmed' => false,
+        ],
 
         // ── customer presets: quality = process profile key + layer, strength = infill ──
         'qualities' => [

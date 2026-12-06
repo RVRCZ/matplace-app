@@ -6,6 +6,7 @@
         <h1 class="text-2xl font-extrabold">{{ __('account.hello', ['name' => $user->name]) }}</h1>
         <div class="flex items-center gap-4 text-sm">
             @if($user->isAdmin() && $farm)<a href="{{ route('admin.farm.dashboard') }}" class="font-semibold text-action-dark">{{ __('user.dash.admin') }} →</a>@endif
+            @if($user->canSell())<a href="{{ route('sales.offers.index') }}" class="font-semibold text-action-dark">{{ __('sales.nav') }} →</a>@endif
             <a href="{{ route('account.profile') }}" class="text-action-dark">{{ __('account.edit_profile') }}</a>
         </div>
     </div>

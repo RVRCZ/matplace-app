@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureAnonymousSession;
 use App\Http\Middleware\EnsureEmailVerified;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureSalesperson;
 use App\Http\Middleware\ForwardEvents;
 use App\Http\Middleware\GuardModelFile;
 use App\Http\Middleware\IntakeHandoff;
@@ -61,7 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: [Locales::SEEN_COOKIE]);
         // mp_test=1 marks our own test runs (TODO #10, docs/AJ.md): set by scripts and by hand, so a plain value
         $middleware->encryptCookies(except: [Track::TEST_COOKIE]);
-        $middleware->alias(['role' => EnsureRole::class, 'farm.agent' => AuthenticateFarmAgent::class, 'feature' => EnsureFeature::class, 'verified.email' => EnsureEmailVerified::class, 'file' => GuardModelFile::class]);
+        $middleware->alias(['role' => EnsureRole::class, 'farm.agent' => AuthenticateFarmAgent::class, 'feature' => EnsureFeature::class, 'verified.email' => EnsureEmailVerified::class, 'file' => GuardModelFile::class, 'sales' => EnsureSalesperson::class]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         // JSON API used by the calculator page (same-origin, cookie session); CSRF is enforced by SameSite cookies.
         $middleware->validateCsrfTokens(except: ['api/*']);

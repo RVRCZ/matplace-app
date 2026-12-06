@@ -239,7 +239,10 @@ return [
     'error.too_many_tiles' => 'El pueblo tendría más de :max piezas. Elija una ventana mayor por pieza (500 m) o un rectángulo de piezas.',
     'credits.photos' => 'Modelos de monumentos según fotografías de Wikimedia Commons: :list.',
     'scale.strip' => 'La escala es la del mapa; la franja con el nombre (12 mm) está delante del mapa, fuera de su ventana.',
-    'attribution.cuzk' => 'Modelo fiel de un lugar: © ČÚZK (DMP 1G, DMR 5G, Ortofoto ČR, RÚIAN, ZABAGED®), CC BY 4.0 · monumentos a partir de fotografías de Wikimedia Commons',
+    // the source line the ČÚZK licence asks for (App\Support\CuzkCredit): the year, the terms linked, the change described
+    'attribution.cuzk' => 'Fuente de datos: ČÚZK, :year (ZABAGED®, DMR 5G, DMP, Ortofoto ČR, RÚIAN), licencia CC BY 4.0, datos modificados (modelo 3D)',
+    'attribution.cuzk.terms' => 'condiciones de uso de los datos del ČÚZK',
+    'attribution.monuments' => 'Monumentos según fotografías de Wikimedia Commons.',
     'attribution' => 'Datos © colaboradores de OpenStreetMap (ODbL) · Alturas: Mapzen / AWS Open Data',
     'better' => 'Datos exactos en lugar de una suposición de la IA: en Chequia tejados, árboles y terreno medidos casa por casa; en otros países, edificios con sus alturas, calles, agua y relieve. Escala y tamaño para su cama de impresión, zonas mayores en piezas que encajan, sin cuenta y gratis.',
 ];

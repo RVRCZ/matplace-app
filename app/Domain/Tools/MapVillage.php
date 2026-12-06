@@ -84,6 +84,16 @@ final class MapVillage
     }
 
     /**
+     * Whether a person may preview and build a map made of tiles: while compositions are offered, everybody; while they are not, the
+     * salespeople and the admins still do (their offers of a whole village, docs/W.md section 17). The public page, the price and the
+     * order of a composition keep to offered() alone.
+     */
+    public static function offeredTo(?User $user): bool
+    {
+        return self::offered() || (bool) $user?->canSell();
+    }
+
+    /**
      * The texts for the switch's state: an item marked 'tiles' => true is said only while compositions are offered, one
      * marked 'tiles' => false only while they are not (its stand-in); the mark itself is taken off. An item that is only
      * a marked text (['tiles' => …, 'text' => '…'] in a list of plain paragraphs) comes back as the plain text. An item

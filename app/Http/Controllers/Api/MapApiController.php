@@ -106,7 +106,7 @@ class MapApiController extends Controller
             return response()->json(['error' => 'tool_unavailable'], 503);
         }
         $clean = MapBuilder::clean((array) $request->validate(MapBuilder::rules())['params']);
-        abort_if(MapVillage::isComposition($clean) && ! MapVillage::offered(), 404);      // maps of tiles are switched off (config maps.compositions)
+        abort_if(MapVillage::isComposition($clean) && ! MapVillage::offeredTo($request->user()), 404);      // maps of tiles are switched off (config maps.compositions); salespeople keep them
         if (MapVillage::isComposition($clean)) {
             // a composition of tiles: the aerial photograph of the whole area with the tiles drawn and named
             if (! MapBuilder::measured($clean)) {
@@ -161,19 +161,19 @@ class MapApiController extends Controller
             return response()->json(['error' => 'tool_unavailable'], 503);
         }
         $params = (array) $request->validate(MapBuilder::rules())['params'];
-        // maps of tiles are switched off (config maps.compositions): refused, never built as something else
-        abort_if(MapVillage::isComposition(MapBuilder::clean($params)) && ! MapVillage::offered(), 404);
+        // maps of tiles are switched off (config maps.compositions): refused, never built as something else (a salesperson's offer keeps them)
+        abort_if(MapVillage::isComposition(MapBuilder::clean($params)) && ! MapVillage::offeredTo($request->user()), 404);
         $user = $request->user();
-        // a public service behind every map: a few a day for a visitor, more for an account, no limit for the admin
+        // a public service behind every map: a few a day for a visitor, more for an account, no limit for the admin and the salespeople
         $key = 'map:'.($user ? 'u'.$user->id : 'ip'.$request->ip());
         $most = $user ? MapBuilder::DAILY['user'] : MapBuilder::DAILY['anon'];
-        if (! $user?->isAdmin() && RateLimiter::tooManyAttempts($key, $most)) {
+        if (! $user?->canSell() && RateLimiter::tooManyAttempts($key, $most)) {
             $hours = max(1, (int) ceil(RateLimiter::availableIn($key) / 3600));
 
             return response()->json(['error' => 'daily_limit', 'retry_in' => RateLimiter::availableIn($key), 'message' => MapBuilder::many('map.error.daily_limit', (int) $most, ['h' => $hours])], 429);
         }
         $file = $maps->create($params, $request->attributes->get('anon_session'), $user);
-        $user?->isAdmin() || RateLimiter::hit($key, 86400);
+        $user?->canSell() || RateLimiter::hit($key, 86400);
         File::ensureDirectoryExists(storage_path('app/tmp/map'));
 
         return response()->json(['file' => UploadController::describe($file)], 201);

@@ -245,7 +245,10 @@ return [
     'error.too_many_tiles' => 'Obec by měla víc než :max dílů. Zvolte větší výřez na díl (500 m), nebo obdélník z dílů.',
     'credits.photos' => 'Modely památek podle fotografií z Wikimedia Commons: :list.',
     'scale.strip' => 'Měřítko platí pro mapu samotnou; pruh s názvem (12 mm) je před mapou, mimo její okno.',
-    'attribution.cuzk' => 'Přesný model místa: © ČÚZK (DMP 1G, DMR 5G, Ortofoto ČR, RÚIAN, ZABAGED®), CC BY 4.0 · památky podle fotografií z Wikimedia Commons',
+    // the source line the ČÚZK licence asks for (App\Support\CuzkCredit): the year, the terms linked, the change described
+    'attribution.cuzk' => 'Zdroj dat: ČÚZK, :year (ZABAGED®, DMR 5G, DMP, Ortofoto ČR, RÚIAN), licence CC BY 4.0, data upravena (3D model)',
+    'attribution.cuzk.terms' => 'podmínky užití dat ČÚZK',
+    'attribution.monuments' => 'Památky podle fotografií z Wikimedia Commons.',
     'attribution' => 'Data © přispěvatelé OpenStreetMap (ODbL) · Výšky: Mapzen / AWS Open Data',
     'better' => 'Přesná data místo odhadu umělé inteligence: v Česku změřené střechy, stromy a terén dům po domu, jinde budovy s výškami, silnice, voda a reliéf. Měřítko a rozměr podle vaší podložky, větší území z dílů, které k sobě sedí, bez účtu a zdarma.',
 ];

@@ -78,6 +78,7 @@
                 </form>
             @endforeach
             <p class="mt-2 text-xs text-slate-500">Designér: zapnutím vznikne profil, jako když si ho zapne sám; vypnutí ho skryje.</p>
+            <p class="mt-1 text-xs text-slate-500">Salesperson (obchodník): vidí jen <a class="underline" href="{{ route('sales.offers.index') }}">Nabídky</a> (modely obcí z měření ČÚZK, ceník, e-mail s nabídkou), nic z farmy ani adminu. Přehled všech nabídek: <a class="underline" href="{{ route('admin.sales.index') }}">Admin → Nabídky</a>.</p>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-4 text-sm">

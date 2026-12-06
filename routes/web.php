@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\GiantInquiryController;
 use App\Http\Controllers\Admin\HealthController as AdminHealthController;
 use App\Http\Controllers\Admin\IntakeController as AdminIntakeController;
 use App\Http\Controllers\Admin\MetaController as AdminMetaController;
+use App\Http\Controllers\Admin\SalesAdminController;
 use App\Http\Controllers\Admin\SearchConsoleController;
 use App\Http\Controllers\Admin\StatsController as AdminStatsController;
 use App\Http\Controllers\Admin\ToolController as AdminToolController;
@@ -85,6 +86,8 @@ use App\Http\Controllers\Printer\InquiryController as PrinterInquiryController;
 use App\Http\Controllers\Printer\PrinterController;
 use App\Http\Controllers\Printer\QuoteController;
 use App\Http\Controllers\PrinterPageController;
+use App\Http\Controllers\Sales\OfferController as SalesOfferController;
+use App\Http\Controllers\SalesOfferPageController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SocialVideoController;
 use App\Http\Controllers\ToolsController;
@@ -423,6 +426,26 @@ Route::get('/farm/orders/{order}/short.mp4', [OrderController::class, 'short'])-
 // a print video for Instagram to fetch (signed address that expires; App\Domain\Social\VideoSharer)
 Route::get('/social/videos/{video}.mp4', [SocialVideoController::class, 'show'])->whereNumber('video')->middleware('signed')->name('social.video');
 
+// ── Field salespeople's offers of municipality models (docs/W.md section 17): Czech, one address for every language ──
+Route::middleware(['auth', 'sales'])->prefix('nabidky')->name('sales.offers.')->group(function () {
+    Route::get('/', [SalesOfferController::class, 'index'])->name('index');
+    Route::get('/nova', [SalesOfferController::class, 'create'])->name('create');
+    Route::post('/', [SalesOfferController::class, 'store'])->middleware('throttle:60,1,sales-store')->name('store');
+    Route::get('/{offer}', [SalesOfferController::class, 'show'])->whereNumber('offer')->name('show');
+    Route::post('/{offer}', [SalesOfferController::class, 'update'])->whereNumber('offer')->middleware('throttle:60,1,sales-store')->name('update');
+    Route::post('/{offer}/stav', [SalesOfferController::class, 'state'])->whereNumber('offer')->name('state');
+    Route::post('/{offer}/odeslat', [SalesOfferController::class, 'resend'])->whereNumber('offer')->middleware('throttle:20,1,sales-resend')->name('resend');
+});
+Route::post('/api/sales/price', [SalesOfferController::class, 'price'])->middleware(['auth', 'sales', 'throttle:120,1,sales-price'])->name('api.sales.price');
+// the recipient's page behind its token: the 3D model, the price, "Máme zájem" / "Zatím ne" (never indexed)
+Route::prefix('nabidka/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->group(function () {
+    Route::get('/', [SalesOfferPageController::class, 'show'])->name('sales.public');
+    Route::get('/obrazek', [SalesOfferPageController::class, 'picture'])->name('sales.public.picture');
+    Route::get('/model.stl', [SalesOfferPageController::class, 'model'])->name('sales.public.model');
+    Route::post('/zajem', [SalesOfferPageController::class, 'interested'])->middleware('throttle:10,1,sales-answer')->name('sales.public.interested');
+    Route::post('/zatim-ne', [SalesOfferPageController::class, 'declined'])->middleware('throttle:10,1,sales-answer')->name('sales.public.declined');
+});
+
 // ── JSON API used by the calculator ──────────────────────────────────────────
 // Every "throttle:N,1" below carries its own prefix: without one Laravel counts all of them on ONE key per visitor,
 // so a minute of live previews (90/min) would lock the create button (20/min) with "Too Many Attempts".
@@ -556,6 +579,15 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::get('threads/{thread}/messages', [ThreadController::class, 'messages'])->name('threads.messages');
     Route::post('threads/{thread}/messages', [ThreadController::class, 'post'])->middleware('throttle:30,1,thread')->name('threads.post');
     Route::get('threads/{thread}/attachments/{message}', [ThreadController::class, 'attachment'])->name('threads.attachment');
+});
+
+// ── Admin: the salespeople's offers, their totals and the price list (docs/W.md section 17) ──
+Route::middleware(['auth', 'role:admin'])->prefix('admin/sales')->name('admin.sales.')->group(function () {
+    Route::get('/', [SalesAdminController::class, 'index'])->name('index');
+    Route::get('/export.csv', [SalesAdminController::class, 'export'])->name('export');
+    Route::get('/prices', [SalesAdminController::class, 'prices'])->name('prices');
+    Route::post('/prices', [SalesAdminController::class, 'savePrices'])->name('prices.save');
+    Route::post('/{offer}/handled', [SalesAdminController::class, 'handled'])->whereNumber('offer')->name('handled');
 });
 
 // ── Admin: partners and discount codes (docs/AT.md) ──
