@@ -222,6 +222,10 @@ return [
         // Ships EMPTY on purpose: with no band the page shows no price and the order is priced by the computed price, as before.
         // A band price is charged as set (the page shows it); a piece over the last band keeps the computed price.
         'charm_prices' => [],
+        // a series of trophies (2+ pieces, /tools/trophy, docs/AX.md §19): the price of ONE piece by the height of its figure, the same pairs
+        // [up to mm, CZK with VAT per piece] (TrophySeriesPrice); the series costs pieces × the band. A figure taller than the last band, or
+        // [] = no price: the series goes to an inquiry. Placeholders of 6 Dec 2026, the owner sets them in the farm's settings.
+        'trophy_series_prices' => [[80, 250], [120, 350], [160, 490], [210, 690]],
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.
         // The parcel prices are the table `shipping` below.

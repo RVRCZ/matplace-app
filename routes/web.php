@@ -524,6 +524,8 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('trophy/series/piece', [TrophyController::class, 'piece'])->middleware('throttle:120,60,trophy-piece')->name('trophy.piece');
     Route::post('trophy/series/order', [TrophyController::class, 'order'])->middleware('throttle:10,60,trophy-order')->name('trophy.order');
     Route::post('trophy/series/inquiry', [TrophyController::class, 'inquiry'])->middleware('throttle:10,60,trophy-inquiry')->name('trophy.inquiry');
+    // one trophy straight to its order in gold, silver or bronze (docs/AX.md §19.3)
+    Route::post('trophy/order', [TrophyController::class, 'single'])->middleware('throttle:20,60,trophy-single')->name('trophy.single');
     Route::post('trophy/{modelFile}/base', [TrophyController::class, 'base'])->middleware('throttle:40,60,trophy-base')->name('trophy.base');
     Route::get('trophy/{modelFile}/quote', [TrophyController::class, 'quote'])->middleware('throttle:60,1,trophy-quote')->name('trophy.quote');
     Route::post('generate/{generation}/refine', [GenerationController::class, 'refine'])->middleware('throttle:10,1,refine')->name('generate.refine');

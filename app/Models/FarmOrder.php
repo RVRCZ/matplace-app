@@ -78,7 +78,7 @@ class FarmOrder extends Model
     protected $attributes = ['currency' => 'CZK', 'quality' => 'standard', 'strength' => 'standard', 'supports' => 'auto', 'copies' => 1, 'plates' => 1, 'plates_done' => 0, 'plate_copies' => 1, 'unit_scale' => 1, 'scale' => 1, 'delivery' => 'pickup', 'kind' => 'print', 'giant' => false];
 
     protected $fillable = [
-        'giant', 'parent_id', 'piece', 'quality_rating', 'quality_note', 'timelapse_path', 'kind', 'farm_printer_material_id', 'test_params',
+        'giant', 'parent_id', 'piece', 'series', 'quality_rating', 'quality_note', 'timelapse_path', 'kind', 'farm_printer_material_id', 'test_params',
         'token', 'number', 'user_id', 'anonymous_session_id', 'model_file_id', 'status', 'stage', 'big_model', 'slice_run', 'slice_estimate_s', 'error', 'error_detail', 'quality', 'strength', 'supports', 'second_slot_id', 'second_color_id', 'color_changes', 'by_parts', 'part_plates', 'copies', 'plates', 'plates_done', 'plate_copies', 'rest_copies', 'unit_scale', 'scale',
         'farm_material_id', 'farm_color_id', 'farm_printer_id', 'farm_printer_slot_id', 'delivery', 'shipping_address', 'note',
         'print_settings', 'admin_overrides', 'check', 'orientation', 'print_stl_path', 'gcode_path', 'gcode_sha256', 'rest_gcode_path', 'slice_params', 'slice_result', 'est_minutes',
@@ -90,7 +90,7 @@ class FarmOrder extends Model
     ];
 
     protected $casts = [
-        'giant' => 'bool', 'parent_id' => 'int', 'piece' => 'int', 'unit_scale' => 'float', 'scale' => 'float', 'copies' => 'int', 'plates' => 'int', 'plates_done' => 'int', 'plate_copies' => 'int', 'rest_copies' => 'int', 'shipping_address' => 'array', 'check' => 'array', 'orientation' => 'array', 'test_params' => 'array',
+        'giant' => 'bool', 'parent_id' => 'int', 'piece' => 'int', 'series' => 'array', 'unit_scale' => 'float', 'scale' => 'float', 'copies' => 'int', 'plates' => 'int', 'plates_done' => 'int', 'plate_copies' => 'int', 'rest_copies' => 'int', 'shipping_address' => 'array', 'check' => 'array', 'orientation' => 'array', 'test_params' => 'array',
         'print_settings' => 'array', 'admin_overrides' => 'array', 'slice_params' => 'array', 'slice_result' => 'array', 'price' => 'array', 'est_minutes' => 'int', 'est_grams' => 'float',
         'est_meters' => 'float', 'supports_used' => 'bool', 'price_total' => 'float', 'actual_minutes' => 'int', 'actual_grams' => 'float', 'stats_estimated' => 'bool',
         'terms_accepted_at' => 'datetime', 'paid_at' => 'datetime', 'approved_at' => 'datetime', 'queued_at' => 'datetime',
@@ -151,10 +151,32 @@ class FarmOrder extends Model
         return (bool) $this->giant;
     }
 
-    /** One part of a giant statue. */
+    /** One part of a giant statue or one piece of a series of trophies. */
     public function isPiece(): bool
     {
         return $this->kind === self::KIND_PIECE;
+    }
+
+    /**
+     * A series of trophies ordered as ONE order (docs/AX.md §19, App\Domain\Farm\TrophySeriesPrints): one price, one payment, one
+     * delivery; its pieces print as child orders of their own (pieces()), each with its own colours. `series` holds the token, the
+     * pieces and the price band.
+     */
+    public function isSeries(): bool
+    {
+        return $this->kind !== self::KIND_PIECE && is_array($this->series) && $this->series !== [];
+    }
+
+    /** One piece of a series of trophies (a child order whose `series` is its own row). */
+    public function isSeriesPiece(): bool
+    {
+        return $this->kind === self::KIND_PIECE && is_array($this->series) && $this->series !== [];
+    }
+
+    /** A parent whose parts print as orders of their own: a giant statue (or a map of tiles), or a series of trophies. */
+    public function hasPieces(): bool
+    {
+        return $this->isGiant() || $this->isSeries();
     }
 
     /** The part of the design a piece prints (OrderService::partStl). */
@@ -168,7 +190,7 @@ class FarmOrder extends Model
         return $this->belongsTo(self::class, 'parent_id');
     }
 
-    /** The parts of a giant statue, each an order of its own. */
+    /** The parts of a giant statue (or the pieces of a series of trophies), each an order of its own. */
     public function pieces(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('piece');
@@ -563,7 +585,8 @@ class FarmOrder extends Model
 
     public function repeatable(): bool
     {
-        return $this->kind === self::KIND_PRINT && $this->model_file_id !== null && in_array($this->status, self::REPEATABLE, true);
+        // a series of trophies is not one design to print again (its pieces are many files)
+        return $this->kind === self::KIND_PRINT && $this->model_file_id !== null && ! $this->isSeries() && in_array($this->status, self::REPEATABLE, true);
     }
 
     /** The customer may still walk away and get the held credit back. */

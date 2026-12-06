@@ -281,7 +281,8 @@ class PrepareFarmOrder implements ShouldQueue
             @unlink($disk->path($stlRel).'.stage');
             // a test object is built closed, on Z = 0, the way it must be printed: nothing to repair or turn
             // a part of a giant statue is sliced from its own STL, not from the file of all the parts (GiantPrints)
-            $src = $order->isPiece() ? ($orders->partStl($file, $order->piecePart()) ?? throw new \RuntimeException('The part '.$order->piecePart().' of the statue is not there.')) : ['path' => $file->absoluteStlPath(), 'temp' => false];
+            // a piece of a series of trophies is a whole file of its own (TrophySeriesPrints)
+            $src = $order->isPiece() && ! $order->isSeriesPiece() ? ($orders->partStl($file, $order->piecePart()) ?? throw new \RuntimeException('The part '.$order->piecePart().' of the statue is not there.')) : ['path' => $file->absoluteStlPath(), 'temp' => false];
             $mesh = $clock->measure('prepare', fn () => $order->isTest() ? (new PhpPrintPreparer)->prepare($src['path'], $disk->path($stlRel), 1.0, $bed)
                 : $preparer->prepare($src['path'], $disk->path($stlRel), $order->unit_scale * (float) ($order->scale ?: 1), $bed, $file->builtForPrinting()));
             if ($src['temp']) {
@@ -352,7 +353,7 @@ class PrepareFarmOrder implements ShouldQueue
                 'min_model_mm' => (float) $settings->get('min_model_mm'),
                 'bed_margin_mm' => (float) $settings->get('bed_margin_mm'),
             ]);
-            $raw = $order->isPiece() ? $piece->bbox : Dimensions::fromArray((array) $file->bbox);
+            $raw = $order->isPiece() && ! $order->isSeriesPiece() ? $piece->bbox : Dimensions::fromArray((array) $file->bbox);
             $order->check = $verdict + ['mesh' => $mesh->toArray(), 'unit_guess' => ModelValidator::guessUnit($raw, $bed), 'raw_dims' => $raw->toArray(),
                 'piece_dims' => $piece->bbox->toArray(), 'max_copies' => $capacity['max']];
             $order->orientation = $mesh->orientation;

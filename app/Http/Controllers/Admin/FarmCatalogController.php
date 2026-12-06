@@ -660,6 +660,8 @@ class FarmCatalogController extends Controller
             'letter.thickness_mm' => ['required_with:letter', 'numeric', 'min:1', 'max:50'], 'letter.mid_mm' => ['required_with:letter', 'numeric', 'min:10', 'max:400'],
             'letter.long_mm' => ['required_with:letter', 'numeric', 'min:10', 'max:500'], 'letter.max_copies' => ['required_with:letter', 'integer', 'min:1', 'max:50'],
             'charm_prices' => ['nullable', 'json', $this->pairsRule('Pásma klíčenek: seznam dvojic [do mm, cena Kč] s kladnými čísly, nebo prázdné pole.', true)],
+            // a series of trophies (docs/AX.md §19): the price of one piece by the height of its figure
+            'trophy_series_prices' => ['nullable', 'json', $this->pairsRule('Ceny kusu série trofejí: seznam dvojic [do mm výšky figury, cena Kč] s kladnými čísly, nebo [].')],
             // the home page's router (docs/AN.md §22): an empty date takes the Christmas line off the page
             'christmas_deadline' => ['nullable', 'date_format:Y-m-d'],
             'intake_reply_hours' => ['nullable', 'integer', 'min:1', 'max:168'],
@@ -689,6 +691,12 @@ class FarmCatalogController extends Controller
             $data['statue_prices'] = json_decode($data['statue_prices'], true);
         } else {
             unset($data['statue_prices']);
+        }
+        // the bands of a trophy series: "[]" = no band (every series goes to an inquiry); a form without the box keeps them
+        if (isset($data['trophy_series_prices'])) {
+            $data['trophy_series_prices'] = json_decode($data['trophy_series_prices'], true);
+        } else {
+            unset($data['trophy_series_prices']);
         }
         // the charm bands: an empty box = no bands (the computed price); a form without the box keeps them
         if ($request->has('charm_prices')) {

@@ -30,7 +30,7 @@ body on a flat bottom at z = 0, under 1 MB. The runner is built of round limbs (
 * **Series** (`TrophySeries`): the page makes the pieces one by one (`POST api/trophy/series/piece {file, token, name, dedication, plaque_w}`; the figure is not generated again; each piece = a file + its coloured twin, both marked `tool_params.trophy_series = token`, `trophy_piece = {name, dedication}`), then `POST api/trophy/series/order`.
   Max 50 pieces. Identical lines are one piece with copies.
 
-## 4. Price
+## 4. Price (superseded for 2+ pieces by §19: pieces × the band, one order)
 
 * 1 piece: the fixed price of its size (`StatuePrice`; trophy files count as `figure`; the order says `price.statue`).
 * 2 or more: the **computed** print price of the pieces (the order's own `priceFor`, no fixed price: `StatuePrice::forOrder` returns null for a file of a series), and `price.series = {pieces, tier_total, discount, inquiry}` where `tier_total` is the fixed price of the size × pieces and `discount = tier_total - computed` (never negative).
@@ -38,7 +38,7 @@ body on a flat bottom at z = 0, under 1 MB. The runner is built of round limbs (
 * Computed >= fixed: **inquiry** (`inquiry: true`): no discount to give. `series/order` answers 422 `series_inquiry`; the page shows "U této série vám cenu pošleme do 1 pracovního dne" and an e-mail form (`series/inquiry`) -> `OrderFlow::alertAdmin` to the operator with the lines and the file uuids. **Deviation from the brief:** no order is created for an inquiry (there is no way for the operator to put a price on a waiting order: `overrideByAdmin` sets slicer overrides, not a price), so nothing can be paid by mistake; the operator answers by e-mail.
 * The daily limit of orders (`daily_slices_per_user`) counts a series once (`create(..., carry['series'])`).
 
-## 5. The order of a series: the fallback is implemented, not the one order by parts
+## 5. The order of a series: the fallback is implemented, not the one order by parts (superseded by §19: one order, the pieces child orders)
 
 **What is built:** every distinct name is one ordinary painted order (`copies` = pieces with that name, a normal painted one-plate print on a machine with a spool changer), made together by `TrophySeries::orders`; the note says "Série trofejí, kusy a-b z N: jména (série xxxxxxxx)" and the pieces carry the series token. The customer pays each order (colour, delivery) on its own page, and each order has its own parcel.
 
@@ -526,3 +526,97 @@ a long left line that keeps its width-held size; the least heights equal in PHP 
   120 mm figure, as on two lines). A wider plate for a series with placings would be the owner's call (the base grows under
   the figure).
 * A 44 mm base (54 mm column) under a 120 mm figure is not yet seen printed.
+
+## 19. A series is ONE order; fixed series prices; one trophy in gold, silver or bronze (6 Dec 2026, `feature/trophy-series-order`)
+
+The owner, 6 Dec 2026: a series is ordered and paid at once with one shipping, "jak mapy"; each piece printed with its own colours;
+the admin sees one order with its parts and a part can be reprinted alone. Fixed prices per piece by size, editable in admin. A
+single trophy may be ordered straight in gold / silver / bronze. Printers: as before (changer machines incl. the Kobra X; only maps
+are INDX-only).
+
+### 19.1 One order, its pieces child orders
+
+The mechanism of the giant statue and the map of tiles (docs/W.md §12, `GiantPrints`): parent + child orders (`kind = piece`,
+`parent_id`, `piece`). New column `farm_orders.series` (json, migration `2026_12_06_200000_farm_orders_trophy_series`):
+
+* **Parent** (`FarmOrder::isSeries()`: `kind = print`, `series` set): `series = {token, pieces: [{file, copies, name, dedication,
+  place, color}]}`, one row per distinct line (`file` = the piece's coloured twin, the file that prints). Its `model_file_id` is the
+  first piece's twin (the order page shows it), `copies = 1`, never sliced itself (`OrderService::create` makes it
+  `awaiting_choices` whatever `slice_on_demand` says, `quoting()` is true for it whatever `quote_before_slice` says). The
+  estimate (minutes, grams: the parcel's weight) is the first piece's × the number of pieces (`estimateInto`).
+  `TrophySeries::order()` makes it (`POST api/trophy/series/order` → `{order, orders: [order], quote}`); the same token ordered again
+  while unpaid gives the same order back. The daily limit counts it once.
+* **Payment** (`OrderFlow::pay`): one payment, one delivery, the price of §19.2. The slot the page sends only names the colour shown;
+  no spool is checked for the parent (the pieces have theirs). Then `TrophySeriesPrints::start()` makes the children and the parent goes
+  `queued` (or waits `paid` for the operator when the farm asks for approvals or the delivery is to be agreed; a series is not held
+  for approval like a giant statue).
+* **Pieces** (`FarmOrder::isSeriesPiece()`: `kind = piece`, `series` = its own row + token): one per line, `copies` = the pieces with
+  that line, `number` = parent's + `-01`…, no customer, no price, no mails. Each is the whole painted file (figure, base, lettering),
+  printed **by parts on one plate of one machine that changes spools**: `TrophyColors::plan()` – with a colour, the machine of that
+  colour's spool (`spool()`) and the parts as `pick()` gives them (figure and lettering gold/silver/copper, base the black of that
+  machine); without one (or its spool gone since), the trophy's own colours (smooth: white figure, gold name; faceted: gold), every
+  part from the spool of the machine nearest to its colour, the machine whose spools come nearest. `OrderService::spoolsForParts`
+  makes the plates. No such machine at all: the piece takes the parent's spool in one colour.
+* **Slicing and printing**: the pieces are sliced one after another (`GiantPrints::sliceNext`, the slow queue), each by
+  `PrepareFarmOrder::prepareOnePlate` like any painted order; once sliced a piece is `queued` (no payment of its own). A piece waits in
+  **its own machine's queue** (`Dispatcher::queue`: pieces with `series` whose parent is `queued`/`printing`; the parent itself is
+  never in a queue) – not taken by any machine of a class as a part of a statue is (`GiantPrints::take` skips them). The parent goes
+  `printing` with its first piece, `done` with its last (money captured then), `GiantPrints::pieceMoved`/`count`; cancelling the
+  parent cancels the pieces and gives the money back (by the printed share when pieces already ran), `parentMoved`.
+* **Reprint alone**: a piece the printer stops waits `stopped` as any paid print; the operator prints it again from its own admin page
+  or from the series' table ("vytisknout znovu", `OrderFlow::reprint`); a failed slice "nařezat znovu" (`GiantPrints::again`, same
+  machine). The parent goes on meanwhile.
+* **Pages**: the order page (`farm/_trophy_series.blade.php`, state `series`) lists the pieces with line, colour and copies, the
+  price per piece and, once paid, "Vytištěno x z n" and the state of each; the material/colour/settings form is not shown (nothing to
+  choose). The admin order page (`admin/farm/_trophy_series.blade.php`) shows the pieces (before the payment the rows), each child
+  order linked with its colours, machine, state and the reprint/re-slice buttons; a piece's page says "Kus n z N série trofejí".
+  The operator's mails name a piece by its line (`line_series_piece`).
+
+### 19.2 Fixed series prices per piece
+
+`App\Domain\Farm\TrophySeriesPrice`, setting `trophy_series_prices` = pairs [up to mm of the **figure's height** (as
+`StatuePrice::trophyFigure` measures a trophy: the taller base of a placing in front does not change the band), Kč with VAT per piece].
+Defaults (placeholders, the owner sets them): `[[80, 250], [120, 350], [160, 490], [210, 690]]`, same 2 % tolerance as the statues.
+A figure from a photo made without the trophy page (no figure height of its own) is measured by its longest side, as the statue
+prices measure it.
+Edited in the farm's settings right under `statue_prices` (same pairs rule; `[]` = no band; a form without the box keeps them).
+
+* 2+ pieces: pieces × the band's price (`OrderService::withSeriesPrice`, the `statue` key of the price like a statue / charm, so the
+  share of a cancelled running series works; `price.series = {pieces, unit, total, size_mm, band_mm}`). The computed-vs-fixed
+  comparison and the discount are gone.
+* A figure over the last band (or no bands): no price → `quote.inquiry`, `series/order` 422 `series_inquiry`, the inquiry form and the
+  operator's mail (now with the figure's height) as before.
+* One piece keeps `statue_prices` (490/690/990/1490).
+* The page shows "Cena za n kusů: X za kus podle výšky figury." and the total (`GET api/trophy/{file}/quote` →
+  `{count, total, unit, size_mm, band_mm, inquiry}`).
+
+### 19.3 One trophy in gold, silver or bronze
+
+Under the price, for one piece: "Barva trofeje" – Zlatá / Stříbrná / Bronzová / Jiná barva (vyberete v objednávce), "Jiná barva"
+ticked until the visitor picks one. A colour makes the model again with `figure_color` (the stage shows it), and "Objednat" posts
+`POST api/trophy/order {file, color}`: the order of the coloured twin with its spools chosen by `TrophyColors::pick` (figure and
+lettering from the colour's spool, base the black of that machine), so the order page opens with the colours set and the customer only
+pays; the answer is `{url, color, color_missing}`. A colour the farm has no spool for (`TrophyColors::offer`) is greyed "teď není" on the
+page with "Barvu … teď na farmě nemáme. Barvu vyberete na stránce objednávky."; asked anyway, the order is made without colours
+(`color_missing`) and the order page offers its palette. "Jiná barva" goes the way it always went (`?open=` the home page). A colour word
+or placing in the one typed line wins over the tile.
+
+### 19.4 Tests
+
+`tests/Feature/TrophySeriesOrderTest.php`: a series of five lines (gold ×2 by placing, silver, bronze, one without colour ×2) → one
+order of 6 × 350 Kč, the order page with the pieces and one colour, paid once → five child orders on the changer machine with the
+colours of their placing and the black base (the one without a placing in the trophy's own colours), the first sliced for real on one
+plate and in its machine's queue (the parent never), not taken by `GiantPrints::take`, stopped → reprinted alone from the admin, all
+printed → the parent done; a paid series under approval keeps its pieces out of the queues until approved, a cancel takes the pieces
+and gives the money back; the admin edits the bands (right under the statue prices, bad lists refused, an older form keeps them, `[]`);
+a figure over the bands → inquiry, nothing ordered, a band that reaches it → ordered; one trophy in silver → order with silver figure and
+lettering and black base at the statue price, without the silver spool → `color_missing` and no colours chosen; the page in three
+languages. Updated: `TrophyTest` (3 pieces = 3 × band, one order; inquiry by no band; three names = one order), `TrophySeriesPlacesTest`,
+`TrophyPlaceFrontTest` (the taller base does not change the price; pieces of the paid series with their spools).
+
+### 19.5 Not done / open
+
+* Not printed: a series piece is a painted one-plate order like a single coloured trophy; the prime-tower room of §5 applies to each.
+* The parent's estimate of minutes and grams is the first piece's × the count until the pieces are sliced (then their sums).
+* A piece's colours are chosen at the payment from the spools loaded then; the page showed the colours of the moment it was made.
+* `trophy.price.discount` and the old `trophy.order.note` texts are no longer used.

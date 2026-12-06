@@ -308,6 +308,13 @@ final class GiantPrints
         if (isset($parent->slice_params['pieces_sliced_at']) || $pieces->isEmpty() || $pieces->contains(fn (FarmOrder $p) => ! $p->slice_result)) {
             return;
         }
+        if ($parent->isSeries()) {
+            // a series of trophies: its real minutes and grams; its price is fixed per piece (TrophySeriesPrice), nothing to hold
+            $parent->forceFill(['est_minutes' => (int) $pieces->sum('est_minutes'), 'est_grams' => round((float) $pieces->sum('est_grams'), 1), 'est_meters' => round((float) $pieces->sum('est_meters'), 2),
+                'slice_params' => ['pieces_sliced_at' => now()->toIso8601String()] + (array) $parent->slice_params])->save();
+
+            return;
+        }
         $plates = (array) $parent->part_plates;
         foreach ($pieces as $p) {
             $i = (int) $p->piece - 1;
@@ -353,7 +360,7 @@ final class GiantPrints
         }
     }
 
-    /** The statue was cancelled, failed or stopped, or left the farm: its parts follow (OrderFlow::move). */
+    /** The statue (or a series of trophies) was cancelled, failed or stopped, or left the farm: its parts follow (OrderFlow::move). */
     public function parentMoved(FarmOrder $parent, OrderFlow $flow, string $actor, ?int $actorId): void
     {
         $to = $parent->status;
@@ -423,7 +430,8 @@ final class GiantPrints
         if ($slots->isEmpty()) {
             return null;
         }
-        $candidates = FarmOrder::with(['parent.user', 'printer', 'color.material'])->where('kind', FarmOrder::KIND_PIECE)->where('status', FarmOrder::STATUS_QUEUED)
+        // a piece of a series of trophies is sliced for the spools of its own machine and waits in its queue (Dispatcher::queue)
+        $candidates = FarmOrder::with(['parent.user', 'printer', 'color.material'])->where('kind', FarmOrder::KIND_PIECE)->whereNull('series')->where('status', FarmOrder::STATUS_QUEUED)
             ->whereIn('farm_color_id', $slots->pluck('farm_color_id')->unique()->all())->whereNotNull('gcode_path')
             ->whereHas('parent', fn ($q) => $q->whereIn('status', self::RUNNING))
             ->orderBy('parent_id')->orderByDesc('est_minutes')->orderBy('id')->get();

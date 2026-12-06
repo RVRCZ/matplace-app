@@ -10,6 +10,7 @@
         'trophy.error.side_too_long', 'trophy.error.side_long', 'trophy.side.back.on', 'trophy.side.left.on', 'trophy.side.right.on', 'trophy.side.width', 'trophy.side.hint', 'trophy.side.hint.many',
         'trophy.color.gold', 'trophy.color.silver', 'trophy.color.bronze', 'trophy.color.out', 'trophy.color.missing', 'trophy.side.front.on',
         'trophy.places.at.front', 'trophy.places.at.back', 'trophy.places.at.left', 'trophy.places.at.right', 'trophy.places.preview', 'trophy.places.preview.front', 'trophy.places.height',
+        'trophy.tint.missing',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['color' => ':color', 'place' => ':place', 'where' => ':where', 'n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
@@ -166,8 +167,20 @@
     <ol id="trophy-list" class="space-y-1 text-sm" aria-live="polite"></ol>
 </x-tool-section>
 
-{{-- the price right under the tiles: one piece is the fixed price of its size, a series the computed price and the discount against the fixed ones --}}
+{{-- the price right under the tiles: one piece is the fixed price of its size, a series pieces × the price of one piece by the height of the
+     figure (docs/AX.md §19); one trophy may go to its order in gold, silver or bronze with the colours already chosen --}}
 <div id="trophy-price" class="card mt-3 p-4">
+    <fieldset id="trophy-tint" class="mb-3">
+        <legend class="text-sm font-semibold text-ink">{{ __('trophy.tint.title') }}</legend>
+        <div class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
+            @foreach (\App\Domain\Tools\TrophyColors::KEYS as $k)
+                <label class="{{ $choice }} p-2 text-xs" data-tint-for="{{ $k }}"><input type="radio" name="trophy_tint" value="{{ $k }}" class="sr-only"><div class="flex items-center justify-center gap-1.5 font-medium"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX[$k] }}" aria-hidden="true"></span>{{ ucfirst(__('trophy.color.'.$k)) }}</div><div class="hidden text-[11px] text-muted" data-tint-out>{{ __('trophy.color.out') }}</div></label>
+            @endforeach
+            <label class="{{ $choice }} p-2 text-xs" data-tint-for="other"><input type="radio" name="trophy_tint" value="other" checked class="sr-only"><div class="font-medium">{{ __('trophy.tint.other') }}</div><div class="text-[11px] text-muted">{{ __('trophy.tint.other.hint') }}</div></label>
+        </div>
+        <p class="mt-1 text-xs text-muted">{{ __('trophy.tint.note') }}</p>
+        <p id="trophy-tint-missing" class="mt-1 hidden text-xs font-medium text-danger" role="status"></p>
+    </fieldset>
     <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>

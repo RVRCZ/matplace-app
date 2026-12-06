@@ -545,6 +545,7 @@ return [
             'line_where' => 'Where: :where',
             'line_progress' => ':percent % printed',
             'line_piece' => 'Part of the giant statue :number: :n of :of (:part)',
+            'line_series_piece' => 'Piece of the trophy series :number: :n of :of (:part)',
             'line_next_piece' => 'Next: the other parts go on printing. Slice this part again or move it to another printer on the page of the statue.',
             'line_next_failed' => 'Next: the customer\'s credit is back. Check the printer and the plate; the order can go back to the queue from the admin.',
             'line_next_start_failed' => 'Next: the order stays in the queue. Check the printer and the agent and confirm the plate again.',

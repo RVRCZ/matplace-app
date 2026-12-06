@@ -30,6 +30,8 @@ interface Rates { price_per_gram: number; density: number; hourly_rate: number; 
 interface EstimateCfg { volume_mm3: number; area_mm2: number | null; overhang_share: number | null; triangles?: number | null; rough: RoughConfig; strengths: Record<string, number>; rates: { fixed_fee: number; min_price: number; vat_percent: number; rounding: number }; royalty_czk: number; royalty_cap: number; eur_rate: number }
 /** A spool for a second colour or a part; `main` names the first colour's slot on its machine when it sits in another machine than the chosen spool. */
 interface Second { slot: number; name: string; kind?: string; hex: string; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; main?: number | null }
+/** A series of trophies as one order (docs/AX.md §19): its pieces, each in its own colours, and how far they are once it is paid. */
+interface SeriesState { count: number; unit: number | null; unit_text: string | null; done: number; printing: number; paid: boolean; pieces: { n: number; line: string; color: string | null; copies: number; state: string; number: string | null }[] }
 /** One spool of a machine that holds the first colour (by parts): the colour it is, and its slot there. */
 /** `short_for`: the parts (their keys) this spool has not enough filament for, once they are sliced (a purge line and a reserve counted). */
 interface Spool { slot: number; color_id: number; name: string; kind?: string; hex: string; pattern?: string | null; hexes?: string[] | null; finish?: string | null; photo: string | null; code?: string | null; short_for?: string[] }
@@ -67,7 +69,7 @@ interface FarmState {
     quote?: boolean;
     /** a tool's design whose coloured parts lie in one body: its model grouped by piece, for the preview before the parts are prepared */
     pieces_url?: string | null;
-    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; giant?: GiantState | null; plate_layout: number[]; plate_now: number | null;
+    quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; giant?: GiantState | null; series?: SeriesState | null; plate_layout: number[]; plate_now: number | null;
     /** the copies of one plate of parts in a grid [columns, rows] (the parts of a design with flush colours, a painted 3MF); null otherwise */
     copies_grid?: [number, number] | null;
     scale: number; raw_bbox: { x: number; y: number; z: number } | null; slot: number | null; printer: { name: string; bed: string } | null;
@@ -1368,6 +1370,18 @@ export function bootFarmOrder(): void {
     // server knew it), the delivery and the payment come under the model
     let pressed = false;
     let wasWorking: boolean | null = null;
+    /** A series of trophies once paid: how many pieces are printed and the state of every piece (the list itself is the page's, _trophy_series). */
+    const renderSeries = (series: SeriesState | null): void => {
+        const box = document.getElementById('farm-series');
+        if (!box || !series) return;
+        const progress = $('farm-series-progress');
+        if (progress) { progress.textContent = series.paid ? tr('trophy.series_order.progress', { done: series.done, total: series.pieces.length }) : ''; show(progress, series.paid); }
+        series.pieces.forEach((p) => {
+            const el = box.querySelector<HTMLElement>(`[data-piece="${p.n}"] [data-piece-state]`);
+            if (el) el.textContent = series.paid ? tr(`trophy.series_order.state.${p.state}`) : '';
+        });
+    };
+
     /**
      * The money of a giant statue under the price (docs/AW.md §E.4), outside the block of the progress: before the payment "you pay a deposit of X,
      * the rest before shipping" and the approval sentence; after it "deposit paid, the rest Y" with a button that pays it (from credit, else by card);
@@ -1514,7 +1528,8 @@ export function bootFarmOrder(): void {
         // the choices stay on the page while the slice runs (Roman, 24 Oct 2026: "after Recalculate all the choices
         // vanished"): what is changed meanwhile waits for the button, which comes back with the result – for a big
         // model the button is there at once and starts the slice over
-        show($('farm-presets'), editable || working || awaiting);
+        // a series of trophies has nothing to choose: every piece comes with its colours and its settings (its own block lists them)
+        show($('farm-presets'), (editable || working || awaiting) && !s.series);
         const wait = $('farm-presets-wait');
         if (wait) { wait.textContent = tr(restartable ? 'farm.order.while_slicing_big' : 'farm.order.while_slicing'); show(wait, working); }
         document.querySelectorAll<HTMLElement>('#farm-presets [data-group]').forEach((g) => g.querySelectorAll<HTMLElement>('.seg').forEach((b) => b.classList.toggle('seg-on', b.dataset.value === String(wanted[g.dataset.group as 'quality' | 'strength' | 'supports']))));
@@ -1721,6 +1736,7 @@ export function bootFarmOrder(): void {
             }
         }
         renderGiant(s.giant);
+        renderSeries(s.series ?? null);
         const q = $('farm-queue')!;
         if (s.giant) {
             q.textContent = s.stopped ?? '';   // its own block says when it will be ready

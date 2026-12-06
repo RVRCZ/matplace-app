@@ -9,6 +9,7 @@ use App\Domain\Tools\TrophyColors;
 use App\Domain\Tools\TrophyMaker;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Repair\PythonTool;
+use App\Models\CreditTransaction;
 use App\Models\FarmAgent;
 use App\Models\FarmColor;
 use App\Models\FarmOrder;
@@ -22,6 +23,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -232,19 +234,17 @@ final class TrophyPlaceFrontTest extends TestCase
         $this->assertGreaterThanOrEqual(0.95 * $this->caps($plain)[0], $caps[1]);
         $this->assertGreaterThanOrEqual(5.0, $caps[2]);
 
-        // the price of the series is computed from the real taller base: more material than the 30 mm one
+        // the taller base has more material, but a series costs pieces × the band of its figure's height (docs/AX.md §19; the owner,
+        // 6 Dec 2026): the taller base of a placing in front does not move it
         $this->assertGreaterThan((float) $plain->volume_mm3, (float) $base->volume_mm3);
         $low = $this->act()->getJson('/api/trophy/'.$plain->uuid.'/quote?copies=1,1,1,1')->assertOk()->json('quote');
         $high = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=1,1,1,1')->assertOk()->json('quote');
-        $this->assertGreaterThan($low['total'], $high['total']);
-        // … and the order of the pieces asks the same price as the page showed (its pieces are as tall as the trophy on the page)
-        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => array_map(fn (ModelFile $f) => ['file' => $f->uuid, 'copies' => 1], array_values($pieces))]);
-        if ($r->status() === 201) {
-            $this->assertEqualsWithDelta($high['total'], (float) $r->json('quote.total'), 0.05 * $high['total']);
-        } else {
-            $this->assertSame('series_inquiry', $r->json('error'), $r->getContent());
-            $this->assertTrue($high['inquiry']);
-        }
+        $this->assertEquals($low['total'], $high['total']);
+        $this->assertEquals(4 * $high['unit'], $high['total']);
+        // … and the one order of the pieces asks the same price as the page showed
+        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => array_map(fn (ModelFile $f) => ['file' => $f->uuid, 'copies' => 1], array_values($pieces))])->assertCreated();
+        $this->assertEquals($high['total'], (float) $r->json('quote.total'));
+        $this->assertEquals($high['total'], (float) FarmOrder::where('token', basename($r->json('order.url')))->value('price_total'));
 
         // the placings gone (the page says false): the trophy is back on the slider's base
         $r = $this->act()->postJson('/api/trophy/'.$base->uuid.'/base', $body + ['series_placed' => false, 'pedestal_h' => 30])->assertCreated();
@@ -430,8 +430,17 @@ final class TrophyPlaceFrontTest extends TestCase
             $this->assertSame($want, $hexes, 'the figure and the lettering (the placing too) in the colour, the base black');
             $pieces[] = ['file' => $f->uuid, 'copies' => 1];
         }
-        $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
-        $orders = FarmOrder::orderBy('id')->get();
+        // ONE order for the series (docs/AX.md §19); paid, its pieces are child orders, each with the spools of its placing
+        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
+        $this->assertSame(1, FarmOrder::count());
+        $series = FarmOrder::where('token', basename($r->json('order.url')))->firstOrFail();
+        $this->assertStringContainsString('1. místo', (string) $series->note);
+        $this->assertStringContainsString('2. místo', (string) $series->note);
+        CreditTransaction::create(['user_id' => $this->user->id, 'type' => CreditTransaction::TYPE_TOPUP, 'amount' => 5000, 'currency' => 'CZK']);
+        $state = $this->act()->getJson("/farm/orders/{$series->token}/status")->assertOk()->json();
+        Queue::fake();
+        $this->act()->postJson("/farm/orders/{$series->token}/pay", ['slot' => $state['colors'][0]['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $state['colors'][0]['total']])->assertOk();
+        $orders = $series->pieces()->get();
         $this->assertCount(2, $orders);
         foreach ([['1. místo', 'gold', 'zlatá'], ['2. místo', 'silver', 'stříbrná']] as $i => [$place, $color, $spool]) {
             $this->assertStringContainsString($place, (string) $orders[$i]->note);

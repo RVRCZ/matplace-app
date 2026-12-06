@@ -40,7 +40,7 @@ use Illuminate\Support\Str;
 /** Everything the customer can do with a farm order before it is paid: create, change presets, see colours and price. */
 final class OrderService
 {
-    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues, private readonly PreSliceQuote $quotes, private readonly CharmPrice $charms) {}
+    public function __construct(private readonly FarmSettings $settings, private readonly PriceCalculator $prices, private readonly Shipping $shipping, private readonly Coupons $coupons, private readonly StatuePrice $statues, private readonly PreSliceQuote $quotes, private readonly CharmPrice $charms, private readonly TrophySeriesPrice $seriesPrices) {}
 
     /**
      * Nothing is sliced before the customer asks for the price (`farm.slice_on_demand`, docs/AN.md §26): the order is
@@ -145,7 +145,9 @@ final class OrderService
         // a big model is not sliced before the customer has chosen: the order waits for the button on its page
         $big = BigModel::judge($file, $calculation, max(1, min(PlateLayout::MAX_COPIES, $copies)));
         // … and with the switch on no order is: the slice starts on the customer's word (the button of the order page)
-        $wait = $big['big'] || (self::sliceOnDemand() && ! $sliceNow);
+        // a series of trophies is never sliced itself: its pieces are, once it is paid (TrophySeriesPrints)
+        $series = is_array($carry['series_order'] ?? null) && $carry['series_order'] !== [] ? $carry['series_order'] : null;
+        $wait = $big['big'] || (self::sliceOnDemand() && ! $sliceNow) || $series !== null;
         $from = $replace?->status;
 
         // the order and its first event together: one that cannot write its history is not made at all (orders 218–221,
@@ -174,6 +176,8 @@ final class OrderService
             'second_color_id' => $second?->color->id,
             'color_changes' => $partPlates ? null : ($picked ?: null),
             'giant' => $giant,
+            // a series of trophies (docs/AX.md §19): its pieces, their lines and colours; null for every other order
+            'series' => $series,
             'by_parts' => $partPlates !== [],
             'part_plates' => $partPlates ?: null,
             // the account's currency, or the one this customer sees prices in until the first payment fixes it
@@ -237,6 +241,11 @@ final class OrderService
      */
     public static function quoting(FarmOrder $order): bool
     {
+        // a series of trophies has its fixed price per piece and is never sliced itself: it is always paid from its waiting state
+        if ($order->isSeries()) {
+            return $order->awaitsChoices() && $order->paid_at === null;
+        }
+
         return self::quoteBeforeSlice() && $order->awaitsChoices() && $order->paid_at === null && $order->kind === FarmOrder::KIND_PRINT && $order->quotable();
     }
 
@@ -327,6 +336,12 @@ final class OrderService
     public function estimateInto(FarmOrder $order, FarmPrinter $printer, FarmMaterial $material): array
     {
         $quote = $this->quotes->estimate($order, $printer, $material);
+        if ($order->isSeries()) {
+            // the file of a series is its first piece: all its pieces are that figure on the same base (their names change a gram or two)
+            $n = max(1, TrophySeriesPrice::count($order));
+            $quote['minutes'] = (int) $quote['minutes'] * $n;
+            $quote['grams'] = round((float) $quote['grams'] * $n, 1);
+        }
         $order->forceFill(['est_minutes' => $quote['minutes'], 'est_grams' => $quote['grams']]);
         if ($order->isGiant() && $order->part_plates) {
             // the pieces carry their own minutes and grams: the price follows their sums (priceFor), whatever machine and kind
@@ -362,6 +377,10 @@ final class OrderService
      */
     public function reslice(FarmOrder $order, string $quality, string $strength, ?string $unit, ?int $copies = null, ?float $scale = null, ?string $supports = null, ?int $slotId = null, ?array $settings = null, ?bool $byParts = null, ?array $partSlotIds = null): FarmOrder
     {
+        // a series of trophies is never sliced itself: its pieces are, with their own settings (TrophySeriesPrints)
+        if ($order->isSeries()) {
+            throw new FarmRefusal('locked');
+        }
         $first = $order->awaitsChoices();
         $restart = $order->sliceRestartable();
         if ((! in_array($order->status, [FarmOrder::STATUS_SLICED, FarmOrder::STATUS_FAILED], true) && ! $first && ! $restart) || $order->paid_at !== null) {
@@ -1116,13 +1135,13 @@ final class OrderService
             'weight_factor' => $printer->weight_factor,
             'currency' => Money::CZK,
         ]);
-        $price = $this->withRoyalty($order, $this->withCharmPrice($order, $this->withStatuePrice($order, $price)));
+        $price = $this->withRoyalty($order, $this->withSeriesPrice($order, $this->withCharmPrice($order, $this->withStatuePrice($order, $price))));
         $parcel = $this->shipping->price($delivery, $country, $this->shipping->parcelGrams($order), $currency);
 
         // THE one place a price is made: a usable discount code takes its share off the print price here (App\Domain\Affiliate\Coupons),
         // so the page, the quote, the stored price, the credit held and the card's amount are all this number (docs/AT.md §3)
         $breakdown = $this->coupons->applyToPrice($order, self::inCurrency($price, $currency, (float) $parcel?->amount), (float) $price['print_total']);
-        $series = $this->seriesBlock($order, $price);
+        $series = $order->isSeries() ? $this->seriesBlock($order, $price) : null;
 
         $giantBlock = $order->isGiant() ? ['giant' => $this->giantBlock($order, $breakdown, $minutes, $grams)] : [];
 
@@ -1132,21 +1151,20 @@ final class OrderService
     }
 
     /**
-     * The trophy series block of a price (docs/AX.md): the pieces, what the fixed prices of their size would come to, and the
-     * discount = that minus the computed print price (in crowns, before a code). `inquiry` when the computation is not lower:
-     * no discount to give, the series is priced by hand. Null for every order that is not a piece of a series.
+     * The trophy series block of a price (docs/AX.md §19): the pieces, the band of their figure, the price of one piece and of all of
+     * them (in crowns, before a code). Only for a series order (FarmOrder::isSeries).
      *
-     * @param  array<string,mixed>  $price  computed in crowns
-     * @return array{pieces: int, tier_total: float, discount: float, inquiry: bool}|null
+     * @param  array<string,mixed>  $price  computed in crowns, with the series price applied
+     * @return array{pieces: int, unit: float, total: float, size_mm: float, band_mm: float}|null
      */
     private function seriesBlock(FarmOrder $order, array $price): ?array
     {
-        if (! $this->statues->isSeries($order->modelFile) || ! ($tier = $this->statues->forOrder($order, true))) {
+        $fixed = $price['statue'] ?? null;
+        if (! is_array($fixed) || ($fixed['kind'] ?? null) !== 'trophy_series') {
             return null;
         }
-        $total = (float) $price['print_total'];
 
-        return ['pieces' => (int) $tier['copies'], 'tier_total' => (float) $tier['total'], 'discount' => round(max(0.0, (float) $tier['total'] - $total), 2), 'inquiry' => $total >= (float) $tier['total']];
+        return ['pieces' => (int) $fixed['copies'], 'unit' => (float) $fixed['unit'], 'total' => (float) $fixed['total'], 'size_mm' => (float) $fixed['size_mm'], 'band_mm' => (float) $fixed['band_mm']];
     }
 
     /**
@@ -1298,6 +1316,31 @@ final class OrderService
             'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
             'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
             'total' => round($total + (float) $price['shipping'], 2), 'statue' => $charm,
+        ] + $price;
+    }
+
+    /**
+     * A series of trophies ordered as one order (docs/AX.md §19) costs exactly its pieces × the band of its figure (TrophySeriesPrice),
+     * whatever the computation says: the page showed that number. The lines stay consistent as for a statue, and the result carries the
+     * same `statue` key (the share of a partly printed order, OrderFlow::shareOfPrice, reads it). A series without a band keeps the
+     * computed price (it is not ordered that way: the page sends an inquiry).
+     *
+     * @param  array<string,mixed>  $price  computed in crowns
+     * @return array<string,mixed>
+     */
+    private function withSeriesPrice(FarmOrder $order, array $price): array
+    {
+        $fixed = $this->seriesPrices->forOrder($order);
+        if (! $fixed) {
+            return $price;
+        }
+        $total = (float) $fixed['total'];
+        $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
+
+        return [
+            'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
+            'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
+            'total' => round($total + (float) $price['shipping'], 2), 'statue' => $fixed,
         ] + $price;
     }
 
