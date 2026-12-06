@@ -11,11 +11,14 @@
         'trophy.color.gold', 'trophy.color.silver', 'trophy.color.bronze', 'trophy.color.out', 'trophy.color.missing', 'trophy.side.front.on',
         'trophy.places.at.front', 'trophy.places.at.back', 'trophy.places.at.left', 'trophy.places.at.right', 'trophy.places.preview', 'trophy.places.preview.front', 'trophy.places.height',
         'trophy.tint.missing', 'trophy.series.preview', 'trophy.series.preview.one', 'trophy.series.tint', 'trophy.series_order.default_colors',
+        'trophy.set.total', 'trophy.set.total.one', 'trophy.set.last', 'trophy.view.gold', 'trophy.view.silver', 'trophy.view.bronze', 'trophy.view.crowd',
         'trophy.regen.hint', 'trophy.height.auto', 'trophy.faces.value', 'trophy.text.limit', 'trophy.status.size', 'toolpage.status.empty', 'figure.limit.tomorrow'];
     $i18n = collect($keys)->mapWithKeys(fn ($k) => [$k => __($k, ['color' => ':color', 'place' => ':place', 'where' => ':where', 'n' => ':n', 'm' => ':m', 'max' => ':max', 'price' => ':price', 'amount' => ':amount', 'total' => ':total', 'name' => ':name', 'what' => ':what', 'mm' => ':mm', 'faces' => ':faces', 'count' => ':count', 'which' => ':which', 'side' => ':side'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB])];
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
+    // the participants' colours of the tournament set (docs/AX.md §20)
+    $others = \App\Domain\Tools\TrophyColors::others();
 @endphp
 
 @extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'barPrice' => 'trophy-price-amount', 'noQty' => true, 'barPrice' => 'trophy-price-amount',
@@ -34,7 +37,7 @@
         {{-- the base of a whole series whose front carries a placing over the name and the second line (docs/AX.md §18.2) --}}
         placedHeight: @json(\App\Domain\Tools\TrophyMaker::MIN_HEIGHT_PLACED), maxPieces: {{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}, bases: @json($bases),
         {{-- the colours of a placing (App\Domain\Tools\TrophyColors, docs/AX.md §18): which the farm has a spool for now, the words a row names them by, the colour of the base --}}
-        colors: @json(\App\Domain\Tools\TrophyColors::offer()), colorWords: @json(\App\Domain\Tools\TrophyColors::WORDS), baseHex: @json(strtolower((string) (config('engines.paint.auto_palette_lowpoly')[1] ?? '#1b1b1d'))),
+        colors: @json(\App\Domain\Tools\TrophyColors::offer()), colorWords: @json(\App\Domain\Tools\TrophyColors::WORDS), others: @json($others), baseHex: @json(strtolower((string) (config('engines.paint.auto_palette_lowpoly')[1] ?? '#1b1b1d'))),
         go: @json(\App\Support\NextStep::text('param.go', [], 'trophy')), i18n: @json($i18n) };
 </script>
 @endpush
@@ -50,12 +53,59 @@
      for it before the trophy is made and here it is changed afterwards. The examples are placeholders only: nothing is ever put on the model for the visitor. --}}
 <x-tool-section id="text" :title="__('trophy.ask.title')">
     <p class="text-xs text-muted">{{ __('trophy.text.included') }}</p>
-    <label class="lbl">{{ __('trophy.text.name') }}
-        <input id="trophy-name" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off">
-    </label>
-    <label class="lbl">{{ __('trophy.text.dedication') }}
-        <input id="trophy-ded" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
-    </label>
+    {{-- the tournament set (docs/AX.md §20; the owner, 6 Dec 2026): gold, silver and bronze for the winners, each with its own two lines (gold is on
+         from the start: one trophy is the gold one), and any number of identical pieces for the participants with their common lines and a colour
+         of the farm's (never black). All the same size and base, one order; the switch over the stage shows each kind as it will be made. --}}
+    <div id="trophy-set" class="space-y-3">
+        <fieldset>
+            <legend class="text-sm font-semibold text-ink">{{ __('trophy.set.medals') }}</legend>
+            <div class="mt-1 grid grid-cols-3 gap-2">
+                @foreach (\App\Domain\Tools\TrophyColors::KEYS as $k)
+                    <button type="button" data-medal="{{ $k }}" aria-pressed="{{ $k === 'gold' ? 'true' : 'false' }}" class="rounded-lg border border-slate-300 bg-white px-1 py-2 text-center text-xs text-ink aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-action aria-[pressed=false]:opacity-70"><span class="flex items-center justify-center gap-1 font-medium"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX[$k] }}" aria-hidden="true"></span>{{ ucfirst(__('trophy.color.'.$k)) }}</span><span class="hidden text-[11px] text-muted" data-medal-out>{{ __('trophy.color.out') }}</span></button>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-muted">{{ __('trophy.set.medals.note') }}</p>
+        </fieldset>
+        @foreach (\App\Domain\Tools\TrophyColors::KEYS as $k)
+            <div data-medal-box="{{ $k }}" class="{{ $k === 'gold' ? '' : 'hidden' }} space-y-2 rounded-lg border border-line p-3">
+                <p class="flex items-center gap-1.5 text-xs font-semibold text-ink"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX[$k] }}" aria-hidden="true"></span>{{ __('trophy.set.medal.'.$k) }}</p>
+                <label class="lbl">{{ __('trophy.text.name') }}
+                    <input id="{{ $k === 'gold' ? 'trophy-name' : 'trophy-name-'.$k }}" data-group="{{ $k }}" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off">
+                </label>
+                <label class="lbl">{{ __('trophy.text.dedication') }}
+                    <input id="{{ $k === 'gold' ? 'trophy-ded' : 'trophy-ded-'.$k }}" data-group="{{ $k }}" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off">
+                </label>
+            </div>
+        @endforeach
+        <div id="trophy-crowd" class="space-y-2 rounded-lg border border-line p-3">
+            <label class="lbl">{{ __('trophy.set.count') }}
+                <input id="trophy-count" type="number" min="0" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES - 1 }}" value="0" inputmode="numeric" data-group="crowd" class="field mt-1 !w-24">
+            </label>
+            <p class="text-xs text-muted">{{ __('trophy.set.count.note') }}</p>
+            <div id="trophy-crowd-box" class="hidden space-y-2">
+                <label class="lbl">{{ __('trophy.set.crowd.name') }}
+                    <input id="trophy-crowd-name" data-group="crowd" type="text" maxlength="24" class="field mt-1" placeholder="{{ __('trophy.set.crowd.name.ph') }}" autocomplete="off">
+                </label>
+                <label class="lbl">{{ __('trophy.set.crowd.ded') }}
+                    <input id="trophy-crowd-ded" data-group="crowd" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.set.crowd.ded.ph') }}" autocomplete="off">
+                </label>
+            </div>
+            {{-- the participants' colour: the farm's plain spools a trophy can print from now, black never offered; white chosen when loaded.
+                 With names typed in the series it is the colour of the lines without one of their own. --}}
+            <fieldset id="trophy-crowd-colors-box" class="hidden">
+                <legend class="text-sm font-semibold text-ink"><span data-crowd-legend="set">{{ __('trophy.set.crowd.color') }}</span><span data-crowd-legend="names" class="hidden">{{ __('trophy.set.crowd.color.names') }}</span></legend>
+                <div id="trophy-crowd-colors" class="mt-1 flex flex-wrap gap-2" role="radiogroup">
+                    @foreach ($others['list'] as $c)
+                        <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 text-xs font-medium text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action"><input type="radio" name="trophy_crowd_color" value="{{ $c['key'] }}" @checked($c['key'] === $others['default']) class="sr-only"><span class="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-400" style="background: {{ $c['hex'] }}" aria-hidden="true"></span>{{ $c['name'] }}</label>
+                    @endforeach
+                </div>
+                @if (! $others['list'])
+                    <p class="mt-1 text-xs text-muted">{{ __('trophy.set.crowd.color.none') }}</p>
+                @endif
+            </fieldset>
+        </div>
+        <p id="trophy-set-total" class="text-xs font-medium text-ink" role="status" aria-live="polite"></p>
+    </div>
     {{-- lines typed in the series box: the stage shows their first piece, these fields wait until the lines are gone (docs/AX.md §19.6) --}}
     <p id="trophy-text-series" class="hidden text-xs font-medium text-ink" role="status">{{ __('trophy.text.series') }}</p>
     {{-- the other sides of the base (docs/AX.md §16; the owner, 5 Dec 2026: the place on the front, the club on the back): one side at a time, two lines each --}}
@@ -78,7 +128,7 @@
                 <input id="trophy-side-2" type="text" maxlength="40" class="field mt-1" placeholder="{{ __('trophy.side.line2.ph') }}" autocomplete="off">
             </label>
             <p id="trophy-side-msg" class="hidden text-xs font-medium text-danger" role="alert"></p>
-            <p class="text-xs text-muted">{{ __('trophy.side.note') }} <span id="trophy-side-width"></span></p>
+            <p class="text-xs text-muted">{{ __('trophy.set.sides') }} {{ __('trophy.side.note') }} <span id="trophy-side-width"></span></p>
             <div class="flex flex-wrap gap-2">
                 <button type="button" id="trophy-side-show" class="btn-secondary !min-h-8 px-2 !py-1 text-xs">{{ __('trophy.side.show') }}</button>
                 <button type="button" id="trophy-side-front" class="btn-secondary !min-h-8 px-2 !py-1 text-xs">{{ __('trophy.side.front') }}</button>
@@ -134,6 +184,7 @@
         <textarea id="trophy-names" rows="4" class="field mt-1 font-mono text-sm" placeholder="{{ __('trophy.series.placeholder') }}" aria-describedby="trophy-names-note"></textarea>
     </label>
     <p id="trophy-names-note" class="text-xs text-muted">{{ __('trophy.series.hint', ['max' => \App\Domain\Tools\TrophySeries::MAX_PIECES]) }}</p>
+    <p class="text-xs text-muted">{{ __('trophy.series.replaces') }}</p>
     <p id="trophy-series-sides" class="hidden text-xs text-muted">{{ __('trophy.series.sides') }}</p>
     {{-- what the stage shows once lines are typed: their first piece with its text and colour; the colour of the pieces without one of their own (docs/AX.md §19.6) --}}
     <p id="trophy-series-preview" class="hidden rounded-lg bg-slate-50 p-2 text-xs font-medium text-ink" role="status" aria-live="polite"></p>
@@ -167,27 +218,12 @@
         </div>
         <p id="trophy-color-missing" class="hidden text-xs font-medium text-danger" role="status"></p>
     </div>
-    <label class="lbl">{{ __('trophy.series.pieces') }}
-        <input id="trophy-count" type="number" min="1" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES }}" value="1" class="field mt-1 !w-24">
-    </label>
     <ol id="trophy-list" class="space-y-1 text-sm" aria-live="polite"></ol>
 </x-tool-section>
 
 {{-- the price right under the tiles: one piece is the fixed price of its size, a series pieces × the price of one piece by the height of the
      figure (docs/AX.md §19); one trophy may go to its order in gold, silver or bronze with the colours already chosen --}}
 <div id="trophy-price" class="card mt-3 p-4">
-    <fieldset id="trophy-tint" class="mb-3">
-        {{-- one trophy: its colour; a series: the colour of the pieces without one of their own (their placing's or their word's wins; docs/AX.md §19.6) --}}
-        <legend class="text-sm font-semibold text-ink"><span data-tint-one>{{ __('trophy.tint.title') }}</span><span data-tint-series class="hidden">{{ __('trophy.tint.title.series') }}</span></legend>
-        <div class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="radiogroup">
-            @foreach (\App\Domain\Tools\TrophyColors::KEYS as $k)
-                <label class="{{ $choice }} p-2 text-xs" data-tint-for="{{ $k }}"><input type="radio" name="trophy_tint" value="{{ $k }}" class="sr-only"><div class="flex items-center justify-center gap-1.5 font-medium"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX[$k] }}" aria-hidden="true"></span>{{ ucfirst(__('trophy.color.'.$k)) }}</div><div class="hidden text-[11px] text-muted" data-tint-out>{{ __('trophy.color.out') }}</div></label>
-            @endforeach
-            <label class="{{ $choice }} p-2 text-xs" data-tint-for="other"><input type="radio" name="trophy_tint" value="other" checked class="sr-only"><div class="font-medium"><span data-tint-one>{{ __('trophy.tint.other') }}</span><span data-tint-series class="hidden">{{ __('trophy.tint.other.series') }}</span></div><div class="text-[11px] text-muted"><span data-tint-one>{{ __('trophy.tint.other.hint') }}</span><span data-tint-series class="hidden">{{ __('trophy.tint.other.series.hint') }}</span></div></label>
-        </div>
-        <p class="mt-1 text-xs text-muted"><span data-tint-one>{{ __('trophy.tint.note') }}</span><span data-tint-series class="hidden">{{ __('trophy.tint.note.series') }}</span></p>
-        <p id="trophy-tint-missing" class="mt-1 hidden text-xs font-medium text-danger" role="status"></p>
-    </fieldset>
     <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>
@@ -208,6 +244,14 @@
 {{-- a colour of the legend shown on the model: where its placing will be (the model shows the colour only; the piece with the placing is made at the
      order). trophy.ts moves it over the viewer; on a phone it stands under the view button, off the base it talks about --}}
 <div id="trophy-place-preview" class="absolute left-1/2 top-16 z-10 hidden lg:bottom-3 lg:top-auto w-max max-w-[94%] -translate-x-1/2 items-center gap-1.5 rounded-2xl border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink shadow-md" role="status" aria-live="polite"></div>
+{{-- which piece of the tournament set the stage shows (docs/AX.md §20): each as it will be made, its lines and its colour; trophy.ts moves it over the
+     viewer and shows only the kinds the set has, when it has two or more --}}
+<div id="trophy-view" class="absolute left-3 top-16 z-10 hidden max-w-[94%] flex-wrap items-center gap-1 rounded-2xl border border-line bg-card p-1 text-xs font-medium text-ink shadow-md" role="radiogroup" aria-label="{{ __('trophy.view.label') }}">
+    <span class="px-1.5 text-muted">{{ __('trophy.view.label') }}</span>
+    @foreach (['gold', 'silver', 'bronze', 'crowd'] as $k)
+        <button type="button" data-view="{{ $k }}" role="radio" aria-checked="false" class="hidden min-h-8 items-center gap-1 rounded-full border border-transparent px-2.5 hover:border-ink aria-checked:border-ink aria-checked:bg-ink aria-checked:text-white"><span data-view-dot class="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX[$k] ?? '#ffffff' }}" aria-hidden="true"></span>{{ __('trophy.view.'.$k) }}</button>
+    @endforeach
+</div>
 {{-- lettering on another side of the base: the hint says where it is and turns the model there and back (trophy.ts moves it over the viewer) --}}
 <div id="trophy-side-hint" class="absolute left-1/2 top-14 z-10 lg:top-3 hidden w-max max-w-[94%] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-card py-1 pl-3 pr-1 text-xs font-medium text-ink shadow-md" role="note">
     <span data-side-hint-text></span>

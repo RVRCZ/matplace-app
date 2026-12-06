@@ -101,12 +101,19 @@
             <div class="flex flex-col gap-2">
                 <h2 id="trophy-ask-title" class="text-lg font-semibold leading-tight text-ink">{{ __('trophy.ask.title') }}</h2>
                 <p class="text-xs text-muted">{{ __('trophy.text.included') }}</p>
+                {{-- the tournament set (docs/AX.md §20): these two lines are the gold (winner's) trophy; the participants' count may be said here
+                     at once, silver, bronze and the participants' lines and colour follow in step 1 of the panel --}}
+                <p class="flex items-center gap-1.5 text-xs font-semibold text-ink"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX['gold'] }}" aria-hidden="true"></span>{{ __('trophy.set.ask.gold') }}</p>
                 <label class="block text-sm font-medium text-ink">{{ __('trophy.text.name') }}
                     <input id="trophy-ask-name" type="text" maxlength="24" class="field !mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off" enterkeyhint="next">
                 </label>
                 <label class="block text-sm font-medium text-ink">{{ __('trophy.text.dedication') }}
                     <input id="trophy-ask-ded" type="text" maxlength="40" class="field !mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off" enterkeyhint="go">
                 </label>
+                <label class="block text-sm font-medium text-ink">{{ __('trophy.set.count') }}
+                    <input id="trophy-ask-count" type="number" min="0" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES - 1 }}" value="0" inputmode="numeric" class="field !mt-1 !w-24">
+                </label>
+                <p class="text-xs text-muted">{{ __('trophy.set.ask.more') }}</p>
                 <p id="trophy-ask-msg" class="hidden text-xs font-medium text-danger" role="alert"></p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" id="trophy-ask-go" class="btn-primary flex-1 text-sm">{{ __('trophy.ask.go') }}</button>

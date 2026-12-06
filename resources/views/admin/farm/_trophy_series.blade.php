@@ -17,7 +17,7 @@
         <h3 class="mt-3 font-semibold">Kusy (zakázky vzniknou po zaplacení)</h3>
         <ul class="mt-1 space-y-1 text-xs">
             @foreach($rows as $i => $row)
-                <li data-row="{{ $i + 1 }}">{{ $i + 1 }}. @if(($row['copies'] ?? 1) > 1){{ $row['copies'] }} × @endif{{ \App\Domain\Farm\TrophySeriesPrints::line((array) $row) }} · {{ ($row['color'] ?? null) ? __('trophy.color.'.$row['color']) : 'výchozí barvy trofeje' }}</li>
+                <li data-row="{{ $i + 1 }}">{{ $i + 1 }}. @if(($row['copies'] ?? 1) > 1){{ $row['copies'] }} × @endif{{ \App\Domain\Farm\TrophySeriesPrints::line((array) $row) }} · {{ ($row['color'] ?? null) ? \App\Domain\Tools\TrophyColors::label($row['color']) : 'výchozí barvy trofeje' }}</li>
             @endforeach
         </ul>
     @else
@@ -31,7 +31,7 @@
                 <tr class="border-t border-slate-100" data-piece="{{ $p->piece }}">
                     <td class="py-1"><a class="underline" href="{{ route('admin.farm.orders.show', $p) }}">{{ $p->number }}</a></td>
                     <td>@if($p->copies > 1){{ $p->copies }} × @endif{{ \App\Domain\Farm\TrophySeriesPrints::line((array) $p->series) }}</td>
-                    <td>{{ ($p->series['color'] ?? null) ? __('trophy.color.'.$p->series['color']) : 'výchozí' }} · {{ $p->spoolText() ?: $p->color?->displayName() ?: '—' }}</td>
+                    <td>{{ ($p->series['color'] ?? null) ? \App\Domain\Tools\TrophyColors::label($p->series['color']) : 'výchozí' }} · {{ $p->spoolText() ?: $p->color?->displayName() ?: '—' }}</td>
                     <td class="{{ in_array($p->status, ['failed', 'stopped'], true) ? 'font-bold text-red-700' : '' }}">{{ $p->status === 'uploaded' ? ($p->stage ? 'řeže se' : 'čeká na řez') : __('farm.status.'.$p->status) }}@if($job) {{ round($job->progress) }} %@endif @if($p->error) · {{ $p->error }}@endif</td>
                     <td>{{ $p->printer?->shortCode() ?? '—' }}</td><td>{{ $p->est_minutes ? intdiv($p->est_minutes, 60).' h '.($p->est_minutes % 60) : '—' }}</td><td>{{ $p->est_grams ? round($p->est_grams) : '—' }}</td>
                     <td>

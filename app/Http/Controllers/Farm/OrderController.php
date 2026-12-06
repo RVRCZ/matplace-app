@@ -1186,7 +1186,7 @@ class OrderController extends Controller
         return [
             'count' => $count, 'unit' => isset($fixed['unit']) ? (float) $fixed['unit'] : null, 'unit_text' => isset($fixed['unit']) ? Money::price((float) $fixed['unit'])->format() : null,
             'done' => count(array_filter($parts, fn ($p) => $p['state'] === 'done')), 'printing' => count(array_filter($parts, fn ($p) => $p['state'] === 'printing')), 'paid' => $order->paid_at !== null,
-            'pieces' => array_map(fn (array $p) => $p + ['color_text' => $p['color'] ? __('trophy.color.'.$p['color']) : __('trophy.series_order.default_colors'), 'hex' => TrophyColors::hex($p['color'])], $parts),
+            'pieces' => array_map(fn (array $p) => $p + ['color_text' => $p['color'] ? TrophyColors::label($p['color']) : __('trophy.series_order.default_colors'), 'hex' => TrophyColors::hex($p['color'])], $parts),
         ];
     }
 

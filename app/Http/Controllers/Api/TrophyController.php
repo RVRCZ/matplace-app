@@ -64,7 +64,7 @@ class TrophyController extends Controller
         }
 
         return response()->json($series->plan($rows, (float) ($data['target_mm'] ?? TrophyMaker::DEFAULT_MM), $data['pedestal'] ?? null, $sides, $data['place_side'] ?? TrophySeries::DEFAULT_PLACE_SIDE)
-            + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows), 'colors' => TrophyColors::offer()]);
+            + ['max_pieces' => TrophySeries::MAX_PIECES, 'pieces' => count($rows), 'colors' => TrophyColors::offer(), 'others' => TrophyColors::others()]);
     }
 
     /**
@@ -177,8 +177,13 @@ class TrophyController extends Controller
     public function piece(Request $request, TrophySeries $series): JsonResponse
     {
         $data = $request->validate(['file' => ['required', 'uuid'], 'token' => ['required', 'regex:/^[A-Za-z0-9-]{16,64}$/'], 'name' => ['nullable', 'string', 'max:24'], 'dedication' => ['nullable', 'string', 'max:40'], 'target_mm' => ['nullable', 'numeric', 'min:10', 'max:1000'], 'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM],
-            'place' => ['nullable', 'string', 'max:24'], 'place_side' => ['nullable', 'in:'.implode(',', TrophySeries::PLACE_SIDES)], 'color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)],
-            'series_placed' => ['nullable', 'boolean']]);
+            'place' => ['nullable', 'string', 'max:24'], 'place_side' => ['nullable', 'in:'.implode(',', TrophySeries::PLACE_SIDES)], 'color' => ['nullable', TrophyColors::rule()],
+            'series_placed' => ['nullable', 'boolean'], 'own_lines' => ['nullable', 'boolean']]);
+        // the pieces of a tournament set (docs/AX.md §20) say their lines as they are: an empty line is no line, never the trophy's on the page
+        if ($request->boolean('own_lines')) {
+            $data['name'] ??= '';
+            $data['dedication'] ??= '';
+        }
         $base = ModelFile::where('uuid', $data['file'])->firstOrFail();
         abort_unless($base->isReady() && $this->owns($request, TrophySeries::sourceOf($base)), 404);
         $placeSide = $data['place_side'] ?? TrophySeries::DEFAULT_PLACE_SIDE;
@@ -255,7 +260,7 @@ class TrophyController extends Controller
      */
     public function single(Request $request, OrderService $orders): JsonResponse
     {
-        $data = $request->validate(['file' => ['required', 'uuid'], 'color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)], 'material' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['file' => ['required', 'uuid'], 'color' => ['nullable', TrophyColors::rule()], 'material' => ['nullable', 'string', 'max:40']]);
         $file = ModelFile::where('uuid', $data['file'])->firstOrFail();
         abort_unless($file->isReady() && $this->owns($request, TrophySeries::sourceOf($file)), 404);
         $print = TrophySeries::printFile(TrophySeries::sourceOf($file));
@@ -323,7 +328,7 @@ class TrophyController extends Controller
             'target_mm' => ['nullable', 'numeric', 'min:'.TrophyMaker::MIN_MM, 'max:'.TrophyMaker::MAX_MM],
             'plaque_w' => ['nullable', 'numeric', 'min:30', 'max:'.TrophySeries::FACE_MAX_MM],
             // the colour of the figure and the lettering by a placing (TrophyColors); null = the colours a trophy always had
-            'figure_color' => ['nullable', 'in:'.implode(',', TrophyColors::KEYS)],
+            'figure_color' => ['nullable', TrophyColors::rule()],
             // the placing as the big first line of the front over the name and the second line (docs/AX.md §18.2); null takes it away
             'place' => ['nullable', 'string', 'max:24'],
             // a series with a placing over a name and a second line in front somewhere: this trophy stands on that taller base (docs/AX.md §18.2)

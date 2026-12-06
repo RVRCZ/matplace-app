@@ -5,6 +5,7 @@ namespace App\Domain\Tools;
 use App\Domain\Farm\OrderService;
 use App\Domain\Farm\Palette;
 use App\Domain\Files\PaintedColors;
+use App\Models\FarmColor;
 use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
 use Illuminate\Support\Collection;
@@ -38,14 +39,87 @@ final class TrophyColors
     /** A spool further than this from the colour (CIE76 in Lab, Palette::distance) is not that colour: grey is not silver, rose gold not bronze. */
     public const MAX_DISTANCE = 12.0;
 
+    /** The black of the base (engines.paint.auto_palette): a figure in a colour this near to it would vanish into it, so it is never offered. */
+    public const BASE_HEX = '#1b1b1d';
+
+    /** The participants' colour the page starts with when the farm has it (the owner, 6 Dec 2026: never black): white. */
+    public const PARTICIPANT_DEFAULT_HEX = '#f4f4f2';
+
+    /**
+     * A colour of a trophy: gold, silver, bronze, or (the participants of a tournament, docs/AX.md §20) the hex of a farm colour as
+     * "#rrggbb" – any spool the page offers (others()). Null for anything else.
+     */
     public static function known(mixed $key): ?string
     {
-        return is_string($key) && in_array($key, self::KEYS, true) ? $key : null;
+        if (! is_string($key)) {
+            return null;
+        }
+        if (in_array($key, self::KEYS, true)) {
+            return $key;
+        }
+
+        return preg_match('/^#[0-9a-f]{6}$/i', $key) ? strtolower($key) : null;
     }
 
     public static function hex(mixed $key): ?string
     {
-        return self::HEX[self::known($key) ?? ''] ?? null;
+        $key = self::known($key);
+
+        return $key === null ? null : (self::HEX[$key] ?? $key);
+    }
+
+    /** The validation rule of a colour sent by the page: gold, silver, bronze or "#rrggbb". */
+    public static function rule(): string
+    {
+        return 'regex:/^(gold|silver|bronze|#[0-9a-fA-F]{6})$/';
+    }
+
+    /** The colour said in words: "zlatá", or the name of the farm's colour of that hex ("Bílá"), else the hex. */
+    public static function label(mixed $key): string
+    {
+        $key = self::known($key);
+        if ($key === null) {
+            return '';
+        }
+        if (in_array($key, self::KEYS, true)) {
+            return (string) __('trophy.color.'.$key);
+        }
+        $color = FarmColor::whereRaw('lower(hex) = ?', [$key])->orderBy('id')->first();
+
+        return $color ? mb_strtolower($color->displayName()) : $key;
+    }
+
+    /**
+     * The colours the participants of a tournament may have (docs/AX.md §20; the owner, 6 Dec 2026: the customer picks them in the entry
+     * form, never black): gold, silver and bronze when loaded, then every other plain spool the farm can print a trophy from now (a
+     * machine that changes spools, enough on it), one per colour, none near the black of the base. Each: key (gold/silver/bronze or the
+     * hex), hex, name. `default` is the key the page starts with: white when loaded, else the first that is not gold, silver or bronze,
+     * else the first.
+     *
+     * @return array{list: list<array{key: string, hex: string, name: string}>, default: ?string}
+     */
+    public static function others(): array
+    {
+        $list = [];
+        foreach (self::KEYS as $key) {
+            if (self::spool($key) !== null) {
+                $list[$key] = ['key' => $key, 'hex' => self::HEX[$key], 'name' => (string) __('trophy.color.'.$key)];
+            }
+        }
+        foreach (self::loaded('standard')->sortBy(fn (FarmPrinterSlot $s) => [$s->color->material?->finish === 'silk' ? 0 : 1, $s->color->id]) as $slot) {
+            $hex = strtolower((string) $slot->color->hex);
+            if ($slot->color->isPatterned() || ! preg_match('/^#[0-9a-f]{6}$/', $hex) || Palette::distance($hex, self::BASE_HEX) <= self::MAX_DISTANCE
+                || isset($list[$hex]) || collect(self::HEX)->contains(fn (string $h) => Palette::distance($hex, $h) <= self::MAX_DISTANCE)) {
+                continue;
+            }
+            $list[$hex] = ['key' => $hex, 'hex' => $hex, 'name' => mb_strtolower($slot->color->displayName())];
+        }
+        $list = array_values($list);
+        $white = collect($list)->filter(fn (array $c) => Palette::distance($c['hex'], self::PARTICIPANT_DEFAULT_HEX) <= self::MAX_DISTANCE)
+            ->sortBy(fn (array $c) => Palette::distance($c['hex'], self::PARTICIPANT_DEFAULT_HEX))->first();
+        $plain = collect($list)->first(fn (array $c) => ! in_array($c['key'], self::KEYS, true));
+
+        return ['list' => $list, 'default' => ($white ?? $plain ?? $list[0] ?? null)['key'] ?? null];
     }
 
     /** The colour a word names ("Zlatá", "silver"), null for any other text. */
@@ -121,7 +195,7 @@ final class TrophyColors
         foreach ($parts as $part) {
             $hex = (string) PaintedColors::partHex($print, $part);
             // the figure and the lettering carry the colour itself; the base its own (black)
-            $near = Palette::distance($hex, self::HEX[$key]) < 1.0 ? $slot
+            $near = Palette::distance($hex, (string) self::hex($key)) < 1.0 ? $slot
                 : $machine->sortBy(fn (FarmPrinterSlot $s) => Palette::distance((string) $s->color?->hex, $hex) + ($s->color?->isPatterned() ? 0.01 : 0))->first();
             $ids[$part] = (int) $near->farm_color_id;
         }

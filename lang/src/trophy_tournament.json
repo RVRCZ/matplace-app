@@ -1,0 +1,147 @@
+{
+    "trophy.set.medals": [
+        "Trofeje pro vítěze",
+        "Trophies for the winners",
+        "Trofeos para los ganadores"
+    ],
+    "trophy.set.medals.note": [
+        "Zlatá je zapnutá: jedna trofej je zlatá. Klepnutím přidáte stříbrnou a bronzovou, každou s vlastním nápisem.",
+        "Gold is on: one trophy is the gold one. Tap to add silver and bronze, each with its own inscription.",
+        "El dorado está activo: un trofeo es el dorado. Toque para añadir plateado y bronce, cada uno con su propia inscripción."
+    ],
+    "trophy.set.medal.gold": [
+        "Zlatá – nápis",
+        "Gold – inscription",
+        "Dorado – inscripción"
+    ],
+    "trophy.set.medal.silver": [
+        "Stříbrná – nápis",
+        "Silver – inscription",
+        "Plateado – inscripción"
+    ],
+    "trophy.set.medal.bronze": [
+        "Bronzová – nápis",
+        "Bronze – inscription",
+        "Bronce – inscripción"
+    ],
+    "trophy.set.count": [
+        "Počet dalších kusů (pro účastníky)",
+        "More pieces (for the participants)",
+        "Piezas adicionales (para los participantes)"
+    ],
+    "trophy.set.count.note": [
+        "Stejné kusy se společným nápisem a barvou, třeba pro všechny účastníky turnaje. Všechny kusy mají stejnou velikost a podstavec.",
+        "Identical pieces with a common inscription and colour, for example for every participant of a tournament. All pieces have the same size and base.",
+        "Piezas iguales con una inscripción y un color comunes, por ejemplo para todos los participantes de un torneo. Todas las piezas tienen el mismo tamaño y la misma base."
+    ],
+    "trophy.set.crowd.name": [
+        "Nápis účastníků",
+        "Participants' inscription",
+        "Inscripción de los participantes"
+    ],
+    "trophy.set.crowd.name.ph": [
+        "Turnaj Plzeň 2027",
+        "Plzeň Tournament 2027",
+        "Torneo Plzeň 2027"
+    ],
+    "trophy.set.crowd.ded": [
+        "Druhý řádek účastníků",
+        "Participants' second line",
+        "Segunda línea de los participantes"
+    ],
+    "trophy.set.crowd.ded.ph": [
+        "účastník",
+        "participant",
+        "participante"
+    ],
+    "trophy.set.crowd.color": [
+        "Barva kusů pro účastníky",
+        "Colour of the participants' pieces",
+        "Color de las piezas de los participantes"
+    ],
+    "trophy.set.crowd.color.names": [
+        "Barva řádků bez vlastní barvy",
+        "Colour of the lines without their own",
+        "Color de las líneas sin color propio"
+    ],
+    "trophy.set.crowd.color.none": [
+        "Teď na farmě nemáme žádnou barvu pro účastníky: kusy vyjdou ve výchozích barvách trofeje.",
+        "We have no colour for the participants on the farm right now: the pieces come in the trophy's usual colours.",
+        "Ahora no tenemos ningún color para los participantes en la granja: las piezas saldrán en los colores habituales del trofeo."
+    ],
+    "trophy.set.total": [
+        "Kusů celkem: :n, jedna objednávka. Cenu za kus určuje počet všech kusů.",
+        "Pieces in all: :n, one order. The price per piece follows the number of all pieces.",
+        "Piezas en total: :n, un solo pedido. El precio por pieza depende del número de todas las piezas."
+    ],
+    "trophy.set.total.one": [
+        "Jedna trofej.",
+        "One trophy.",
+        "Un trofeo."
+    ],
+    "trophy.set.last": [
+        "Aspoň jeden kus musí zůstat: nejdřív přidejte jinou trofej nebo účastníky.",
+        "At least one piece must stay: first add another trophy or participants.",
+        "Debe quedar al menos una pieza: primero añada otro trofeo o participantes."
+    ],
+    "trophy.set.sides": [
+        "Zadní a boční nápis je společný pro všechny kusy.",
+        "The back and side inscriptions are common to all pieces.",
+        "Las inscripciones trasera y laterales son comunes a todas las piezas."
+    ],
+    "trophy.set.ask.gold": [
+        "Zlatá trofej pro vítěze",
+        "Gold trophy for the winner",
+        "Trofeo dorado para el ganador"
+    ],
+    "trophy.set.ask.more": [
+        "Stříbrnou, bronzovou a nápis i barvu účastníků nastavíte hned potom v kroku Nápis.",
+        "Silver, bronze and the participants' inscription and colour are set right after in the Inscription step.",
+        "El plateado, el bronce y la inscripción y el color de los participantes se ajustan justo después en el paso Inscripción."
+    ],
+    "trophy.view.label": [
+        "Náhled:",
+        "Preview:",
+        "Vista:"
+    ],
+    "trophy.view.gold": [
+        "Zlatá",
+        "Gold",
+        "Dorado"
+    ],
+    "trophy.view.silver": [
+        "Stříbrná",
+        "Silver",
+        "Plateado"
+    ],
+    "trophy.view.bronze": [
+        "Bronzová",
+        "Bronze",
+        "Bronce"
+    ],
+    "trophy.view.crowd": [
+        "Účastník",
+        "Participant",
+        "Participante"
+    ],
+    "trophy.series.replaces": [
+        "Řádky tady nahradí trofeje pro vítěze i účastníky z kroku Nápis: každý řádek je jeden kus se svým jménem.",
+        "Lines here replace the winners' trophies and the participants from the Inscription step: each line is one piece with its own name.",
+        "Las líneas de aquí sustituyen los trofeos de los ganadores y los participantes del paso Inscripción: cada línea es una pieza con su propio nombre."
+    ],
+    "trophy.series.tint": [
+        "Řádky bez vlastní barvy: :color (barva účastníků).",
+        "Lines without a colour of their own: :color (the participants' colour).",
+        "Líneas sin color propio: :color (el color de los participantes)."
+    ],
+    "trophy.text.series": [
+        "V sérii se jmény jsou napsané řádky: nahrazují trofeje pro vítěze i účastníky a model ukazuje 1. kus série. Tato pole platí, až řádky série smažete.",
+        "The series with names has its lines typed: they replace the winners' trophies and the participants, and the model shows the 1st piece of the series. These fields apply once the lines of the series are deleted.",
+        "La serie con nombres tiene sus líneas escritas: sustituyen los trofeos de los ganadores y los participantes, y el modelo muestra la 1.ª pieza de la serie. Estos campos valen cuando borre las líneas de la serie."
+    ],
+    "trophy.text.included": [
+        "Nápis je vystouplý na přední straně podstavce, v barvě trofeje, a je v ceně.",
+        "The inscription is raised on the front of the base, in the colour of the trophy, and is included in the price.",
+        "La inscripción va en relieve en el frente de la base, en el color del trofeo, y está incluida en el precio."
+    ]
+}

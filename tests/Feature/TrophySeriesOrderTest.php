@@ -29,6 +29,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -494,41 +495,155 @@ final class TrophySeriesOrderTest extends TestCase
             $this->assertMatchesRegularExpression('/name="trophy_style" value="smooth" checked/', $html, $locale);
             $this->assertDoesNotMatchRegularExpression('/name="trophy_style" value="lowpoly" checked/', $html, $locale);
             $this->assertLessThan(strpos($html, 'value="lowpoly"'), strpos($html, 'value="smooth"'), 'smooth first');
-            foreach (['id="trophy-series-preview"', 'id="trophy-series-tint"', 'id="trophy-text-series"', 'data-tint-series'] as $el) {
+            foreach (['id="trophy-series-preview"', 'id="trophy-series-tint"', 'id="trophy-text-series"'] as $el) {
                 $this->assertStringContainsString($el, $html, $locale);
             }
-            foreach (['trophy.series.preview', 'trophy.series.preview.one', 'trophy.series.tint', 'trophy.text.series', 'trophy.tint.title.series', 'trophy.tint.note.series', 'trophy.tint.other.series', 'trophy.tint.other.series.hint'] as $k) {
+            foreach (['trophy.series.preview', 'trophy.series.preview.one', 'trophy.series.tint', 'trophy.text.series'] as $k) {
                 $this->assertNotSame($k, __($k), $locale.' '.$k);
             }
             $this->assertStringContainsString(e(__('trophy.text.series')), $html, $locale);
-            $this->assertStringContainsString(e(__('trophy.tint.title.series')), $html, $locale);
             $this->assertDoesNotMatchRegularExpression('/>\s*trophy\.[a-z_.]+\s*</', $html, $locale);
         }
         app()->setLocale('cs');
     }
 
-    public function test_the_page_offers_gold_silver_bronze_for_one_trophy_and_says_the_series_is_one_order(): void
+    // ── the tournament set (§20): gold, silver, bronze for the winners, identical pieces for the participants ──
+
+    /** The S1 with black, gold, silver and white: the participants' colour the page starts with is white. */
+    private function tournamentSpools(): array
     {
-        $this->spools(['měděná']);
-        foreach (['cs' => ['Barva trofeje', 'Jiná barva', 'jedna objednávka'], 'en' => ['Colour of the trophy', 'Another colour', 'one order'], 'es' => ['Color del trofeo', 'Otro color', 'un solo pedido']] as $locale => [$title, $other, $one]) {
+        $ids = $this->spools(['měděná']);
+        $white = FarmColor::whereHas('material', fn ($m) => $m->where('code', 'PLA')->where('finish', 'silk'))->whereRaw('lower(hex) = ?', ['#f4f4f2'])->orderBy('id')->get()->first(fn (FarmColor $c) => ! $c->isPatterned()) ?? $this->fail('white silk');
+        $s1 = FarmPrinter::where('key', 'kobra-s1-01')->firstOrFail();
+        $s1->slots()->orderBy('slot')->get()[3]->update(['farm_color_id' => $white->id, 'remaining_g' => 800, 'enabled' => true]);
+        // twelve trophies of 120 mm reserve far more than one spool of 800 g: full boxes of every colour
+        $s1->slots()->update(['remaining_g' => 9000]);
+
+        return $ids + ['bílá' => $white->id];
+    }
+
+    /**
+     * The owner, 6 Dec 2026: a tournament wants 1 gold and 1 silver trophy for the winners, each with its own lines, and 10 identical
+     * pieces for the participants with their common lines in a colour picked in the entry form (white, never black). One order of 12
+     * pieces at the series price of 12; its child orders: gold, silver and the participants' (10 copies) in white, all on the black base.
+     * The stage switched to "Účastník" is that piece exactly as it is made.
+     */
+    public function test_a_tournament_of_one_gold_one_silver_and_ten_participants_is_one_order_of_twelve(): void
+    {
+        $this->python();
+        $ids = $this->tournamentSpools();
+        $white = TrophyColors::PARTICIPANT_DEFAULT_HEX;
+        $fit = $this->act()->getJson('/api/trophy/fit?names='.urlencode("Jan Novák; vítěz\nPetr Svoboda; 2. místo\n".str_repeat("Turnaj Plzeň 2027; účastník\n", 10)).'&target_mm=120')->assertOk()->json();
+        $this->assertSame(12, $fit['pieces']);
+        $this->assertSame($white, $fit['others']['default'], 'the participants start white');
+        $this->assertSame(['gold', 'silver', $white], array_column($fit['others']['list'], 'key'), 'no bronze loaded, no black ever');
+
+        // the page starts with the gold trophy: the stage is made gold
+        $gold = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'vítěz', 'style' => 'smooth', 'target_mm' => 120, 'pedestal_h' => 30, 'figure_color' => 'gold']);
+        $this->assertSame('gold', $gold->tool_params['figure_color']);
+        // one piece: the statue price; the set of 12: the series price per piece at once
+        $this->assertEquals(690, $this->act()->getJson('/api/trophy/'.$gold->uuid.'/quote?copies=1')->assertOk()->json('quote.total'));
+        $q = $this->act()->getJson('/api/trophy/'.$gold->uuid.'/quote?copies=1,1,10')->assertOk()->json('quote');
+        $this->assertSame(12, $q['count']);
+        $this->assertEquals(350, $q['unit']);
+        $this->assertEquals(12 * 350, $q['total']);
+        $this->assertLessThan(690, $q['unit'], 'more pieces: the lower price per piece');
+
+        // the switch over the stage on "Účastník": the stage made with the participants' lines and colour (what options() sends)
+        $crowd = ['name' => 'Turnaj Plzeň 2027', 'dedication' => 'účastník'];
+        $r = $this->act()->postJson('/api/trophy/'.$gold->uuid.'/base', $crowd + ['pedestal' => 'square', 'style' => 'smooth', 'target_mm' => 120, 'pedestal_h' => 30, 'sides' => [], 'place' => '', 'figure_color' => $white, 'series_placed' => false])->assertCreated();
+        $stage = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame($white, $stage->tool_params['figure_color']);
+        $this->assertContains($white, ModelPainter::twinOf($stage)->tool_params['paint']['palette']);
+
+        $token = 'series-token-'.uniqid();
+        $own = ['own_lines' => true, 'series_placed' => false];
+        $a = $this->piece($stage, $token, ['name' => 'Jan Novák', 'dedication' => 'vítěz', 'color' => 'gold'] + $own);
+        $b = $this->piece($stage, $token, ['name' => 'Petr Svoboda', 'dedication' => '2. místo', 'color' => 'silver'] + $own);
+        $c = $this->piece($stage, $token, $crowd + ['color' => $white] + $own);
+        // the participants' piece is the stage of "Účastník": the same lines, colour and base, the same colours of its twin
+        $keys = array_flip(['pedestal', 'target_mm', 'pedestal_h', 'name', 'dedication', 'style', 'figure_color']);
+        $this->assertSame(array_intersect_key(TrophyMaker::state($stage), $keys), array_intersect_key(TrophyMaker::state($c), $keys));
+        $this->assertSame(ModelPainter::twinOf($stage)->tool_params['paint']['palette'], ModelPainter::twinOf($c)->tool_params['paint']['palette']);
+        $this->assertSame('Petr Svoboda', TrophyMaker::state($b)['name']);
+        // a piece of the set with empty lines has none (never the lines of the trophy on the stage)
+        $blank = $this->piece($stage, 'series-token-'.uniqid(), ['color' => $white] + $own);
+        $this->assertSame('', TrophyMaker::state($blank)['name']);
+        $this->assertSame('', TrophyMaker::state($blank)['dedication']);
+
+        $pieces = [['file' => $a->uuid, 'copies' => 1], ['file' => $b->uuid, 'copies' => 1], ['file' => $c->uuid, 'copies' => 10]];
+        $r = $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
+        $this->assertSame(1, FarmOrder::count());
+        $order = FarmOrder::where('token', basename($r->json('order.url')))->firstOrFail();
+        $this->assertSame(['gold', 'silver', $white], array_column($order->series['pieces'], 'color'));
+        $this->assertSame([1, 1, 10], array_column($order->series['pieces'], 'copies'));
+        $this->assertEquals(12 * 350, (float) $order->price_total);
+        $this->assertStringContainsString('10 × Turnaj Plzeň 2027; účastník', (string) $order->note);
+        $state = $this->act()->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertSame(12, $state['series']['count']);
+        $this->act()->get("/farm/orders/{$order->token}")->assertOk()->assertSee('Turnaj Plzeň 2027; účastník')->assertSee('bílá');
+
+        CreditTransaction::create(['user_id' => $this->user->id, 'type' => CreditTransaction::TYPE_TOPUP, 'amount' => 10000, 'currency' => 'CZK']);
+        Queue::fake();
+        $this->act()->postJson("/farm/orders/{$order->token}/pay", ['slot' => $state['colors'][0]['slot'], 'delivery' => 'pickup', 'terms' => true, 'expected_total' => $state['colors'][0]['total']])->assertOk();
+        $kids = $order->refresh()->pieces()->get();
+        $this->assertCount(3, $kids, 'one child order per kind: the identical participants are one child of 10 copies');
+        $this->assertSame([1, 1, 10], $kids->pluck('copies')->all());
+        foreach ([[0, TrophyColors::HEX['gold'], 'zlatá', 'Jan Novák'], [1, TrophyColors::HEX['silver'], 'stříbrná', 'Petr Svoboda'], [2, $white, 'bílá', 'Turnaj Plzeň 2027']] as [$i, $hex, $spool, $name]) {
+            $this->assertSame($name, $kids[$i]->series['name']);
+            $byHex = $this->partsByHex($kids[$i]);
+            $this->assertSame($ids[$spool], $byHex[$hex], $name.': the figure and the lettering '.$spool);
+            $this->assertSame($ids['černá'], $byHex['#1b1b1d'], $name.': the base black');
+        }
+        $this->actingAs(tap(User::factory()->create())->setRole(User::ROLE_ADMIN, true))->get('/admin/farm/orders/'.$order->token)->assertOk()->assertSee('bílá');
+    }
+
+    public function test_the_colours_of_a_tournament_are_the_medals_and_the_farms_spools_but_never_black(): void
+    {
+        $this->assertNull(TrophyColors::others()['default'], 'nothing loaded: no colour, the usual colours of the trophy');
+        $this->tournamentSpools();
+        $others = TrophyColors::others();
+        $this->assertSame('#f4f4f2', $others['default']);
+        $this->assertNotContains('#1b1b1d', array_column($others['list'], 'hex'));
+        $this->assertSame('#abcdef', TrophyColors::known('#ABCDEF'));
+        $this->assertSame('gold', TrophyColors::known('gold'));
+        $this->assertNull(TrophyColors::known('green'));
+        $this->assertNull(TrophyColors::known('#12345'));
+        $this->assertSame('#f4f4f2', TrophyColors::hex('#f4f4f2'));
+        $this->assertSame('bílá', TrophyColors::label('#f4f4f2'));
+        $this->assertSame('zlatá', TrophyColors::label('gold'));
+        $this->assertNotNull(TrophyColors::spool('#f4f4f2'));
+        $this->act()->postJson('/api/trophy/series/piece', ['file' => (string) Str::uuid(), 'token' => 'series-token-'.uniqid(), 'color' => 'green'])->assertStatus(422)->assertJsonValidationErrors('color');
+    }
+
+    public function test_the_page_starts_with_the_gold_trophy_and_offers_silver_bronze_and_the_participants(): void
+    {
+        $this->tournamentSpools();
+        foreach (['cs' => ['Trofeje pro vítěze', 'Účastník', 'jedna objednávka'], 'en' => ['Trophies for the winners', 'Participant', 'one order'], 'es' => ['Trofeos para los ganadores', 'Participante', 'un solo pedido']] as $locale => [$medals, $crowd, $one]) {
             app()->setLocale($locale);
             $html = $this->get($locale === 'cs' ? '/tools/trophy' : '/'.$locale.'/tools/trophy')->assertOk()->getContent();
-            $this->assertStringContainsString(__('trophy.tint.title'), $html, $locale);
-            $this->assertStringContainsString(__('trophy.tint.other'), $html, $locale);
-            $this->assertStringContainsString(__('trophy.tint.note'), $html, $locale);
-            $this->assertStringContainsString(e(__('trophy.go.hint')), $html, $locale);
-            foreach (['gold', 'silver', 'bronze', 'other'] as $k) {
-                $this->assertStringContainsString('data-tint-for="'.$k.'"', $html);
-            }
-            $this->assertStringContainsString('name="trophy_tint" value="other" checked', $html, '"Jiná barva" until the visitor picks one');
-            $this->assertDoesNotMatchRegularExpression('/>\s*trophy\.[a-z_.]+\s*</', $html, $locale);
-            $this->assertStringContainsString($title, __('trophy.tint.title'));
-            $this->assertStringContainsString($other, __('trophy.tint.other'));
+            $this->assertStringContainsString($medals, __('trophy.set.medals'));
+            $this->assertStringContainsString($crowd, __('trophy.view.crowd'));
             $this->assertStringContainsString($one, __('trophy.go.hint'));
+            $this->assertMatchesRegularExpression('/data-medal="gold" aria-pressed="true"/', $html, 'gold on from the start');
+            $this->assertMatchesRegularExpression('/data-medal="silver" aria-pressed="false"/', $html);
+            $this->assertMatchesRegularExpression('/data-medal="bronze" aria-pressed="false"/', $html);
+            foreach (['id="trophy-name-silver"', 'id="trophy-ded-bronze"', 'id="trophy-count"', 'id="trophy-crowd-name"', 'id="trophy-crowd-ded"', 'id="trophy-view"', 'data-view="crowd"', 'id="trophy-ask-count"'] as $el) {
+                $this->assertStringContainsString($el, $html, $locale.' '.$el);
+            }
+            // the participants' colour: white ticked, no black offered; the colour picker under the price is gone
+            $this->assertMatchesRegularExpression('/name="trophy_crowd_color" value="#f4f4f2" checked/', $html);
+            $this->assertStringNotContainsString('value="#1b1b1d"', $html);
+            $this->assertStringNotContainsString('name="trophy_tint"', $html);
+            // the first step comes before the series with names, which says it replaces the set
+            $this->assertLessThan(strpos($html, 'id="trophy-names"'), strpos($html, 'id="trophy-set"'));
+            $this->assertStringContainsString(e(__('trophy.series.replaces')), $html, $locale);
+            $this->assertStringContainsString(e(__('trophy.set.sides')), $html, $locale);
+            foreach (['trophy.set.medals.note', 'trophy.set.count', 'trophy.set.count.note', 'trophy.set.crowd.color', 'trophy.set.crowd.color.names', 'trophy.set.total', 'trophy.set.last', 'trophy.view.label', 'trophy.set.ask.gold', 'trophy.set.ask.more'] as $k) {
+                $this->assertNotSame($k, __($k), $locale.' '.$k);
+            }
+            $this->assertDoesNotMatchRegularExpression('/>\s*trophy\.[a-z_.]+\s*</', $html, $locale);
         }
         app()->setLocale('cs');
-        // the page knows which colours the farm has: bronze (copper) is not loaded now
-        $this->assertFalse(TrophyColors::offer()['bronze']['available']);
-        $this->assertTrue(TrophyColors::offer()['gold']['available']);
     }
 }

@@ -662,3 +662,61 @@ single trophy, nothing said keeps silver, null takes it away; the stage made as 
 colour, base and palette; two plain pieces silver as sent; one order gold/silver/silver, paid: child orders with the silver spool and the
 black base) and `test_the_trophy_starts_smooth_and_the_page_says_what_the_stage_shows` (smooth default in `clean()` and on the page in three
 languages, the new notes and texts).
+
+## 20. A tournament: gold, silver, bronze for the winners, identical pieces for the participants (6 Dec 2026, `fix/trophy-series-preview`)
+
+6. 12. 2026 Roman: turnaj – medailové dlaždice + počet účastnických kusů. A tournament organiser wants many identical trophies for every
+participant and one to three special ones for the winners; all one size and base, one order.
+
+**Step 1 "Nápis" of the panel** (`#trophy-set`, right under the window that asks for the lettering):
+
+* **Trofeje pro vítěze**: three tiles Zlatá / Stříbrná / Bronzová (`data-medal`, toggle buttons). Gold is on from the start: one trophy is
+  the gold one, made gold at once (`figure_color: gold`). Under each tile that is on, its own two lines: gold's are the front fields of
+  always (`trophy-name`, `trophy-ded`), silver's and bronze's `trophy-name-silver` … `trophy-ded-bronze`. The last piece of the set cannot be
+  switched off ("Aspoň jeden kus musí zůstat").
+* **Počet dalších kusů (pro účastníky)** (`trophy-count`, 0 from the start, its meaning until now – identical pieces with the front's lines –
+  is gone): that many identical pieces with their own common two lines ("Turnaj Plzeň 2027" / "účastník") and a colour picked right there
+  from the farm's colours (`trophy_crowd_color`).
+* **The participants' colours** (`TrophyColors::others()`): gold, silver, bronze when loaded, then every other plain spool a trophy can print
+  from now (a changer machine, online, enough on it), one per colour; **never a colour within 12 ΔE of the base's black** (it would vanish
+  into the base). **The default is white** (`PARTICIPANT_DEFAULT_HEX` #f4f4f2, the farm's silk/PLA white) when loaded, else the first colour
+  that is not a medal's, else the first. A colour that is not gold/silver/bronze travels as its hex (`#rrggbb`): `TrophyColors::known()`,
+  `hex()`, `label()` (the farm colour's name, "bílá") and the rule `TrophyColors::rule()` of `make`, `{file}/base`, `series/piece`, `order`
+  take it; `spool()`, `pick()`, `plan()` find its spool like a medal's. Nothing loaded: no colour, the pieces come in the trophy's usual colours.
+* **The back and side lettering** (the existing sides, §17) is common to every piece, winners and participants; said under the fields.
+* The window that asks for the lettering after a figure is chosen says its two lines are the gold trophy's and takes the participants'
+  count at once (`trophy-ask-count`); silver, bronze and the participants' lines and colour are set right after in step 1.
+
+**The switch over the stage** (`#trophy-view`, top left over the viewer): Náhled: Zlatá / Stříbrná / Bronzová / Účastník – only the kinds the
+set has, when it has two or more. The stage is that piece exactly as it will be made (its lines, its colour, the set's base): the switch,
+typing a kind's lines or count, or switching a tile on shows that kind (`view`, `lead()`, `syncLook()` of §19.6 makes it again).
+
+**All pieces the same size and base**; the taller base of a placing over two lines (§18.2) does not arise (the set has no placings).
+
+**Price**: one rule, the existing one: **one piece** = the fixed statue price of its size (690 Kč at 120 mm); **two or more pieces**
+(winners and participants counted together) = pieces × the band of `TrophySeriesPrice` (350 Kč at 120 mm), shown at once with the price
+per piece ("Cena za 12 kusů: 350 Kč za kus"). The old computed-price-with-discount is not used (§19.2).
+
+**Order**: the series order of §19: the pieces of the set are its lines (`rows()` → `groups()`): one line per kind, the participants one line
+with `copies` = their count. `series/piece` gets `own_lines: true` (an empty line is no line, never the lines of the trophy on the stage) and
+the kind's colour; ONE order (`POST api/trophy/series/order`), paid once; after the payment **one child order per kind** – gold ×1, silver
+×1, participants ×10 copies – each printed by parts with its colour's spool and the black base (`TrophyColors::plan`). Identical pieces are
+one child of N copies, not N children (the mechanism of §19: one row per distinct line). One piece only (gold alone) goes the single way
+(`POST api/trophy/order {color}`).
+
+**Série se jmény** stays as the advanced way (a name per piece, placings, colour words): lines typed there **replace** the set – the tiles
+and the participants' fields wait (disabled), the stage is the first line's piece (§19.6) and the series box says so ("Řádky tady nahradí
+trofeje pro vítěze i účastníky…"). The participants' colour stays and is the colour of the lines without one of their own ("Barva řádků bez
+vlastní barvy"). The colour picker under the price (§19.3, round 1 of this branch) is gone: the medal tiles and the participants' colour
+took its place.
+
+Not done / open: a bigger trophy for the winners (the owner: later); the homepage router has no trophy entry form of its own (it links the
+page), so the set lives on the page only. A large participants' set reserves much filament: with 800 g on a spool the reservation of ten
+120 mm pieces can leave a part to the nearest other spool (the base silver instead of black) – the farm needs full spools for big sets.
+
+Tests (`TrophySeriesOrderTest`): `test_a_tournament_of_one_gold_one_silver_and_ten_participants_is_one_order_of_twelve` (fit with the
+participants' colours, white the default; 1 piece 690, 12 pieces 12 × 350; the stage switched to the participant = its piece, same lines,
+colour, palette; an empty piece has no lines; one order gold/silver/white with copies 1/1/10, its page and the admin naming "bílá"; paid:
+three child orders, each with its colour's spool and the black base), `test_the_colours_of_a_tournament_are_the_medals_and_the_farms_spools_but_never_black`,
+`test_the_page_starts_with_the_gold_trophy_and_offers_silver_bronze_and_the_participants` (cs/en/es).
+
