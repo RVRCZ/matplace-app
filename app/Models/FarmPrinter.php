@@ -170,6 +170,15 @@ class FarmPrinter extends Model
         return $this->changer_attached === false;
     }
 
+    /**
+     * May this machine print `$file` in its colours on one plate? A machine that changes spools by itself, and for a file
+     * that prints in colour on a tool changer alone (a map in its colours, ModelFile::toolChangerOnly) only a tool changer.
+     */
+    public function printsColoursOf(?ModelFile $file): bool
+    {
+        return $file?->toolChangerOnly() ? $this->isToolChanger() && $this->changesSpools() : $this->changesSpools();
+    }
+
     /** Does this machine change spools by itself during a print (run by the agent, with its changer on)? */
     public function changesSpools(): bool
     {

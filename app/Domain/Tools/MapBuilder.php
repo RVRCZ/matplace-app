@@ -276,7 +276,8 @@ final class MapBuilder
     /** A file of the map tool that was built from measurements (a single map, a composition or one of its tiles). */
     public static function isMeasured(?ModelFile $f): bool
     {
-        return $f !== null && $f->origin === 'tool' && $f->origin_ref === self::KIND && ($f->tool_params['notes']['method'] ?? '') === 'measured';
+        // … or the colour twin of one (MapColours): it prints the same way, its notes copied from the map
+        return $f !== null && (($f->origin === 'tool' && $f->origin_ref === self::KIND) || $f->origin === MapColours::ORIGIN) && ($f->tool_params['notes']['method'] ?? '') === 'measured';
     }
 
     /**
@@ -435,6 +436,10 @@ final class MapBuilder
             $notes['design_url'] = route('api.tools.map.design', ['modelFile' => $f->uuid]);
             if (empty($notes['tiles'])) {
                 $notes['project_url'] = route('api.tools.map.project', ['modelFile' => $f->uuid]);
+                // the way to the order in the map's colours, on a tool changer (MapColours); "Pokračovat" alone is one colour
+                if (MapColours::offered($f)) {
+                    $notes['colour_url'] = route('api.tools.map.colours', ['modelFile' => $f->uuid]);
+                }
             } else {
                 // a composition: its price and its orders are asked for the tiles together
                 $notes['quote_url'] = route('api.tools.map.tiles.quote', ['modelFile' => $f->uuid]);

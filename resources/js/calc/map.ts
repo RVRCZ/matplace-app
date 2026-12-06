@@ -18,7 +18,7 @@ interface Group { part: string; from: number; to: number; hex: string }
 interface Monument { name?: string; skipped?: string; credit?: { author?: string; licence?: string; url?: string } | null }
 interface Tile { label: string; uuid: string; row: number; col: number }
 interface TilesQuote { count: number; total: number; currency: string; grams: number }
-interface MapNotes { tiles?: Tile[]; cols?: number; rows?: number; tile_mm?: number; assembled?: { x: number; y: number; z: number }; village?: string; quote_url?: string; order_url?: string; method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
+interface MapNotes { colour_url?: string; tiles?: Tile[]; cols?: number; rows?: number; tile_mm?: number; assembled?: { x: number; y: number; z: number }; village?: string; quote_url?: string; order_url?: string; method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
 type MapFile = FileInfo & { map?: MapNotes | null; tool?: { kind: string; params: Record<string, unknown>; url: string } | null };
 
 export function bootMap(stage: Stage): void {
@@ -371,6 +371,18 @@ export function bootMap(stage: Stage): void {
         previewSoon(0);
     });
 
+    /** The map in its colours: its colour file asked for (made once), then the calculator opens it as a painted file. */
+    const orderColours = async (url: string): Promise<void> => {
+        stage.go({ disabled: true, label: t('map.colours.preparing') });
+        try {
+            const res = await post(url, {});
+            if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.go.colours') }); return; }
+            window.location.href = ((await res.json()) as { url: string }).url;
+        } catch {
+            stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.go.colours') });
+        }
+    };
+
     // ── the model, made in the queue ──
     // the map is made in the queue for a while: the viewer shows the whole logo of dots with the phase, not only the badge (Stage.busy, docs/AN.md §29)
     const wait = (k: string | null, p: Record<string, string | number> = {}): void => { const el = $('map-wait'); el.textContent = k ? t(k, p) : ''; el.classList.toggle('hidden', !k); if (k) stage.busy(true, el.textContent, 'now'); };
@@ -459,7 +471,14 @@ export function bootMap(stage: Stage): void {
             if (file.bbox) bedFor(file.bbox.x, file.bbox.y);
             stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
             stage.fileDownloads(file, (p) => t(`map.part.${p}`));
-            stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
+            const one = `${cfg.home}?open=${file.uuid}`;
+            // a map of a place: in its colours on the tool changer (its colour project as a painted file, MapColours), one colour by the link
+            const colours = measured && n.colour_url ? n.colour_url : null;
+            $('map-colour-order').classList.toggle('hidden', !colours);
+            if (colours) $('map-one-colour').classList.add('hidden');
+            ($('map-order-one') as HTMLAnchorElement).href = one;
+            if (colours) stage.go({ run: () => orderColours(colours), href: null, disabled: false, label: t('map.go.colours') });
+            else stage.go({ href: one, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
         }
         const facts = $('map-facts');
         const laid = (n.monuments ?? []).filter((m) => !m.skipped && m.name).map((m) => m.name as string);

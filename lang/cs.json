@@ -3976,5 +3976,9 @@
     "map.o.side.750": "750 m",
     "map.o.side.own": "Vlastní",
     "map.c.side.own": "Vlastní rozsah mapy v metrech",
-    "map.c.side.own.hint": "Vlastní rozsah :min až :max m."
+    "map.c.side.own.hint": "Vlastní rozsah :min až :max m.",
+    "map.go.colours": "Objednat v barvách",
+    "map.colours.preparing": "Připravuji barevný tisk…",
+    "map.colours.note": "Barevně tiskneme na tiskárně s výměnou nástrojů: každá barva leží tam, kde ji ukazuje model, cívky vybereme nejbližší barvám místa.",
+    "map.order.one": "Nebo objednat v jedné barvě"
 }

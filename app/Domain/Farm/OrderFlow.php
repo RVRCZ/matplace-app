@@ -125,7 +125,8 @@ final class OrderFlow
             throw new FarmRefusal('one_plate_needed');
         }
         // a painted 3MF in its colours prints on one plate of a machine with a changer (any number of copies), never by parts
-        if ($order->isByParts() && PaintedColors::painted($order->modelFile) && ! $offer['printer']->changesSpools()) {
+        // (a map in its colours: on a tool changer alone, MapColours)
+        if ($order->isByParts() && PaintedColors::painted($order->modelFile) && ! $offer['printer']->printsColoursOf($order->modelFile)) {
             throw new FarmRefusal('painted_one_plate');
         }
 

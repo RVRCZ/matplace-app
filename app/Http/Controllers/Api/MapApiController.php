@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapDataUnavailable;
 use App\Domain\Tools\MapPlaceLink;
@@ -198,6 +199,21 @@ class MapApiController extends Controller
         abort_unless(is_file($path), 404);
 
         return response()->download($path, preg_replace('/\.stl$/', '', $modelFile->original_name).'-colours.3mf', ['Content-Type' => 'model/3mf']);
+    }
+
+    /**
+     * POST /api/tools/map/{uuid}/colours → {file: {uuid, status}, url}: the map in its colours as a file of its own that goes
+     * the way of a painted 3MF and prints on a tool changer alone (MapColours); `url` opens it in the calculator. The same
+     * file every time it is asked for. 404 for any other file than a single measured map with its colour project.
+     */
+    public function colours(Request $request, ModelFile $modelFile, MapColours $colours): JsonResponse
+    {
+        $this->measured($modelFile);
+        $twin = $colours->for($modelFile, $this->session($request), $request->user());
+        abort_unless($twin, 404);
+        Track::event('map_colours', $modelFile, []);
+
+        return response()->json(['file' => ['uuid' => $twin->uuid, 'status' => $twin->status], 'url' => route('home', ['open' => $twin->uuid])], 201);
     }
 
     /**

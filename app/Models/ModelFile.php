@@ -7,6 +7,7 @@ use App\Domain\Generation\GenerationService;
 use App\Domain\Generation\PedestalChanger;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
 use App\Domain\Tools\TrophyMaker;
@@ -401,6 +402,15 @@ class ModelFile extends Model
     public function builtForPrinting(): bool
     {
         return $this->origin === 'tool' && (array_key_exists($this->kind(), ParametricGenerator::FIELDS) || in_array($this->kind(), [ArtGenerator::KIND, MapBuilder::KIND, ...ModelEditor::KINDS], true));
+    }
+
+    /**
+     * Does this file print in colour on a tool changer alone (the Prusa Core One INDX)? A map in its colours does
+     * (App\Domain\Tools\MapColours, Roman 6 Dec 2026): never on a Kobra X with its ACE, never by hand. In one colour it prints anywhere.
+     */
+    public function toolChangerOnly(): bool
+    {
+        return $this->origin === MapColours::ORIGIN;
     }
 
     /**

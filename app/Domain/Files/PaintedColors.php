@@ -4,6 +4,7 @@ namespace App\Domain\Files;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Farm\ColorLimit;
+use App\Domain\Tools\MapColours;
 use App\Engines\Mesh\StlFile;
 use App\Engines\Repair\PythonTool;
 use App\Models\ModelFile;
@@ -59,7 +60,8 @@ final class PaintedColors
         }
         $t = microtime(true);
         // as many colours as the farm's biggest changer holds (the Kobra X 7); the smaller ones join their body
-        $max = ColorLimit::farm();
+        // … a file that prints in colour on a tool changer alone (a map in its colours): as many as a tool changer holds
+        $max = $file->toolChangerOnly() ? ColorLimit::toolChangers() : ColorLimit::farm();
         try {
             $r = $this->python->runScript('colors_tool.py', ['upload', $file->absolutePath(), $stlAbs, (string) json_encode([
                 'merge_below' => self::mergeBelow($file), 'max_colors' => $max, 'stl' => $convert,
@@ -90,7 +92,8 @@ final class PaintedColors
      */
     public static function mergeBelow(ModelFile $file): float
     {
-        return $file->origin === 'paint' ? 0.0 : (float) config('engines.colors.merge_below', 1.0);
+        // (a map in its colours neither: its water or its paths are a small share and a colour of their own)
+        return in_array($file->origin, ['paint', MapColours::ORIGIN], true) ? 0.0 : (float) config('engines.colors.merge_below', 1.0);
     }
 
     /** The printed colours of a file painted in two or more (largest first), as hex. */
@@ -152,7 +155,7 @@ final class PaintedColors
         try {
             // the same merge as the analysis (its `max`), so the parts are the colours the customer saw
             $r = $this->python->runScript('edit_tool.py', ['colors', $file->absolutePath(), $out, (string) json_encode([
-                'depth' => 1.2, 'in_place' => true, 'merge_below' => self::mergeBelow($file), 'max_colors' => (int) (($file->colors['max'] ?? 0) ?: ColorLimit::farm()),
+                'depth' => 1.2, 'in_place' => true, 'merge_below' => self::mergeBelow($file), 'max_colors' => (int) (($file->colors['max'] ?? 0) ?: ($file->toolChangerOnly() ? ColorLimit::toolChangers() : ColorLimit::farm())),
             ]), $dir], (int) config('engines.colors.timeout', 180) * 2);
         } catch (\Throwable $e) {
             $r = ['ok' => false, 'error' => $e->getMessage()];

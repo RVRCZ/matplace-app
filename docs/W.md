@@ -1101,3 +1101,35 @@ nabídku“. Odpověď příjemce stav nastaví sama.
 `app/Support/CuzkCredit.php`, `resources/views/{sales/*,admin/sales/*,mail/sales_offer.blade.php}`,
 `resources/js/calc/sales.ts`, texty `lang/src/sales_offers.json` (cs/en/es, `scripts/lang_add.py`).
 Testy `tests/Feature/SalesOffersTest.php` (9).
+
+## 18. Mapa z měření objednaná v barvách, jen na INDX (6. 12. 2026, `feature/map-side-free`)
+
+Roman: „Pokračovat“ u přesné mapy vedlo vždy na jednobarevnou zakázku (`model.stl`), barevný projekt byl jen ke
+stažení. Teď stránka u jednoho okna nabízí **„Objednat v barvách“** a pod modelem odkaz **„Nebo objednat v jedné
+barvě“** (dosavadní cesta, čisté jednobarevné těleso mapy).
+
+- `POST /api/tools/map/{uuid}/colours` (`MapApiController::colours`, za `file` a `ToolGate`) → `MapColours::for`:
+  z `model.stl.design.3mf` udělá **soubor vlastní** (`origin = map_colours`, `origin_ref` = uuid mapy, v
+  `tool_params` poznámky mapy `method/print/scale/detail`), jeden na mapu (`tool_params.colour_file` u mapy), a pošle
+  ho běžným zpracováním (`ProcessModelFile` → `PaintedColors::read`). Dál jde **cestou namalovaného 3MF**
+  (docs/AL.md §14): díl na barvu, nejbližší cívky, projekt řezaný na jedné podložce s přemapovanými extrudéry
+  (`colors_tool.py repaint` přemapuje `extruder` v `model_settings.config`, ověřeno na Plzni 1 km).
+- Barvy se u takového souboru neslučují (`mergeBelow` 0) a čtou se s limitem nástrojů INDX (`ColorLimit::toolChangers`,
+  8); na produkci má projekt díky `MAP_TOOLS=8` nejvýš 8 dílů.
+- **Jen tiskárna s výměnou nástrojů** (`ModelFile::toolChangerOnly`, `FarmPrinter::printsColoursOf`): nabídka barev
+  na stránce zakázky (`availableColors`, `machines`, `second`), předvýběr (`preselect`), stroj zakázky
+  (`OrderService::create`, `machineForColors`), platba (`OrderFlow`, `painted_one_plate`) i příprava
+  (`PrepareFarmOrder::prepareOnePlate`, důvod `tool_changer`) berou jen INDX; Kobra X s ACE nikdy. Když INDX barvy
+  nemá nebo neběží, zakázka skončí `painted_one_plate` / `tool_changer`, řekne proč a nabídne jednu barvu.
+- Jednobarevně jde barevný soubor tisknout kdekoli (jako každý namalovaný 3MF); jeho STL je sjednocení těles
+  projektu, čistší jednobarevná cesta je odkaz na stránce mapy (původní `model.stl`).
+- Díly se na stránce zakázky jmenují podle mapy (`map.part.*` podle barvy `MapBuilder::DESIGN`).
+- Trojúhelníky: čtení barev 3MF má strop 2 000 000 (`colors_tool.py MAX_TRIANGLES`), návrh mapy drží
+  `DESIGN_MOST` 1 500 000. Změřeno (deska 180 mm, `MAP_TOOLS` 0): Plzeň 1 km 753 706, 1,5 km 791 644, Praha 2 km
+  984 796; čtení barev 3 s, díly 44 s (1 km).
+- Velikost: Core One má podložku zhruba 250 × 220 mm (v testech 248 × 205), mapa 180 mm se vejde; 250 mm a 350 mm ne (příprava skončí `fit`, nabídne
+  jednu barvu).
+
+Test `MapMeasuredTest::test_a_measured_map_continues_as_a_colour_order_on_the_tool_changer_only` (mapa z fixtury,
+`MAP_TOOLS=8`, Kobra X i INDX se stejnými barvami: zakázka na INDX, nabídka jen INDX, jedna barva jde, bez INDX
+`painted_one_plate`/`tool_changer` a nabídka jedné barvy). Neověřeno: skutečný řez Orcou na INDX z aplikace a tisk.

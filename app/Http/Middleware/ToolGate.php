@@ -21,7 +21,7 @@ class ToolGate
 
     private const EDIT = ['api.files.edit', 'api.files.edit.analysis'];
 
-    private const MAP = ['api.tools.map', 'api.tools.map.preview', 'api.tools.map.places', 'api.tools.map.tiles.quote', 'api.tools.map.tiles.order'];
+    private const MAP = ['api.tools.map', 'api.tools.map.preview', 'api.tools.map.places', 'api.tools.map.tiles.quote', 'api.tools.map.tiles.order', 'api.tools.map.colours'];
 
     public function handle(Request $request, Closure $next): Response
     {

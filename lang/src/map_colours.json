@@ -1,0 +1,6 @@
+{
+    "map.go.colours": ["Objednat v barvách", "Order in colour", "Pedir en color"],
+    "map.colours.preparing": ["Připravuji barevný tisk…", "Preparing the colour print…", "Preparando la impresión en color…"],
+    "map.colours.note": ["Barevně tiskneme na tiskárně s výměnou nástrojů: každá barva leží tam, kde ji ukazuje model, cívky vybereme nejbližší barvám místa.", "In colour we print on the tool-changing printer: every colour lies where the model shows it, the spools nearest to the colours of the place.", "En color imprimimos en la impresora con cambio de herramientas: cada color queda donde lo muestra el modelo, con las bobinas más parecidas a los colores del lugar."],
+    "map.order.one": ["Nebo objednat v jedné barvě", "Or order in one colour", "O pedir en un solo color"]
+}

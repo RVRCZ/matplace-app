@@ -1018,6 +1018,9 @@ class PrepareFarmOrder implements ShouldQueue
         if (! $printer->changesSpools()) {
             return $skip('manual');   // a person feeds one spool, or the changer is off the machine (docs/AL.md §24)
         }
+        if ($file->toolChangerOnly() && ! $printer->isToolChanger()) {
+            return $skip('tool_changer');   // a map in its colours prints on a tool changer alone (MapColours), never through an ACE
+        }
         // a painted 3MF goes to the slicer as itself with its colours mapped (docs/AL.md §14.8), a tool's design as its parts
         $paintedFile = PaintedColors::painted($file);
         $slotIds = array_values(array_unique(array_filter(array_map(fn ($p) => (int) ($p['slot_id'] ?? 0), $skeleton))));

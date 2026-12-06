@@ -3974,5 +3974,9 @@
     "map.o.side.750": "750 m",
     "map.o.side.own": "Personalizado",
     "map.c.side.own": "Alcance propio del mapa en metros",
-    "map.c.side.own.hint": "Alcance propio: de :min a :max m."
+    "map.c.side.own.hint": "Alcance propio: de :min a :max m.",
+    "map.go.colours": "Pedir en color",
+    "map.colours.preparing": "Preparando la impresión en color…",
+    "map.colours.note": "En color imprimimos en la impresora con cambio de herramientas: cada color queda donde lo muestra el modelo, con las bobinas más parecidas a los colores del lugar.",
+    "map.order.one": "O pedir en un solo color"
 }

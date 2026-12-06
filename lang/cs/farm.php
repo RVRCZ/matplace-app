@@ -214,6 +214,7 @@ return [
     // why a painted 3MF could not print in colour (PrepareFarmOrder::prepareOnePlate's skip reasons, docs/AL.md §14.8)
     'painted_reason' => [
         'manual' => 'vybraná tiskárna nemá měnič cívek',
+        'tool_changer' => 'barevnou mapu tiskneme jen na tiskárně s výměnou nástrojů (Prusa Core One INDX), a ta teď vybrané barvy nemá nebo není volná',
         'two_machines' => 'barvy jsou z cívek dvou různých tiskáren',
         'filaments' => 'barev je víc, než má tiskárna cívek',
         'one_spool' => 'obě barvy jsou ze stejné cívky',

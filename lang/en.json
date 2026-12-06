@@ -3974,5 +3974,9 @@
     "map.o.side.750": "750 m",
     "map.o.side.own": "Custom",
     "map.c.side.own": "Your own range of the map in metres",
-    "map.c.side.own.hint": "Your own range: :min to :max m."
+    "map.c.side.own.hint": "Your own range: :min to :max m.",
+    "map.go.colours": "Order in colour",
+    "map.colours.preparing": "Preparing the colour print…",
+    "map.colours.note": "In colour we print on the tool-changing printer: every colour lies where the model shows it, the spools nearest to the colours of the place.",
+    "map.order.one": "Or order in one colour"
 }

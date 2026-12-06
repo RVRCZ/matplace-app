@@ -33,6 +33,17 @@ final class ColorLimit
     }
 
     /**
+     * The most colours a tool changer of the farm takes (enabled ones; FarmPrinter::TOOL_CHANGER_POSITIONS when none is
+     * in the database): what a file that prints in colour on a tool changer alone is read with (a map in its colours).
+     */
+    public static function toolChangers(): int
+    {
+        $changers = FarmPrinter::with('slots')->where('enabled', true)->get()->filter(fn (FarmPrinter $p) => $p->isToolChanger());
+
+        return $changers->isNotEmpty() ? (int) $changers->max(fn (FarmPrinter $p) => self::of($p)) : min(self::ceiling(), FarmPrinter::TOOL_CHANGER_POSITIONS);
+    }
+
+    /**
      * The limit before a machine is known (a 3MF just uploaded, the colours picked for the customer): the most positions
      * of any enabled machine run by an agent (a changer), else of any enabled machine, else the default. Being online
      * does not count: an upload analysed while a machine is off has to split the same way when it is on again.
