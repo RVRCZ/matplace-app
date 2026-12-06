@@ -2,6 +2,7 @@
 
 namespace App\Domain\Tools;
 
+use App\Domain\Farm\Palette;
 use App\Jobs\ProcessModelFile;
 use App\Models\AnonymousSession;
 use App\Models\ModelFile;
@@ -58,10 +59,71 @@ final class MapColours
         return $file;
     }
 
+    /** The map's parts that never share a spool (Roman, 6 Dec 2026): roads, paved ground and paths each in a colour of its own. */
+    public const OWN = ['roads', 'paved', 'paths'];
+
+    /** Which of OWN a part of a map in colours is, by its colour in the design (MapBuilder::DESIGN); null for the others. */
+    public static function ownPart(?string $hex): ?string
+    {
+        foreach (self::OWN as $part) {
+            if ($hex !== null && strtolower($hex) === strtolower(MapBuilder::DESIGN[$part])) {
+                return $part;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The spools picked for the parts of a map in colours, with roads, paved ground and paths never on one spool: the nearest
+     * spool to each part's colour gave two of them the same one (order 666, 6 Dec 2026: paved and paths both white), so the
+     * later part (the parts go largest first) takes the next nearest spool no other of them has, a spool no part has at all
+     * first. A part without a pick prints from the first colour (`$first`).
+     *
+     * @param  array<string, string|null>  $partHex  part → its colour in the design, every part of the order (the first included)
+     * @param  array<string, int>  $picks  part → colour id (0 or none = the first colour)
+     * @param  array<int, string>  $spools  colour id → hex, the machine's spools (the first colour included)
+     * @return array{0: array<string, int>, 1: list<string>} the picks, and the parts moved to another spool
+     */
+    public static function separate(array $partHex, array $picks, array $spools, int $first): array
+    {
+        $taken = [];   // spools of the own parts so far
+        $moved = [];
+        $of = fn (string $part): int => (int) ($picks[$part] ?? 0) ?: $first;
+        foreach ($partHex as $part => $hex) {
+            if (self::ownPart($hex) === null) {
+                continue;
+            }
+            $spool = $of($part);
+            if (in_array($spool, $taken, true)) {
+                $used = array_map($of, array_keys($partHex));
+                $free = array_filter(array_keys($spools), fn (int $id) => ! in_array($id, $taken, true));
+                usort($free, fn (int $a, int $b) => [in_array($a, $used, true), Palette::distance($spools[$a], (string) $hex)] <=> [in_array($b, $used, true), Palette::distance($spools[$b], (string) $hex)]);
+                if ($free) {
+                    $spool = (int) $free[0];
+                    $picks[$part] = $spool;
+                    $moved[] = $part;
+                }
+            }
+            $taken[] = $spool;
+        }
+
+        return [$picks, $moved];
+    }
+
     /** A single measured map with its colour project on disk (a composition's tiles go their own way, MapVillage). */
     public static function offered(?ModelFile $map): bool
     {
         return MapBuilder::isMeasured($map) && $map->origin === 'tool' && empty($map->tool_params['notes']['tiles']) && $map->isReady() && is_file(self::projectPath($map));
+    }
+
+    /** The map a colour file was made of (its one-colour solid: the plastic and the outlines the price counts), if still there. */
+    public static function sourceOf(ModelFile $colour): ?ModelFile
+    {
+        $uuid = $colour->tool_params['map'] ?? $colour->origin_ref;
+        $map = is_string($uuid) && $uuid !== '' ? ModelFile::where('uuid', $uuid)->first() : null;
+
+        return $map && MapBuilder::isMeasured($map) && $map->volume_mm3 ? $map : null;
     }
 
     /** The colour twin already made of a map, unless it failed. */

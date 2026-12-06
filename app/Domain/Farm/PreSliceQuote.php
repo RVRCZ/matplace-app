@@ -4,7 +4,9 @@ namespace App\Domain\Farm;
 
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Calculation\RoughEstimator;
+use App\Domain\Files\PaintedColors;
 use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ModelEditor;
 use App\Engines\DTO\Dimensions;
@@ -33,6 +35,13 @@ final class PreSliceQuote
             return $this->estimateParts($order, $printer, $material);
         }
         $file = $order->modelFile;
+        // a map in its colours (MapColours): its colour file is the bodies of the project laid one over another (its surface
+        // half as large again as the print's), so the plastic and the outlines are the map's own solid's, and the colour
+        // changes of its layers come on top (below). Order 666 (6 Dec 2026): 453 min promised, 630 sliced
+        $colour = $file?->toolChangerOnly() ? $file : null;
+        if ($colour && ($solid = MapColours::sourceOf($colour))) {
+            $file = $solid;
+        }
         $scale = (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1);
         $volume = (float) ($file?->volume_mm3 ?? 0);
         $area = $file?->area_mm2 !== null ? (float) $file->area_mm2 : null;
@@ -58,12 +67,18 @@ final class PreSliceQuote
         $mapTime = $map ? self::mapMinutes($grams, (array) ($file->tool_params['notes']['print'] ?? []), max((float) ($file->bbox['x'] ?? 0), (float) ($file->bbox['y'] ?? 0)) * $scale, $height, $areaCm2, $family, $quality, $scale) : null;
         $minutes = $mapTime ? $mapTime['minutes'] : self::minutes($grams, $height, $areaCm2, $s, $family, $quality);
         $copies = max(1, (int) $order->copies);
+        // … in its colours on the tool changer: every change of a layer takes the tool (measured with Orca 2.5 and the INDX
+        // profiles, config farm.quote.map.tool_change_min); the copies share the plate's layers and so its changes
+        $changes = $colour && $order->isByParts() ? PaintedColors::changes($colour, $quality, $scale) : 0;
+        $changeMinutes = $changes * (float) config('farm.quote.map.tool_change_min', 0.32);
+        $changeGrams = $changes * (float) config('farm.quote.map.tool_change_g', 0.0);
 
         return [
-            'minutes' => max(1, (int) round($minutes * $copies)),
-            'grams' => round($grams * $copies, 1),
+            'minutes' => max(1, (int) round($minutes * $copies + $changeMinutes)),
+            'grams' => round($grams * $copies + $changeGrams, 1),
             'inputs' => ['grams' => round($grams, 1), 'height_mm' => round($height, 1), 'area_cm2' => round($areaCm2, 1), 'supports' => round($s, 2),
-                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code] + ($mapTime ? array_diff_key($mapTime, ['minutes' => 1]) : []),
+                'family' => $family, 'quality' => $quality, 'infill' => $infill, 'scale' => round($scale, 4), 'copies' => $copies, 'printer' => $printer->key, 'material' => $material->code] + ($mapTime ? array_diff_key($mapTime, ['minutes' => 1]) : [])
+                + ($changes ? ['colour_changes' => $changes, 'change_minutes' => (int) round($changeMinutes)] : []),
         ];
     }
 

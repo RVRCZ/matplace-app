@@ -344,7 +344,7 @@ export class Stage {
     /** a generated model's painted twin (FileInfo.print_uuid) → the model itself, to go on with when the twin failed */
     private plainOf = new Map<string, string>();
 
-    async leave(url: string, idle?: string): Promise<void> {
+    async leave(url: string, idle?: string, tries = 40): Promise<void> {
         const u = new URL(url, location.href);
         const uuid0 = u.searchParams.get('open');
         const o = this.cfg.order;
@@ -362,7 +362,8 @@ export class Stage {
             // twin (its figure, base and name in colours) is written after it: waited for longer, and when it could not
             // be made the model goes on as it is, in one colour
             const plain = this.plainOf.get(uuid0);
-            let info = await this.untilReady(await this.fetchFile(uuid0), plain ? 120 : 40);
+            // (`tries`: a file made just now that takes longer to process, the colour file of a map)
+            let info = await this.untilReady(await this.fetchFile(uuid0), plain ? 120 : tries);
             if (plain && info.status !== 'ready') {
                 uuid = plain;
                 u.searchParams.set('open', plain);

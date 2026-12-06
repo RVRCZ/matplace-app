@@ -10,6 +10,7 @@ use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\GiantInquiries;
 use App\Domain\Tools\GiantStatue;
 use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\ModelEditor;
 use App\Domain\Tools\ParametricGenerator;
@@ -263,8 +264,11 @@ final class OrderService
      *
      * @return array{total: float, currency: string, minutes: int, grams: float, material: string, printer: string}|null
      */
-    public function quoteForFile(ModelFile $file, ?User $user, ?AnonymousSession $session, int $copies = 1, ?string $materialCode = null): ?array
+    public function quoteForFile(ModelFile $file, ?User $user, ?AnonymousSession $session, int $copies = 1, ?string $materialCode = null, bool $colours = false): ?array
     {
+        // `$colours`: a file that prints in colour on a tool changer alone (a map in its colours), priced in its colours on that
+        // machine as its order page prices it (the calculation shows the same number, CalculationController::colorPrices)
+        $colours = $colours && $file->toolChangerOnly();
         if (! self::quoteBeforeSlice() || ! $file->isReady() || ! FarmGate::open($user) || (! $user && ! $session?->id)) {
             return null;
         }
@@ -289,6 +293,11 @@ final class OrderService
         $fallback = $this->printers()->filter(fn (FarmPrinter $p) => $p->takesQuality($quality))->sortByDesc(fn (FarmPrinter $p) => $p->bedVolume())->first();
         [$printer, $material] = $this->printerAndMaterialFor($raw?->scaled(ModelValidator::UNITS[$unit] ?? 1.0), $quality, $materialCode)
             ?? [$fallback, $fallback ? $this->loadedMaterials($fallback)->first() : null];
+        if ($colours) {
+            $printer = $this->printers()->first(fn (FarmPrinter $p) => $p->isToolChanger() && $p->changesSpools() && $p->takesQuality($quality));
+            $loaded = $printer ? $this->loadedMaterials($printer) : collect();
+            $material = $printer ? ($loaded->first(fn (FarmMaterial $m) => $materialCode !== null && $m->code === $materialCode) ?? $loaded->first()) : null;
+        }
         if (! $printer || ! $material) {
             return null;
         }
@@ -298,6 +307,7 @@ final class OrderService
             'quality' => $quality, 'strength' => $this->knownStrength($mapPrint['strength']), 'supports' => $mapPrint['supports'],
             'copies' => max(1, min(PlateLayout::MAX_COPIES, $copies)), 'unit_scale' => ModelValidator::UNITS[$unit] ?? 1.0, 'scale' => 1.0,
             'farm_material_id' => $material->id, 'farm_printer_id' => $printer->id, 'delivery' => Shipping::PICKUP, 'currency' => Money::CZK,
+            'by_parts' => $colours,
         ]);
         $order->setRelation('modelFile', $file);
         $order->setRelation('material', $material);
@@ -802,6 +812,16 @@ final class OrderService
             }
             $used[] = $id;
             $out[$part] = $id;
+        }
+        // a map in its colours: roads, paved ground and paths never on one spool (MapColours::separate)
+        if ($file->toolChangerOnly()) {
+            $hexes = [];
+            foreach ($parts as $part) {
+                $hexes[$part] = (($file->tool_params['part_colors'][$part]['hex'] ?? null) ?: PaintedColors::partHex($file, $part)) ?: null;
+            }
+            $map = $spools->mapWithKeys(fn (FarmPrinterSlot $s) => [(int) $s->farm_color_id => (string) $s->color?->hex])->all();
+            [$out] = MapColours::separate($hexes, $out, $map, (int) $main->farm_color_id);
+            $out = array_filter($out, fn (int $id) => $id !== (int) $main->farm_color_id);
         }
 
         return $out;

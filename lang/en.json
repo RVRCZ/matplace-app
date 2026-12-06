@@ -3987,5 +3987,6 @@
     "map.move.w": "West",
     "map.move.centre": "Centre: :lat, :lon",
     "map.move.outside": "That is beyond the border of Czechia, where we have no measurements. The window stayed where it was.",
-    "map.move.moving": "Moving the window…"
+    "map.move.moving": "Moving the window…",
+    "map.own.separate": "Roads, paved ground and paths always print from different spools. Another of them already has the nearest colour, so :parts got the next nearest spool."
 }

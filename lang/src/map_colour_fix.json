@@ -1,0 +1,3 @@
+{
+    "map.own.separate": ["Silnice, zpevněné plochy a cesty tiskneme každé jinou cívkou. Nejbližší barvu už má jiná z nich, proto má :parts další nejbližší cívku.", "Roads, paved ground and paths always print from different spools. Another of them already has the nearest colour, so :parts got the next nearest spool.", "Las carreteras, las superficies pavimentadas y los caminos se imprimen siempre con bobinas distintas. Otra de ellas ya tiene el color más cercano, así que :parts recibió la siguiente bobina más cercana."]
+}

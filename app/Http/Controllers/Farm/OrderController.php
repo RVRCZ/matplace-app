@@ -29,6 +29,7 @@ use App\Domain\Social\SocialPublisher;
 use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\GiantInquiries;
 use App\Domain\Tools\GiantStatue;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\MapVillage;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Contracts\PaymentGateway;
@@ -274,6 +275,14 @@ class OrderController extends Controller
                 $partWanted[$part] = $partHex[$part] ? (int) ($picks[$i] ?? 0) : 0;
             }
         }
+        // a map in its colours: roads, paved ground and paths never on one spool (MapColours::separate; order 666 had paved and paths both white)
+        if ($toolOnly && $byParts && $preselect !== null && $partWanted && ($entry = collect($colors)->firstWhere('id', $preselect))) {
+            $spools = [(int) $preselect => (string) $entry['hex']];
+            foreach ((array) ($entry['machines'][0]['spools'] ?? $entry['seconds'] ?? []) as $s) {
+                $spools[(int) $s['id']] ??= (string) $s['hex'];
+            }
+            [$partWanted] = MapColours::separate($partHex, $partWanted, $spools, (int) $preselect);
+        }
         $partPick = [];
         // the spools picked for the customer stay within what one print takes on one machine: the machine nearestSet chose,
         // or (a print made again, `cap`) the machine holding most of the colours asked for – a design of more colours than
@@ -347,6 +356,9 @@ class OrderController extends Controller
     private function colorsOver(FarmOrder $order): ?array
     {
         $file = $order->modelFile;
+        if ($file?->toolChangerOnly() && $order->isByParts()) {
+            return $this->ownSpoolsNote($order);
+        }
         if (! $file || $file->origin !== 'tool' || ! $order->isByParts()) {
             return null;
         }
@@ -359,6 +371,44 @@ class OrderController extends Controller
         }
 
         return ['text' => __('farm.refuse.too_many_colors', ['n' => $limit]), 'link' => __('farm.order.colors_fix'), 'url' => UploadController::toolOf($file)['url'] ?? null];
+    }
+
+    /**
+     * A map in its colours whose roads, paved ground or paths do not have their nearest spool because another of them has it
+     * (MapColours::separate): the order page says which part took the next nearest colour. Null when none did.
+     *
+     * @return array{text: string, link: string, url: ?string}|null
+     */
+    private function ownSpoolsNote(FarmOrder $order): ?array
+    {
+        $file = $order->modelFile;
+        $main = $order->slot()->with('color')->first();
+        if (! $file || ! $main?->color) {
+            return null;
+        }
+        $spools = collect([$main])->concat($this->orders->secondSpools($main))->mapWithKeys(fn (FarmPrinterSlot $s) => [(int) $s->farm_color_id => (string) $s->color?->hex])->all();
+        $colorOf = [];
+        $hexOf = [];
+        foreach ($order->partPlates() as $p) {
+            $part = (string) $p['part'];
+            $colorOf[$part] = (int) ($p['color_id'] ?? 0) ?: (int) $main->farm_color_id;
+            $hexOf[$part] = PaintedColors::partHex($file, $part);
+        }
+        $moved = [];
+        foreach ($hexOf as $part => $hex) {
+            if (MapColours::ownPart($hex) === null || ! $spools) {
+                continue;
+            }
+            $ids = array_keys($spools);
+            usort($ids, fn (int $a, int $b) => Palette::distance($spools[$a], (string) $hex) <=> Palette::distance($spools[$b], (string) $hex));
+            $nearest = (int) $ids[0];
+            $holder = collect($hexOf)->keys()->first(fn ($q) => $q !== $part && MapColours::ownPart($hexOf[$q]) !== null && $colorOf[$q] === $nearest);
+            if ($colorOf[$part] !== $nearest && $holder !== null) {
+                $moved[] = OrderService::partLabel($file, $part);
+            }
+        }
+
+        return $moved ? ['text' => __('map.own.separate', ['parts' => implode(', ', $moved)]), 'link' => '', 'url' => null] : null;
     }
 
     /** How far two colours are apart, the way the calculation measures it too (Palette::distance, CIE76 in Lab). */

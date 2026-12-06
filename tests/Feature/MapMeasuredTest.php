@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Farm\ModelValidator;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\PreSliceQuote;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapColours;
@@ -353,6 +354,83 @@ class MapMeasuredTest extends TestCase
         $state = $this->getJson(route('farm.orders.status', $order))->assertOk()->json();
         $this->assertTrue($state['offer_one_color']);
         $this->assertStringContainsString(__('farm.painted_reason.tool_changer'), (string) $state['error_text']);
+    }
+
+    /**
+     * Order 666 (6 Dec 2026), the first map in colours: paved ground and paths both got the white spool (the INDX held no
+     * colour nearer), and the price before the slice left out the tool changes (453 min promised, 630 sliced). Roads, paved
+     * ground and paths now never share a spool (the later one takes the next nearest free spool and the order page says so),
+     * the price counts the map's own solid plus every colour change at the tool changer's rate, and the calculation shows the
+     * same two numbers as the order.
+     */
+    public function test_roads_paved_and_paths_never_share_a_spool_and_the_price_counts_the_tool_changes(): void
+    {
+        $this->needsPython();
+        $this->fakeServices();
+        Storage::fake('farm');
+        Mail::fake();
+        $this->seed(FarmSeeder::class);
+        config(['maps.measured.tools' => 8, 'maps.measured.land_step' => 0.4, 'engines.mesh.decimate_above' => 50_000_000, 'engines.mesh.big_slice_s' => 100_000,
+            'farm.quote_before_slice' => true, 'farm.public' => true]);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        [$map, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+
+        // the INDX of order 666: no grey near the paved ground's, no beige near the paths', one grey for everything mid
+        FarmPrinter::query()->update(['enabled' => false]);
+        [$agent] = FarmAgent::issue('test agent');
+        $pla = FarmColor::firstOrFail()->farm_material_id;
+        $indx = FarmPrinter::create(['name' => 'Core One INDX', 'code' => 'C1', 'model' => 'Prusa CORE One+ INDX', 'key' => 'core-one-01', 'mode' => FarmPrinter::MODE_AGENT, 'farm_agent_id' => $agent->id,
+            'enabled' => true, 'bed_x' => 250, 'bed_y' => 220, 'bed_z' => 270, 'nozzle_mm' => 0.4, 'machine_profile' => 'machine_coreone_indx8t.json',
+            'process_profiles' => ['standard' => 'process_standard_coreone_indx8t.json'], 'time_factor' => 1, 'weight_factor' => 1, 'last_seen_at' => now(), 'state' => FarmPrinter::STATE_IDLE, 'bed_clear' => true]);
+        foreach (['#70a554', '#f4f4f0', '#101010', '#b2543a', '#3f7fd0', '#2e6e37', '#7a7a7a', '#c01818'] as $i => $hex) {
+            $c = FarmColor::create(['farm_material_id' => $pla, 'name' => 'Barva '.$hex, 'hex' => $hex, 'enabled' => true]);
+            $indx->slots()->create(['slot' => $i, 'farm_color_id' => $c->id, 'remaining_g' => 900, 'enabled' => true]);
+        }
+        $twin = ModelFile::where('uuid', $this->postJson($info['map']['colour_url'])->assertCreated()->json('file.uuid'))->firstOrFail();
+        $own = array_filter(array_map(fn (string $hex) => MapColours::ownPart($hex), PaintedColors::printed($twin)));
+        $this->assertGreaterThanOrEqual(2, count($own), 'the fixture has roads, paved ground or paths: '.json_encode(PaintedColors::printed($twin)));
+
+        // the rule itself: two own parts on one spool, the later one takes the next nearest spool nobody has
+        [$picks, $moved] = MapColours::separate(['color_1' => '#70a554', 'color_2' => '#a8a8a2', 'color_3' => '#e6d9b4', 'color_4' => '#5f5f64'],
+            ['color_2' => 11, 'color_3' => 11, 'color_4' => 12], [10 => '#70a554', 11 => '#f4f4f0', 12 => '#7a7a7a', 13 => '#c8b88a'], 10);
+        $this->assertSame([['color_2' => 11, 'color_3' => 13, 'color_4' => 12], ['color_3']], [$picks, $moved]);
+
+        // the order: every own part from a spool of its own, and the page says which one did not get its nearest colour
+        $r = $this->postJson('/farm/orders', ['file' => $twin->uuid])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertTrue($order->isByParts());
+        $spools = [];
+        foreach ($order->partPlates() as $p) {
+            if (MapColours::ownPart(PaintedColors::partHex($twin, (string) $p['part'])) !== null) {
+                $spools[] = (int) ($p['color_id'] ?? 0) ?: (int) $order->slot->farm_color_id;
+            }
+        }
+        $this->assertSame(count($spools), count(array_unique($spools)), 'roads, paved ground and paths each on a spool of its own: '.json_encode($order->partPlates()));
+        $note = (string) ($this->getJson(route('farm.orders.status', $order))->assertOk()->json('colors_over.text') ?? '');
+        $this->assertStringContainsString(explode(':parts', __('map.own.separate'))[0], $note);
+
+        // the price before the slice: the map's own solid (the colour file's bodies overlap: its surface is far larger) and
+        // every colour change at the tool changer's rate, on the INDX; the calculation shows the very same two numbers
+        config(['farm.slice_on_demand' => true]);   // (a price before the slice: the orders above were sliced at once)
+        $orders = app(OrderService::class);
+        $one = $orders->quoteForFile($map, $user, null);
+        $colour = $orders->quoteForFile($twin, $user, null, 1, null, true);
+        $this->assertNotNull($one);
+        $this->assertSame('core-one-01', $colour['printer']);
+        $changes = PaintedColors::changes($twin);
+        $this->assertGreaterThan(10, $changes);
+        $this->assertGreaterThan((float) $map->area_mm2 * 1.1, (float) $twin->fresh()->area_mm2, 'the colour file is the bodies laid over one another');
+        $plain = app(PreSliceQuote::class);
+        $atIndx = $orders->quoteForFile($twin, $user, null);   // in one colour: the map's own numbers, no changes
+        $this->assertEqualsWithDelta($atIndx['minutes'] + $changes * (float) config('farm.quote.map.tool_change_min'), $colour['minutes'], 1.0);
+        $this->assertGreaterThan($atIndx['total'], $colour['total']);
+        $c = $this->postJson('/api/calculations', ['file' => $twin->uuid, 'material' => 'PLA', 'quality' => 'standard'])->json('calculation');
+        $calc = $this->getJson('/api/calculations/'.$c['token'])->json('calculation');
+        $this->assertTrue($calc['colors']['farm'] ?? false, json_encode($calc['colors'] ?? null));
+        $this->assertSame([(float) $atIndx['total'], (float) $colour['total']], [(float) $calc['colors']['one'], (float) $calc['colors']['multi']]);
+        unset($plain, $one);
     }
 
     public function test_a_window_over_the_edge_of_the_survey_is_built_flat_there_and_says_so(): void

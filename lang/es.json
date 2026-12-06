@@ -3987,5 +3987,6 @@
     "map.move.w": "Al oeste",
     "map.move.centre": "Centro: :lat, :lon",
     "map.move.outside": "Ahí ya está la frontera de Chequia y no tenemos mediciones. El recorte se quedó donde estaba.",
-    "map.move.moving": "Moviendo el recorte…"
+    "map.move.moving": "Moviendo el recorte…",
+    "map.own.separate": "Las carreteras, las superficies pavimentadas y los caminos se imprimen siempre con bobinas distintas. Otra de ellas ya tiene el color más cercano, así que :parts recibió la siguiente bobina más cercana."
 }
