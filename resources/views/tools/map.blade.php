@@ -9,7 +9,7 @@
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
             'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
-            'error.no_village', 'error.too_many_tiles',
+            'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
@@ -23,6 +23,9 @@
 <script>
     window.MP_MAP = {
         places: @json(route('api.tools.map.places')),
+        suggest: @json(route('api.tools.map.suggest')),
+        pick: @json(route('api.tools.map.pick')),
+        locate: @json(route('api.tools.map.locate')),
         preview: @json(route('api.tools.map.preview')),
         create: @json(route('api.tools.map')),
         home: @json(route('home')),
@@ -92,9 +95,22 @@
             <input id="map-place" type="text" class="field !mt-0 min-w-0 flex-1" placeholder="{{ __('map.place.placeholder') }}" autocomplete="off" maxlength="120">
             <button type="button" id="map-search" class="btn-quiet !min-h-10 shrink-0 gap-1.5 !px-3 !py-2 text-sm"><x-icon name="search" class="h-4 w-4" />{{ __('map.place.search') }}</button>
         </div>
-        <p class="hint !text-xs">{{ __('map.place.hint') }}</p>
+        {{-- a place from measurements is looked up in the Czech register by the survey's own search (suggestions while typing);
+             a city or a landscape, which may lie anywhere, by the general search as before --}}
+        <p class="hint !text-xs" data-when="type=place">{{ __('map.place.hint.cuzk') }}</p>
+        <p class="hint !text-xs" data-when="type=city,landscape">{{ __('map.place.hint') }}</p>
         <p id="map-place-state" class="hidden text-sm text-muted" aria-live="polite"></p>
         <div id="map-places" class="hidden space-y-1" role="listbox"></div>
+        {{-- the other way to the same centre: a link copied from a map site or coordinates; only its text is read (MapPlaceLink) --}}
+        <div>
+            <label class="block text-sm font-medium text-ink" for="map-link">{{ __('map.link.label') }}</label>
+            <div class="mt-1 flex gap-2">
+                <input id="map-link" type="text" inputmode="url" class="field !mt-0 min-w-0 flex-1" placeholder="{{ __('map.link.placeholder') }}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000">
+                <button type="button" id="map-link-use" class="btn-quiet !min-h-10 shrink-0 !px-3 !py-2 text-sm">{{ __('map.link.use') }}</button>
+            </div>
+            <p class="hint !text-xs">{{ __('map.link.hint') }}</p>
+            <p id="map-link-state" class="hidden text-sm text-ink" aria-live="polite"></p>
+        </div>
         <p id="map-chosen" class="hidden rounded-lg bg-page px-3 py-2 text-sm font-medium text-ink" aria-live="polite"></p>
 
         <fieldset>

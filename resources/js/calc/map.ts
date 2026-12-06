@@ -11,8 +11,9 @@ import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; i18n: Record<string, string> }
+interface Cfg { places: string; suggest: string; pick: string; locate: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
+interface Suggestion { text: string; key: string; kind: string }
 interface Group { part: string; from: number; to: number; hex: string }
 interface Monument { name?: string; skipped?: string; credit?: { author?: string; licence?: string; url?: string } | null }
 interface Tile { label: string; uuid: string; row: number; col: number }
@@ -44,6 +45,7 @@ export function bootMap(stage: Stage): void {
 
     let place: Place | null = null;
     let searched = '';                       // the words the chosen place was found by
+    let suggestSeq = 0; let suggestTimer = 0; // the register's suggestions while typing: the last question wins
     let previewSeq = 0; let previewTimer = 0; let polling = 0;
     let made: MapFile | null = null;
     const partColors: Record<string, string> = {};
@@ -160,40 +162,118 @@ export function bootMap(stage: Stage): void {
         const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t('map.empty.chosen');
         previewSoon(0);
     };
+    /** the places offered under the field, each a button; `pick` is what a click on one does */
+    const offer = <T>(items: T[], line: (item: T) => { name: string; kind: string; small?: string }, pick: (item: T) => void): void => {
+        const list = $('map-places'); list.innerHTML = '';
+        items.forEach((item) => {
+            const l = line(item);
+            const b = document.createElement('button');
+            b.type = 'button'; b.setAttribute('role', 'option'); b.className = 'block w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink';
+            b.innerHTML = `<span class="font-medium text-ink">${esc(l.name)}</span> <span class="text-muted">· ${esc(l.kind)}</span>${l.small ? `<span class="block truncate text-xs text-muted">${esc(l.small)}</span>` : ''}`;
+            // (the field keeps the focus while a place is picked: leaving it would look the typed letters up once more)
+            b.onmousedown = (e) => e.preventDefault();
+            b.onclick = () => pick(item);
+            b.onkeydown = (e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                e.preventDefault();
+                ((e.key === 'ArrowDown' ? b.nextElementSibling : b.previousElementSibling) as HTMLElement | null ?? $('map-place')).focus();
+            };
+            list.appendChild(b);
+        });
+        list.classList.toggle('hidden', !items.length);
+    };
+    const kindText = (kind: string): string => cfg.i18n[`map.kind.${kind}`] ?? cfg.i18n['map.kind.place'] ?? '';
+    /** the server's own sentence of an answer that is not a place (also of a 503: it says which service is down) */
+    const reasonOf = async (res: Response): Promise<string> => {
+        let b: { message?: string; errors?: Record<string, string[]> } = {};
+        try { b = await res.json(); } catch { /* no JSON: the general line */ }
+        return res.status === 429 ? (b.message ?? t('param.too_fast')) : (Object.values(b.errors ?? {})[0]?.[0] ?? b.message ?? t('param.preview_failed'));
+    };
+    /** a pasted link of a map site, or text made of coordinates alone ("49.6712N 13.3987E"): read by the server, never looked up by name */
+    const isLink = (q: string): boolean => /:\/\/|^(?:[a-z0-9-]+\.)+[a-z]{2,}\//i.test(q);
+    const isPoint = (q: string): boolean => /\d/.test(q) && /^[-\d.,;\s°º˚'’′´`"”″NSEWJVZ]+$/i.test(q) && (q.match(/\d+/g) ?? []).length >= 2;
+    /** The point a link or coordinates name becomes the centre (the server reads the text only; abroad is refused). */
+    const locate = async (text: string, tell: (line: string | null) => void): Promise<boolean> => {
+        try {
+            const res = await post(cfg.locate, { text });
+            if (!res.ok) { tell(await reasonOf(res)); return false; }
+            tell(null); choose((await res.json()).place as Place);
+            return true;
+        } catch { tell(t('param.preview_failed')); return false; }
+    };
+    /** A suggestion of the register picked: its point is asked for and becomes the centre. */
+    const pickSuggestion = async (sug: Suggestion): Promise<boolean> => {
+        const field = $('map-place') as HTMLInputElement;
+        field.value = sug.text; searched = sug.text; suggestSeq++;
+        $('map-places').classList.add('hidden');
+        say(t('map.place.searching'));
+        try {
+            const res = await post(cfg.pick, { key: sug.key, text: sug.text });
+            if (!res.ok) { say(await reasonOf(res)); return false; }
+            say(null); choose((await res.json()).place as Place);
+            return true;
+        } catch { say(t('param.preview_failed')); return false; }
+    };
+    const offerSuggestions = (list: Suggestion[]): void => offer(list, (g) => ({ name: g.text, kind: kindText(g.kind) }), (g) => { void pickSuggestion(g); });
     /**
-     * The places a name may mean. One place, or the place of that very name (`exact`: "Prahy" is Prague), is taken at
-     * once and the others stay offered under it; `first` takes the first one whatever it is (a wish from the home
-     * page named the place: the map opens with it, the visitor changes it in the list).
+     * The places a name may mean. A place from measurements is looked up in the Czech register by the survey's own
+     * search (a link or coordinates are read instead); a city or a landscape by the general search. One place, or the
+     * place of that very name (`exact`: "Prahy" is Prague), is taken at once and the others stay offered under it;
+     * `first` takes the first one whatever it is (a wish from the home page named the place: the map opens with it, the
+     * visitor changes it in the list). A wish the register does not know (a town abroad) goes on to the general search.
      */
     const search = async (first = false): Promise<void> => {
         const q = ($('map-place') as HTMLInputElement).value.trim();
         if (q.length < 2) return;
-        searched = q;
+        searched = q; suggestSeq++; window.clearTimeout(suggestTimer);
         say(t('map.place.searching'));
         // the button itself shows that the search runs: the line under the field was easy to miss
         const button = $('map-search') as HTMLButtonElement; button.disabled = true; button.setAttribute('aria-busy', 'true');
         const words = button.lastChild; const was = words?.textContent ?? ''; if (words) words.textContent = t('map.place.searching');
         $('map-places').classList.add('hidden');
         try {
+            if (isLink(q) || (type() === 'place' && isPoint(q))) { await locate(q, say); return; }
+            if (type() === 'place') {
+                const res = await post(cfg.suggest, { q, whole: true });
+                if (!res.ok && !first) { say(await reasonOf(res)); return; }
+                const found = res.ok ? ((await res.json()).suggestions as Suggestion[]) : [];
+                if (!found.length && !first) { say(t('map.place.none.cuzk')); return; }
+                if (found.length === 1 || (first && found.length)) {
+                    if (await pickSuggestion(found[0]) && found.length > 1) { say(t('map.place.others')); offerSuggestions(found.slice(1)); }
+                    return;
+                }
+                if (found.length) { say(t('map.place.pick')); offerSuggestions(found); return; }
+            }
             const res = await post(cfg.places, { q });
             if (!res.ok) { say(await errorOf(res)); return; }
             let places = (await res.json()).places as Place[];
             if (!places.length) { say(t('map.place.none')); return; }
             if (places.length === 1) { say(null); choose(places[0]); return; }
             if (first || places[0].exact) { choose(places[0]); places = places.slice(1); say(t('map.place.others')); } else say(t('map.place.pick'));
-            const list = $('map-places'); list.innerHTML = '';
-            places.forEach((p) => {
-                const b = document.createElement('button');
-                b.type = 'button'; b.className = 'block w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink';
-                b.innerHTML = `<span class="font-medium text-ink">${esc(p.name)}</span> <span class="text-muted">· ${esc([cfg.i18n[`map.kind.${p.kind}`] ?? cfg.i18n['map.kind.place'] ?? '', p.country].filter(Boolean).join(' · '))}</span><span class="block truncate text-xs text-muted">${esc(p.display)}</span>`;
-                b.onclick = () => { say(null); choose(p); };
-                list.appendChild(b);
-            });
-            list.classList.remove('hidden');
+            offer(places, (p) => ({ name: p.name, kind: [kindText(p.kind), p.country].filter(Boolean).join(' · '), small: p.display }), (p) => { say(null); choose(p); });
         } catch { say(t('param.preview_failed')); } finally { button.disabled = false; button.removeAttribute('aria-busy'); if (words) words.textContent = was; }
     };
+    /** Suggestions of the register while a place from measurements is being typed (the last question asked is the one shown). */
+    const suggestSoon = (): void => {
+        window.clearTimeout(suggestTimer);
+        const q = ($('map-place') as HTMLInputElement).value.trim();
+        if (type() !== 'place' || q.length < 2 || isLink(q) || isPoint(q)) { $('map-places').classList.add('hidden'); return; }
+        suggestTimer = window.setTimeout(async () => {
+            const seq = ++suggestSeq;
+            try {
+                const res = await post(cfg.suggest, { q });
+                if (seq !== suggestSeq || !res.ok) return;                  // (a search that does not answer says so only when asked by the button)
+                const found = (await res.json()).suggestions as Suggestion[];
+                if (seq !== suggestSeq) return;
+                say(null); offerSuggestions(found);
+            } catch { /* the button asks again and says what is wrong */ }
+        }, 300);
+    };
     $('map-search').onclick = () => { void search(); };
-    ($('map-place') as HTMLInputElement).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void search(); } });
+    ($('map-place') as HTMLInputElement).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); void search(); }
+        if (e.key === 'ArrowDown') { const firstOffered = $('map-places').querySelector<HTMLElement>('button'); if (firstOffered && !$('map-places').classList.contains('hidden')) { e.preventDefault(); firstOffered.focus(); } }
+    });
     // another name typed over the chosen place: the old place is no longer what the map is of (it used to stay, and "Vytvořit
     // mapu" made the old town again); the name is looked up when the field is left, or by the main button itself
     ($('map-place') as HTMLInputElement).addEventListener('input', (e) => {
@@ -201,9 +281,26 @@ export function bootMap(stage: Stage): void {
         if (place && typed === searched) return;
         if (place) { place = null; $('map-chosen').classList.add('hidden'); $('map-preview-box').classList.add('hidden'); }
         stage.go({ run: create, href: null, disabled: typed.length < 2, label: t('map.go') });
+        suggestSoon();
     });
     ($('map-place') as HTMLInputElement).addEventListener('change', (e) => { const typed = (e.target as HTMLInputElement).value.trim(); if (typed.length >= 2 && typed !== searched) void search(); });
     form.querySelector<HTMLInputElement>('[data-text="name"]')?.addEventListener('input', (e) => { (e.target as HTMLInputElement).dataset.typed = '1'; });
+    // ── the other way to the same centre: a link copied from a map site, or coordinates ──
+    const sayLink = (text: string | null): void => { const el = $('map-link-state'); el.textContent = text ?? ''; el.classList.toggle('hidden', !text); };
+    const useLink = async (): Promise<void> => {
+        const field = $('map-link') as HTMLInputElement; const text = field.value.trim();
+        if (!text) { field.focus(); return; }
+        const button = $('map-link-use') as HTMLButtonElement; const was = button.textContent ?? '';
+        button.disabled = true; button.setAttribute('aria-busy', 'true'); button.textContent = t('map.link.reading');
+        // the name typed above is no longer what the map is of: the point is
+        const done = await locate(text, sayLink);
+        if (done) { ($('map-place') as HTMLInputElement).value = ''; searched = ''; suggestSeq++; window.clearTimeout(suggestTimer); say(null); }
+        button.disabled = false; button.removeAttribute('aria-busy'); button.textContent = was;
+    };
+    $('map-link-use').onclick = () => { void useLink(); };
+    ($('map-link') as HTMLInputElement).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void useLink(); } });
+    ($('map-link') as HTMLInputElement).addEventListener('paste', () => { window.setTimeout(() => { void useLink(); }, 0); });
+    ($('map-link') as HTMLInputElement).addEventListener('input', () => sayLink(null));
 
     // ── the area from above: the server draws it from the data the model is built from ──
     /** what the picture of the area says under it; a place's scale is the page's own number, so it follows the name typed */
@@ -443,7 +540,7 @@ export function bootMap(stage: Stage): void {
         applyWhen();
         // a change after a map was made means another map: the main action makes it (the link to the old one goes), the old result stays on show
         if (made) stage.go({ run: create, href: null, disabled: !place, label: t('map.go') });
-        if (el.dataset.text !== 'name' && el.id !== 'map-place-name') previewSoon();
+        if (el.dataset.text !== 'name' && el.id !== 'map-place-name' && el.id !== 'map-link') previewSoon();   // (a link being pasted is not a setting of the map)
     });
     form.addEventListener('submit', (e) => e.preventDefault());
 

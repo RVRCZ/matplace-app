@@ -3788,5 +3788,18 @@
     "trophy.side.hint.turn": "Otočit",
     "trophy.error.side_too_long": "Nápis na :side straně se nevejde: strana je široká :mm mm a písmena by vyšla menší než 3 mm. Zkraťte ho, nebo zvolte větší figuru či vyšší podstavec.",
     "trophy.error.side_long": "Nápis na :side straně se nevejde ani na nejširší podstavec (:mm mm, nejvýš 24 znaků a 40 na druhém řádku). Zkraťte ho.",
-    "trophy.series.sides": "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu."
+    "trophy.series.sides": "Nápisy na dalších stranách jsou společné pro celou sérii: budou stejné na každém kusu.",
+    "map.place.hint.cuzk": "Obec, část obce, ulice nebo adresa v Česku. Hledáme ve státním registru adres (RÚIAN, ČÚZK). Vybrané místo je střed mapy.",
+    "map.place.none.cuzk": "V registru adres jsme nic takového nenašli. Zkuste název obce, ulici nebo adresu, nebo vložte odkaz z mapy či souřadnice.",
+    "map.kind.part": "část obce",
+    "map.link.label": "Nebo vložte odkaz z mapy či souřadnice",
+    "map.link.placeholder": "https://… nebo 49.6712, 13.3987",
+    "map.link.use": "Použít",
+    "map.link.reading": "Čtu…",
+    "map.link.hint": "Celá adresa zkopírovaná z mapy v prohlížeči, nebo souřadnice (i ve stupních a minutách). Z odkazu čteme jen souřadnice, nic se neotevírá.",
+    "map.link.short_link": "Zkrácený odkaz souřadnice neobsahuje. Otevřete ho v prohlížeči a vložte sem celou adresu z adresního řádku, nebo napište souřadnice (například 49.6712, 13.3987).",
+    "map.link.link_without": "V odkazu jsme souřadnice nenašli. Posuňte mapu na své místo a zkopírujte celou adresu z adresního řádku, nebo napište souřadnice (například 49.6712, 13.3987).",
+    "map.link.no_coordinates": "Tohle nevypadá jako odkaz z mapy ani jako souřadnice. Vložte celý odkaz, nebo souřadnice ve tvaru 49.6712, 13.3987.",
+    "map.link.outside": "Tohle místo leží mimo Česko. Mapu z měření děláme jen pro Česko, kde máme data ČÚZK.",
+    "map.error.cuzk_search_down": "Hledání v registru ČÚZK teď neodpovídá. Zkuste to za chvíli, nebo vložte odkaz z mapy či souřadnice."
 }

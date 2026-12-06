@@ -536,6 +536,10 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::get('tools/edit/{modelFile}/colors.3mf', [EditApiController::class, 'colors3mf'])->middleware(['file:project', 'throttle:20,1,colors3mf'])->name('tools.edit.colors3mf');
     Route::get('tools/edit/{modelFile}/{part}.stl', [EditApiController::class, 'part'])->middleware(['file', 'throttle:60,1,edit_part'])->name('tools.edit.part');
     Route::post('tools/map/places', [MapApiController::class, 'places'])->middleware('throttle:30,1,map_places')->name('tools.map.places');
+    // the place of a map from measurements: the survey's own search of the register (RÚIAN), a pasted link or coordinates
+    Route::post('tools/map/suggest', [MapApiController::class, 'suggest'])->middleware('throttle:90,1,map_suggest')->name('tools.map.suggest');
+    Route::post('tools/map/pick', [MapApiController::class, 'pick'])->middleware('throttle:30,1,map_pick')->name('tools.map.pick');
+    Route::post('tools/map/locate', [MapApiController::class, 'locate'])->middleware('throttle:30,1,map_locate')->name('tools.map.locate');
     Route::post('tools/map/preview', [MapApiController::class, 'preview'])->middleware('throttle:20,1,map_preview')->name('tools.map.preview');
     Route::post('tools/map', [MapApiController::class, 'create'])->middleware('throttle:10,1,map_create')->name('tools.map');
     Route::get('tools/map/{modelFile}/design.stl', [MapApiController::class, 'design'])->middleware('file')->name('tools.map.design');

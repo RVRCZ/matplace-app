@@ -3786,5 +3786,18 @@
     "trophy.side.hint.turn": "Girar",
     "trophy.error.side_too_long": "La inscripción del lado :side no cabe: el lado mide :mm mm de ancho y las letras saldrían de menos de 3 mm. Acórtala, o elige una figura más grande o una base más alta.",
     "trophy.error.side_long": "La inscripción del lado :side no cabe ni en la base más ancha (:mm mm, como máximo 24 caracteres y 40 en la segunda línea). Acórtala.",
-    "trophy.series.sides": "Las inscripciones de los otros lados son comunes a toda la serie: iguales en cada pieza."
+    "trophy.series.sides": "Las inscripciones de los otros lados son comunes a toda la serie: iguales en cada pieza.",
+    "map.place.hint.cuzk": "Un municipio, una parte de él, una calle o una dirección en Chequia. Buscamos en el registro estatal de direcciones (RÚIAN, ČÚZK). El lugar elegido es el centro del mapa.",
+    "map.place.none.cuzk": "No encontramos nada parecido en el registro de direcciones. Pruebe con el nombre de un municipio, una calle o una dirección, o pegue un enlace de un mapa o unas coordenadas.",
+    "map.kind.part": "parte de un municipio",
+    "map.link.label": "O pegue un enlace de un mapa o unas coordenadas",
+    "map.link.placeholder": "https://… o 49.6712, 13.3987",
+    "map.link.use": "Usar",
+    "map.link.reading": "Leyendo…",
+    "map.link.hint": "La dirección completa copiada de un mapa en el navegador, o unas coordenadas (también en grados y minutos). Del enlace solo leemos las coordenadas; no se abre nada.",
+    "map.link.short_link": "Un enlace corto no contiene las coordenadas. Ábralo en el navegador y pegue aquí la dirección completa de la barra de direcciones, o escriba las coordenadas (por ejemplo 49.6712, 13.3987).",
+    "map.link.link_without": "No encontramos coordenadas en el enlace. Mueva el mapa hasta su lugar y copie la dirección completa de la barra de direcciones, o escriba las coordenadas (por ejemplo 49.6712, 13.3987).",
+    "map.link.no_coordinates": "Esto no parece un enlace de un mapa ni unas coordenadas. Pegue el enlace completo, o unas coordenadas como 49.6712, 13.3987.",
+    "map.link.outside": "Este lugar está fuera de Chequia. Hacemos el mapa a partir de mediciones solo para Chequia, donde tenemos los datos de ČÚZK.",
+    "map.error.cuzk_search_down": "La búsqueda en el registro de ČÚZK no responde ahora. Inténtelo en un momento, o pegue un enlace de un mapa o unas coordenadas."
 }

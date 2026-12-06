@@ -7,6 +7,8 @@ use App\Domain\Farm\FarmRefusal;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapPlaceLink;
+use App\Domain\Tools\MapPlaceSearch;
 use App\Domain\Tools\MapProviders;
 use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
@@ -45,6 +47,56 @@ class MapApiController extends Controller
 
             return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason)], 503);
         }
+    }
+
+    /**
+     * POST /api/tools/map/suggest {q, whole?} → {suggestions: [{text, key, kind}]} what the typed letters may mean in the
+     * Czech register (municipalities, their parts, streets, addresses): the survey's own search (MapPlaceSearch), asked
+     * by the server. `whole`: the words are a whole name (the search button, a wish from the home page).
+     */
+    public function suggest(Request $request, MapPlaceSearch $search): JsonResponse
+    {
+        $in = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100'], 'whole' => ['sometimes', 'boolean']]);
+        try {
+            return response()->json(['suggestions' => $search->suggest((string) $in['q'], (bool) ($in['whole'] ?? false), app()->getLocale())]);
+        } catch (MapDataUnavailable $e) {
+            return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason)], 503);
+        }
+    }
+
+    /** POST /api/tools/map/pick {key, text} → {place: {name, kind, country, display, lat, lon}} the suggestion picked, as a place of the map */
+    public function pick(Request $request, MapPlaceSearch $search): JsonResponse
+    {
+        $in = $request->validate(['key' => ['required', 'string', 'regex:/^\d{1,2}_\d{1,10}$/'], 'text' => ['required', 'string', 'max:160']]);
+        try {
+            $place = $search->pick((string) $in['key'], (string) $in['text']);
+        } catch (MapDataUnavailable $e) {
+            return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason)], 503);
+        }
+
+        return $place ? response()->json(['place' => $place]) : response()->json(['error' => 'place_gone', 'message' => __('map.place.none.cuzk')], 404);
+    }
+
+    /**
+     * POST /api/tools/map/locate {text} → {place} the point a pasted link of a map site or plain coordinates name
+     * (MapPlaceLink: only the text is read, the link is never opened). 422 with the reason in the visitor's words: a short
+     * link, no coordinates, a point abroad (no measurements there).
+     */
+    public function locate(Request $request, MapPlaceSearch $search): JsonResponse
+    {
+        $text = (string) $request->validate(['text' => ['required', 'string', 'max:2000']])['text'];
+        $point = MapPlaceLink::read($text);
+        if (isset($point['error'])) {
+            return response()->json(['error' => $point['error'], 'message' => __('map.link.'.$point['error'])], 422);
+        }
+        $country = $search->country($point['lat'], $point['lon']);
+        if ($country['inside'] === false) {
+            return response()->json(['error' => 'outside', 'message' => __('map.link.outside')], 422);
+        }
+        $name = sprintf('%.5f, %.5f', $point['lat'], $point['lon']);
+
+        return response()->json(['place' => ['name' => $name, 'kind' => 'point', 'country' => 'Česko',
+            'display' => $name.(($country['name'] ?? '') !== '' ? ' · '.$country['name'] : '')] + $point]);
     }
 
     /** POST /api/tools/map/preview {params} → PNG of the area from above (600 × 600) + X-Map-Meta {buildings, roads_m, scale} */
