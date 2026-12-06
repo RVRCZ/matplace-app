@@ -1150,3 +1150,38 @@ přepočítá střed stejně jako dřívější klepnutí (111 320 m na stupeň)
 (`MapPlaceSearch::country`): za hranicí 422 `outside` („Tam už je hranice Česka…“), výřez zůstane. Texty
 `lang/src/map_move.json` (cs/en/es), testy `tests/Feature/MapMoveTest.php` (posun, návrat, hranice mimo rámec i za
 ním podle registru, nesmysly, stránka ve třech jazycích). Prohlížečem neověřeno (táhnutí na telefonu).
+
+## 20. Mapa v barvách: rovnou na zakázku, cena s výměnami nástrojů, vlastní cívky cest (6. 12. 2026, `fix/map-colour-order`)
+
+První skutečná zakázka F26-000247 (id 666, INDX) ukázala tři věci.
+
+1. **Cesta.** „Objednat v barvách“ vedlo na kalkulaci a teprve pak na barvy. Teď jde jako každý nástroj přes
+   `Stage.leave`: barevný soubor se počká zpracovat (až 150 × 1,5 s) a rovnou vznikne zakázka s barvami mapy na
+   nejbližších cívkách INDX; jinak (farma zavřená, limit) se otevře kalkulace s důvodem. Odkaz „v jedné barvě“ jde stejně.
+2. **Cena.** Zaplaceno 453 Kč (453 min, 166 g), řez po platbě 630 min / 188 g. Dvě příčiny: barevný soubor jsou tělesa
+   projektu přes sebe (jeho plocha je o půl větší než u tisknutého tělesa, hrubý odhad gramů z ní nesedí) a vzorec mapy
+   nepočítal výměny nástrojů. Teď `PreSliceQuote` bere u souboru `map_colours` objem, plochu a obrysy **původní mapy**
+   (`MapColours::sourceOf`) a k tomu za každou výměnu barvy ve vrstvě (`PaintedColors::changes`, jako kalkulace)
+   `farm.quote.map.tool_change_min` = 0,32 min (`FARM_QUOTE_MAP_TOOL_CHANGE_MIN`), gramy výměn 0. Kalkulace u barevné
+   mapy ukazuje tytéž dvě ceny jako stránka zakázky (`OrderService::quoteForFile`, v barvách na INDX), dřív počítala
+   výměnu jako u ACE 2,2 min a ukazovala jiné číslo; `PaintedColors::extra` má pro takový soubor stejnou sazbu.
+
+   Kalibrace (Orca 2.5 z PC, profily INDX, test `MapColourCalibrationTest` spouštěný jen s `ORCA25_LOCAL` a
+   `MAP_COLOUR_DIR`; mapy postavené `matplace:map-place 49.66881 13.39437 <strana> --plate=180 --tools=8 --land=0.4`):
+
+   | mapa | řez v barvách | řez v jedné barvě | odhad jedné barvy | výměny | min / výměna |
+   |---|---|---|---|---|---|
+   | 1 km / 180 | 400 min, 112 g | 278 min, 113 g | 289 min, 105 g | 381 | 0,29 |
+   | 1,5 km / 180 | 419 min, 110 g | 277 min, 112 g | 266 min, 102 g | 469 | 0,33 |
+
+   Nový odhad: 289 + 381 × 0,32 = 411 min (řez 400), 266 + 469 × 0,32 = 416 min (řez 419). Gramy barevného tisku
+   se od jedné barvy skoro neliší (INDX otírá trysku, nečistí do věže). Zakázka 666 se lokálně zopakovat nedala (její
+   `wall_m` 144 neodpovídá žádné straně, kterou jsem zkusil); u ní by odhad záležel na počtu jejích výměn.
+3. **Cesty, zpevněné plochy a silnice nikdy na jedné cívce** (`MapColours::OWN`, `separate`): když nejbližší cívky
+   dají dvěma z nich stejnou, pozdější díl (díly jdou od největšího) dostane další nejbližší cívku, kterou žádný díl
+   nemá, jinak kterou nemá žádný z těch tří. Platí v předvýběru (`OrderController::preselect`) i při zapnutí dílů
+   (`OrderService::nearestForParts`); stránka zakázky to řekne (`colors_over`: „… proto má Cesty a pěšiny další
+   nejbližší cívku“). V zakázce 666 dostaly zpevněná plocha i cesty bílou a obě střechy červenou, zem duhovou:
+   INDX měl jen 8 cívek a žádnou zelenou. Střechy pravidlo nemají (zadání jen pro silnice, plochy a cesty).
+
+Test `MapMeasuredTest::test_roads_paved_and_paths_never_share_a_spool_and_the_price_counts_the_tool_changes`.

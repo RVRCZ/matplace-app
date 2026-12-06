@@ -234,20 +234,38 @@ final class PaintedColors
      */
     public static function extra(ModelFile $file, string $quality = 'standard', float $scale = 1.0, string $material = 'PLA'): ?array
     {
-        $c = $file->colors;
         if (self::printed($file) === []) {
             return null;
         }
-        $layer = (float) (config('pricing.quality_layer_mm.'.$quality) ?: 0.2);
-        $per02 = 0;
-        foreach ((array) ($c['layers'] ?? []) as $k => $n) {
-            $per02 += max(0, (int) $k - 1) * (int) $n;
+        $changes = self::changes($file, $quality, $scale);
+        if ($file->toolChangerOnly()) {
+            // a map in its colours prints on the tool changer: a change takes the tool, no tower, almost no purge, at the rate the
+            // price before the slice counts it too (PreSliceQuote, config farm.quote.map.tool_change_*; docs/W.md section 20)
+            return ['count' => count(self::printed($file)), 'changes' => $changes, 'grams' => round($changes * (float) config('farm.quote.map.tool_change_g', 0.0), 1),
+                'minutes' => (int) ceil($changes * (float) config('farm.quote.map.tool_change_min', 0.32))];
         }
-        $changes = (int) round($per02 * 0.2 / $layer * max(0.1, $scale));
         $density = app(MaterialCatalog::class)->density($material);
         $grams = $changes * (float) config('engines.colors.flush_mm3', 30) / 1000.0 * $density + (float) config('engines.colors.tower_g', 0.5);
 
         return ['count' => count(self::printed($file)), 'changes' => $changes, 'grams' => round($grams, 1), 'minutes' => (int) ceil($changes * (float) config('engines.colors.change_minutes', 2.2))];
+    }
+
+    /**
+     * The colour changes of one plate of the file: one per layer for every colour beyond the first that the layer holds, from
+     * the 0.2 mm layers the analysis counted, scaled to the quality's layer and the model's scale. 0 for a file in one colour.
+     */
+    public static function changes(ModelFile $file, string $quality = 'standard', float $scale = 1.0): int
+    {
+        if (self::printed($file) === []) {
+            return 0;
+        }
+        $layer = (float) (config('pricing.quality_layer_mm.'.$quality) ?: 0.2);
+        $per02 = 0;
+        foreach ((array) ($file->colors['layers'] ?? []) as $k => $n) {
+            $per02 += max(0, (int) $k - 1) * (int) $n;
+        }
+
+        return (int) round($per02 * 0.2 / $layer * max(0.1, $scale));
     }
 
     /**

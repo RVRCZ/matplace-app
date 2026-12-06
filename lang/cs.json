@@ -3989,5 +3989,6 @@
     "map.move.w": "Na západ",
     "map.move.centre": "Střed: :lat, :lon",
     "map.move.outside": "Tam už je hranice Česka a měření nemáme. Výřez zůstal, kde byl.",
-    "map.move.moving": "Posouvám výřez…"
+    "map.move.moving": "Posouvám výřez…",
+    "map.own.separate": "Silnice, zpevněné plochy a cesty tiskneme každé jinou cívkou. Nejbližší barvu už má jiná z nich, proto má :parts další nejbližší cívku."
 }

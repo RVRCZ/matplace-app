@@ -60,6 +60,12 @@ return [
             'family' => ['kobra-3-max' => 1.03, 'kobra-x' => 1.13, 'core-one' => 1.17],
             'quality' => ['fine' => 1.52, 'standard' => 1.0, 'draft' => 0.89],
             'per_plate_mm' => 0.004,
+            // a map in its colours on the tool changer (MapColours, docs/W.md section 20): every colour change of a layer (the
+            // painted file's count, PaintedColors::changes) adds this many minutes; measured with Orca 2.5 and the INDX profiles
+            // on two maps of 1 and 1.5 km (400 and 419 min in colours against 277 in one colour, 381 and 469 changes): 0.26–0.30
+            'tool_change_min' => (float) env('FARM_QUOTE_MAP_TOOL_CHANGE_MIN', 0.32),
+            // … and this many grams (the INDX wipes the nozzle, it purges almost nothing: the colour slices weighed what the one-colour one did)
+            'tool_change_g' => (float) env('FARM_QUOTE_MAP_TOOL_CHANGE_G', 0.0),
         ],
         // a model nobody could print on one plate is not priced before the slice (PreSliceQuote::printable): longest side in
         // mm and volume in cm³ as it prints; over either the order waits for the slice as before the quote. Order 599

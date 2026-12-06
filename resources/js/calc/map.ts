@@ -406,13 +406,18 @@ export function bootMap(stage: Stage): void {
     });
     shot.addEventListener('pointercancel', () => { drag = null; shot.style.transform = ''; });
 
-    /** The map in its colours: its colour file asked for (made once), then the calculator opens it as a painted file. */
+    /**
+     * The map in its colours: its colour file asked for (made once), then straight to the order page with the map's colours
+     * on the nearest spools of the tool changer (Stage.leave makes the order as every tool does; Roman, 6 Dec 2026: it went
+     * to the calculation first). Where the farm takes no order from the page, the calculation opens the file as before.
+     */
     const orderColours = async (url: string): Promise<void> => {
         stage.go({ disabled: true, label: t('map.colours.preparing') });
         try {
             const res = await post(url, {});
             if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.go.colours') }); return; }
-            window.location.href = ((await res.json()) as { url: string }).url;
+            // the colour file is read when it is processed (a big map about half a minute): waited for longer than a tool's file
+            await stage.leave(stage.ordered(((await res.json()) as { url: string }).url), t('map.go.colours'), 150);
         } catch {
             stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.go.colours') });
         }
@@ -511,7 +516,10 @@ export function bootMap(stage: Stage): void {
             const colours = measured && n.colour_url ? n.colour_url : null;
             $('map-colour-order').classList.toggle('hidden', !colours);
             if (colours) $('map-one-colour').classList.add('hidden');
-            ($('map-order-one') as HTMLAnchorElement).href = one;
+            const oneLink = $('map-order-one') as HTMLAnchorElement;
+            oneLink.href = one;
+            // one colour goes the same way: straight to its order where the page makes orders
+            oneLink.onclick = (e) => { e.preventDefault(); void stage.leave(stage.ordered(one)); };
             if (colours) stage.go({ run: () => orderColours(colours), href: null, disabled: false, label: t('map.go.colours') });
             else stage.go({ href: one, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
         }

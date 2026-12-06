@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Calculation\CalculationService;
 use App\Domain\Calculation\PricingSource;
 use App\Domain\Farm\FarmSettings;
+use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PlateLayout;
 use App\Domain\Files\PaintedColors;
 use App\Engines\DTO\Dimensions;
 use App\Http\Controllers\Controller;
+use App\Models\AnonymousSession;
 use App\Models\Calculation;
 use App\Models\ModelFile;
+use App\Models\User;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -107,6 +110,19 @@ class CalculationController extends Controller
             return null;
         }
         $material = (string) ($c->params['material'] ?? 'PLA');
+        // a map in its colours (MapColours): both numbers are the farm's binding prices its order page shows (OrderService::
+        // quoteForFile, in one colour and in colour on the tool changer) – the calculation's own slice priced the colour
+        // changes at a spool changer's rate, 2.2 min each, and showed another number than the order (order 666, 6 Dec 2026)
+        if ($file->toolChangerOnly() && OrderService::quoteBeforeSlice()) {
+            $orders = app(OrderService::class);
+            $user = $c->owner_user_id ? User::find($c->owner_user_id) : null;
+            $session = ! $user && $c->anonymous_session_id ? AnonymousSession::find($c->anonymous_session_id) : null;
+            $one = $orders->quoteForFile($file, $user, $session, max(1, (int) ($c->params['quantity'] ?? 1)), $material);
+            $multi = $orders->quoteForFile($file, $user, $session, max(1, (int) ($c->params['quantity'] ?? 1)), $material, true);
+            if ($one && $multi) {
+                return ['one' => (float) $one['total'], 'multi' => (float) $multi['total'], 'count' => count(PaintedColors::printed($file)), 'changes' => PaintedColors::changes($file), 'plates' => 1, 'farm' => true];
+            }
+        }
         $extra = PaintedColors::extra($file, (string) ($c->params['quality'] ?? 'standard'), (float) ($c->params['scale'] ?? 1), $material);
         $done = $c->status === Calculation::STATUS_DONE && $prices && $c->slicer;
         $rough = is_array($c->rough) ? $c->rough : null;
