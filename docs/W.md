@@ -351,8 +351,19 @@ postaví se mapa starou cestou z OpenStreetMap (oddíly 1–9, beze změny) a st
 
 ### Volby na stránce
 
-Okno 150 / 250 / 500 / 1000 m; deska 180 / 250 / 350 mm; převýšení terénu 1× / 1,5× / 2× (domy a stromy zůstávají
-v poměru); stromy ano/ne; památky ano/ne; název (pruh 12 mm před mapou s vystouplým písmem, mapa je pak o 12 mm kratší).
+Okno 150 / 250 / 500 / 750 / 1000 m nebo **Vlastní** (6. 12. 2026, `feature/map-side-free`: celé metry 150–1 500,
+krok pole 10 m; server hodnotu v rozsahu nechá, mimo něj ji ořízne, `MapBuilder::OWN_SIDE` / `ownSide()`; jen jedno okno,
+díly složené mapy dál 150 / 250 / 500 m; totéž v nabídkách obchodníků); deska 180 / 250 / 350 mm; převýšení terénu
+1× / 1,5× / 2× (domy a stromy zůstávají v poměru); stromy ano/ne; památky ano/ne; název (pruh 12 mm před mapou
+s vystouplým písmem, mapa je pak o 12 mm kratší).
+
+Proč nejvýš 1,5 km (měřeno 6. 12. 2026 na PC, deska 180 mm, stromy, bez památek; stažení ČÚZK + stavba
+`map_measured.py`, špička paměti procesu): Plzeň centrum 1 km 27 + 27 s, 2,0 GB; 1,5 km 39 + 39 s, 2,7 GB; 2 km
+49 + 54 s, 3,7 GB; Praha Staré Město 2 km 52 + 57 s, 3,8 GB (985 k trojúhelníků barevného souboru); Kvilda (les) 2 km
+34 s stavba, 3,1 GB. Čas je i u 2 km daleko pod limity fronty (BuildMap 1 500 s, `buildMeasured` 540 s), rozhoduje
+paměť: server má 16 GB sdílených se vším (slicery, generování, dvě práce fronty naráz), 1,5 km přidá proti dnešnímu
+1 km asi 0,7 GB, 2 km skoro 2 GB. Počet buněk tiskové sítě na rozsahu nezávisí (deska/670), roste jen práce nad
+rastrem 0,5 m a počet domů.
 
 ### Jak je soubor lehký a co to stojí (měřeno)
 
@@ -1030,7 +1041,7 @@ tabletu: náhled modelu obce, cena hned, nabídka e-mailem, výsledek, další.
 ### Nová nabídka (`resources/views/sales/form.blade.php`, `resources/js/calc/sales.ts`)
 
 1. Obec: hledání v registru ČÚZK (`/api/tools/map/suggest|pick|locate`, sekce 15), co model ukáže: jeden čtverec,
-   celá obec z dílů, obdélník sloupce × řady; kolik území ukáže díl (150–1000 m, díl složené mapy 150–500 m); deska
+   celá obec z dílů, obdélník sloupce × řady; kolik území ukáže díl (150–1000 m nebo vlastní 150–1 500 m, díl složené mapy 150–500 m); deska
    180/250/350 mm s cenou dílu; stromy, památky.
 2. Náhled: letecký snímek hned (`/api/tools/map/preview`, u složené mapy mřížka dílů), 3D model tlačítkem „Postavit 3D
    model“ (`POST /api/tools/map`, fronta, průběh podle `map.stage`, prohlížeč obarvený jako na stránce nástroje).
@@ -1093,3 +1104,49 @@ nabídku“. Odpověď příjemce stav nastaví sama.
 `app/Support/CuzkCredit.php`, `resources/views/{sales/*,admin/sales/*,mail/sales_offer.blade.php}`,
 `resources/js/calc/sales.ts`, texty `lang/src/sales_offers.json` (cs/en/es, `scripts/lang_add.py`).
 Testy `tests/Feature/SalesOffersTest.php` (9).
+
+## 18. Mapa z měření objednaná v barvách, jen na INDX (6. 12. 2026, `feature/map-side-free`)
+
+Roman: „Pokračovat“ u přesné mapy vedlo vždy na jednobarevnou zakázku (`model.stl`), barevný projekt byl jen ke
+stažení. Teď stránka u jednoho okna nabízí **„Objednat v barvách“** a pod modelem odkaz **„Nebo objednat v jedné
+barvě“** (dosavadní cesta, čisté jednobarevné těleso mapy).
+
+- `POST /api/tools/map/{uuid}/colours` (`MapApiController::colours`, za `file` a `ToolGate`) → `MapColours::for`:
+  z `model.stl.design.3mf` udělá **soubor vlastní** (`origin = map_colours`, `origin_ref` = uuid mapy, v
+  `tool_params` poznámky mapy `method/print/scale/detail`), jeden na mapu (`tool_params.colour_file` u mapy), a pošle
+  ho běžným zpracováním (`ProcessModelFile` → `PaintedColors::read`). Dál jde **cestou namalovaného 3MF**
+  (docs/AL.md §14): díl na barvu, nejbližší cívky, projekt řezaný na jedné podložce s přemapovanými extrudéry
+  (`colors_tool.py repaint` přemapuje `extruder` v `model_settings.config`, ověřeno na Plzni 1 km).
+- Barvy se u takového souboru neslučují (`mergeBelow` 0) a čtou se s limitem nástrojů INDX (`ColorLimit::toolChangers`,
+  8); na produkci má projekt díky `MAP_TOOLS=8` nejvýš 8 dílů.
+- **Jen tiskárna s výměnou nástrojů** (`ModelFile::toolChangerOnly`, `FarmPrinter::printsColoursOf`): nabídka barev
+  na stránce zakázky (`availableColors`, `machines`, `second`), předvýběr (`preselect`), stroj zakázky
+  (`OrderService::create`, `machineForColors`), platba (`OrderFlow`, `painted_one_plate`) i příprava
+  (`PrepareFarmOrder::prepareOnePlate`, důvod `tool_changer`) berou jen INDX; Kobra X s ACE nikdy. Když INDX barvy
+  nemá nebo neběží, zakázka skončí `painted_one_plate` / `tool_changer`, řekne proč a nabídne jednu barvu.
+- Jednobarevně jde barevný soubor tisknout kdekoli (jako každý namalovaný 3MF); jeho STL je sjednocení těles
+  projektu, čistší jednobarevná cesta je odkaz na stránce mapy (původní `model.stl`).
+- Díly se na stránce zakázky jmenují podle mapy (`map.part.*` podle barvy `MapBuilder::DESIGN`).
+- Trojúhelníky: čtení barev 3MF má strop 2 000 000 (`colors_tool.py MAX_TRIANGLES`), návrh mapy drží
+  `DESIGN_MOST` 1 500 000. Změřeno (deska 180 mm, `MAP_TOOLS` 0): Plzeň 1 km 753 706, 1,5 km 791 644, Praha 2 km
+  984 796; čtení barev 3 s, díly 44 s (1 km).
+- Velikost: Core One má podložku zhruba 250 × 220 mm (v testech 248 × 205), mapa 180 mm se vejde; 250 mm a 350 mm ne (příprava skončí `fit`, nabídne
+  jednu barvu).
+
+Test `MapMeasuredTest::test_a_measured_map_continues_as_a_colour_order_on_the_tool_changer_only` (mapa z fixtury,
+`MAP_TOOLS=8`, Kobra X i INDX se stejnými barvami: zakázka na INDX, nabídka jen INDX, jedna barva jde, bez INDX
+`painted_one_plate`/`tool_changer` a nabídka jedné barvy). Neověřeno: skutečný řez Orcou na INDX z aplikace a tisk.
+
+## 19. Posun výřezu před stavbou (6. 12. 2026, `feature/map-side-free`)
+
+Roman: výřez šel posunout jen novými souřadnicemi nebo jiným místem. U jednoho okna přesné mapy (stránka nástroje i
+nová nabídka obchodníka) teď jde **táhnout leteckým snímkem** (místo jde s prstem, střed na opačnou stranu; klepnutí
+jako dřív přesune střed na to místo) a **šipkami Na sever / Na jih / Na východ / Na západ** o čtvrtinu strany. Pod
+snímkem je nový střed („Střed: 49.67120, 13.39870“), hlavní tlačítko pak postaví model znovu pro nový střed (stejný
+rozsah i deska); v nabídce se nový střed propíše do náhledu, ceny a stavby jako každá změna.
+
+`POST /api/tools/map/move {lat, lon, north_m?, east_m?}` (`MapApiController::move`, 60/min; posun nejvýš ±5 km)
+přepočítá střed stejně jako dřívější klepnutí (111 320 m na stupeň) a drží ho v Česku kontrolou souřadnic
+(`MapPlaceSearch::country`): za hranicí 422 `outside` („Tam už je hranice Česka…“), výřez zůstane. Texty
+`lang/src/map_move.json` (cs/en/es), testy `tests/Feature/MapMoveTest.php` (posun, návrat, hranice mimo rámec i za
+ním podle registru, nesmysly, stránka ve třech jazycích). Prohlížečem neověřeno (táhnutí na telefonu).

@@ -214,6 +214,7 @@ return [
     // why a painted 3MF could not print in colour (PrepareFarmOrder::prepareOnePlate's skip reasons, docs/AL.md §14.8)
     'painted_reason' => [
         'manual' => 'the chosen printer has no spool changer',
+        'tool_changer' => 'a map in colour prints only on the tool-changing printer (Prusa Core One INDX), which does not hold the chosen colours or is not free now',
         'two_machines' => 'the colours come from spools of two different printers',
         'filaments' => 'there are more colours than the printer has spools',
         'one_spool' => 'both colours come from the same spool',

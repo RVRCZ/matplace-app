@@ -563,10 +563,12 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('tools/map/suggest', [MapApiController::class, 'suggest'])->middleware('throttle:90,1,map_suggest')->name('tools.map.suggest');
     Route::post('tools/map/pick', [MapApiController::class, 'pick'])->middleware('throttle:30,1,map_pick')->name('tools.map.pick');
     Route::post('tools/map/locate', [MapApiController::class, 'locate'])->middleware('throttle:30,1,map_locate')->name('tools.map.locate');
+    Route::post('tools/map/move', [MapApiController::class, 'move'])->middleware('throttle:60,1,map_move')->name('tools.map.move');
     Route::post('tools/map/preview', [MapApiController::class, 'preview'])->middleware('throttle:20,1,map_preview')->name('tools.map.preview');
     Route::post('tools/map', [MapApiController::class, 'create'])->middleware('throttle:10,1,map_create')->name('tools.map');
     Route::get('tools/map/{modelFile}/design.stl', [MapApiController::class, 'design'])->middleware('file')->name('tools.map.design');
     Route::get('tools/map/{modelFile}/design.3mf', [MapApiController::class, 'project'])->middleware(['file:project', 'throttle:20,1,map_project'])->name('tools.map.project');
+    Route::post('tools/map/{modelFile}/colours', [MapApiController::class, 'colours'])->middleware(['file', 'throttle:10,1,map_colours'])->name('tools.map.colours');
     Route::post('tools/map/{modelFile}/tiles/quote', [MapApiController::class, 'tilesQuote'])->middleware(['file', 'throttle:30,1,map_tiles_quote'])->name('tools.map.tiles.quote');
     Route::post('tools/map/{modelFile}/tiles/order', [MapApiController::class, 'tilesOrder'])->middleware(['file', 'throttle:10,60,map_tiles_order'])->name('tools.map.tiles.order');
     Route::post('files/{modelFile}/edit/analysis', [EditApiController::class, 'analysis'])->middleware(['file', 'throttle:30,1,editanalysis'])->name('files.edit.analysis');

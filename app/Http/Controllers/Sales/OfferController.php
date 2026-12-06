@@ -54,7 +54,7 @@ class OfferController extends Controller
         $model = $offer?->modelFile;
 
         return view('sales.form', [
-            'offer' => $offer, 'list' => $prices->list(), 'sides' => MapBuilder::SIDES['place'], 'tileSides' => MapVillage::SIDES, 'plates' => SalesPrices::PLATES,
+            'offer' => $offer, 'list' => $prices->list(), 'sides' => MapBuilder::SIDES['place'], 'ownSide' => MapBuilder::OWN_SIDE, 'tileSides' => MapVillage::SIDES, 'plates' => SalesPrices::PLATES,
             'design' => MapBuilder::DESIGN, 'credit' => CuzkCredit::line(),
             'state' => $offer ? ['id' => $offer->id, 'sent' => (bool) $offer->sent_at, 'params' => $offer->params, 'place' => ['name' => $offer->place_name, 'lat' => $offer->lat, 'lon' => $offer->lon],
                 'model' => $model?->uuid, 'frame' => $offer->frame, 'label' => $offer->label] : null,

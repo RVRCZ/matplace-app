@@ -214,6 +214,7 @@ return [
     // why a painted 3MF could not print in colour (PrepareFarmOrder::prepareOnePlate's skip reasons, docs/AL.md §14.8)
     'painted_reason' => [
         'manual' => 'la impresora elegida no tiene cambiador de bobinas',
+        'tool_changer' => 'un mapa en color se imprime solo en la impresora con cambio de herramientas (Prusa Core One INDX), que ahora no tiene los colores elegidos o no está libre',
         'two_machines' => 'los colores vienen de bobinas de dos impresoras distintas',
         'filaments' => 'hay más colores que bobinas en la impresora',
         'one_spool' => 'los dos colores vienen de la misma bobina',

@@ -198,10 +198,12 @@ class OrderController extends Controller
         // the separately printed parts of the design (a box and its lid, the plates of a layered picture): each may
         // take its own spool of the machine, printed one after another
         $parts = OrderService::designParts($file);
-        $colors = $this->orders->offeredColors($quality)->map(function ($r) use ($twoColor, $parts, $quality) {
+        // a map in its colours: its colours picked from the spools of a tool changer alone (MapColours)
+        $toolOnly = $file->toolChangerOnly();
+        $colors = $this->orders->offeredColors($quality)->map(function ($r) use ($twoColor, $parts, $quality, $toolOnly) {
             // every machine that holds this colour (its own first) with its other spools and how many colours it takes: the
             // spools picked for the customer come from one machine (nearestSet); the second colours of all of them filter a wish
-            $machines = $twoColor || $parts ? $this->orders->firstsAcross($r['slot'], null, $quality)->map(fn ($f) => ['main' => $f->id, 'limit' => $f->printer->colorLimit(),
+            $machines = $twoColor || $parts ? $this->orders->firstsAcross($r['slot'], null, $quality)->filter(fn ($f) => ! $toolOnly || $f->printer->isToolChanger())->map(fn ($f) => ['main' => $f->id, 'limit' => $f->printer->colorLimit(),
                 'spools' => $this->orders->secondSpools($f)->map(fn ($s) => ['id' => $s->color->id, 'hex' => $s->color->hex])->values()->all()])->values()->all() : [];
             $seconds = [];
             foreach ($machines as $m) {
@@ -258,6 +260,10 @@ class OrderController extends Controller
         // the first colour already chosen (by parts just switched on, Baku F26 order 509, 24 Nov 2026: both parts stayed gold
         // and the preview showed one colour) keeps its spool; only the machines holding it are searched for the other parts
         $pool = $wantedColor && $preselect !== null ? array_values(array_filter($colors, fn ($c) => $c['id'] === $preselect)) : $colors;
+        // a map in its colours: the colours a tool changer holds (their `machines` are tool changers alone), when any does
+        if ($toolOnly && ($onTools = array_values(array_filter($pool, fn ($c) => $c['machines'] !== [])))) {
+            $pool = $onTools;
+        }
         // parts named by the caller, even none of them ("every part the main colour"), are not picked again
         if ($byParts && ! $partWanted && ($wish['parts'] ?? null) === null && count(array_filter($partHex)) >= 1 && ($near = self::nearestSet($pool, $partHex[$parts[0]] ?? null, array_values(array_map(fn ($h) => (string) ($h ?: ''), array_slice($partHex, 1)))))) {
             // no part chosen yet: the first colour follows the first part (the box), the other parts take the spool of that
@@ -1310,14 +1316,14 @@ class OrderController extends Controller
                     // a plate with a raised text: the colours the text can have next to this colour of the plate – from every
                     // machine that holds this colour (the order goes where both spools are, machineFor); every colour once
                     'second' => ($multi ? $this->orders->secondSpoolsAcross($r['slot'], $order) : collect())
-                        ->filter(fn ($s) => ! $required || $s->printer->changesSpools())->values()
+                        ->filter(fn ($s) => ! $required || $s->printer->printsColoursOf($order->modelFile))->values()
                         ->map(fn ($s) => ['slot' => $s->id, 'name' => $s->color->displayName(), 'kind' => $s->color->kindLabel(), ...$s->color->look(), 'hex' => $s->color->hex, 'finish' => $s->color->material->finish, 'photo' => $s->color->customerPhoto(), 'main' => $s->main_slot_id] + $where($s))->values()->all(),
                     'color_id' => $r['color']->id,
                     // more colours than one: every machine that holds this colour, with its first-colour slot and its other spools –
                     // the page offers each change or part the colours one machine holds together with the first colour and the other
                     // choices, and sends that one machine's slots (the customer picks colours, the farm the machine, docs/AL.md §19, §20)
                     'machines' => $multi ? $this->orders->firstsAcross($r['slot'], $order)
-                        ->filter(fn ($f) => ! $required || $f->printer->changesSpools())
+                        ->filter(fn ($f) => ! $required || $f->printer->printsColoursOf($order->modelFile))
                         ->map(fn ($f) => ['main' => $f->id, 'name' => $f->printer->name, 'key' => $f->printer->key,
                             // how many colours this machine takes and every one of its spool positions in the operator's order (the
                             // empty and the unfit ones too, each with its reason), for the chooser's machine card (docs/AL.md §19)

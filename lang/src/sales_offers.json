@@ -48,7 +48,7 @@
     "sales.form.area.rect": ["Obdélník z dílů", "A rectangle of tiles", "Un rectángulo de piezas"],
     "sales.form.area.rect.hint": ["sloupce × řady dílů kolem místa", "columns × rows of tiles round the place", "columnas × filas de piezas alrededor del lugar"],
     "sales.form.side": ["Kolik území ukáže jeden díl", "How much land one tile shows", "Cuánto terreno muestra una pieza"],
-    "sales.form.side.hint": ["Jeden čtverec až 1 km, díl složené mapy 150 až 500 m.", "One square up to 1 km, a tile of a composition 150 to 500 m.", "Un cuadrado hasta 1 km, una pieza de un mapa compuesto de 150 a 500 m."],
+    "sales.form.side.hint": ["Jeden čtverec z nabídky nebo vlastní, díl složené mapy 150 až 500 m.", "One square, offered or your own, a tile of a composition 150 to 500 m.", "Un cuadrado, de los ofrecidos o propio, una pieza de un mapa compuesto de 150 a 500 m."],
     "sales.form.plate": ["Velikost dílu (deska) a cena dílu bez DPH", "Size of a tile (plate) and its price excl. VAT", "Tamaño de la pieza (placa) y su precio sin IVA"],
     "sales.form.plate.hint": ["Strana jednoho vytištěného dílu.", "The side of one printed tile.", "El lado de una pieza impresa."],
     "sales.form.preview": ["Náhled", "Preview", "Vista previa"],

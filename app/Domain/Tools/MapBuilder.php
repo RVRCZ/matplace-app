@@ -38,7 +38,7 @@ final class MapBuilder
     ];
 
     public const CHOICES = [
-        'type' => ['city', 'landscape', 'place'], 'style' => ['sleek', 'miniature'], 'side' => ['150', '250', '500', '1000', '2000', '5000', '10000', '20000'],
+        'type' => ['city', 'landscape', 'place'], 'style' => ['sleek', 'miniature'], 'side' => ['150', '250', '500', '750', '1000', '2000', '5000', '10000', '20000'],
         'roads' => ['raised', 'sunk', 'none'], 'roofs' => ['houses', 'data', 'flat'],
         // a place from measurements: the farm's plates (mm a side) and how many times the ground's heights are enlarged
         'plate' => ['180', '250', '350'], 'ground' => ['1.5', '1', '2'],
@@ -47,7 +47,16 @@ final class MapBuilder
     ];
 
     /** the sides a type offers, metres: a city 0.5–2 km, a landscape 2–20 km, a place from measurements 150 m – 1 km */
-    public const SIDES = ['city' => [500, 1000, 2000], 'landscape' => [2000, 5000, 10000, 20000], 'place' => [150, 250, 500, 1000]];
+    public const SIDES = ['city' => [500, 1000, 2000], 'landscape' => [2000, 5000, 10000, 20000], 'place' => [150, 250, 500, 750, 1000]];
+
+    /**
+     * A place's one window may also have a side of its own ("Vlastní", Roman 6 Dec 2026), whole metres: the page steps it by
+     * `step`, the server keeps any whole value inside the range and clamps the rest. The most is what builds comfortably in
+     * the queue next to everything else on the server (docs/W.md section 10, measured 6 Dec 2026 on the PC, centre of
+     * Plzeň, fetch + build: 1 km 27 + 27 s, 2.0 GB; 1.5 km 39 + 39 s, 2.7 GB; 2 km 49 + 54 s, 3.7 GB, Prague 3.8 GB).
+     * A composition's tiles keep their own sides (MapVillage::SIDES).
+     */
+    public const OWN_SIDE = ['min' => 150, 'max' => 1500, 'step' => 10];
 
     public const FLAGS = ['frame', 'water', 'rail', 'green', 'towns', 'trees', 'monuments'];
 
@@ -103,6 +112,8 @@ final class MapBuilder
         foreach (self::CHOICES as $key => $options) {
             $rules['params.'.$key] = ['nullable', Rule::in($options)];
         }
+        // a place's own side: any number of metres (clean() keeps whole metres inside OWN_SIDE and clamps the rest)
+        $rules['params.side'] = ['nullable', 'numeric', 'min:1', 'max:100000'];
         foreach (self::TEXTS as $key => $max) {
             $rules['params.'.$key] = ['nullable', 'string', 'max:'.$max];
         }
@@ -129,11 +140,15 @@ final class MapBuilder
         }
         $sides = self::SIDES[$out['type']];
         $out['side'] = (string) (in_array((int) $out['side'], $sides, true) ? (int) $out['side'] : $sides[1] ?? $sides[0]);
+        $own = self::ownSide($p['side'] ?? null);
+        if ($out['type'] === self::PLACE && $out['area'] === 'window' && $own !== null) {
+            $out['side'] = (string) $own;                        // a side of its own (a preset is one of them too)
+        }
         if ($out['type'] === self::PLACE) {
             // a place from measurements is as large as the plate picked, its ground enlarged by the factor picked
             $out['size'] = (int) $out['plate'];
             $out['exaggeration'] = (float) $out['ground'];
-            if ($out['area'] !== 'window' && ! in_array((int) $out['side'], MapVillage::SIDES, true)) {
+            if ($out['area'] !== 'window' && (! in_array((int) $out['side'], MapVillage::SIDES, true) || ($own !== null && ! in_array($own, MapVillage::SIDES, true)))) {
                 $out['side'] = '250';                            // a tile of a composition shows 150 to 500 m
             }
         } else {
@@ -154,6 +169,24 @@ final class MapBuilder
         }
 
         return $out;
+    }
+
+    /** A place's own side from what was sent: whole metres, clamped into OWN_SIDE; null when it is no number. */
+    public static function ownSide(mixed $v): ?int
+    {
+        if (! is_numeric($v) || ! is_finite((float) $v) || (float) $v <= 0) {
+            return null;
+        }
+
+        return max(self::OWN_SIDE['min'], min(self::OWN_SIDE['max'], (int) round((float) $v)));
+    }
+
+    /** What the pages say of a side of its own: the range in the language's numbers ("Vlastní rozsah 150 až 2 000 m."). */
+    public static function ownSideHint(): string
+    {
+        $n = fn (int $v): string => number_format($v, 0, '', app()->getLocale() === 'en' ? ',' : "\u{00A0}");
+
+        return __('map.c.side.own.hint', ['min' => $n(self::OWN_SIDE['min']), 'max' => $n(self::OWN_SIDE['max'])]);
     }
 
     /** @return list<string> the parts printed one above the other, bottom first */
@@ -243,7 +276,8 @@ final class MapBuilder
     /** A file of the map tool that was built from measurements (a single map, a composition or one of its tiles). */
     public static function isMeasured(?ModelFile $f): bool
     {
-        return $f !== null && $f->origin === 'tool' && $f->origin_ref === self::KIND && ($f->tool_params['notes']['method'] ?? '') === 'measured';
+        // … or the colour twin of one (MapColours): it prints the same way, its notes copied from the map
+        return $f !== null && (($f->origin === 'tool' && $f->origin_ref === self::KIND) || $f->origin === MapColours::ORIGIN) && ($f->tool_params['notes']['method'] ?? '') === 'measured';
     }
 
     /**
@@ -402,6 +436,10 @@ final class MapBuilder
             $notes['design_url'] = route('api.tools.map.design', ['modelFile' => $f->uuid]);
             if (empty($notes['tiles'])) {
                 $notes['project_url'] = route('api.tools.map.project', ['modelFile' => $f->uuid]);
+                // the way to the order in the map's colours, on a tool changer (MapColours); "Pokračovat" alone is one colour
+                if (MapColours::offered($f)) {
+                    $notes['colour_url'] = route('api.tools.map.colours', ['modelFile' => $f->uuid]);
+                }
             } else {
                 // a composition: its price and its orders are asked for the tiles together
                 $notes['quote_url'] = route('api.tools.map.tiles.quote', ['modelFile' => $f->uuid]);

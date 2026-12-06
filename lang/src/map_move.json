@@ -1,0 +1,11 @@
+{
+    "map.move.label": ["Posunout výřez", "Move the window", "Mover el recorte"],
+    "map.move.hint": ["Táhněte leteckým snímkem, nebo posuňte o čtvrtinu strany šipkami. Model se pak postaví znovu pro nový střed.", "Drag the aerial photograph, or move by a quarter of the side with the arrows. The model is then built again for the new centre.", "Arrastre la fotografía aérea o muévala un cuarto del lado con las flechas. El modelo se construye de nuevo para el nuevo centro."],
+    "map.move.n": ["Na sever", "North", "Al norte"],
+    "map.move.s": ["Na jih", "South", "Al sur"],
+    "map.move.e": ["Na východ", "East", "Al este"],
+    "map.move.w": ["Na západ", "West", "Al oeste"],
+    "map.move.centre": ["Střed: :lat, :lon", "Centre: :lat, :lon", "Centro: :lat, :lon"],
+    "map.move.outside": ["Tam už je hranice Česka a měření nemáme. Výřez zůstal, kde byl.", "That is beyond the border of Czechia, where we have no measurements. The window stayed where it was.", "Ahí ya está la frontera de Chequia y no tenemos mediciones. El recorte se quedó donde estaba."],
+    "map.move.moving": ["Posouvám výřez…", "Moving the window…", "Moviendo el recorte…"]
+}

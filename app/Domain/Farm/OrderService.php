@@ -122,7 +122,14 @@ final class OrderService
         // the parts in colours of their own: the machine that holds the first colour and every one of them (the customer
         // picks colours, the farm the machine); when none holds them all, the first colour's machine prints the parts it
         // cannot colour in the first colour (spoolsForParts)
-        if ($chosen && $partColorIds && ($first = $this->machineForColors($chosen['slot'], array_values($partColorIds), null, $quality))
+        // a file that prints in colour on a tool changer alone (a map in its colours): the first colour's spool on a tool
+        // changer when one holds it (else the order says why and offers one colour, PrepareFarmOrder)
+        if ($chosen && $partColorIds !== null && $file->toolChangerOnly() && ! $chosen['printer']->isToolChanger()
+            && ($tc = $this->firstsAcross($chosen['slot'], null, $quality)->first(fn (FarmPrinterSlot $s) => $s->printer->isToolChanger() && ($dims === null || $s->printer->fits($dims))))) {
+            $chosen = ['slot' => $tc, 'color' => $tc->color, 'printer' => $tc->printer];
+            [$printer, $material] = [$chosen['printer'], $chosen['color']->material];
+        }
+        if ($chosen && $partColorIds && ($first = $this->machineForColors($chosen['slot'], array_values($partColorIds), null, $quality, $file->toolChangerOnly()))
             && $first->id !== $chosen['slot']->id && ($dims === null || $first->printer->fits($dims))) {
             $chosen = ['slot' => $first, 'color' => $first->color, 'printer' => $first->printer];
             [$printer, $material] = [$chosen['printer'], $chosen['color']->material];
@@ -558,10 +565,13 @@ final class OrderService
      *
      * @param  list<int|null>  $colorIds
      */
-    public function machineForColors(FarmPrinterSlot $main, array $colorIds, ?FarmOrder $order = null, string $quality = 'standard'): ?FarmPrinterSlot
+    public function machineForColors(FarmPrinterSlot $main, array $colorIds, ?FarmOrder $order = null, string $quality = 'standard', bool $toolChangerOnly = false): ?FarmPrinterSlot
     {
         $wanted = array_values(array_unique(array_filter(array_map('intval', $colorIds), fn ($id) => $id > 0 && $id !== (int) $main->farm_color_id)));
         foreach ($this->firstsAcross($main, $order, $quality) as $first) {
+            if ($toolChangerOnly && ! $first->printer->isToolChanger()) {
+                continue;   // a map in its colours: a tool changer or none
+            }
             $held = $this->secondSpools($first)->map(fn (FarmPrinterSlot $s) => (int) $s->farm_color_id)->all();
             if (! array_diff($wanted, $held)) {
                 return $first;
@@ -684,6 +694,10 @@ final class OrderService
             return __('map.tiles.part', ['l' => MapVillage::labelOf($file, $part)]);
         }
         if ($file && $file->origin !== 'tool' && in_array($part, PaintedColors::partNames($file), true)) {
+            // a map in its colours (MapColours): a part is what its colour shows on the map ("Tráva", "Pálené střechy")
+            if ($file->toolChangerOnly() && ($what = array_search(strtolower((string) PaintedColors::partHex($file, $part)), array_map('strtolower', MapBuilder::DESIGN), true)) !== false) {
+                return __('map.part.'.$what);
+            }
             // a generated bust or pet painted by its parts (ModelPainter::auto): its colour says which part it is
             $palette = ! empty($file->tool_params['paint']['auto']) ? array_map('strtolower', (array) ($file->tool_params['paint']['palette'] ?? [])) : [];
             $hex = strtolower((string) PaintedColors::partHex($file, $part));
@@ -1004,7 +1018,7 @@ final class OrderService
         // one entry per colour: prefer a slot with enough filament, the machine the order is sliced for, then the one
         // that can start soonest; a design that must print on one plate sees the machines that change spools alone
         $slots = $this->availableSlots($order)
-            ->filter(fn ($r) => ! $changerOnly || $r['printer']->changesSpools())
+            ->filter(fn ($r) => ! $changerOnly || $r['printer']->printsColoursOf($order->modelFile))
             ->sortBy(fn ($r) => [$r['enough'] ? 0 : 1, $r['printer']->id === $order->farm_printer_id ? 0 : 1, $r['printer']->readyForAutoStart() ? 0 : 1, $r['slot']->id])
             ->values();
         $spools = $slots->groupBy(fn ($r) => $r['color']->id)->map(fn ($rows) => $rows->map(fn ($r) => $r['slot'])->unique('id')->values());

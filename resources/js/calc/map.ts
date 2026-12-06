@@ -11,14 +11,14 @@ import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; suggest: string; pick: string; locate: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; i18n: Record<string, string> }
+interface Cfg { places: string; suggest: string; pick: string; locate: string; move: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; ownSide?: { min: number; max: number; step: number }; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
 interface Suggestion { text: string; key: string; kind: string }
 interface Group { part: string; from: number; to: number; hex: string }
 interface Monument { name?: string; skipped?: string; credit?: { author?: string; licence?: string; url?: string } | null }
 interface Tile { label: string; uuid: string; row: number; col: number }
 interface TilesQuote { count: number; total: number; currency: string; grams: number }
-interface MapNotes { tiles?: Tile[]; cols?: number; rows?: number; tile_mm?: number; assembled?: { x: number; y: number; z: number }; village?: string; quote_url?: string; order_url?: string; method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
+interface MapNotes { colour_url?: string; tiles?: Tile[]; cols?: number; rows?: number; tile_mm?: number; assembled?: { x: number; y: number; z: number }; village?: string; quote_url?: string; order_url?: string; method?: string; fallback?: string; groups?: Group[]; trees?: number; exaggeration?: number; monuments?: Monument[]; design_url?: string; project_url?: string; stage?: string; scale?: string; buildings?: number; roofs?: number; towers?: number; roads_m?: number; osm_date?: string; relief_m?: number; warnings?: string[]; regions?: Region[]; parts?: string[]; type?: string }
 type MapFile = FileInfo & { map?: MapNotes | null; tool?: { kind: string; params: Record<string, unknown>; url: string } | null };
 
 export function bootMap(stage: Stage): void {
@@ -84,6 +84,20 @@ export function bootMap(stage: Stage): void {
         e.stopPropagation(); num.value = r.value; num.dispatchEvent(new Event('input', { bubbles: true }));
     }));
 
+    // ── a place's one window may have a side of its own (MapBuilder::OWN_SIDE): the chip's radio carries the metres typed ──
+    const own = cfg.ownSide ?? { min: 150, max: 1000, step: 10 };
+    const ownPick = document.getElementById('map-side-own-pick') as HTMLInputElement | null;
+    const ownField = document.getElementById('map-side-own') as HTMLInputElement | null;
+    /** whole metres inside the range (what the server keeps too); null for no number */
+    const ownMetres = (v: string): number | null => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n <= 0 ? null : Math.max(own.min, Math.min(own.max, Math.round(n))); };
+    const setOwn = (metres: number): void => { if (!ownPick || !ownField) return; ownPick.value = String(metres); ownField.value = String(metres); };
+    ownField?.addEventListener('input', () => { const m = ownMetres(ownField.value); if (m !== null && ownPick) { ownPick.value = String(m); ownPick.checked = true; } });
+    ownField?.addEventListener('change', () => { const m = ownMetres(ownField.value); setOwn(m ?? Number(ownPick?.value ?? own.max)); });
+    { const on = ownMetres(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? ''); if (on !== null) setOwn(on); }
+    // the chip picked: the field starts at the range that was on (a preset), and takes the cursor
+    ownPick?.addEventListener('change', () => { if (ownPick.checked && ownField) { ownField.focus({ preventScroll: true }); ownField.select(); } });
+    form.querySelectorAll<HTMLInputElement>('[data-choice="side"]:not(#map-side-own-pick)').forEach((i) => i.addEventListener('change', () => { const m = ownMetres(i.value); if (i.checked && m !== null && ownField) { ownField.value = String(m); if (ownPick) ownPick.value = String(m); } }));
+
     /** What belongs to one kind of map only (data-when="type=city"), to the frame (frame=on): folded away otherwise. */
     const applyWhen = (): void => {
         const p = params();
@@ -101,6 +115,11 @@ export function bootMap(stage: Stage): void {
             label.classList.toggle('hidden', !on);
             if (on && input.checked) ok = true;
         });
+        // the side of its own: a place's one window only
+        const ownOn = type() === 'place' && !composition();
+        form.querySelectorAll<HTMLElement>('[data-side-own]').forEach((el) => el.classList.toggle('hidden', !ownOn));
+        form.querySelectorAll<HTMLElement>('[data-side-own-field]').forEach((el) => { el.classList.toggle('hidden', !(ownOn && ownPick?.checked)); el.classList.toggle('inline-flex', ownOn && !!ownPick?.checked && el.tagName === 'SPAN'); });
+        if (ownOn && ownPick?.checked) ok = true;
         if (!ok) {
             const pick = form.querySelector<HTMLInputElement>(`[data-choice="side"][value="${offered[1] ?? offered[0]}"]`);
             if (pick) pick.checked = true;
@@ -158,6 +177,7 @@ export function bootMap(stage: Stage): void {
         if (name && !name.dataset.typed) name.value = p.kind === 'point' ? '' : p.name;
         // another place after a map was made: the main action makes the next map again (a link would lead to the old one)
         stage.go(made ? { run: create, href: null, disabled: false, label: t('map.go') } : { disabled: false });
+        showCentre();
         // the empty stage says what comes next: the area is only chosen, the model shows up here once it is made (Stella, 20 Nov 2026)
         const empty = document.getElementById('tool-empty'); if (empty && !made) empty.textContent = t('map.empty.chosen');
         previewSoon(0);
@@ -337,20 +357,66 @@ export function bootMap(stage: Stage): void {
         }
     };
     const previewSoon = (ms = 400): void => { window.clearTimeout(previewTimer); previewTimer = window.setTimeout(() => { void preview(); }, ms); };
-    // a click in the picture of the area moves the centre of the map there (the picture shows the window, north up)
-    ($('map-preview') as HTMLImageElement).addEventListener('click', (e) => {
+    // ── the window moved before it is built (Roman, 6 Dec 2026): the server moves the centre by metres and keeps it in Czechia ──
+    const sideNow = (): number => Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 1000);
+    const showCentre = (): void => { $('map-move-centre').textContent = place ? t('map.move.centre', { lat: place.lat.toFixed(5), lon: place.lon.toFixed(5) }) : ''; };
+    let moving = false;
+    const moveBy = async (north: number, east: number): Promise<void> => {
+        if (!place || composition() || moving || (Math.abs(north) < 0.5 && Math.abs(east) < 0.5)) return;
+        moving = true;
+        const said = $('map-move-centre'); said.textContent = t('map.move.moving');
+        try {
+            const res = await post(cfg.move, { lat: place.lat, lon: place.lon, north_m: Math.round(north), east_m: Math.round(east) });
+            if (!res.ok) { showCentre(); said.textContent = `${said.textContent} · ${await reasonOf(res)}`; return; }
+            const p = (await res.json()).place as Place;
+            place = { ...place, lat: p.lat, lon: p.lon };
+            $('map-chosen').textContent = t('map.place.moved', { name: p.display || p.name });
+            // a map made of the old centre: the main action builds it again for the new one (same range, same plate)
+            if (made) stage.go({ run: create, href: null, disabled: false, label: t('map.go') });
+            showCentre();
+            previewSoon(0);
+        } catch { showCentre(); } finally { moving = false; }
+    };
+    form.querySelectorAll<HTMLButtonElement>('[data-map-move]').forEach((b) => b.addEventListener('click', () => {
+        const q = sideNow() / 4; const way = b.dataset.mapMove;
+        void moveBy(way === 'n' ? q : way === 's' ? -q : 0, way === 'e' ? q : way === 'w' ? -q : 0);
+    }));
+    // the photograph dragged (the place goes with the finger: the centre moves the other way), or clicked: the centre goes there
+    const shot = $('map-preview') as HTMLImageElement;
+    let drag: { x: number; y: number; far: boolean } | null = null;
+    shot.addEventListener('pointerdown', (e) => {
         if (!place || composition()) return;          // the picture of a composition is its whole grid, not the window round the centre
-        const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const side = Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 1000);
-        const fx = (e.clientX - box.left) / box.width - 0.5; const fy = 0.5 - (e.clientY - box.top) / box.height;
-        const lat = place.lat + fy * side / 111320;
-        const lon = place.lon + fx * side / (111320 * Math.cos(place.lat * Math.PI / 180));
-        if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return;
-        place = { ...place, lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
-        const chosen = $('map-chosen'); chosen.textContent = t('map.place.moved', { name: `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}` });
-        if (made) stage.go({ run: create, href: null, disabled: false, label: t('map.go') });
-        previewSoon(0);
+        drag = { x: e.clientX, y: e.clientY, far: false };
+        shot.setPointerCapture(e.pointerId);
     });
+    shot.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 5) drag.far = true;
+        if (drag.far) shot.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    shot.addEventListener('pointerup', (e) => {
+        if (!drag) return;
+        const box = shot.getBoundingClientRect(); const side = sideNow();
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; const far = drag.far;
+        drag = null; shot.style.transform = '';
+        if (far) { void moveBy(dy / box.height * side, -dx / box.width * side); return; }
+        const fx = (e.clientX - box.left) / box.width - 0.5; const fy = 0.5 - (e.clientY - box.top) / box.height;
+        void moveBy(fy * side, fx * side);
+    });
+    shot.addEventListener('pointercancel', () => { drag = null; shot.style.transform = ''; });
+
+    /** The map in its colours: its colour file asked for (made once), then the calculator opens it as a painted file. */
+    const orderColours = async (url: string): Promise<void> => {
+        stage.go({ disabled: true, label: t('map.colours.preparing') });
+        try {
+            const res = await post(url, {});
+            if (!res.ok) { stage.error(await errorOf(res)); stage.go({ disabled: false, label: t('map.go.colours') }); return; }
+            window.location.href = ((await res.json()) as { url: string }).url;
+        } catch {
+            stage.error(t('param.preview_failed')); stage.go({ disabled: false, label: t('map.go.colours') });
+        }
+    };
 
     // ── the model, made in the queue ──
     // the map is made in the queue for a while: the viewer shows the whole logo of dots with the phase, not only the badge (Stage.busy, docs/AN.md §29)
@@ -440,7 +506,14 @@ export function bootMap(stage: Stage): void {
             if (file.bbox) bedFor(file.bbox.x, file.bbox.y);
             stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
             stage.fileDownloads(file, (p) => t(`map.part.${p}`));
-            stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
+            const one = `${cfg.home}?open=${file.uuid}`;
+            // a map of a place: in its colours on the tool changer (its colour project as a painted file, MapColours), one colour by the link
+            const colours = measured && n.colour_url ? n.colour_url : null;
+            $('map-colour-order').classList.toggle('hidden', !colours);
+            if (colours) $('map-one-colour').classList.add('hidden');
+            ($('map-order-one') as HTMLAnchorElement).href = one;
+            if (colours) stage.go({ run: () => orderColours(colours), href: null, disabled: false, label: t('map.go.colours') });
+            else stage.go({ href: one, disabled: false, label: t('param.go') });     // the page's own word for the next step (the calculator, or the farm)
         }
         const facts = $('map-facts');
         const laid = (n.monuments ?? []).filter((m) => !m.skipped && m.name).map((m) => m.name as string);
@@ -557,12 +630,17 @@ export function bootMap(stage: Stage): void {
                 const choice = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][value="${String(v)}"]`); if (choice) choice.checked = true;
             });
             if (p.type === 'place') ($('map-place-name') as HTMLInputElement).value = String(p.name ?? '');
+            // a side of its own (no preset has it): the chip of its own, with the metres
+            if (p.type === 'place' && (p.area ?? 'window') === 'window' && !(cfg.sides.place ?? []).includes(Number(p.side))) {
+                const m = ownMetres(String(p.side ?? '')); if (m !== null && ownPick) { setOwn(m); ownPick.checked = true; }
+            }
             Object.entries((p.part_colors as Record<string, { hex?: string }> | undefined) ?? {}).forEach(([part, c]) => { if (c?.hex) partColors[part] = c.hex; });
             applyWhen();
             if (typeof p.lat === 'number' && typeof p.lon === 'number') {
                 place = { name: String(p.place ?? ''), kind: '', country: '', display: String(p.place ?? ''), lat: p.lat, lon: p.lon };
                 ($('map-place') as HTMLInputElement).value = place.name;
                 const chosen = $('map-chosen'); chosen.textContent = t('map.place.chosen', { name: place.name || `${p.lat}, ${p.lon}` }); chosen.classList.remove('hidden');
+                showCentre();
             }
             if (file.status === 'ready') await showResult(file);
             // (the dots that say the phase end here: a map opened again while it is still being made used to keep them over the model)

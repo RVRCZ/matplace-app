@@ -1,4 +1,5 @@
 @php
+    $ownSide = \App\Domain\Tools\MapBuilder::OWN_SIDE;
     // the 3D map of a city or a landscape (session B, docs/W.md): a place, its area from above, the settings, the colours
     $unit = fn (string $k) => $k === 'exaggeration' ? '×' : ($k === 'default_h' ? 'm' : 'mm');
     $i18n = collect(['param.working', 'param.failed', 'param.preview_failed', 'param.too_fast', 'param.creating', 'toolpage.color.pick', 'toolpage.color.out', 'param.go'])->mapWithKeys(fn ($k) => [$k => \App\Support\NextStep::text($k, [], 'map')])
@@ -9,7 +10,7 @@
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
             'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
-            'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
+            'go.colours', 'colours.preparing', 'move.centre', 'move.outside', 'move.moving', 'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
     $sections = ['place' => __('map.step.place'), 'settings' => __('map.step.settings'), 'colors' => __('map.step.colors')];
@@ -26,6 +27,7 @@
         suggest: @json(route('api.tools.map.suggest')),
         pick: @json(route('api.tools.map.pick')),
         locate: @json(route('api.tools.map.locate')),
+        move: @json(route('api.tools.map.move')),
         preview: @json(route('api.tools.map.preview')),
         create: @json(route('api.tools.map')),
         home: @json(route('home')),
@@ -36,6 +38,7 @@
         colors: {{ \Illuminate\Support\Js::from($colors) }},
         design: {{ \Illuminate\Support\Js::from($design) }},
         bigBed: {{ \Illuminate\Support\Js::from($bigBed ?? null) }},
+        ownSide: {{ \Illuminate\Support\Js::from($ownSide) }},
         i18n: {{ \Illuminate\Support\Js::from($i18n) }},
     };
 </script>
@@ -51,6 +54,8 @@
     {{-- what the map could not show (a window over the border…): said next to the result too, the panel's own list is out of sight by then --}}
     <p id="map-warnings" class="note-warn hidden text-sm" role="status" aria-live="polite"></p>
     <p id="map-one-colour" class="hidden text-sm font-medium text-ink">{{ __('map.one_colour') }}</p>
+    {{-- a single map of a place: ordered in its colours on the tool changer (MapColours), or in one colour by the link --}}
+    <p id="map-colour-order" class="hidden text-sm text-ink">{{ __('map.colours.note') }} <a id="map-order-one" class="whitespace-nowrap font-medium underline" href="#">{{ __('map.order.one') }}</a></p>
     {{-- a composition of tiles: what they cost together, and the order once it is made --}}
     <div id="map-tiles" class="hidden space-y-1 text-sm">
         <p id="map-tiles-price" class="font-medium text-ink" aria-live="polite"></p>
@@ -134,10 +139,18 @@
                         <input type="radio" name="c-side" data-choice="side" value="{{ $o }}" class="sr-only" @checked($o === '1000')>{{ __('map.o.side.'.$o) }}
                     </label>
                 @endforeach
+                {{-- a place's one window: a side of its own in whole metres (MapBuilder::OWN_SIDE; the server clamps it too) --}}
+                <label class="tool-choice hidden" data-side-own>
+                    <input type="radio" name="c-side" data-choice="side" value="{{ $ownSide['max'] }}" class="sr-only" id="map-side-own-pick">{{ __('map.o.side.own') }}
+                </label>
+                <span class="hidden items-center gap-1.5 text-sm" data-side-own-field>
+                    <input id="map-side-own" type="number" inputmode="numeric" class="field !mt-0 w-24 !py-1.5" min="{{ $ownSide['min'] }}" max="{{ $ownSide['max'] }}" step="{{ $ownSide['step'] }}" value="{{ $ownSide['max'] }}" aria-label="{{ __('map.c.side.own') }}">
+                    <span class="text-muted">m</span>
+                </span>
             </div>
             <p class="hint mt-1 !text-xs" data-when="type=city,landscape">{{ __('map.c.side.hint') }}</p>
             <div data-when="type=place">
-                <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }}</p>
+                <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }} {{ \App\Domain\Tools\MapBuilder::ownSideHint() }}</p>
                 <p class="hint mt-1 !text-xs" data-when="area=village,rect">{{ __('map.c.side.hint.tiles') }}</p>
             </div>
         </fieldset>
@@ -174,13 +187,23 @@
         <div id="map-preview-box" class="hidden">
             <div class="lbl">{{ __('map.place.preview') }}</div>
             <div class="relative mt-2 overflow-hidden rounded-xl border border-line bg-white">
-                <img id="map-preview" alt="" class="block aspect-square w-full cursor-crosshair">
+                <img id="map-preview" alt="" class="block aspect-square w-full cursor-move touch-none select-none" draggable="false">
                 <div id="map-preview-busy" class="absolute inset-0 hidden items-center justify-center bg-white/70 text-sm text-muted">{{ __('map.place.preview.loading') }}</div>
             </div>
             <p id="map-preview-facts" class="mt-1 text-xs text-muted" aria-live="polite"></p>
+            {{-- a place's one window moved before it is built: dragged in the photograph, or a quarter of the side by an arrow --}}
+            <div class="mt-2" data-when="type=place"><div data-when="area=window">
+                <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{{ __('map.move.label') }}">
+                    <span class="text-sm font-medium text-ink">{{ __('map.move.label') }}</span>
+                    @foreach(['n' => '↑', 's' => '↓', 'w' => '←', 'e' => '→'] as $way => $arrow)
+                        <button type="button" class="btn-quiet !min-h-9 gap-1 !px-2.5 !py-1 text-sm" data-map-move="{{ $way }}"><span aria-hidden="true">{{ $arrow }}</span>{{ __('map.move.'.$way) }}</button>
+                    @endforeach
+                </div>
+                <p id="map-move-centre" class="mt-1 text-xs text-muted" aria-live="polite"></p>
+            </div></div>
             <p class="hint !text-xs" data-when="type=city,landscape">{{ __('map.place.preview.hint') }}</p>
             <div data-when="type=place">
-                <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }}</p>
+                <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }} {{ __('map.move.hint') }}</p>
                 <p class="hint !text-xs" data-when="area=village,rect">{{ __('map.place.preview.hint.tiles') }}</p>
             </div>
         </div>

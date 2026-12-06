@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Domain\Farm\ModelValidator;
+use App\Domain\Farm\OrderService;
+use App\Domain\Files\PaintedColors;
 use App\Domain\Tools\MapBuilder;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\MapCuzk;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapDataUnavailable;
@@ -13,11 +16,18 @@ use App\Domain\Tools\MapProviders;
 use App\Engines\DTO\Dimensions;
 use App\Engines\Farm\PythonPrintPreparer;
 use App\Engines\Repair\PythonTool;
+use App\Models\FarmAgent;
+use App\Models\FarmColor;
+use App\Models\FarmOrder;
+use App\Models\FarmPrinter;
 use App\Models\ModelFile;
+use App\Models\User;
 use App\Support\CuzkCredit;
+use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
@@ -256,6 +266,93 @@ class MapMeasuredTest extends TestCase
         [, $again] = $this->make(['monuments' => false, 'ground' => '2']);
         $this->assertSame('ready', $again['status']);
         $this->assertSame($before, count(Http::recorded()));
+    }
+
+    /**
+     * "Pokračovat" on a measured map led to a one-colour order only (Roman, 6 Dec 2026). The map's colour project now goes as
+     * a painted file of its own (MapColours) that prints in colour on the tool changer alone: the Core One INDX, never the
+     * Kobra X with its ACE that holds the same colours, and one colour stays possible (the map's own solid too).
+     */
+    public function test_a_measured_map_continues_as_a_colour_order_on_the_tool_changer_only(): void
+    {
+        $this->needsPython();
+        $this->fakeServices();
+        Storage::fake('farm');
+        Mail::fake();
+        $this->seed(FarmSeeder::class);
+        // as on production: the parts of the colour project share the eight tools of the INDX (MAP_TOOLS=8, MAP_LAND_STEP=0.4)
+        config(['maps.measured.tools' => 8, 'maps.measured.land_step' => 0.4]);
+        // (a map is a big model on production and waits for the customer's button before its slice: here it is sliced at once)
+        config(['engines.mesh.decimate_above' => 50_000_000, 'engines.mesh.big_slice_s' => 100_000]);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        [$map, $info] = $this->make(['monuments' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $this->assertNotEmpty($info['map']['colour_url'] ?? null, 'the page is offered the order in colour');
+
+        // the machines: a Kobra X (ACE) and the Core One INDX, both run by the agent, both holding the colours of the map
+        FarmPrinter::query()->update(['enabled' => false]);
+        [$agent] = FarmAgent::issue('test agent');
+        $pla = FarmColor::firstOrFail()->farm_material_id;
+        $hexes = array_values(array_unique(array_map('strtolower', MapBuilder::DESIGN)));
+        $colours = array_map(fn (string $hex) => FarmColor::create(['farm_material_id' => $pla, 'name' => 'Barva '.$hex, 'hex' => $hex, 'enabled' => true]), array_slice($hexes, 0, 8));
+        $machine = fn (string $key, string $model, string $profile, int $positions) => tap(FarmPrinter::create([
+            'name' => $model, 'code' => strtoupper(substr($key, 0, 2)), 'model' => $model, 'key' => $key, 'mode' => FarmPrinter::MODE_AGENT, 'farm_agent_id' => $agent->id,
+            'enabled' => true, 'bed_x' => 250, 'bed_y' => 250, 'bed_z' => 250, 'nozzle_mm' => 0.4, 'machine_profile' => $profile, 'process_profiles' => ['standard' => str_contains($profile, 'indx') ? 'process_standard_coreone_indx8t.json' : 'process_standard.json'], 'time_factor' => 1, 'weight_factor' => 1,
+            'last_seen_at' => now(), 'state' => FarmPrinter::STATE_IDLE, 'bed_clear' => true,
+        ]), function (FarmPrinter $p) use ($colours, $positions) {
+            for ($i = 0; $i < $positions; $i++) {
+                $p->slots()->create(['slot' => $i, 'farm_color_id' => $colours[$i]->id ?? null, 'remaining_g' => 900, 'enabled' => isset($colours[$i])]);
+            }
+        });
+        $kobra = $machine('kobra-x-01', 'Anycubic Kobra X', 'machine.json', 8);
+        $indx = $machine('core-one-01', 'Prusa CORE One+ INDX', 'machine_coreone_indx8t.json', 8);
+        $this->assertTrue($kobra->changesSpools() && ! $kobra->isToolChanger() && $indx->isToolChanger());
+
+        // the colour file: the map's project as a painted 3MF, made once
+        $r = $this->postJson($info['map']['colour_url'])->assertCreated();
+        $twin = ModelFile::where('uuid', $r->json('file.uuid'))->firstOrFail();
+        $this->assertSame($twin->uuid, $this->postJson($info['map']['colour_url'])->assertCreated()->json('file.uuid'), 'one colour file per map');
+        $this->assertStringContainsString('open='.$twin->uuid, (string) $r->json('url'));
+        $this->assertSame([MapColours::ORIGIN, $map->uuid, 'ready'], [$twin->origin, $twin->origin_ref, $twin->fresh()->status]);
+        $twin->refresh();
+        $this->assertTrue($twin->toolChangerOnly() && MapBuilder::isMeasured($twin) && PaintedColors::painted($twin));
+        $this->assertSame(0, (int) $twin->colors['merged'], 'no colour of the map joins another (the tool changer holds them all)');
+        $this->assertGreaterThanOrEqual(4, count(PaintedColors::printed($twin)));
+        $this->assertSame(__('map.part.ground'), OrderService::partLabel($twin, 'color_'.(array_search(strtolower(MapBuilder::DESIGN['ground']), array_map('strtolower', PaintedColors::printed($twin)), true) + 1)));
+
+        // ordered in colour: by parts, every part from the INDX, sliced on one plate; the Kobra X holding the same spools is not taken
+        $r = $this->postJson('/farm/orders', ['file' => $twin->uuid])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertTrue($order->isByParts());
+        $this->assertSame($indx->id, $order->farm_printer_id, (string) $order->error);
+        $this->assertSame(FarmOrder::STATUS_SLICED, $order->status, $order->error.' '.$order->error_detail.' '.json_encode($order->timings));
+        $this->assertTrue($order->onePlate());
+        $state = $this->getJson(route('farm.orders.status', $order))->assertOk()->json();
+        $this->assertTrue($state['painted_colors']);
+        // the page offers the colours of the tool changer alone (the admin's view names the machine of every spool)
+        $admin = User::factory()->create();
+        $admin->setRole(User::ROLE_ADMIN, true);
+        $machines = collect($this->actingAs($admin)->getJson(route('farm.orders.status', $order))->assertOk()->json('colors'))->flatMap(fn ($c) => array_column((array) $c['machines'], 'key'))->unique()->values()->all();
+        $this->assertSame(['core-one-01'], $machines);
+        $this->actingAs($user);
+
+        // in one colour: the same file by parts off goes to any machine; the map's own solid stays the other way
+        $r = $this->postJson('/farm/orders', ['file' => $twin->uuid, 'colors' => 'one'])->assertCreated();
+        $this->assertFalse(FarmOrder::where('token', basename($r->json('url')))->firstOrFail()->isByParts());
+        $r = $this->postJson('/farm/orders', ['file' => $map->uuid])->assertCreated();
+        $this->assertFalse(FarmOrder::where('token', basename($r->json('url')))->firstOrFail()->isByParts());
+
+        // with no tool changer at the farm the colour order says why and offers one colour; the Kobra X never prints it in colour
+        $indx->update(['enabled' => false]);
+        $r = $this->postJson('/farm/orders', ['file' => $twin->uuid])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertTrue($order->isByParts());
+        $this->assertSame(FarmOrder::STATUS_FAILED, $order->status);
+        $this->assertSame(['painted_one_plate', 'tool_changer'], [$order->error, $order->error_detail]);
+        $state = $this->getJson(route('farm.orders.status', $order))->assertOk()->json();
+        $this->assertTrue($state['offer_one_color']);
+        $this->assertStringContainsString(__('farm.painted_reason.tool_changer'), (string) $state['error_text']);
     }
 
     public function test_a_window_over_the_edge_of_the_survey_is_built_flat_there_and_says_so(): void

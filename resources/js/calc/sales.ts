@@ -7,7 +7,7 @@ import type { FacePaint } from './viewer';
 import { Viewer, hexRgb } from './viewer';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { suggest: string; pick: string; locate: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; state: State | null; i18n: Record<string, string> }
+interface Cfg { suggest: string; pick: string; locate: string; move: string; preview: string; create: string; price: string; files: string; design: Record<string, string>; ownSide?: { min: number; max: number; step: number }; state: State | null; i18n: Record<string, string> }
 interface State { id: number; sent: boolean; params: Record<string, unknown>; place: Place; model: string | null; frame: boolean; label: boolean }
 interface Place { name: string; lat: number; lon: number; display?: string; kind?: string }
 interface Suggestion { text: string; key: string; kind: string }
@@ -95,8 +95,22 @@ function bootOfferForm(): void {
             label.classList.toggle('hidden', !on);
             if (on && label.querySelector<HTMLInputElement>('input')!.checked) ok = true;
         });
-        if (!ok) { const fallback = form.querySelector<HTMLInputElement>('[data-so="side"][value="250"]'); if (fallback) fallback.checked = true; }
+        if (!ok) { const fallback = form.querySelector<HTMLInputElement>('[data-so="side"][value="250"]:not(#so-side-own-pick)'); if (fallback) fallback.checked = true; }
+        // the side of its own: its metres show while it is picked
+        const ownBox = $('so-side-own-box'); const ownOn = !composition() && !!ownPick?.checked;
+        ownBox.classList.toggle('hidden', !ownOn); ownBox.classList.toggle('inline-flex', ownOn);
     };
+    // ── one window may have a side of its own (MapBuilder::OWN_SIDE): the chip's radio carries the metres typed ──
+    const own = cfg.ownSide ?? { min: 150, max: 1000, step: 10 };
+    const ownPick = document.getElementById('so-side-own-pick') as HTMLInputElement | null;
+    const ownField = document.getElementById('so-side-own') as HTMLInputElement | null;
+    const ownMetres = (v: string): number | null => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n <= 0 ? null : Math.max(own.min, Math.min(own.max, Math.round(n))); };
+    ownField?.addEventListener('change', () => {
+        const m = ownMetres(ownField.value) ?? Number(ownPick?.value ?? own.max);
+        ownField.value = String(m);
+        if (ownPick) { ownPick.value = String(m); ownPick.checked = true; }
+    });
+    ownPick?.addEventListener('change', () => { if (ownPick.checked && ownField) window.setTimeout(() => { ownField.focus({ preventScroll: true }); ownField.select(); }, 0); });
 
     // ── the place: the register's suggestions (ČÚZK), a link or coordinates read by the server ──
     const say = (text: string | null): void => { const el = $('so-place-state'); el.textContent = text ?? ''; el.classList.toggle('hidden', !text); };
@@ -109,9 +123,49 @@ function bootOfferForm(): void {
         const muni = $('so-municipality') as HTMLInputElement;
         if (!muni.value.trim() || muni.dataset.auto === '1') { muni.value = p.name.replace(/^(obec|město|městys)\s+/i, ''); muni.dataset.auto = '1'; }
         ($('so-build') as HTMLButtonElement).disabled = sent;
+        showCentre();
         changed();
     };
     $('so-municipality').addEventListener('input', (e) => { (e.target as HTMLElement).dataset.auto = '0'; });
+
+    // ── one window moved before it is built (as on /tools/map): the server moves the centre by metres, inside Czechia ──
+    const sideNow = (): number => Number(pick('side') || 500);
+    const showCentre = (): void => { $('so-move-centre').textContent = place ? t('map.move.centre', { lat: place.lat.toFixed(5), lon: place.lon.toFixed(5) }) : ''; };
+    let moving = false;
+    const moveBy = async (north: number, east: number): Promise<void> => {
+        if (!place || sent || composition() || moving || (Math.abs(north) < 0.5 && Math.abs(east) < 0.5)) return;
+        moving = true;
+        const said = $('so-move-centre'); said.textContent = t('map.move.moving');
+        try {
+            const res = await post(cfg.move, { lat: place.lat, lon: place.lon, north_m: Math.round(north), east_m: Math.round(east) });
+            if (!res.ok) { showCentre(); said.textContent = `${said.textContent} · ${await reason(res)}`; return; }
+            const p = (await res.json()).place as Place;
+            place = { ...place, lat: p.lat, lon: p.lon };
+            showCentre();
+            changed();
+        } catch { showCentre(); } finally { moving = false; }
+    };
+    form.querySelectorAll<HTMLButtonElement>('[data-so-move]').forEach((b) => b.addEventListener('click', () => {
+        const q = sideNow() / 4; const way = b.dataset.soMove;
+        void moveBy(way === 'n' ? q : way === 's' ? -q : 0, way === 'e' ? q : way === 'w' ? -q : 0);
+    }));
+    const shot = $('so-aerial') as HTMLImageElement;
+    let drag: { x: number; y: number; far: boolean } | null = null;
+    shot.addEventListener('pointerdown', (e) => { if (!place || sent || composition()) return; drag = { x: e.clientX, y: e.clientY, far: false }; shot.setPointerCapture(e.pointerId); });
+    shot.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 5) drag.far = true;
+        if (drag.far) shot.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    shot.addEventListener('pointerup', (e) => {
+        if (!drag) return;
+        const box = shot.getBoundingClientRect(); const side = sideNow();
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; const far = drag.far;
+        drag = null; shot.style.transform = '';
+        if (far) void moveBy(dy / box.height * side, -dx / box.width * side);
+    });
+    shot.addEventListener('pointercancel', () => { drag = null; shot.style.transform = ''; });
     const offer = (list: Suggestion[]): void => {
         const box = $('so-places'); box.innerHTML = '';
         list.forEach((s) => {
@@ -270,7 +324,7 @@ function bootOfferForm(): void {
     form.addEventListener('change', (e) => {
         const el = e.target as HTMLElement;
         if (el.closest('[data-locked]') && sent) return;
-        if (el.matches('[data-so], [data-so-flag], #so-frame, #so-label')) changed();
+        if (el.matches('[data-so], [data-so-flag], #so-frame, #so-label, #so-side-own')) changed();
     });
 
     // the form goes as it is; the map's settings and the model that fits them ride along
@@ -282,6 +336,7 @@ function bootOfferForm(): void {
 
     // an offer opened again: its settings, its preview, its model
     applyWhen();
+    showCentre();
     if (cfg.state && place) {
         builtKey = keyOf({ ...params(), lat: place.lat, lon: place.lon });
         void preview(); if (!sent) void price();
