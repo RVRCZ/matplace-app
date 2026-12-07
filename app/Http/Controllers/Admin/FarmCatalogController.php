@@ -11,6 +11,7 @@ use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\ProfileLibrary;
 use App\Domain\Farm\Shop\ShopFetcher;
 use App\Domain\Farm\SlotRules;
+use App\Domain\Farm\TrophyFilament;
 use App\Domain\Farm\Wallet;
 use App\Http\Controllers\Controller;
 use App\Models\CreditTransaction;
@@ -119,11 +120,13 @@ class FarmCatalogController extends Controller
             }
         }
         app(ProfileLibrary::class)->sync();
+        // a piece of a trophy series that waited for a spool goes on once it is refilled here (docs/AX.md §21)
+        $goes = app(TrophyFilament::class)->recheck();
         // the filaments of one machine saved on its detail (docs/AQ.md) come back to that detail
         $detail = $request->filled('back_printer') ? FarmPrinter::find($request->integer('back_printer')) : null;
         $to = $detail ? redirect()->to(route('admin.farm.printers.show', $detail).'#slots') : redirect()->route('admin.farm.printers');
 
-        return $to->with('status', __('farm.admin.slots_saved', ['n' => $changed]))->with('error', $notices ? implode(' ', $notices) : null);
+        return $to->with('status', __('farm.admin.slots_saved', ['n' => $changed]).($goes > 0 ? ' Kusy sérií trofejí, které čekaly na filament a pokračují: '.$goes.'.' : ''))->with('error', $notices ? implode(' ', $notices) : null);
     }
 
     /**

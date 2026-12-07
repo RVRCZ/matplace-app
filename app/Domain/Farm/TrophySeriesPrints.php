@@ -8,7 +8,6 @@ use App\Models\FarmOrder;
 use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -19,7 +18,7 @@ use Illuminate\Support\Str;
  * with its first piece and "done" with its last; a stopped piece waits for the operator and is printed again alone.
  *
  * Unlike a part of a statue, a piece of a series is a whole painted file in three colours (figure, base, lettering): it is sliced for one
- * machine that changes spools by itself, with the spools of its colours (TrophyColors::plan: gold, silver or bronze by its placing, the
+ * machine that changes spools by itself, with the spools of its colours (TrophyFilament::plan: gold, silver or bronze by its placing, the
  * base black), and waits in that machine's queue like any order (Dispatcher::queue), once the series is queued.
  */
 final class TrophySeriesPrints
@@ -36,9 +35,10 @@ final class TrophySeriesPrints
             }
             $rows = array_values((array) ($fresh->series['pieces'] ?? []));
             $files = ModelFile::whereIn('uuid', array_column($rows, 'file'))->get()->keyBy('uuid');
+            $filament = app(TrophyFilament::class);
             foreach ($rows as $i => $row) {
                 $file = $files[$row['file'] ?? ''] ?? $fresh->modelFile;
-                $spools = $this->spools($file, $row['color'] ?? null, (string) $fresh->quality) ?? ['slot' => $fresh->slot, 'plates' => []];
+                $spools = $this->spools($file, (string) $fresh->quality) ?? ['slot' => $fresh->slot, 'plates' => [], 'missing' => []];
                 $slot = $spools['slot'];
                 $piece = FarmOrder::create([
                     'token' => Str::random(32), 'number' => $fresh->number.'-'.sprintf('%02d', $i + 1), 'kind' => FarmOrder::KIND_PIECE,
@@ -52,6 +52,10 @@ final class TrophySeriesPrints
                     'series' => array_intersect_key($row, array_flip(['file', 'name', 'dedication', 'place', 'color', 'copies'])) + ['token' => (string) ($fresh->series['token'] ?? '')],
                 ]);
                 $piece->events()->create(['from' => null, 'to' => $piece->status, 'actor' => 'system', 'note' => 'piece '.($i + 1).' of the trophy series '.$fresh->number.($slot ? ' on '.$slot->printer?->key : '')]);
+                // a colour no machine with a changer holds: the piece waits for the operator, never prints in another colour (docs/AX.md §21)
+                if ($spools['missing'] !== []) {
+                    $filament->mark($piece, $spools['missing']);
+                }
             }
             $fresh->forceFill(['plates' => max(1, count($rows)), 'plates_done' => 0])->save();
         });
@@ -60,26 +64,22 @@ final class TrophySeriesPrints
     }
 
     /**
-     * The machine and the spools a piece prints from: its colour's spool and the black of that machine, or the trophy's own colours on
-     * the machine nearest to them (TrophyColors::plan). Null when no machine with a changer can print it in colours: the piece then
-     * takes the series' own spool in one colour.
+     * The machine and the spools a piece prints from, strictly in its own colours (TrophyFilament::plan, docs/AX.md §21; Roman, 7 Dec
+     * 2026): every part from a spool of the colour it was made in, the base black, the figure and the lettering gold, silver, bronze or
+     * the participants' colour, on the machine that holds most of them. A colour the farm does not hold is `missing` (the piece waits for
+     * it), never replaced by another one. Null when the file has no parts in colours: the piece then takes the series' own spool.
      *
-     * @return array{slot: FarmPrinterSlot, plates: list<array<string, mixed>>}|null
+     * @return array{slot: ?FarmPrinterSlot, plates: list<array<string, mixed>>, missing: list<array<string, mixed>>}|null
      */
-    private function spools(?ModelFile $file, ?string $color, string $quality): ?array
+    private function spools(?ModelFile $file, string $quality): ?array
     {
         $print = $file ? TrophySeries::printFile($file) : null;
-        $plan = $print ? TrophyColors::plan($print, $color, $quality) : null;
-        if (! $plan) {
+        if (! $print || count(OrderService::designParts($print)) < 2) {
             return null;
         }
-        try {
-            return ['slot' => $plan['slot'], 'plates' => $this->orders->spoolsForParts($plan['slot'], OrderService::designParts($print), $plan['parts'])];
-        } catch (FarmRefusal $e) {
-            Log::warning('Trophy piece without its colours', ['file' => $print->uuid, 'reason' => $e->reason]);
+        $plan = app(TrophyFilament::class)->plan($print, $quality);
 
-            return null;
-        }
+        return ['slot' => $plan['slot'], 'plates' => $plan['plates'], 'missing' => $plan['missing']];
     }
 
     /**
@@ -99,7 +99,9 @@ final class TrophySeriesPrints
             $job = $p->printJobs->first(fn ($j) => $j->isActive());
 
             return ['n' => (int) $p->piece, 'line' => self::line((array) $p->series), 'color' => TrophyColors::known($p->series['color'] ?? null), 'copies' => (int) $p->copies,
-                'state' => in_array($p->status, GiantPrints::PRINTED, true) ? 'done' : ($job || $p->status === FarmOrder::STATUS_PRINTING ? 'printing' : 'waiting'), 'number' => $p->number];
+                'state' => in_array($p->status, GiantPrints::PRINTED, true) ? 'done' : ($job || $p->status === FarmOrder::STATUS_PRINTING ? 'printing' : 'waiting'), 'number' => $p->number,
+                // waits for the operator to refill a spool (TrophyFilament): the admin's line; the customer sees "waiting" as before
+                'filament' => ! empty($p->series['wait']) ? TrophyFilament::text((array) $p->series['wait']['missing']) : null];
         })->all();
     }
 

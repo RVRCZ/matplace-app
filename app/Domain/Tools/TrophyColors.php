@@ -197,6 +197,10 @@ final class TrophyColors
             // the figure and the lettering carry the colour itself; the base its own (black)
             $near = Palette::distance($hex, (string) self::hex($key)) < 1.0 ? $slot
                 : $machine->sortBy(fn (FarmPrinterSlot $s) => Palette::distance((string) $s->color?->hex, $hex) + ($s->color?->isPatterned() ? 0.01 : 0))->first();
+            // never another colour for a part (Roman, 7 Dec 2026): a base whose black this machine lacks leaves the colours to the order page
+            if (Palette::distance((string) $near->color?->hex, $hex) > self::MAX_DISTANCE) {
+                return null;
+            }
             $ids[$part] = (int) $near->farm_color_id;
         }
         if (! in_array((int) $slot->farm_color_id, $ids, true)) {

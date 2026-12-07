@@ -744,3 +744,59 @@ the back he asked "bude tu problém s barvami? a vystouplé nápisy zapustit na 
   No size, price or fit check depends on how far the letters stand out (they never counted in `plinth_mm` or `face_width_mm`).
 * Test: `tests/Feature/TrophyLettersSunkTest.php` (the round plinth, the column and the square plinth of the screenshot's lines: every
   triangle standing out of the wall is gold, no outward triangle of the wall is, front and back stand 0.6 / 0.5 mm out).
+
+## 22. Short filament: the piece waits for the operator, never another colour (7 Dec 2026, `fix/trophy-filament-wait`)
+
+Roman, 7 Dec 2026: "Upozornit, obsluha musí doplnit filament." A trophy set (series, tournament) never prints a part in another colour
+because the farm's spool is short or missing; the piece waits, visibly, until the operator refills it. The customer is not blocked:
+the payment is as in §19, everything here is on the farm's side.
+
+### 22.1 Where the colour was switched until now
+
+* `TrophySeriesPrints::spools()` → `TrophyColors::plan()`: with the colour's spool gone (no spool within 12 ΔE with at least
+  `MIN_SPOOL_G`, or `pick()` failing) the piece fell back to the trophy's default colours on the "nearest" machine; without a colour
+  every part took **the nearest spool of a machine whatever its colour** (a white figure became silver, a black base dark grey).
+* `TrophyColors::pick()`: the base took the machine's nearest spool to black whatever it was.
+* `OrderService::spoolsForParts()`: a part whose colour is not among `secondSpools()` of the machine (a spool under 50 g, another
+  family of plastic) printed **from the first colour's spool** (`$slot ??= $main`).
+* No plan at all: the piece took the series' own spool in one colour.
+* Nothing checked the grams a piece needs against the spool before a machine started it.
+
+### 22.2 What it does now
+
+* **Strict spools** (`App\Domain\Farm\TrophyFilament::plan`, used by `TrophySeriesPrints::start`): every part of a piece (figure,
+  base, lettering) takes a spool of the colour the piece was made in (within `TrophyColors::MAX_DISTANCE`), on one enabled machine that
+  changes spools by itself; the machine holding most of the colours wins (online first, fuller spools). The plates are built here,
+  not by `spoolsForParts`, so no part falls back to the first colour. `TrophyColors::pick` (one trophy, §19.3) returns null when the
+  machine lacks the base's black: the order page offers the colours instead of a wrong base.
+* **Waiting** is kept on the piece (`series.wait = {missing: [{color, hex, need_g, have_g, missing_g, loaded, place}], since}`, the
+  json column of §19; no migration, no new status):
+  * a colour no machine with a changer holds → the piece stays `uploaded` and is not sliced (`GiantPrints::sliceNext` skips it; the
+    other pieces go on);
+  * once sliced, a spool with less on it than the slicer's grams of that filament + 5 g (less what open orders reserve and what the
+    queued pieces of series ahead of it on that machine take) → the piece is `queued` but `Dispatcher::kick` does not start it
+    (`TrophyFilament::waits`, asked for every queued order; any other order never waits here).
+* **The message** (Czech, the operator's words): "Doplňte filament: stříbrná PLA (Kobra S1 · ACE 3), chybí ~180 g; bronzová PLA, není
+  nabitá v žádné tiskárně s měničem". On the series' admin page (red box with "Filament doplněn", each piece's row "čeká na
+  filament: …"), on the piece's admin page, and on the admin overview "Tiskárny a fronta" (a box per series with the button). One mail to
+  the operator when a piece starts to wait (`alertAdmin`, always sent). Grams of several pieces from one spool are summed in the box.
+* **Going on**: `TrophyFilament::recheck()` runs when the spools are saved in the admin (`printers/load`, also the printer's detail:
+  the flash says how many pieces go on), on "Filament doplněn" (`POST admin/farm/orders/{order}/filament`, says what still lacks), and
+  every minute in `farm:watch`; a kick of a machine looks again too. A piece that waited for its slice is planned anew on the spools
+  there now and its slice starts; a queued one is started by its machine like any order.
+
+### 22.3 Not done / open
+
+* Before the slice only the presence of each colour is checked; the grams are known (and checked) once the slicer names them per
+  filament. A slicer result without grams per filament checks nothing.
+* A queued piece waits for the spools of its own machine; a colour refilled on another machine does not move it there (re-slice by
+  hand, "nařezat znovu").
+* The customer's page shows such a piece as "čeká", without the reason.
+
+### 22.4 Tests
+
+`tests/Feature/TrophyFilamentWaitTest.php`: a series gold / silver ×2 / bronze, after the order the copper is taken off and the silver
+is down to 3 g; paid as ever; the bronze piece waits before its slice with "bronzová PLA, není nabitá…" and no part of it on gold or
+silver, the base black; the silver piece keeps its silver spool, sliced it waits with "stříbrná PLA … chybí ~N g", the machine starts
+the gold piece and not the silver one; the messages on the series, the piece and the overview; "Filament doplněn" says what still
+lacks; the spools saved in the admin (silver 1 kg, copper back) → both pieces go on (the bronze one sliced, the silver one started).

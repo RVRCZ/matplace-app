@@ -32,6 +32,13 @@
 
 @if($order->isSeriesPiece() && $order->parent)
     <p class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm" data-piece-of>Kus {{ $order->piece }} z {{ $order->parent->plates }} série trofejí <a class="underline" href="{{ route('admin.farm.orders.show', $order->parent) }}">{{ $order->parent->number }}</a>: {{ \App\Domain\Farm\TrophySeriesPrints::line((array) $order->series) }}@if($order->series['color'] ?? null) · {{ \App\Domain\Tools\TrophyColors::label($order->series['color']) }}@endif. Vytištěný kus se započítá do série sám; zastavený kus vytiskněte znovu samostatně.</p>
+    @if(! empty($order->series['wait']) && in_array($order->status, ['uploaded', 'queued'], true))
+        <div class="mt-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" data-filament-wait>
+            <p class="font-bold">{{ \App\Domain\Farm\TrophyFilament::text((array) $order->series['wait']['missing']) }}</p>
+            <p class="mt-1 text-xs">Kus se netiskne jinou barvou: čeká, až cívku doplníte. Po doplnění uložte náplně cívek nebo stiskněte tlačítko.</p>
+            <form method="post" action="{{ route('admin.farm.orders.filament', $order) }}" class="mt-2">@csrf<button class="btn-primary text-sm">Filament doplněn</button></form>
+        </div>
+    @endif
 @elseif($order->isPiece() && $order->parent)
     <p class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm" data-piece-of>Díl {{ $order->piece }} z {{ $order->parent->plates }} velké sochy <a class="underline" href="{{ route('admin.farm.orders.show', $order->parent) }}">{{ $order->parent->number }}</a>. Vytištěný díl se započítá do sochy sám.</p>
 @endif

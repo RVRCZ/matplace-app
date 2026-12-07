@@ -14,6 +14,20 @@
 @include('admin.farm.nav')
 
 <div id="farm-dashboard" data-refresh="{{ route('admin.farm.dashboard') }}" data-every="30" data-error="{{ __('farm.admin.request_failed') }}">
+@if(($filament ?? collect())->isNotEmpty())
+    {{-- pieces of trophy series that wait for a spool to be refilled (App\Domain\Farm\TrophyFilament, docs/AX.md §21): they never print in another colour --}}
+    <section class="mt-4 rounded-2xl border border-red-300 bg-red-50 p-4" data-filament-wait>
+        <h2 class="font-bold text-red-900">Série trofejí čekají na filament</h2>
+        <ul class="mt-2 space-y-1 text-sm text-red-900">
+            @foreach($filament->groupBy('parent_id') as $pieces)
+                @php $parent = $pieces->first()->parent; @endphp
+                <li class="flex flex-wrap items-center gap-2"><a class="font-semibold underline" href="{{ route('admin.farm.orders.show', $parent ?? $pieces->first()) }}">{{ $parent?->number ?? $pieces->first()->number }}</a>
+                    <span>{{ \App\Domain\Farm\TrophyFilament::text(\App\Domain\Farm\TrophyFilament::merged($pieces)) }} ({{ $pieces->count() }} ks)</span>
+                    @if($parent)<form method="post" action="{{ route('admin.farm.orders.filament', $parent) }}" class="inline">@csrf<button class="btn-secondary !min-h-8 px-2 !py-1 text-xs">Filament doplněn</button></form>@endif</li>
+            @endforeach
+        </ul>
+    </section>
+@endif
 @if($attention->isNotEmpty())
     <section class="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">

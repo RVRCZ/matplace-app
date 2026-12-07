@@ -632,6 +632,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::post('/orders/{order}/status', [$orders, 'status'])->name('orders.status');
     Route::post('/orders/{order}/reprint', [$orders, 'reprint'])->name('orders.reprint');
     Route::post('/orders/{order}/piece-again', [$orders, 'pieceAgain'])->name('orders.piece_again');
+    // a trophy series whose pieces wait for a spool: "Filament doplněn" looks at the spools again (docs/AX.md §21)
+    Route::post('/orders/{order}/filament', [$orders, 'filamentRefilled'])->name('orders.filament');
     Route::post('/orders/{order}/replan', [$orders, 'replan'])->name('orders.replan');
     Route::post('/colors/{color}/stock', [$orders, 'stock'])->name('colors.stock');
     Route::post('/orders/{order}/overrides', [$orders, 'overrides'])->name('orders.overrides');

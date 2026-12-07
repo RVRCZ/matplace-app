@@ -199,7 +199,8 @@ final class GiantPrints
             if (! $fresh || in_array($fresh->status, [FarmOrder::STATUS_CANCELLED, FarmOrder::STATUS_FAILED], true)) {
                 return null;
             }
-            $open = $fresh->pieces()->where('status', FarmOrder::STATUS_UPLOADED)->lockForUpdate()->get();
+            // a piece of a trophy series that waits for a colour the farm lacks is not sliced before it is there (TrophyFilament)
+            $open = $fresh->pieces()->where('status', FarmOrder::STATUS_UPLOADED)->lockForUpdate()->get()->filter(fn (FarmOrder $p) => empty($p->series['wait']))->values();
             // `stage` says that a run has it; a run lost with its worker says nothing for a long time and is started again
             $running = $open->filter(fn (FarmOrder $p) => $p->stage !== null);
             if ($running->contains(fn (FarmOrder $p) => $p->updated_at?->gt(now()->subMinutes(self::SLICE_LOST_MINUTES)))) {
