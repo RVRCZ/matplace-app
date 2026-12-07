@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\GiantInquiryController;
 use App\Http\Controllers\Admin\HealthController as AdminHealthController;
 use App\Http\Controllers\Admin\IntakeController as AdminIntakeController;
 use App\Http\Controllers\Admin\MetaController as AdminMetaController;
+use App\Http\Controllers\Admin\MonumentsController;
 use App\Http\Controllers\Admin\SalesAdminController;
 use App\Http\Controllers\Admin\SearchConsoleController;
 use App\Http\Controllers\Admin\StatsController as AdminStatsController;
@@ -621,6 +622,11 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::get('/giant-inquiries', [GiantInquiryController::class, 'index'])->name('giant.inquiries');
     Route::post('/giant-inquiries/{inquiry}/offer', [GiantInquiryController::class, 'offer'])->name('giant.inquiries.offer');
     Route::post('/giant-inquiries/{inquiry}/close', [GiantInquiryController::class, 'close'])->name('giant.inquiries.close');
+    // the monuments of the maps' library: approved as they are made, rejected or let back here (docs/W.md section 23)
+    Route::get('/monuments', [MonumentsController::class, 'index'])->name('monuments');
+    Route::post('/monuments/{qid}/reject', [MonumentsController::class, 'reject'])->where('qid', 'Q\d+')->name('monuments.reject');
+    Route::post('/monuments/{qid}/restore', [MonumentsController::class, 'restore'])->where('qid', 'Q\d+')->name('monuments.restore');
+    Route::get('/monuments/{qid}/{name}', [MonumentsController::class, 'file'])->where(['qid' => 'Q\d+', 'name' => 'photo\.jpg|concept\.png'])->name('monuments.file');
     Route::post('/attention/clear', [$orders, 'clearAttention'])->name('attention.clear');
     Route::post('/orders/{order}/attention/clear', [$orders, 'clearAttention'])->name('attention.clear.one');
     Route::get('/orders', [$orders, 'index'])->name('orders');

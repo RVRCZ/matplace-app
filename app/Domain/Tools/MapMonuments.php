@@ -72,6 +72,67 @@ class MapMonuments
         return MapData::root().'/monuments';
     }
 
+    /**
+     * A monument of the library is approved when it is made ("Generovat automaticky. V adminu nové památky mít jako
+     * schválené", Roman, 7 Dec 2026); the admin may reject it (/admin/farm/monuments): a rejected one is laid on no map and
+     * is not generated again, until it is let back. Kept in its meta.json, a model without the field is approved.
+     */
+    public const APPROVED = 'approved';
+
+    public const REJECTED = 'rejected';
+
+    /** What the library knows of a monument (its meta.json), [] when nothing. */
+    public static function metaOf(string $qid): array
+    {
+        $path = self::root().'/'.$qid.'/meta.json';
+        $meta = preg_match('/^Q\d+$/', $qid) && is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        return is_array($meta) ? $meta : [];
+    }
+
+    /** Was the monument rejected in the admin? */
+    public static function rejected(string $qid): bool
+    {
+        return (self::metaOf($qid)['status'] ?? self::APPROVED) === self::REJECTED;
+    }
+
+    /** Approves or rejects a monument of the library (its meta.json; every other field stays). */
+    public static function setStatus(string $qid, string $status, ?string $by = null): void
+    {
+        if (! preg_match('/^Q\d+$/', $qid) || ! in_array($status, [self::APPROVED, self::REJECTED], true) || ! is_dir(self::root().'/'.$qid)) {
+            throw new \InvalidArgumentException('no such monument: '.$qid);
+        }
+        $meta = ['status' => $status, 'status_at' => now()->toIso8601String(), 'status_by' => $by] + self::metaOf($qid) + ['id' => $qid];
+        File::put(self::root().'/'.$qid.'/meta.json', (string) json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+    }
+
+    /**
+     * Every monument of the library for the admin, the newest first: {id, meta, status, made_at, bytes, triangles, files}.
+     * Whatever the meta.json lacks (the first models were put in by hand) is left out, the status is then approved.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function library(): array
+    {
+        $rows = [];
+        foreach (is_dir(self::root()) ? File::directories(self::root()) : [] as $dir) {
+            $qid = basename($dir);
+            if (! preg_match('/^Q\d+$/', $qid) || ! is_file($dir.'/model.stl')) {
+                continue;
+            }
+            $meta = self::metaOf($qid);
+            $head = (string) @file_get_contents($dir.'/model.stl', false, null, 0, 84);
+            $triangles = strlen($head) === 84 && ! str_starts_with(ltrim($head), 'solid') ? (int) unpack('V', $head, 80)[1] : null;
+            $made = $meta['made_at'] ?? $meta['kept_at'] ?? null;
+            $rows[] = ['id' => $qid, 'meta' => $meta, 'status' => ($meta['status'] ?? self::APPROVED) === self::REJECTED ? self::REJECTED : self::APPROVED,
+                'made_at' => is_string($made) ? $made : date(DATE_ATOM, (int) filemtime($dir.'/model.stl')), 'bytes' => (int) filesize($dir.'/model.stl'), 'triangles' => $triangles,
+                'files' => array_values(array_filter(['photo.jpg', 'concept.png'], fn (string $f) => is_file($dir.'/'.$f)))];
+        }
+        usort($rows, fn ($a, $b) => strcmp((string) $b['made_at'], (string) $a['made_at']));
+
+        return $rows;
+    }
+
     /** The model of a monument in the library, or null. */
     public static function modelOf(string $qid): ?string
     {
@@ -91,7 +152,8 @@ class MapMonuments
         $dir = self::root().'/'.$qid;
         File::ensureDirectoryExists($dir);
         File::copy($stl, $dir.'/model.stl');
-        File::put($dir.'/meta.json', (string) json_encode($meta + ['id' => $qid, 'kept_at' => now()->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        // a monument is approved as it is made (Roman, 7 Dec 2026); the admin may reject it later
+        File::put($dir.'/meta.json', (string) json_encode($meta + ['id' => $qid, 'kept_at' => now()->toIso8601String(), 'status' => self::APPROVED], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
         @unlink($dir.'/pending.json');
         @unlink($dir.'/failed.json');
 
@@ -120,6 +182,12 @@ class MapMonuments
         $report = [];
         $missing = [];
         foreach ($landmarks as $l) {
+            if (self::rejected((string) $l['id'])) {
+                // rejected in the admin: laid on no map and not made again, the measured roof (a measured tower) stays
+                $report[] = ['id' => $l['id'], 'name' => $l['name'], 'skipped' => 'rejected'];
+
+                continue;
+            }
             if ($stl = self::modelOf($l['id'])) {
                 $credit = self::creditOf($l['id']);
                 if ($credit && (empty($credit['derivatives']) || ! self::free((string) ($credit['licence'] ?? '')))) {
@@ -552,7 +620,7 @@ class MapMonuments
                         break;
                     }
                     $stl = (self::$makeUsing)($l, $dir);
-                    $out[] = $stl ? ['id' => $l['id'], 'name' => $l['name'], 'from' => 'generated', 'stl' => self::keep($l['id'], $stl, self::meta($l)), 'landmark' => $l]
+                    $out[] = $stl ? ['id' => $l['id'], 'name' => $l['name'], 'from' => 'generated', 'stl' => self::keep($l['id'], $stl, self::meta($l) + self::madeFor($context)), 'landmark' => $l]
                         : $this->failed($l, 'maker');
                     $lock->release();
 
@@ -568,7 +636,7 @@ class MapMonuments
                     $pending = ['task' => $this->start($l, $dir, $context), 'at' => time()];
                     File::put($dir.'/pending.json', (string) json_encode($pending));
                 }
-                $running[] = ['l' => $l, 'dir' => $dir, 'task' => (string) $pending['task'], 'lock' => $lock];
+                $running[] = ['l' => $l, 'dir' => $dir, 'task' => (string) $pending['task'], 'lock' => $lock, 'context' => $context];
             } catch (\Throwable $e) {
                 $out[] = $this->failed($l, mb_substr($e->getMessage(), 0, 160));
                 $lock->release();
@@ -593,7 +661,7 @@ class MapMonuments
                     if (empty($n['ok']) || ! is_file($stl)) {
                         throw new \RuntimeException('normalize: '.mb_substr((string) ($n['error'] ?? 'failed'), 0, 120));
                     }
-                    $out[] = ['id' => $r['l']['id'], 'name' => $r['l']['name'], 'from' => 'generated', 'stl' => self::keep($r['l']['id'], $stl, self::meta($r['l']) + ['task' => $r['task'], 'credits' => 40]), 'landmark' => $r['l']];
+                    $out[] = ['id' => $r['l']['id'], 'name' => $r['l']['name'], 'from' => 'generated', 'stl' => self::keep($r['l']['id'], $stl, self::meta($r['l']) + ['task' => $r['task'], 'credits' => 40] + self::madeFor($r['context'])), 'landmark' => $r['l']];
                     @unlink($stl);
                 } catch (\Throwable $e) {
                     $out[] = $this->failed($r['l'], mb_substr($e->getMessage(), 0, 160));
@@ -714,6 +782,14 @@ class MapMonuments
         Log::warning('Map monument failed', ['id' => $l['id'], 'why' => $why]);
 
         return ['id' => $l['id'], 'name' => $l['name'], 'from' => 'failed', 'why' => $why, 'landmark' => $l];
+    }
+
+    /** When and for which map a monument was made: shown in the admin (the file of the map, the visitor). */
+    private static function madeFor(array $context): array
+    {
+        $for = array_filter(array_intersect_key($context, array_flip(['subject_type', 'subject_id', 'user_id', 'session_id'])));
+
+        return ['made_at' => now()->toIso8601String()] + ($for ? ['made_for' => $for] : []);
     }
 
     private static function meta(array $l): array

@@ -11,6 +11,8 @@
             <a href="{{ route('admin.farm.passes') }}" class="chip {{ request()->routeIs('admin.farm.passes') ? 'chip-on' : '' }}">Průchody nástroji</a>
             {{-- inquiries for a giant statue (App\Domain\Tools\GiantInquiries): the count of new ones in the chip --}}
             <a href="{{ route('admin.farm.giant.inquiries') }}" class="chip {{ request()->routeIs('admin.farm.giant.inquiries') ? 'chip-on' : '' }}">Poptávky soch{{ ($giantNew = \App\Models\GiantInquiry::where('status', 'new')->count()) ? ' ('.$giantNew.')' : '' }}</a>
+            {{-- the generated monuments of the maps (App\Http\Controllers\Admin\MonumentsController) --}}
+            <a href="{{ route('admin.farm.monuments') }}" class="chip {{ request()->routeIs('admin.farm.monuments') ? 'chip-on' : '' }}">Památky na mapách</a>
         @endif
     @endforeach
     {{-- partners and discount codes (docs/AT.md) --}}

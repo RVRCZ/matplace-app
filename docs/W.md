@@ -1292,3 +1292,25 @@ Plzeň 2222 (500 m / 180 mm, `per_map` 2): katedrála (23 mm) a Nanebevzetí P. 
 **Slabá místa:** výběr fotky je pravidlo, ne oko: u menších kostelů může vyhrát pohled ulicí nebo panorama (sv. Michael).
 Model se dělá jednou a pak slouží všem mapám, takže před velkým generováním stojí za to fotky projít; špatný model jde
 nahradit `matplace:map-place --keep=Q… --stl=…`. Modely křížků už v knihovně na serveru zůstávají (kladou se zdarma).
+
+## 23. Památky v adminu: schválené automaticky, zamítnutí jedním tlačítkem (7. 12. 2026, `feature/monuments-admin`)
+
+7. 12. 2026 Roman: „Generovat automaticky. V adminu nové památky mít jako schválené.“
+
+- **Generování zůstává automatické** se stejnými stropy (`MAP_MONUMENTS_PER_MAP` 2, `MAP_MONUMENTS_PER_DAY` 6), žádné
+  schvalování předem. Každý nový model dostane v `meta.json` `status: approved`, `made_at` a `made_for` (soubor mapy,
+  uživatel nebo host, z kontextu `BuildMap`), vedle fotky, licence, autora a `photo_from` jako dosud (`MapMonuments::keep`).
+- **Stránka** `/admin/farm/monuments` („Památky na mapách“ v řádku farmy vedle Poptávek soch,
+  `App\Http\Controllers\Admin\MonumentsController`, `MapMonuments::library`): každá památka z knihovny
+  (`storage/app/maps/monuments/<QID>`) s názvem, odkazem na Wikidata, fotkou (náhled z `photo.jpg`, jinak z Commons),
+  obrázkem pro generátor (`concept.png`), odkazem na zdroj, licencí a autorem, datem, mapou a zakázkami, pro které
+  vznikla, velikostí modelu (trojúhelníky, MB) a stavem **Schváleno / Zamítnuto**. Náhled 3D modelu není (vykreslení
+  v Pythonu by u modelu z Tripa trvalo desítky sekund; fotka a obrázek pro generátor stačí).
+- **„Zamítnout“** zapíše `status: rejected` (+ `status_at`, `status_by`) do `meta.json`. Zamítnutá památka se na žádnou
+  mapu nepokládá a znovu se negeneruje ani bez modelu v knihovně (`forWindow`: `skipped: rejected`); na mapě zůstane
+  naměřená budova s věží (§ 21). **„Vrátit“** ji schválí zpět a pokládá se z knihovny, nic se negeneruje.
+- **Bez tabulky a bez migrace.** Starší modely (na serveru 7: Mariánský sloup a šest křížků / kaple) nemají pole
+  `status`, takže se ukazují jako schválené; co jejich `meta.json` nemá (mapa, datum), stránka řekne „neznámo“ nebo
+  vezme datum souboru. Zamítnout jde i model bez `meta.json` (soubor se pak založí).
+- Testy `tests/Feature/MonumentsAdminTest.php` (nová památka schválená s údaji, zamítnutá se nepokládá a negeneruje,
+  „Vrátit“, staré modely jako schválené, stránka jen pro admina), generátor nahrazen testovacím výrobcem.
