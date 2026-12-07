@@ -41,6 +41,11 @@ return [
         'per_map' => (int) env('MAP_MONUMENTS_PER_MAP', 2),
         // new models a day for the whole site (a cost ceiling: 40 credits each); 0 = only the library is used
         'per_day' => (int) env('MAP_MONUMENTS_PER_DAY', 6),
+        // nothing smaller on the plate than this (mm, the longer of its length and height) gets a model of its own (a wayside
+        // cross of 6 m is 2 mm at 1 : 2 800); docs/W.md section 22
+        'least_mm' => (float) env('MAP_MONUMENTS_LEAST_MM', 5),
+        // dominants a map may look for a further photograph for when Wikidata's may not be reworked (free public APIs only)
+        'search_most' => (int) env('MAP_MONUMENTS_SEARCH_MOST', 4),
         // seconds one map waits for its new models; a model that comes later is kept for the next map of the place
         'wait' => (int) env('MAP_MONUMENTS_WAIT', 420),
         // a landmark whose model failed is not tried again for this many days

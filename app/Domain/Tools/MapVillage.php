@@ -468,7 +468,7 @@ final class MapVillage
             $w = $plan['tile_m'] * $plan['k'];
             $midX = $plan['origin'][0] + $plan['cols'] * $w / 2;
             $midY = $plan['origin'][1] - $plan['rows'] * $w / 2;
-            $monuments = $this->monuments->forWindow(rad2deg(2 * atan(exp($midY / self::EARTH)) - M_PI / 2), rad2deg($midX / self::EARTH), (int) (max($plan['cols'], $plan['rows']) * $plan['tile_m']), fn (string $s) => $stage($s), $context);
+            $monuments = $this->monuments->forWindow(rad2deg(2 * atan(exp($midY / self::EARTH)) - M_PI / 2), rad2deg($midX / self::EARTH), (int) (max($plan['cols'], $plan['rows']) * $plan['tile_m']), fn (string $s) => $stage($s), $context, (float) $plan['plate'] / max(1.0, (float) $plan['tile_m']));
         }
         $dir = dirname($dst).'/tiles';
         File::ensureDirectoryExists($dir);

@@ -316,7 +316,7 @@ final class MapBuilder
         $side = (int) $clean['side'];
         $provider = $this->providers->for($lat, $lon) ?? throw new MapDataUnavailable('no_measurements', 'no provider covers the point');
         $sources = $provider->sources($lat, $lon, $side, $stage);
-        $monuments = ! empty($clean['monuments']) ? $this->monuments->forWindow($lat, $lon, $side, $stage, $context) : ['models' => [], 'report' => []];
+        $monuments = ! empty($clean['monuments']) ? $this->monuments->forWindow($lat, $lon, $side, $stage, $context, (float) ($clean['size'] ?? 180) / max(1, $side)) : ['models' => [], 'report' => []];
 
         return self::measuredOf($clean, $sources, $monuments['models']) + ['monument_report' => $monuments['report']];
     }

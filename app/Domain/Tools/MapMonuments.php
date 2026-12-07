@@ -41,6 +41,30 @@ class MapMonuments
 
     public const COMMONS_API = 'https://commons.wikimedia.org/w/api.php';
 
+    /**
+     * How much a landmark is worth a model (6 Dec 2026, Roman: "generátor památek má brát dominanty, ne křížky"): the
+     * cathedrals and churches, castles, town halls and towers of a place first, a wayside cross last. By what OpenStreetMap
+     * calls it (what()) and, when Wikidata says more, by its class (P31).
+     */
+    public const RANK = ['a cathedral' => 5, 'a church' => 4, 'a castle' => 4, 'a town hall' => 4, 'a tower' => 4, 'a city gate' => 4, 'a synagogue' => 4,
+        'a water tower' => 3, 'a lighthouse' => 3, 'a windmill' => 3, 'a historic building' => 2, 'a chapel' => 2, 'a monumental column' => 2, 'a monument' => 1, 'a wayside shrine' => 0];
+
+    /** Wikidata classes (P31) of a dominant: cathedral, Catholic cathedral, basilica, minor basilica; church building, town hall, tower, bell tower, castle, synagogue, monastery, city gate */
+    public const RANK_CLASSES = ['Q2977' => 5, 'Q56242215' => 5, 'Q163687' => 5, 'Q120560' => 5, 'Q16970' => 4, 'Q543654' => 4, 'Q25550691' => 4, 'Q12518' => 4, 'Q200334' => 4,
+        'Q23413' => 4, 'Q34627' => 4, 'Q44613' => 4, 'Q82117' => 4];
+
+    /** the Wikipedias whose article picture (the infobox's, chosen by people) is asked for when Wikidata's photograph is not free, in this order */
+    public const WIKIS = ['cs', 'en', 'de', 'pl'];
+
+    /**
+     * What a photograph to make a model after must not be (its title and its Commons categories): inside, a detail, a view
+     * from the building, a drawing, a postcard or an old print, a night, a model of it.
+     */
+    public const NOT_THE_BUILDING = '/interi|inside|detail|organ|varhan|altar|oltář|window|\bokn[oa]\b|plaque|deska|\bnave\b|\bloď\b|bells?\b|zvon|views? from|blick vom|pohled z|widok z|výhled|tomb|hrob|statue|socha|sculpt|portal|portál|door|dveř|ceiling|strop|fresco|fresk|painting|obraz|drawing|kresb|\bmaps?\b|mapa|plán|\bplan\b|sketch|coat of arms|\berb\b|stamp|známk|logo|ambulance|christmas|vánoc|demonstra|truck|engraving|rytin|litho|night|\bnoc\b|clock|orloj|crypt|krypt|choir|pulpit|kazatel|relief|epita|grave|model|mini-europe|postcard|ansichtskarte|pohlednic/iu';
+
+    /** an old print in a title (a year before 1900: an engraving, a drawing; an old photograph is told by its category, not its title) */
+    public const OLD_PRINT = '/\b1[5-8]\d\d\b/';
+
     public function __construct(private readonly PythonTool $python) {}
 
     public static function root(): string
@@ -80,7 +104,7 @@ class MapMonuments
      * @param  array{subject_type?: string, subject_id?: int, user_id?: int, session_id?: int}  $context  who the calls are booked on
      * @return array{models: list<array<string, mixed>>, report: list<array<string, mixed>>} models: the `monuments` of map_measured.py
      */
-    public function forWindow(float $lat, float $lon, int $sideM, ?callable $stage = null, array $context = []): array
+    public function forWindow(float $lat, float $lon, int $sideM, ?callable $stage = null, array $context = [], float $mmPerM = 0.0): array
     {
         if (! config('maps.monuments.enabled', true)) {
             return ['models' => [], 'report' => []];
@@ -114,13 +138,21 @@ class MapMonuments
         $most = max(0, (int) config('maps.monuments.per_map', 2));
         if ($missing && $most > 0) {
             try {
-                $candidates = $this->notable($missing);
+                $candidates = $this->notable($missing, $mmPerM);
             } catch (\Throwable $e) {
                 // Wikidata or Commons does not answer: no new model this time, the measured roofs stay
                 Log::warning('Map monuments: the photographs could not be looked up', ['error' => mb_substr($e->getMessage(), 0, 200)]);
                 $candidates = [];
             }
-            foreach ($this->make($candidates, $most, $stage, $context) as $made) {
+            // nothing that would be smaller on the plate than a nozzle shows well is generated (a wayside cross: 2 mm at 1 : 2 800)
+            $least = (float) config('maps.monuments.least_mm', 5.0);
+            foreach ($candidates as $i => $c) {
+                if ($c['plate_mm'] < $least) {
+                    $report[] = ['id' => $c['id'], 'name' => $c['name'], 'skipped' => 'small', 'plate_mm' => round($c['plate_mm'], 1)];
+                    unset($candidates[$i]);
+                }
+            }
+            foreach ($this->make(array_values($candidates), $most, $stage, $context) as $made) {
                 $report[] = array_diff_key($made, ['landmark' => 1, 'stl' => 1]);
                 if (! empty($made['stl'])) {
                     $models[] = array_diff_key($made['landmark'], ['photos' => 1]) + ['stl' => $made['stl']];
@@ -146,6 +178,7 @@ class MapMonuments
             $bbox = sprintf('%.6f,%.6f,%.6f,%.6f', $south, $west, $north, $east);
             $query = '[out:json][timeout:40];('
                 .'nwr["wikidata"]["amenity"="place_of_worship"]('.$bbox.');'
+                .'nwr["wikidata"]["amenity"="townhall"]('.$bbox.');'
                 .'nwr["wikidata"]["historic"~"^(monument|memorial|castle|church|chapel|monastery|city_gate|tower|fort|wayside_shrine|wayside_cross|building|manor)$"]('.$bbox.');'
                 .'nwr["wikidata"]["man_made"~"^(tower|obelisk|column|lighthouse|water_tower|windmill)$"]('.$bbox.');'
                 .'nwr["wikidata"]["building"~"^(church|cathedral|chapel|synagogue|mosque|temple|castle|tower|basilica|monastery)$"]('.$bbox.');'
@@ -204,6 +237,8 @@ class MapMonuments
             $out[$qid] = [
                 'id' => $qid, 'name' => mb_substr((string) ($tags['name'] ?? $tags['name:cs'] ?? $qid), 0, 80), 'lat' => round((float) $at['lat'], 7), 'lon' => round((float) $at['lon'], 7),
                 'kind' => $building ? 'building' : 'point', 'size_m' => round(max(3.0, min(25.0, $size)), 1), 'height_m' => $building ? null : $height,
+                // how large it is in fact (the longer side of its box; a point: 6 m), for its size on the plate (plateMm)
+                'extent_m' => round(max(3.0, $size), 1),
                 // a building's known height (OpenStreetMap's `height`): the survey's points are too far apart for the tip of a spire
                 'top_m' => $building && $height !== null && $height >= 10 && $height <= 250 ? $height : null,
                 'what' => self::what($tags),
@@ -224,6 +259,7 @@ class MapMonuments
             in_array($b, ['cathedral', 'basilica'], true) => 'a cathedral',
             $b === 'synagogue' || ($tags['religion'] ?? '') === 'jewish' => 'a synagogue',
             $b === 'chapel' || $h === 'chapel' => 'a chapel',
+            ($tags['amenity'] ?? '') === 'townhall' => 'a town hall',
             ($tags['amenity'] ?? '') === 'place_of_worship' || in_array($b, ['church', 'monastery'], true) || in_array($h, ['church', 'monastery'], true) => 'a church',
             $b === 'castle' || $h === 'castle' || $h === 'fort' || $h === 'manor' => 'a castle',
             $h === 'city_gate' => 'a city gate',
@@ -237,19 +273,26 @@ class MapMonuments
     }
 
     /**
-     * The landmarks that have a photograph, the most notable first (the number of Wikipedia articles about the item,
-     * a building before a point when they are level): one Wikidata request for all of them, kept 30 days.
+     * The landmarks that have a photograph that may be reworked, the dominants first: by their rank (RANK, RANK_CLASSES: a
+     * cathedral, a church, a town hall, a tower before a chapel, a monument and a wayside cross), then by their size on the
+     * plate, then by the number of Wikipedia articles. One Wikidata request for all of them, kept 30 days.
+     *
+     * When Wikidata's photograph (P18) may not be reworked (share-alike, as at Plzeň's cathedral), a dominant big enough on
+     * the plate gets one looked for further (betterPhoto: the Wikipedias' article pictures, Commons' photographs of the
+     * item), at most `maps.monuments.search_most` of them in one call and only until there are photographs enough for
+     * the map's new models (`per_map`) and one more.
      *
      * @param  list<array<string, mixed>>  $landmarks
-     * @return list<array<string, mixed>> each with `photo` (the Commons file name) and `links`
+     * @param  float  $mmPerM  millimetres on the plate a metre of the place (0: not known, nothing is too small)
+     * @return list<array<string, mixed>> each with `photo` (the Commons file name), `credit`, `links`, `rank` and `plate_mm`
      */
-    public function notable(array $landmarks): array
+    public function notable(array $landmarks, float $mmPerM = 0.0): array
     {
         $ids = array_slice(array_column($landmarks, 'id'), 0, 50);
         if (! $ids) {
             return [];
         }
-        $key = 'map:wikidata2:'.md5(implode('|', $ids));
+        $key = 'map:wikidata3:'.md5(implode('|', $ids));
         $facts = Cache::get($key);
         if (! is_array($facts)) {
             $res = Http::timeout(40)->retry(2, 800, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])
@@ -257,19 +300,28 @@ class MapMonuments
             $facts = [];
             $all = [];
             foreach ((array) ($res->ok() ? $res->json('entities') : []) as $qid => $entity) {
-                $photos = [];
-                foreach ((array) ($entity['claims']['P18'] ?? []) as $claim) {
-                    $v = $claim['mainsnak']['datavalue']['value'] ?? null;
-                    if (is_string($v) && $v !== '') {
-                        $photos[] = $v;
+                $values = fn (string $p) => array_values(array_filter(array_map(fn ($c) => $c['mainsnak']['datavalue']['value'] ?? null, (array) ($entity['claims'][$p] ?? []))));
+                $photos = array_slice(array_values(array_filter($values('P18'), 'is_string')), 0, 4);
+                $all = array_merge($all, $photos);
+                // its height (P2048 in metres) and its classes (P31): how large it is on the plate and how much it is worth
+                $height = null;
+                foreach ($values('P2048') as $v) {
+                    if (is_array($v) && str_ends_with((string) ($v['unit'] ?? ''), '/Q11573') && is_numeric($v['amount'] ?? null)) {
+                        $height = max($height ?? 0.0, (float) $v['amount']);
                     }
                 }
-                $photos = array_slice($photos, 0, 4);
-                $all = array_merge($all, $photos);
-                $facts[$qid] = ['photos' => $photos, 'photo' => null, 'credit' => null, 'links' => count((array) ($entity['sitelinks'] ?? []))];
+                $wikis = [];
+                foreach ((array) ($entity['sitelinks'] ?? []) as $site => $link) {
+                    if (preg_match('/^([a-z]{2,3})wiki$/', (string) $site, $m) && in_array($m[1], self::WIKIS, true) && ! empty($link['title'])) {
+                        $wikis[$m[1]] = (string) $link['title'];
+                    }
+                }
+                $facts[$qid] = ['photos' => $photos, 'photo' => null, 'credit' => null, 'links' => count((array) ($entity['sitelinks'] ?? [])),
+                    'height_m' => $height, 'classes' => array_values(array_filter(array_map(fn ($v) => is_array($v) ? ($v['id'] ?? null) : null, $values('P31')))),
+                    'interior' => array_values(array_filter($values('P5775'), 'is_string')), 'category' => (string) (($values('P373')[0] ?? '') ?: ''), 'wikis' => $wikis];
             }
             // whose the photographs are and what their licences allow: the first one that may be reworked and sold is the
-            // one the model is made after; an item with none keeps its measured roof
+            // one the model is made after
             $credits = $this->credits($all);
             foreach ($facts as $qid => $f) {
                 foreach ($f['photos'] as $photo) {
@@ -285,16 +337,179 @@ class MapMonuments
                 Cache::put($key, $facts, now()->addDays(MapData::KEEP_DAYS));
             }
         }
-        $with = [];
+        $least = (float) config('maps.monuments.least_mm', 5.0);
+        $searches = max(0, (int) config('maps.monuments.search_most', 4));
+        $enough = max(1, (int) config('maps.monuments.per_map', 2)) + 1;      // photographs enough for a map's new models, and one to spare
+        $rows = [];
         foreach ($landmarks as $l) {
             $f = $facts[$l['id']] ?? null;
-            if ($f && $f['photo']) {
-                $with[] = $l + ['photo' => $f['photo'], 'credit' => $f['credit'], 'links' => (int) $f['links']];
+            if (! $f) {
+                continue;
+            }
+            $rank = self::RANK[$l['what'] ?? ''] ?? 2;
+            foreach ($f['classes'] ?? [] as $class) {
+                $rank = max($rank, self::RANK_CLASSES[$class] ?? 0);
+            }
+            $plate = $mmPerM > 0 ? max((float) ($l['extent_m'] ?? $l['size_m'] ?? 6.0), (float) ($l['height_m'] ?? 0), (float) ($l['top_m'] ?? 0), (float) ($f['height_m'] ?? 0)) * $mmPerM : INF;
+            $rows[] = [$l, $f, $rank, $plate];
+        }
+        usort($rows, fn ($a, $b) => [$b[2], $b[3], (int) $b[1]['links']] <=> [$a[2], $a[3], (int) $a[1]['links']]);
+        $with = [];
+        foreach ($rows as [$l, $f, $rank, $plate]) {
+            if (! $f['photo'] && $rank >= 2 && $plate >= $least && $searches > 0 && count($with) < $enough) {
+                // a dominant whose photograph may not be reworked: one that may is looked for further
+                $searches--;
+                try {
+                    $better = $this->betterPhoto((string) $l['id'], $f, (string) $l['name']);
+                } catch (\Throwable $e) {
+                    Log::warning('Map monuments: no further photograph', ['id' => $l['id'], 'error' => mb_substr($e->getMessage(), 0, 160)]);
+                    $better = null;
+                }
+                if ($better) {
+                    $f = array_merge($f, $better);
+                }
+            }
+            if ($f['photo']) {
+                $with[] = $l + ['photo' => $f['photo'], 'credit' => $f['credit'], 'links' => (int) $f['links'], 'rank' => $rank, 'plate_mm' => $plate]
+                    + (isset($f['photo_from']) ? ['photo_from' => $f['photo_from']] : []);
             }
         }
-        usort($with, fn ($a, $b) => [$b['links'], $b['kind'] === 'building' ? 1 : 0, $b['size_m']] <=> [$a['links'], $a['kind'] === 'building' ? 1 : 0, $a['size_m']]);
 
         return $with;
+    }
+
+    /**
+     * A photograph of the whole building that may be reworked and sold, when Wikidata's may not: {photo, credit, photo_from}
+     * or null; the answer (a miss too) is kept 30 days. Looked at, at most WIKIS + 3 requests, 8 thumbnails and 1 more:
+     *   - the article picture of the item's Wikipedias (WIKIS: people chose it to show the building), worth most;
+     *   - Commons' photographs that depict the item (P180) and those of its category (P373, worth a little more);
+     * a free licence (free()), at least 900 px on the shorter side, not a picture of the inside (Wikidata's P5775, words
+     * NOT_THE_BUILDING in its title or categories), the larger the better; of the best eight the first that has sky over
+     * the building (sky(): a picture of the inside or of a detail has none) is taken, a numbered series that has none is
+     * passed over whole.
+     *
+     * @param  array<string, mixed>  $facts  what notable() knows of the item: wikis, category, interior, photos
+     * @return array{photo: string, credit: array<string, mixed>, photo_from: string}|null
+     */
+    public function betterPhoto(string $qid, array $facts, string $name = ''): ?array
+    {
+        $key = 'map:photo:'.$qid;
+        $kept = Cache::get($key);
+        if (is_array($kept)) {
+            return ($kept['photo'] ?? null) ? $kept : null;
+        }
+        $http = fn () => Http::timeout(30)->retry(2, 800, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT]);
+        $norm = fn (string $f) => str_replace('_', ' ', preg_replace('/^File:/i', '', $f));
+        $files = [];                                    // name => worth of where it was found
+        foreach ((array) ($facts['wikis'] ?? []) as $wiki => $title) {
+            $res = $http()->get('https://'.$wiki.'.wikipedia.org/w/api.php', ['action' => 'query', 'titles' => $title, 'prop' => 'pageprops', 'ppprop' => 'page_image_free', 'format' => 'json']);
+            foreach ((array) ($res->ok() ? $res->json('query.pages') : []) as $page) {
+                if (! empty($page['pageprops']['page_image_free'])) {
+                    $f = $norm((string) $page['pageprops']['page_image_free']);
+                    $files[$f] = ($files[$f] ?? 0) + (isset($files[$f]) ? 0.3 : 2.0);
+                }
+            }
+        }
+        $info = [];
+        $ask = ['action' => 'query', 'prop' => 'imageinfo|categories', 'iiprop' => 'extmetadata|size', 'iiextmetadatafilter' => 'LicenseShortName|UsageTerms', 'clshow' => '!hidden', 'cllimit' => 'max', 'format' => 'json'];
+        $read = function ($res, float $worth) use (&$info, &$files, $norm) {
+            foreach ((array) ($res->ok() ? $res->json('query.pages') : []) as $page) {
+                $i = $page['imageinfo'][0] ?? null;
+                if (! is_array($i) || empty($page['title'])) {
+                    continue;
+                }
+                $f = $norm((string) $page['title']);
+                $m = (array) ($i['extmetadata'] ?? []);
+                $info[$f] = ['licence' => trim(strip_tags((string) ($m['LicenseShortName']['value'] ?? $m['UsageTerms']['value'] ?? ''))), 'w' => (int) ($i['width'] ?? 0), 'h' => (int) ($i['height'] ?? 0),
+                    'cats' => implode(' ', array_column((array) ($page['categories'] ?? []), 'title'))];
+                $files[$f] = max($files[$f] ?? 0.0, $worth);
+            }
+        };
+        $read($http()->get(self::COMMONS_API, $ask + ['generator' => 'search', 'gsrsearch' => 'haswbstatement:P180='.$qid, 'gsrnamespace' => 6, 'gsrlimit' => 50]), 0.0);
+        if (! empty($facts['category'])) {
+            $read($http()->get(self::COMMONS_API, $ask + ['generator' => 'categorymembers', 'gcmtitle' => 'Category:'.$facts['category'], 'gcmtype' => 'file', 'gcmlimit' => 50]), 0.8);
+        }
+        $rest = array_values(array_diff(array_keys($files), array_keys($info)));
+        if ($rest) {
+            $read($http()->get(self::COMMONS_API, $ask + ['titles' => implode('|', array_map(fn ($f) => 'File:'.$f, array_slice($rest, 0, 40)))]), 0.0);
+        }
+        $skip = array_map($norm, array_merge((array) ($facts['interior'] ?? []), (array) ($facts['photos'] ?? [])));
+        $scored = [];
+        foreach ($files as $f => $worth) {
+            $i = $info[$f] ?? null;
+            if (! $i || in_array($f, $skip, true) || ! self::free($i['licence']) || min($i['w'], $i['h']) < 900
+                || ! preg_match('/\.jpe?g$/i', $f) || preg_match(self::NOT_THE_BUILDING, $f.' '.$i['cats']) || preg_match(self::OLD_PRINT, $f)) {
+                continue;
+            }
+            // the larger the better (up to 12 Mpx); a view of the whole town shows the building small (a view of the building
+            // itself, its category's name in the view's, does not)
+            $town = preg_match('/panoram|skyline|cityscape|aerial/i', $i['cats']) || (preg_match('/views? of/i', $i['cats']) && ($facts['category'] ?? '') !== '' && ! str_contains($i['cats'], (string) $facts['category']));
+            $score = $worth + log(min($i['w'] * $i['h'], 12e6)) - ($town ? 1.5 : 0.0);
+            foreach (preg_split('/[\s,()]+/u', mb_strtolower($name)) as $word) {
+                if (mb_strlen($word) >= 5 && str_contains(mb_strtolower($f), $word)) {
+                    $score += 0.6;
+                    break;
+                }
+            }
+            $scored[$f] = $score;
+        }
+        arsort($scored);
+        $found = null;
+        $looked = 0;
+        $series = [];
+        foreach (array_keys($scored) as $f) {
+            // one of a series that showed no sky (a photographer's pictures of the inside, numbered): the others neither
+            $kin = preg_replace('/[\d\s()_.,-]+/u', '', mb_strtolower($f));
+            if (isset($series[$kin])) {
+                continue;
+            }
+            if (++$looked > 8) {
+                break;
+            }
+            if (($this->sky($f) ?? 0.0) < 0.6) {
+                $series[$kin] = true;
+            } else {
+                $credit = $this->credits([$f])[$f] ?? null;
+                if ($credit && ! empty($credit['derivatives'])) {
+                    $found = ['photo' => $f, 'credit' => $credit, 'photo_from' => $files[$f] >= 2.0 ? 'wikipedia' : 'commons'];
+                    break;
+                }
+            }
+        }
+        Cache::put($key, $found ?? ['photo' => null], now()->addDays(MapData::KEEP_DAYS));
+
+        return $found;
+    }
+
+    /**
+     * How much of the top eighth of a photograph is sky (blue, or bright and grey under clouds), 0 … 1, from a thumbnail
+     * 320 px wide; null when it cannot be had. A photograph of a whole building has sky over it, one of its inside or of a
+     * piece of its wall has none.
+     */
+    public function sky(string $file): ?float
+    {
+        $res = Http::timeout(30)->retry(2, 800, throw: false)->withHeaders(['User-Agent' => MapData::USER_AGENT])
+            ->get(self::COMMONS.rawurlencode(str_replace(' ', '_', $file)), ['width' => 320]);
+        $im = $res->ok() ? @imagecreatefromstring($res->body()) : false;
+        if (! $im) {
+            return null;
+        }
+        $w = imagesx($im);
+        $rows = max(2, intdiv(imagesy($im), 8));
+        $all = $sky = 0;
+        for ($y = 0; $y < $rows; $y += 2) {
+            for ($x = 0; $x < $w; $x += 4) {
+                $c = imagecolorsforindex($im, imagecolorat($im, $x, $y));
+                [$r, $g, $b] = [$c['red'], $c['green'], $c['blue']];
+                $v = max($r, $g, $b);
+                $sat = $v ? ($v - min($r, $g, $b)) / $v : 0;
+                $all++;
+                $sky += (int) (($b > $r + 12 && $b >= $g && $v > 120) || ($v > 185 && $sat < 0.12));
+            }
+        }
+        imagedestroy($im);
+
+        return $all ? $sky / $all : null;
     }
 
     /**
@@ -503,7 +718,7 @@ class MapMonuments
 
     private static function meta(array $l): array
     {
-        return array_intersect_key($l, array_flip(['name', 'kind', 'what', 'photo', 'credit', 'links', 'lat', 'lon'])) + ['source' => 'Wikimedia Commons photograph → Gemini picture → Tripo model'];
+        return array_intersect_key($l, array_flip(['name', 'kind', 'what', 'photo', 'credit', 'links', 'lat', 'lon', 'photo_from', 'rank'])) + ['source' => 'Wikimedia Commons photograph → Gemini picture → Tripo model'];
     }
 
     /**
