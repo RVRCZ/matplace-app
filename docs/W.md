@@ -1242,3 +1242,53 @@ nic placeného se v této větvi nespouští. Měřená věž proto stojí všud
 Test `MapMeasuredTest::test_a_tower_stands_as_measured_and_a_crown_over_a_roof_is_no_tower` (fixtura Útušic: věž 3 × 3 m
 25 m nad domem se špičkou, zelená koruna nad jiným domem; bez zelené barvy by z koruny byla druhá „věž“ — ověřeno).
 Obrázky před/po: `C:\tmp\map_towers\*.png`.
+
+## 22. Generátor památek bere dominanty (6. 12. 2026, `fix/map-towers`)
+
+6. 12. 2026 Roman: generátor památek má brát dominanty, ne křížky. (Na serveru bylo v knihovně 7 modelů: Mariánský sloup
+a šest křížků / kaple z fotek CC0, katedrála sv. Bartoloměje ani pražské věže žádný.)
+
+**Proč.** `notable()` řadila kandidáty podle počtu článků na Wikipedii a brala jen fotku z Wikidat (P18); katedrála
+(Q1124051), Staroměstská radnice (Q2332231), sv. Mikuláš (Q2595999) i Týn (Q1453427) tam mají jedinou fotku CC BY-SA
+nebo FAL, kterou od kola 3 nebereme (`MapMonuments::free`). Zbyly křížky s fotkou CC0, 2 mm na desce.
+
+**Jak to je teď** (`app/Domain/Tools/MapMonuments.php`):
+
+1. **Pořadí:** hodnost podle toho, čím je (`RANK`: katedrála 5; kostel, hrad, radnice, věž, brána, synagoga 4;
+   vodárna, maják, mlýn 3; historická budova, kaple, sloup 2; pomník 1; boží muka / křížek 0), Wikidata P31 ji může
+   zvýšit (`RANK_CLASSES`: katedrála, bazilika, kostel, radnice, věž, zvonice, hrad, synagoga, klášter, brána), pak
+   velikost na desce, pak počet článků. Overpass se ptá i na `amenity=townhall`.
+2. **Nic pod 5 mm:** velikost na desce = největší z délky obrysu v OSM (nově bez stropu 25 m, `extent_m`), výšky
+   z OSM a výšky z Wikidat (P2048), krát mm na metr mapy (`forWindow(…, $mmPerM)`: deska / strana; složená mapa
+   deska dílu / strana dílu). Pod `maps.monuments.least_mm` (5, `MAP_MONUMENTS_LEAST_MM`) se nic negeneruje, zpráva
+   říká `skipped: small`. Křížek 6 m je při 1 : 2 800 2,2 mm, při 1 : 1 400 4,3 mm.
+3. **Další fotka** (`betterPhoto`, jen dominanta s hodností ≥ 2 a velikostí ≥ 5 mm, nejvýš `search_most` = 4 položky
+   na mapu a jen dokud není fotek na `per_map` + 1; výsledek i neúspěch v cache 30 dní): obrázek článku na Wikipedii
+   (cs, en, de, pl, `page_image_free`, vybrali ho lidé), fotky Commons, které položku zobrazují (`haswbstatement:P180`),
+   a fotky její kategorie (P373). Jen volná licence, aspoň 900 px kratší strana, JPEG, ne interiér (P5775, slova
+   `NOT_THE_BUILDING` v názvu i kategoriích: interiér, detail, oltář, varhany, okno, deska, pohled z, noc, pohlednice,
+   kresba, model…), ne stará rytina (rok před 1900 v názvu). Body: velikost (do 12 Mpx), +2 obrázek článku,
+   +0,8 kategorie položky, +0,6 jméno v názvu, −1,5 pohled na celé město. Z nejlepších osmi se vezme první, který má
+   nahoře oblohu (`sky()`: náhled 320 px, horní osmina modrá nebo světle šedá aspoň z 60 %; interiér ani kus zdi ji
+   nemají); série jednoho autora bez oblohy se přeskočí celá. Autor a licence jako dosud (`credits`), v meta.json
+   navíc `photo_from` (wikipedia / commons). Placené volání žádné, jen veřejná API Wikidat, Wikipedie a Commons.
+4. **Měřené věže** (§ 21) zůstávají všude, kde model není.
+
+**Co by se vybralo** (lokálně 6. 12. 2026, skutečná API, nic negenerováno):
+
+| položka | fotka | licence | odkud |
+|---|---|---|---|
+| katedrála sv. Bartoloměje Q1124051 | Groll11.jpg (Andreas Groll, 1856, celá katedrála) | Public domain | Commons, kategorie |
+| Staroměstská radnice Q2332231 | Approaching the Old Town Square Prague. - panoramio.jpg (věž radnice, za ní Týn) | CC BY 3.0 | Commons |
+| sv. Mikuláš Q2595999 | Church of St Nicholas Old Town Square 2 (2541406412).jpg | CC BY 2.0 | Commons |
+| Týnský chrám Q1453427 | Church of Our Lady Before Tyn in Old Town Square Prague (34349652964).jpg | CC BY 2.0 | Commons |
+| Nanebevzetí P. Marie, Plzeň Q12030349 | Plzen 043.jpg (ulice, kostel z části) | CC BY 3.0 | Commons |
+| sv. Michael, Praha Q3508403 | Praha - panoramio - samsonet dodo.jpg (panorama střech, slabé) | CC BY 3.0 | Commons |
+
+Plzeň 2222 (500 m / 180 mm, `per_map` 2): katedrála (23 mm) a Nanebevzetí P. Marie (20 mm); křížek Q66051873
+(2,2 mm) `small`. Praha 2221 (250 m / 180 mm): sv. Mikuláš (31 mm) a Staroměstská radnice (věž 41 m podle OSM,
+30 mm); třetí by byl sv. Michael, Mariánský sloup (6,9 mm) až potom. Týn v okně 2221 není (§ 21).
+
+**Slabá místa:** výběr fotky je pravidlo, ne oko: u menších kostelů může vyhrát pohled ulicí nebo panorama (sv. Michael).
+Model se dělá jednou a pak slouží všem mapám, takže před velkým generováním stojí za to fotky projít; špatný model jde
+nahradit `matplace:map-place --keep=Q… --stl=…`. Modely křížků už v knihovně na serveru zůstávají (kladou se zdarma).

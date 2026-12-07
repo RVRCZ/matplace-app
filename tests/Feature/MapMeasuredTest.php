@@ -832,6 +832,86 @@ class MapMeasuredTest extends TestCase
         $this->assertGreaterThanOrEqual(10, $file->tool_params['notes']['buildings']);
     }
 
+    /**
+     * "Generátor památek má brát dominanty, ne křížky" (Roman, 6 Dec 2026): on prod seven models were wayside crosses and a
+     * column, made after CC0 photographs, while the cathedral's only Wikidata photograph is share-alike. Now the church comes
+     * first, its photograph is looked for further (the Wikipedia article's picture, Commons' pictures of the item: not of
+     * its inside, with sky over it), and a cross too small on the plate is not generated at all.
+     */
+    public function test_the_generator_takes_the_dominants_with_a_free_photograph_found_further_and_no_small_cross(): void
+    {
+        $this->needsPython();
+        config(['maps.monuments.least_mm' => 10.0]);      // 1 : 830 here: a cross of 6 m is 7 mm, the church some 26 mm
+        $picture = function (bool $sky): string {
+            $im = imagecreatetruecolor(320, 240);
+            imagefilledrectangle($im, 0, 0, 319, 239, imagecolorallocate($im, 120, 90, 70));
+            if ($sky) {
+                imagefilledrectangle($im, 0, 0, 319, 80, imagecolorallocate($im, 110, 160, 225));
+            }
+            ob_start();
+            imagejpeg($im, null, 90);
+
+            return (string) ob_get_clean();
+        };
+        // Commons: the item's pictures (one of the inside, one of the outside from the Wikipedia article), their licences
+        $files = [
+            'Kostel.jpg' => ['CC BY-SA 4.0', 3000, 2000, ''],
+            'Kostel uvnitř 1.jpg' => ['CC BY 4.0', 4000, 3000, 'Category:Interior of kostel svaté Zkoušky'],
+            'Kostel venku.jpg' => ['CC BY 4.0', 2400, 1800, 'Category:Kostel svaté Zkoušky'],
+            'Kříž.jpg' => ['CC0', 2000, 1500, ''],
+        ];
+        $page = fn (string $f) => ['title' => 'File:'.$f, 'imageinfo' => [['width' => $files[$f][1], 'height' => $files[$f][2], 'descriptionurl' => 'https://commons.wikimedia.org/wiki/File:'.$f,
+            'extmetadata' => ['Artist' => ['value' => 'Jan Fotograf'], 'LicenseShortName' => ['value' => $files[$f][0]], 'LicenseUrl' => ['value' => 'https://creativecommons.org/licenses/']]]],
+            'categories' => $files[$f][3] ? [['title' => $files[$f][3]]] : []];
+        Http::fake([
+            'www.wikidata.org/*' => Http::response((string) json_encode(['entities' => [
+                'Q4242' => ['claims' => ['P18' => [['mainsnak' => ['datavalue' => ['value' => 'Kostel.jpg']]]], 'P373' => [['mainsnak' => ['datavalue' => ['value' => 'Kostel svaté Zkoušky']]]],
+                    'P31' => [['mainsnak' => ['datavalue' => ['value' => ['id' => 'Q16970']]]]]], 'sitelinks' => ['cswiki' => ['title' => 'Kostel svaté Zkoušky']]],
+                'Q4343' => ['claims' => ['P18' => [['mainsnak' => ['datavalue' => ['value' => 'Kříž.jpg']]]]], 'sitelinks' => []],
+            ]]), 200),
+            'cs.wikipedia.org/*' => Http::response((string) json_encode(['query' => ['pages' => [['title' => 'Kostel svaté Zkoušky', 'pageprops' => ['page_image_free' => 'Kostel_venku.jpg']]]]]), 200),
+            'commons.wikimedia.org/w/api.php*' => function ($request) use ($files, $page) {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $q);
+                $titles = match (true) {
+                    ($q['generator'] ?? '') === 'search' => ['Kostel uvnitř 1.jpg'],
+                    ($q['generator'] ?? '') === 'categorymembers' => [],
+                    default => array_map(fn ($t) => preg_replace('/^File:/', '', $t), explode('|', (string) ($q['titles'] ?? ''))),
+                };
+
+                return Http::response((string) json_encode(['query' => ['pages' => array_map($page, array_values(array_intersect($titles, array_keys($files))))]]), 200);
+            },
+            'commons.wikimedia.org/wiki/Special:FilePath/*' => fn ($request) => Http::response($picture(str_contains(urldecode($request->url()), 'venku')), 200, ['Content-Type' => 'image/jpeg']),
+        ]);
+        [$lat, $lon] = self::HOUSE;
+        $cross = ['type' => 'node', 'id' => 2, 'lat' => $lat - 0.0004, 'lon' => $lon - 0.0003, 'tags' => ['historic' => 'wayside_cross', 'name' => 'Křížek', 'wikidata' => 'Q4343']];
+        $this->fakeServices(landmarks: [$cross, ...self::church()]);
+        $asked = [];
+        MapMonuments::$makeUsing = function (array $landmark, string $dir) use (&$asked): ?string {
+            $asked[] = $landmark['id'];
+            File::put($dir.'/made.stl', self::block());
+
+            return $dir.'/made.stl';
+        };
+
+        [$file, $info] = $this->make();
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        // only the church was generated, after the photograph of its outside that may be reworked
+        $this->assertSame(['Q4242'], $asked);
+        $meta = json_decode((string) file_get_contents(MapMonuments::root().'/Q4242/meta.json'), true);
+        $this->assertSame(['Kostel venku.jpg', 'CC BY 4.0', 'wikipedia'], [$meta['photo'], $meta['credit']['licence'], $meta['photo_from']]);
+        $made = collect($file->tool_params['notes']['monuments_made']);
+        $this->assertSame('generated', $made->firstWhere('id', 'Q4242')['from']);
+        // the cross is too small on this plate for a model of its own: none is made, the report says why
+        $this->assertSame('small', $made->firstWhere('id', 'Q4343')['skipped']);
+        $this->assertNull(MapMonuments::modelOf('Q4343'));
+        // the inside was never looked at as the photograph: only the outside's thumbnail was fetched
+        Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), 'Special:FilePath/Kostel_uvnitř'));
+
+        // the order: a dominant before anything smaller, whatever the number of articles
+        $this->assertSame(['a cathedral' => 5, 'a wayside shrine' => 0], array_intersect_key(MapMonuments::RANK, ['a cathedral' => 1, 'a wayside shrine' => 1]));
+        $this->assertSame(4, MapMonuments::RANK_CLASSES['Q543654'], 'a town hall');
+    }
+
     public function test_the_caps_and_a_failed_maker_leave_the_measured_roof(): void
     {
         $this->needsPython();
