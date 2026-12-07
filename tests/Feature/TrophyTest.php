@@ -944,14 +944,15 @@ final class TrophyTest extends TestCase
         $this->assertSame($plain->tool_params['text_cap_mm'], $p['text_cap_mm']);
         $this->assertSame($plain->tool_params['plinth_mm'], $p['plinth_mm']);
 
-        // in the file: the letters stand a millimetre out of the back, the left and the right face; a side with no line stays plain
+        // in the file: the letters stand half a millimetre out of the back, the left and the right face (half of the 1 mm sunk since 6 Dec 2026,
+        // docs/AX.md §20); a side with no line stays plain
         [$w0, $d0] = $this->waist($plain->absoluteStlPath(), 9.0, 21.0);
         [$w1, $d1] = $this->waist($onlyBack->absoluteStlPath(), 9.0, 21.0);
         [$w2, $d2] = $this->waist($all->absoluteStlPath(), 9.0, 21.0);
-        $this->assertEqualsWithDelta(1.0, $d1 - $d0, 0.1, 'the back lettering is raised 1 mm');
+        $this->assertEqualsWithDelta(0.5, $d1 - $d0, 0.1, 'the back lettering stands 0.5 mm out (1 mm, half sunk)');
         $this->assertEqualsWithDelta(0.0, $w1 - $w0, 0.05, 'the left and the right face stay plain');
-        $this->assertEqualsWithDelta(1.0, $d2 - $d0, 0.1);
-        $this->assertEqualsWithDelta(2.0, $w2 - $w0, 0.2, 'the left and the right lettering are raised 1 mm each');
+        $this->assertEqualsWithDelta(0.5, $d2 - $d0, 0.1);
+        $this->assertEqualsWithDelta(1.0, $w2 - $w0, 0.2, 'the left and the right lettering stand 0.5 mm out each');
         // nothing is added in height and the model stays one closed body
         $this->assertEqualsWithDelta((float) $plain->bbox['z'], (float) $all->bbox['z'], 0.01);
         $report = app(MeshRepair::class)->check($all->absoluteStlPath());
@@ -1001,7 +1002,7 @@ final class TrophyTest extends TestCase
         $this->assertSame($plain->tool_params['text_cap_mm'], $p['text_cap_mm']);
         [$w0, $d0] = $this->waist($plain->absoluteStlPath(), 9.0, 21.0);
         [$w1, $d1] = $this->waist($file->absoluteStlPath(), 9.0, 21.0);
-        $this->assertEqualsWithDelta(1.2, $d1 - $d0, 0.3, 'the lines stand out of the back of the wall');
+        $this->assertEqualsWithDelta(0.6, $d1 - $d0, 0.15, 'the lines stand out of the back of the wall, half of their 1.2 mm (6 Dec 2026)');
         $report = app(MeshRepair::class)->check($file->absoluteStlPath());
         $this->assertTrue($report->watertight);
         $this->assertSame(1, $report->shells);

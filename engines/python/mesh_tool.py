@@ -997,13 +997,17 @@ def _mx(*steps):
     return out
 
 
-def name_outline(cs, A, z0, z1):
-    """Notes a raised name for face_parts(): `cs` its outline as it was extruded from z0 to z1, A its placement (see _mx)."""
+def name_outline(cs, A, z0, z1, wall=None):
+    """
+    Notes a raised name for face_parts(): `cs` its outline as it was extruded from z0 to z1, A its placement (see _mx); `wall`
+    (when given) the z of the face the letters stand out of (a trophy's letters sit half sunk in it).
+    """
     import numpy as np
     import manifold3d as M
     rings = [np.asarray(p, dtype=np.float64) for p in cs.offset(0.1, M.JoinType.Round).to_polygons() if len(p) >= 3]
     if rings:
-        NAME_OUTLINES.append({"rings": rings, "inv": np.linalg.inv(np.asarray(A, dtype=np.float64)), "z0": float(z0), "z1": float(z1)})
+        NAME_OUTLINES.append(dict({"rings": rings, "inv": np.linalg.inv(np.asarray(A, dtype=np.float64)), "z0": float(z0), "z1": float(z1)},
+                                  **({"wall": float(wall)} if wall is not None else {})))
 
 
 def inside_rings(pts, rings):
@@ -1049,13 +1053,17 @@ def face_parts(m, top):
             # a name wrapped round a cylinder: unrolled, the arc from the front is x, the height y, the way out of the wall z
             bx, by, br, bz = n["bend"]
             turn = float(n.get("turn", 0.0))
+            # the radius the arc was laid out at (the warp's x / radius): the wall's, not the letters' inner face; unrolled at the
+            # inner face's radius instead the ends of a long line came out shifted towards its middle, a part of the end letters
+            # black and a strip of the wall beside them gold (the owner's round plinth, 6 Dec 2026)
+            ar = float(n.get("arc_r", br))
 
             def round_axis(px, py, turn=turn):
                 # the angle from the middle of the name (the front, or `turn` round the axis from it), within -pi..pi
                 return (np.arctan2(px, -py) - turn + np.pi) % (2 * np.pi) - np.pi
 
             dx, dy = c[:, 0] - bx, c[:, 1] - by
-            local = np.stack([round_axis(dx, dy) * br, c[:, 2] - bz, np.hypot(dx, dy) - br], 1)
+            local = np.stack([round_axis(dx, dy) * ar, c[:, 2] - bz, np.hypot(dx, dy) - br], 1)
         else:
             local = c @ n["inv"][:3, :3].T + n["inv"][:3, 3]
         cand = np.where((local[:, 2] >= n["z0"] - 0.05) & (local[:, 2] <= n["z1"] + 0.15))[0]
@@ -1064,13 +1072,29 @@ def face_parts(m, top):
             if "bend" in n and hit.any():
                 # long slivers of the cylinder's wall beside a letter have their centre on the letter's edge (gold streaks on the
                 # black wall, 3 Dec 2026): a triangle at the wall's own radius is a letter's only when it lies in the outline
-                # towards its corners too (the sides and the faces of the letters stand further out and go by their centre)
-                at = np.where(hit & (local[cand, 2] < 0.5 * (n["z0"] + n["z1"])))[0]
+                # towards its corners too (the sides and the faces of the letters stand further out and go by their centre).
+                # "Near the wall" is under the middle between the wall (`wall`: the letters stand half sunk into it) and their face
+                low = 0.5 * (float(n["wall"]) + n["z1"]) if "wall" in n else 0.5 * (n["z0"] + n["z1"])
+                at = np.where(hit & (local[cand, 2] < low))[0]
                 tri, mid = np.asarray(m.triangles)[cand[at]], c[cand[at]]
                 for k in range(3):
                     q = 0.5 * (tri[:, k, :] + mid)
                     qx, qy = q[:, 0] - bx, q[:, 1] - by
-                    hit[at[~inside_rings(np.stack([round_axis(qx, qy) * br, q[:, 2] - bz], 1), n["rings"])]] = False
+                    hit[at[~inside_rings(np.stack([round_axis(qx, qy) * ar, q[:, 2] - bz], 1), n["rings"])]] = False
+            if "wall" in n and hit.any():
+                # what lies at the wall and faces out of it is the wall: inside a letter's outline the wall is gone (the letter
+                # stands sunk into it), so such a triangle is only ever a crumb beside a letter's edge, within the outline's 0.1 mm.
+                # The letter's own sides face along the wall and its face lies at z1: the colour changes exactly at the wall
+                low = 0.5 * (float(n["wall"]) + n["z1"])
+                at = np.where(hit & (local[cand, 2] < low))[0]
+                nrm = np.asarray(m.face_normals)[cand[at]]
+                if "bend" in n:
+                    rad = c[cand[at], :2] - [bx, by]
+                    out = np.abs((nrm[:, :2] * rad).sum(1)) / np.maximum(np.hypot(rad[:, 0], rad[:, 1]), 1e-9)
+                else:
+                    ax = n["inv"][2, :3]
+                    out = np.abs(nrm @ ax) / max(float(np.linalg.norm(ax)), 1e-12)
+                hit[at[out > 0.9]] = False
             st[cand[hit]] = 2
     return st
 
@@ -1102,6 +1126,12 @@ TROPHY_MIN_H = {"round_plate": 14.0, "hexagon": 14.0, "column": 22.0}
 # out of the cylinder at its middle
 ROUND_PLATE_CHORD = 0.7
 ROUND_PLATE_PROUD = 1.8
+
+# The lettering of a trophy's base (the owner, 6 Dec 2026: "vystouplé nápisy zapustit na polovinu proti dnešku"): a letter keeps
+# its thickness (1.2 mm on the round, the plate, the hexagon and the column, 1 mm on the square one and the plaque under a trophy),
+# but only this share of it stands out of its face; the rest sits in the base (with the small overlap that makes the union
+# clean). The plate of round_plate and the names of other bases (a statue's plaque without a trophy, a pet's base) are not changed.
+TROPHY_LETTER_OUT = 0.5
 
 
 def trophy_plinth(kind, extras):
@@ -1209,6 +1239,8 @@ def letter_sides(M, S, solid, kind, extras, note, faces, ped_h, zone, cx, cy, zt
     z_lo, z_hi = zone
     room = z_hi - z_lo
     raise_mm, sunk = float(proud) / u, 0.2 / u
+    # the part of the letter's thickness that sits in the wall (TROPHY_LETTER_OUT): it stands raise_mm - deep out of its face
+    deep = (1.0 - TROPHY_LETTER_OUT) * raise_mm
     for side, lines in asked.items():
         if side not in faces:
             continue
@@ -1251,36 +1283,40 @@ def letter_sides(M, S, solid, kind, extras, note, faces, ped_h, zone, cx, cy, zt
                 continue
             for centred, y_at in made:
                 if shape == "flat":
-                    # as on the front: up stays up, the extrusion points out of the face, 0.2 mm sits inside it; then the whole is
-                    # turned round the axis to its side
-                    solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, -reach + sunk, y_at]).rotate([0, 0, turn])
-                    name_outline(centred, _mx(("t", [cx, cy, zt]), ("z", turn), ("t", [0, -reach + sunk, y_at]), ("x", 90)), 0.0, raise_mm + sunk)
+                    # as on the front: up stays up, the extrusion points out of the face, `deep` and 0.2 mm sit inside it; then the
+                    # whole is turned round the axis to its side
+                    solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, -reach + sunk + deep, y_at]).rotate([0, 0, turn])
+                    name_outline(centred, _mx(("t", [cx, cy, zt]), ("z", turn), ("t", [0, -reach + sunk + deep, y_at]), ("x", 90)), 0.0, raise_mm + sunk,
+                                 wall=sunk + deep)
                 else:
                     phi = math.radians(turn)
 
                     def bend(v, y_at=y_at, phi=phi, reach=reach):
-                        ang, rho = v[0] / reach + phi, reach - 2 * sunk + v[2]
+                        ang, rho = v[0] / reach + phi, reach - 2 * sunk - deep + v[2]
                         return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
 
                     solid = solid + centred.extrude(raise_mm + 2 * sunk).refine_to_length(1.0 / u).warp(bend)
-                    bent_name_outline(centred, cx, cy, reach - 2 * sunk, zt + y_at, 0.0, raise_mm + 2 * sunk, phi)
+                    bent_name_outline(centred, cx, cy, reach - 2 * sunk - deep, zt + y_at, 0.0, raise_mm + 2 * sunk, phi, arc_r=reach, wall=2 * sunk + deep)
             note.setdefault("sides", {})[side] = {"cap_mm": caps, "width_mm": widths, "face_mm": face_mm, "wrapped": shape == "bent"}
         except Exception as e:  # noqa: BLE001 - a side that cannot be set must never lose the customer their model
             note.setdefault("sides_error", {})[side] = str(e)[:120]
     return solid
 
 
-def bent_name_outline(cs, cx, cy, r, z_base, z0, z1, turn=0.0):
+def bent_name_outline(cs, cx, cy, r, z_base, z0, z1, turn=0.0, arc_r=None, wall=None):
     """
     Notes a name wrapped round a cylinder for face_parts(): `cs` its flat outline (x along the arc from the front, y up from
     `z_base`), the cylinder's axis at (cx, cy) and the radius `r` at which the outline's plane lies; raised from z0 to z1 outwards.
-    `turn` (radians) is how far round the axis from the front the middle of the name is (pi = the back).
+    `turn` (radians) is how far round the axis from the front the middle of the name is (pi = the back). `arc_r` is the radius
+    the warp laid x out at (angle = x / arc_r; r when not given), `wall` how far out of `r` the wall the letters stand on is.
     """
     import numpy as np
     import manifold3d as M
     rings = [np.asarray(p, dtype=np.float64) for p in cs.offset(0.1, M.JoinType.Round).to_polygons() if len(p) >= 3]
     if rings:
-        NAME_OUTLINES.append(dict({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)}, **({"turn": float(turn)} if turn else {})))
+        NAME_OUTLINES.append(dict({"rings": rings, "bend": [float(cx), float(cy), float(r), float(z_base)], "z0": float(z0), "z1": float(z1)},
+                                  **({"turn": float(turn)} if turn else {}), **({"arc_r": float(arc_r)} if arc_r else {}),
+                                  **({"wall": float(wall)} if wall is not None else {})))
 
 
 def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
@@ -1397,7 +1433,10 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
         # the least band of a line: 3 mm capitals with their accents and descenders (about 1.45 of the capital) and a little air
         least = 1.58 * cap_least
         zone = z_hi - z_lo
-        raise_mm, sunk = 1.2 / u, 0.2 / u            # how far a letter stands out of its face, and how far it sits in it
+        # a letter's thickness, the overlap that makes the union clean, and the part of the thickness that sits in the face (6 Dec
+        # 2026: half of it, TROPHY_LETTER_OUT; it stood the whole 1.2 mm out before)
+        raise_mm, sunk = 1.2 / u, 0.2 / u
+        deep = (1.0 - TROPHY_LETTER_OUT) * raise_mm
         if len(lines) == 1:
             bands = [min(0.66 * ped_h, zone)]
         elif len(lines) == 3:
@@ -1434,17 +1473,19 @@ def lettered_plinth(M, S, kind, cx, cy, r, ped_h, overlap, extras, z_top, note):
             y_at = y_top + (band - th) / 2
             centred = cs.translate([-x0 - tw / 2, -y0])
             if front is not None:
-                # up stays up, the extrusion points at the viewer (-Y); 0.2 mm sits inside the face so the union is clean
-                solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, front + sunk, y_at])
-                name_outline(centred, _mx(("t", [cx, cy + front + sunk, zt + y_at]), ("x", 90)), 0.0, raise_mm + sunk)
+                # up stays up, the extrusion points at the viewer (-Y); `deep` (half the letter, TROPHY_LETTER_OUT) and 0.2 mm sit
+                # inside the face so the union is clean
+                solid = solid + centred.extrude(raise_mm + sunk).rotate([90, 0, 0]).translate([0, front + sunk + deep, y_at])
+                name_outline(centred, _mx(("t", [cx, cy + front + sunk + deep, zt + y_at]), ("x", 90)), 0.0, raise_mm + sunk, wall=sunk + deep)
             else:
                 def bend(v, y_at=y_at):
-                    # x runs round the shaft from the front (-Y), y is the height, the extrusion points out of the wall; 0.4 mm sits inside
-                    ang, rho = v[0] / rs, rs - 2 * sunk + v[2]
+                    # x runs round the shaft from the front (-Y), y is the height, the extrusion points out of the wall; `deep` and
+                    # 0.4 mm sit inside
+                    ang, rho = v[0] / rs, rs - 2 * sunk - deep + v[2]
                     return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
 
                 solid = solid + centred.extrude(raise_mm + 2 * sunk).refine_to_length(1.0).warp(bend)
-                bent_name_outline(centred, cx, cy, rs - 2 * sunk, zt + y_at, 0.0, raise_mm + 2 * sunk)
+                bent_name_outline(centred, cx, cy, rs - 2 * sunk - deep, zt + y_at, 0.0, raise_mm + 2 * sunk, arc_r=rs, wall=2 * sunk + deep)
                 note["text_wrapped"] = True
             if info.get("missing_chars"):
                 note["missing_chars"] = info["missing_chars"]
@@ -1569,14 +1610,16 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                     y_at = y_top + (band - th) / 2
                     centred = cs.translate([-x0 - tw / 2, -y0])
                     flat = centred.extrude(1.6).refine_to_length(1.0)
+                    deep = (1.0 - TROPHY_LETTER_OUT) * 1.2      # of the letter's 1.2, this sits in the wall (6 Dec 2026)
 
-                    def bend(v, y_at=y_at):
-                        # x runs round the cylinder from the front (-Y), y is the height, the extrusion points out of the wall; 0.4 mm sits inside
-                        ang, rho = v[0] / R, R - 0.4 + v[2]
+                    def bend(v, y_at=y_at, deep=deep):
+                        # x runs round the cylinder from the front (-Y), y is the height, the extrusion points out of the wall; `deep`
+                        # and 0.4 mm sit inside
+                        ang, rho = v[0] / R, R - 0.4 - deep + v[2]
                         return [rho * np.sin(ang), -rho * np.cos(ang), v[1] + y_at]
 
                     solid = solid + flat.warp(bend)
-                    bent_name_outline(centred, cx, cy, R - 0.4, zt + y_at, 0.0, 1.6)
+                    bent_name_outline(centred, cx, cy, R - 0.4 - deep, zt + y_at, 0.0, 1.6, arc_r=R, wall=0.4 + deep)
                     if info.get("missing_chars"):
                         note["missing_chars"] = info["missing_chars"]
                 note["engraved_lines"] = len(lines)
@@ -1685,10 +1728,13 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
                     x0, y0, _, _ = cs.bounds()
                     flat = cs.translate([-x0 - tw / 2, -y0]).extrude(1.2)
                     y_top -= band
-                    # up stays up, the extrusion points at the viewer (-Y); 0.2 mm sits inside the plinth so the union is clean
-                    solid = solid + flat.rotate([90, 0, 0]).translate([0, -d / 2 + 0.2, y_top + (band - th) / 2])
+                    # up stays up, the extrusion points at the viewer (-Y); 0.2 mm sits inside the plinth so the union is clean. Under a
+                    # trophy half of the letter's 1 mm sits in the face too (TROPHY_LETTER_OUT, 6 Dec 2026); a statue's plaque keeps it whole
+                    deep = (1.0 - TROPHY_LETTER_OUT) * 1.0 if extras.get("trophy") else 0.0
+                    solid = solid + flat.rotate([90, 0, 0]).translate([0, -d / 2 + 0.2 + deep, y_top + (band - th) / 2])
                     zt = (overlap if z_top is None else z_top) - (ped_h + overlap)
-                    name_outline(cs.translate([-x0 - tw / 2, -y0]), _mx(("t", [cx, cy - d / 2 + 0.2, zt + y_top + (band - th) / 2]), ("x", 90)), 0.0, 1.2)
+                    name_outline(cs.translate([-x0 - tw / 2, -y0]), _mx(("t", [cx, cy - d / 2 + 0.2 + deep, zt + y_top + (band - th) / 2]), ("x", 90)), 0.0, 1.2,
+                                 wall=(0.2 + deep) if extras.get("trophy") else None)
                     if info.get("missing_chars"):
                         note["missing_chars"] = info["missing_chars"]
                 note["engraved_lines"] = len(lines)
