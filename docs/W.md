@@ -1185,3 +1185,60 @@ První skutečná zakázka F26-000247 (id 666, INDX) ukázala tři věci.
    INDX měl jen 8 cívek a žádnou zelenou. Střechy pravidlo nemají (zadání jen pro silnice, plochy a cesty).
 
 Test `MapMeasuredTest::test_roads_paved_and_paths_never_share_a_spool_and_the_price_counts_the_tool_changes`.
+
+## 21. Věže z měření (6. 12. 2026, `fix/map-towers`)
+
+6. 12. 2026 Roman: věže jsou dominanty, musí být vždy. (Plzeň, náměstí Republiky, soubor 2222: katedrála sv. Bartoloměje
+vyšla plochá, model měl 20,8 mm; Staroměstské náměstí, soubor 2221: Staroměstská radnice a sv. Mikuláš bez věží.)
+
+**Příčina.** Každá budova dostala proloženou střechu (plochá, sedlová, valbová) s okapem na 15. a hřebenem na
+97. percentilu naměřených výšek půdorysu. Věž je pár procent půdorysu kostela, takže nad 97. percentilem byla prostě
+uříznutá a hřeben lodi se k ní naopak zvedl.
+
+**Jak to funguje teď** (`map_measured.py`, smyčka střech, konstanty `TOWER_*`):
+
+1. Výšky věže = naměřený povrch DMP lehce vyčištěný (medián ~1,5 m, a kde je vyšší, otevření 2 × 2 body, aby
+   špička dva body široká zůstala).
+2. Jádro věže: body půdorysu nad „tělem“ domu (85. percentil jeho výšek) o víc než 5 m, souvislá plocha aspoň 6 m²
+   a aspoň 2 m široká (otevření kruhem), vrchol aspoň 8 m nad tělem a 12 m nad zemí. Komín, vikýř, strojovna výtahu
+   ani pruh podél obrysu (zeď vyššího souseda) tím neprojdou.
+3. Koruna stromu nad střechou není věž: víc než polovina bodů zelená jako listí (G > R + 8 a G > B + 15; měděná
+   střecha je stejně modrá jako zelená, takže zůstane), nebo okolí 2 m mimo všechny obrysy je z víc než 35 %
+   vysoké jako polovina „věže“ (koruna pokračuje za obrys). Počty v `notes.towers_passed_over`.
+4. Střecha domu se proloží **bez** věží a jejich paty (2 m kolem), pak věž = vše nad proloženou střechou o 2 m a víc,
+   co se jádra dotýká, nejvýš 4 m od něj (věž až k patě na střeše, ne jen to nad lodí); tam platí naměřená výška.
+5. Špička užší než `MIN_W` (0,9 mm) stojí v plné výšce 0,9 mm široká, malá (pod 1,5 mm) se ořízne rovně — stejné
+   pravidlo jako u památek (`stand_thin`, vytaženo z `monument_relief`); mění se jen věž a její okolí do `MIN_W`.
+6. Rohy mřížky věže berou nejvyšší bod v okruhu jedné buňky, aby úzkou špičku nepřeskočily (hlavně lehké díly složené
+   mapy, 150 buněk na díl).
+
+Věž patří ke svému domu: stejná barva střechy (`roof_*`, třída domu z fotky), v barevném 3MF, v obrázku shora i v
+odhadu tisku (`notes.print`). Domy přes řez dvou dílů se staví bod po bodu jako dřív (věž tam už byla, bez zesílení
+špičky, aby oba díly stavěly totéž). Věž, která stojí jako samostatný obrys RÚIAN (Dobřany), byla vidět už dřív
+(valbová střecha z jejích výšek). Volně stojící vysoké věci mimo obrysy (stožár) se dál berou jako stromy.
+`notes.towers`: vrchol nad zemí (m), tělo domu (m), plocha (m²), místo na desce (mm), co se stalo se špičkou.
+
+**Měřeno lokálně** (stejné parametry jako soubory, bez památek, PC):
+
+| místo | výška modelu | věže | trojúhelníky | vrstvy 0,2 mm (`print.layers`) | `wall_m` | stavba | paměť |
+|---|---|---|---|---|---|---|---|
+| Plzeň 500 m / 1 : 2 800 | 20,8 → 32,6 mm | katedrála 68,4 m (DMP max 71,3; skutečně 102,3 m), 3 menší | 652 672 → 652 688 | 88 → 148 | 294,7 → 296,4 | 17–19 s | 1,6 GB |
+| Praha Staroměstské nám. 250 m / 1 : 1 400 | 37,6 → 46,2 mm | radnice 53,2 m, sv. Mikuláš 2 věže + kupole ~46 m | 560 056 → 560 054 | 172 → 216 | 337,4 → 340,4 | 16–17 s | 1,2 GB |
+| Štěnovice 400 m, Útušice 250 m, Ořechovka 400 m, Bubeneč 400 m, Dobřany 400 m | beze změny | žádná falešná | stejné | stejné | stejné | | |
+
+Týnský chrám v okně 2221 není: leží asi 180 m východně od středu, okno 250 m sahá 125 m.
+
+**Cena a čas.** Odhad mapy (`PreSliceQuote::mapMinutes`: gramy + obrysy) se pohne o pár minut (Plzeň +1,7 m obrysů
+≈ +2 min, objem +0,07 %). Skutečný řez přidá vrstvy jen s malou věží (Plzeň +60 vrstev): u nich rozhoduje minimální
+čas vrstvy, odhad je to podhodnotí řádově o 5–10 min. Neověřeno řezem.
+
+**Památky.** Katedrála (Q1124051) kandidátem byla, ale jediná fotka na Wikidatech (P18, „Plzeň Cathedral of Saint
+Bartholomew-0146 crop.jpg“) je CC BY-SA 4.0 a share-alike se od kola 3 nebere (`MapMonuments::free`); křížek
+Q66051873 měl fotku CC0. V Praze stejně: radnice CC BY-SA 3.0, sv. Mikuláš FAL. Model by šel jen z volné fotky
+(CC0/CC BY, třeba jiná fotka z Commons vybraná ručně a vložená `matplace:map-place --keep=Q1124051 --stl=… --top=102.3`),
+nic placeného se v této větvi nespouští. Měřená věž proto stojí všude i bez modelu, jen nižší o to, co DMP na štíhlé
+špičce nezměří (katedrála 71 m místo 102 m).
+
+Test `MapMeasuredTest::test_a_tower_stands_as_measured_and_a_crown_over_a_roof_is_no_tower` (fixtura Útušic: věž 3 × 3 m
+25 m nad domem se špičkou, zelená koruna nad jiným domem; bez zelené barvy by z koruny byla druhá „věž“ — ověřeno).
+Obrázky před/po: `C:\tmp\map_towers\*.png`.
