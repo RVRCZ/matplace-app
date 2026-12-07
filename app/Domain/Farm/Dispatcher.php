@@ -27,7 +27,8 @@ final class Dispatcher
             // admin's orders go on, in their turn among themselves
             // a machine whose changer is off prints only what comes from its direct spool alone; an order sliced for another
             // position or for several spools waits for the changer (FarmPrinter::canFeed, docs/AL.md §24)
-            $order = $this->queue($printer)->first(fn (FarmOrder $o) => ! FarmState::holds($o) && $printer->canFeed($o));
+            // a piece of a trophy series waits while a spool of its colours lacks filament: never printed in another colour (TrophyFilament)
+            $order = $this->queue($printer)->first(fn (FarmOrder $o) => ! FarmState::holds($o) && $printer->canFeed($o) && ! app(TrophyFilament::class)->waits($o));
             // nothing of its own to print: a part of a giant statue any machine of its class may take (GiantPrints)
             $order ??= app(GiantPrints::class)->take($printer);
             if (! $order || ! $order->gcode_path) {

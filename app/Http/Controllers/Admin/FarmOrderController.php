@@ -16,6 +16,7 @@ use App\Domain\Farm\PrinterStatus;
 use App\Domain\Farm\PrintPhotos;
 use App\Domain\Farm\PrintProfile;
 use App\Domain\Farm\PrintSettings;
+use App\Domain\Farm\TrophyFilament;
 use App\Domain\Farm\Wallet;
 use App\Engines\Shipping\Parcel;
 use App\Engines\Shipping\ShippingCarrier;
@@ -61,6 +62,8 @@ class FarmOrderController extends Controller
             'groups' => $rows->groupBy(fn (array $row) => (int) $row['printer']->farm_id)
                 ->sortBy(fn (Collection $g, int $id) => $id === 0 ? [1, 0, 0] : [0, (int) $g->first()['printer']->farm?->sort, $id]),
             'attention' => $this->attention()->with(['user', 'modelFile'])->latest('id')->limit(30)->get(),
+            // pieces of trophy series that wait for the operator to refill a spool (TrophyFilament, docs/AX.md §21)
+            'filament' => app(TrophyFilament::class)->waiting(),
         ]);
     }
 
@@ -363,6 +366,24 @@ class FarmOrderController extends Controller
         $started = $job && $job->isActive();
 
         return back()->with('status', __($started ? 'farm.admin.stopped.reprint_started' : 'farm.admin.stopped.reprint_queued', ['number' => $order->number, 'printer' => (string) $order->printer?->name]));
+    }
+
+    /**
+     * "Filament doplněn" (docs/AX.md §21): the pieces of this trophy series (the order itself or one of its pieces) that wait for a spool
+     * are looked at again; those whose colours are all there now go on (sliced, or started when their machine is free). What still lacks
+     * is said again.
+     */
+    public function filamentRefilled(FarmOrder $order, TrophyFilament $filament): RedirectResponse
+    {
+        $parent = $order->isSeriesPiece() ? $order->parent : $order;
+        abort_unless($parent?->isSeries(), 404);
+        $n = $filament->recheck($parent);
+        $still = $parent->pieces()->get()->filter(fn (FarmOrder $p) => ! empty($p->series['wait']));
+        if ($still->isNotEmpty()) {
+            return back()->with('error', ($n > 0 ? 'Pokračuje kusů: '.$n.'. ' : '').'Stále chybí: '.TrophyFilament::text(TrophyFilament::merged($still)));
+        }
+
+        return back()->with('status', $n > 0 ? 'Filament je doplněný, kusy pokračují ('.$n.').' : 'Žádný kus na filament nečeká.');
     }
 
     /** A part of a giant statue sliced again, for another machine when one is chosen (GiantPrints::again). */
