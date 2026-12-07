@@ -4033,5 +4033,6 @@
     "trophy.view.silver": "Silver",
     "trophy.view.bronze": "Bronze",
     "trophy.view.crowd": "Participant",
-    "trophy.series.replaces": "Lines here replace the winners' trophies and the participants from the Inscription step: each line is one piece with its own name."
+    "trophy.series.replaces": "Lines here replace the winners' trophies and the participants from the Inscription step: each line is one piece with its own name.",
+    "trophy.figure.nohejbal": "Footvolley (nohejbal)"
 }

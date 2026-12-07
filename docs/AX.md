@@ -744,3 +744,86 @@ the back he asked "bude tu problém s barvami? a vystouplé nápisy zapustit na 
   No size, price or fit check depends on how far the letters stand out (they never counted in `plinth_mm` or `face_width_mm`).
 * Test: `tests/Feature/TrophyLettersSunkTest.php` (the round plinth, the column and the square plinth of the screenshot's lines: every
   triangle standing out of the wall is gold, no outward triangle of the wall is, front and back stand 0.6 / 0.5 mm out).
+
+## 22. Round 3 of the figures: five more a sport, and nohejbal (7 Dec 2026, `feature/trophy-figures-3`)
+
+7. 12. 2026 Roman: "Nech vygenerovat dalších 5 kvalitních trofejí pro každý sport, přidej nohejbal." The paid generation was his.
+
+### 22.1 What was made
+
+* **Five new figures for each of the 24 sports**: `<key>_6` … `<key>_10` (table tennis, which had six, `_7` … `_11`). Every sport now
+  has ten (table tennis eleven); `MAX_VARIANTS` (12) is untouched. 120 new figures plus the 5 of nohejbal: **125**, the gallery has 246.
+* **The words** (`trophy_variants.CONCEPTS`, the block "round 3") were written after the contact sheets of the five a sport there were,
+  so that the new five differ from them: other moments of the game, men and women, a child (about ten years old) in most sports,
+  an older player where it fits (the coach, the moustached old-timer, the golfer lifting his flat cap, the marathon runner with a
+  beard, the snooker player), two wheelchair athletes (basketball, table tennis), a beach volleyball pair, a biathlete, a ski jumper
+  landing in telemark, a race walker, a cyclocross girl on a small bicycle, a time-trial rider. The objects got shapes of their own:
+  a loving cup with three handles, a cup with a laurel band, an amphora, a cup with a 1, a torch cup; a star on a globe, a faceted
+  star on an octagonal column, a fist holding a star, a star with a 1 in a ring, a star on a 1-2-3 podium; three medals in a fan, an
+  order (Maltese cross with a crown), a winged medal, a sunburst medal with a cup, a lion medal; a ball in a cup, a ball on a comet
+  trail, a ball before a goal, the number-10 jersey on a ball, a ball on a crest; a pawn, king and queen together, a knight before a
+  board, a girl holding a king, a faceted modern king; a leaping trout; a dart standing on its point, a dartboard in a star; a pin
+  with a laurel and a star, a ball on three pins; the eight ball in laurel and on a star.
+* **Bowling balls are smooth** in the words ("without finger holes", §16): none of the new figures has finger holes.
+
+### 22.2 Nohejbal, a sport of its own
+
+* `TrophyGallery::KEYS` has `nohejbal` after `volleyball` (25 sports). Its figures: `nohejbal` (the smash, the scissor kick, the sole
+  of the foot on the ball above the head), `nohejbal_2` (a header, the ball on the forehead), `nohejbal_3` (receiving with the inside
+  of the foot), `nohejbal_4` (juggling the ball on the thigh), `nohejbal_5` (a woman volleying the ball on the instep). Every ball
+  touches the foot, the head or the thigh and is part of the one body; the hands never touch it; no net. The words share `NOHEJ`
+  (feet and head only, T-shirt, shorts, indoor shoes without studs, no net, no ground).
+* `nohejbal` was made like the other first figures of the picture route: `CONCEPTS["nohejbal_1"]`, built with
+  `build nohejbal --raw v_nohejbal_1.glb`. `trophy_gallery.PROMPTS` has a `nohejbal` entry only so that the scripts walk the sports in
+  the order of the tiles (`files()`, `check`, `sheet`); its words were never sent.
+* Labels `trophy.figure.nohejbal`: cs "Nohejbal", en "Footvolley (nohejbal)", es "Futvóley (nohejbal)" (`lang/src/trophy.json`,
+  merged by `scripts/lang_add.py`). The search over the tiles matches the label and the key, so "nohejbal" finds it in every language.
+  Nothing else in the app lists the sports (the generator's words, the description and the photo do not choose a sport).
+
+### 22.3 How, and what was thrown away
+
+* The route of §11/§13 unchanged: a Gemini picture, looked at, then Tripo image-to-model (40 credits), `build` (one closed body,
+  flat bottom, 60 000 triangles, 100 mm, the thin parts alone sleeved to 2.5 mm at 80 mm).
+* **Concepts drawn again: 20 of the 125 (149 pictures in all).** 16 before any credit was spent: a two-handled cup for the
+  three-handled one; an open slot in the star's column; a barrel for a hockey winner's cup; a woman goalkeeper whose jersey showed a
+  bare torso; a golfer repeating an existing swing; putters drawn as plain rods or a bat (`golf_9`, `minigolf_9`, `minigolf_10`); a
+  basketball pose too close to `basketball_4`; a lay-up on the toes of one foot; a beach volleyball player with a bare midriff on a
+  sand plate; a runner with a bare midriff; a cyclocross bicycle with an open ring for a wheel, then one too close to `cyclist_5`
+  (it became a girl on a small bicycle); a catfish with long free whiskers, twice (it became a trout); nohejbal: a ball on the shin
+  instead of the thigh, a woman in the air with no foot on the ground. Five more after their model was seen (below).
+* **Models made again (7 Tripo tasks after the first 125)**: `cup_8` and `cup_9` (ragged blobs on the rim of the open bowl; the
+  first retry of the same picture was no better and one task failed; the words then closed the urn's mouth with a disc and filled
+  the bowl, and both came out clean); `runner_8` (a lumpy wreath held over the head and a rough face: now the wreath is worn as a
+  crown); `swimmer_8` (the face hidden by the hands at the goggles, a bodybuilder: now a lean swimmer stretching an arm); `pool_9`
+  (a short cue like a bat: now a long cue held diagonally across the chest).
+* **Loose parts joined** (`join`): the stick of `floorball_6`, the balls of `floorball_8`, `floorball_10`, `bowling_6` and of the
+  smash `nohejbal`; the build would have dropped them.
+* **A shallower bottom cut** (`build --cut 0.006` instead of 0.02) for `hockey_9` (its stick lies flat on the ground: the 2 % cut
+  sliced it to 2.1 mm and a sleeve cannot grow below the bed) and the two swimmers rising out of a wave (`swimmer_6`, `swimmer_9`:
+  the thin edges of the wave on the ground, 1.5 and 2.0 mm). Now 3.1, 3.0 and 4.0 mm, the look unchanged.
+* **Tripo**: 132 image-to-model tasks in `variants.jsonl` (125 + 7) = 5 280 credits by the log. The account went from 7 045 (+ 25 000
+  topped up by the owner during the run) to 26 685, i.e. 5 360: 80 more than the log (the key is shared with the site's generator
+  on this PC, and one task failed). Gemini: 149 concept pictures.
+* `trophy_variants.models` now keeps at most `--batch` tasks running and starts the next when one ends (the generator refuses more
+  than about ten at once with HTTP 429: the old batches died on it); `fetch <name>` downloads a task already logged; the raw GLB is
+  written to `.part` and renamed, so a build never reads half a file. The build must run with the Python of `PYTHON_BIN` (the other
+  one on this PC lacks `shapely`).
+
+### 22.4 Checks and tests
+
+* `stand` over all 246 files and every new figure looked at on its tile; the doubtful ones also from the front, the side, behind and
+  above. Contact sheets: `C:\tmp\trophy_figures3\` (one PNG a sport with all its figures in a row, and `overview.png`).
+* `tests/Feature/TrophyTest.php`: `test_round_three_gives_every_sport_ten_figures_and_adds_nohejbal` (nohejbal after volleyball, 25
+  sports, its five figures, its label in three languages and its tile on the page between volleyball and handball; every other sport
+  ten figures or more with its round-3 numbers); the existing tests cover every file (closed, one body, z = 0, 100 mm, 20 000 to
+  150 000 triangles, a 300 px picture) and now run over 246 figures.
+
+### 22.5 Open
+
+* None was printed. The thinnest free parts are what §11.5 says for the earlier rounds: sticks, clubs, cues, ski poles, the biathlon
+  rifle, the darts in raised hands, the arms spread wide (`football_8`, `swimmer_10`, the skiers, nohejbal); all pass 2.5 mm at 80 mm.
+* `cup_9` and the medals of §13 repeat their front mirrored on the back (the generator guesses the back from the front).
+* Figures on one foot whose centre of mass lies outside the foot (`stand`): `nohejbal_3` (5.8 mm), `nohejbal_4` (10.3 mm),
+  `nohejbal_5` (4.5 mm), `basketball_10` (4.7 mm), `runner_7` (3.6 mm), `football_10` (3.1 mm). Like `runner` and `runner_4` (§11.5)
+  they stand because the plinth is fused to them (§10); the ankle carries the figure. Every other new figure has its centre of mass
+  over its feet. `stand` prints BAD only for `cup_3`, `golf` and `chess_3` of the earlier rounds (the unsteady measure of §13).

@@ -13,7 +13,8 @@ front of the model), a racket head as a solid plate, one hand on the handle, a s
 
     python scripts/trophy_variants.py concept <name,...|key|all> [--again]   concept pictures (storage/app/trophy_gallery/v_<name>.concept.png)
     python scripts/trophy_variants.py csheet <out.png> <name,...|key>         the concept pictures side by side, to look at
-    python scripts/trophy_variants.py model <name,...|key> [--again]          image-to-model for the concepts, raw GLB v_<name>.glb
+    python scripts/trophy_variants.py model <name,...|key> [--again] [--batch 6]   image-to-model for the concepts, raw GLB v_<name>.glb (at most --batch at once)
+    python scripts/trophy_variants.py fetch <name,...>                         the raw GLB of a task already logged (a run that stopped before it ended)
     python scripts/trophy_variants.py review <out.png> <name,...>             raw models from the front and from the side (depth-correct)
     python scripts/trophy_variants.py build <name> [--raw GLB] [--turns 3] [--cut 0.02] [--grow MM | --whole] [--faces 60000] [--out DIR]
         (a figure under 2.5 mm gets sleeves on its thin parts alone, thin_parts below; --whole or --grow MM grow the whole body as round 2 did)
@@ -52,6 +53,8 @@ T = "Product photo of a single polished bronze award trophy topper: "
 RACKET = " The racket head is one solid thick oval plate with a raised rim and a shallow engraved string grid, not see-through."
 BAT = " The paddle is clearly a table tennis bat: a round thick blade and a short handle in the fist."
 BIKE = " both wheels are solid thick discs without spokes, very thick frame tubes, no cables, no chain"
+NOHEJ = (" Nohejbal (Czech foot tennis) is played with the feet and the head, never the hands: the hands do not touch the ball. The player wears a sports T-shirt,"
+         " shorts and indoor sports shoes without studs. No net, no ground.")
 
 # name -> the words of the concept picture
 CONCEPTS = {
@@ -179,6 +182,158 @@ CONCEPTS = {
     "pool_3": P + "a woman pool billiards player with a ponytail in a waistcoat standing on both feet, arms crossed, a billiard cue as thick as her wrist held upright in the crook of her arm with its butt on the ground at her foot." + PERSON,
     "pool_4": T + "a big billiard eight ball (a sphere with a raised circle and the number 8) with two very thick short billiard cues crossed behind it and joined to it, on a short thick neck with a wide round foot." + THING,
     "pool_5": T + "a pool billiards triangle rack standing upright on one side, filled with fifteen thick billiard balls joined to each other and to the thick triangle frame, solid behind, on a wide thick foot." + THING,
+
+    # ── round 3 (7 Dec 2026, docs/AX.md §22): five more figures a sport, unlike the five before them, and the new sport nohejbal ──
+    # cups
+    "cup_6": T + "a loving cup with THREE thick handles set evenly round a deep round bowl (one handle in the front middle, two at the back sides, all three seen), the cup seen a little from above; a thick stem with a ring and a wide round foot." + THING,
+    "cup_7": T + "a winner's cup whose bowl is wrapped by a raised band of laurel leaves round its middle, two thick angular square handles, a thick stem and a wide stepped round foot." + THING,
+    "cup_8": T + "an amphora-shaped winner's urn: a round belly, a narrow neck with a thick flared lip, the mouth closed by a solid flat disc just inside the lip (no hole), two thick upright handles from the shoulder to the neck, a thick stem and a wide round foot." + THING,
+    "cup_9": T + "a wide winner's cup with a thick rolled rim, the bowl filled solid up to just under the rim (a flat solid top inside the rim), a big raised numeral 1 on the front of its bowl only (the back of the bowl plain), two thick C-shaped handles, a short stem with two rings and a wide round foot." + THING,
+    "cup_10": T + "a torch cup: a goblet whose bowl is filled with thick solid stylised flames rising well above its rim, no handles, a thick stem and a wide round foot." + THING,
+    # stars
+    "star_6": T + "a thick five-pointed star standing on top of a globe (a sphere with raised continents), the globe on a short thick neck with a wide round foot." + THING,
+    "star_7": T + "a thick five-pointed star cut like a gem with sharp bevelled facets, on top of a solid thick tapered octagonal column without any opening or slot, with a wide round foot." + THING,
+    "star_8": T + "a strong forearm with a closed fist rising upright from a wide round foot, the fist holding up a thick five-pointed star above it, the star joined to the fist; correct fingers." + THING,
+    "star_9": T + "a thick five-pointed star with a raised numeral 1 in its centre, set inside a thick ring that touches the star's five points, on a short thick neck with a wide round foot." + THING,
+    "star_10": T + "a thick five-pointed star standing on the highest step of a three-step winners' podium with raised numerals 1, 2 and 3 on the fronts of the steps; the star is as tall as the podium." + THING,
+    # medals and laurels
+    "medal_6": T + "three round medals overlapping in a fan, the middle one the biggest, with raised numerals 1, 2 and 3, their thick ribbons joined at the top in one thick knot, standing on a short thick neck with a wide round foot." + THING,
+    "medal_7": T + "an order of merit: a thick Maltese cross with a round centre bearing a raised five-pointed star, a small thick crown above the cross, standing upright on a short thick neck with a wide round foot." + THING,
+    "medal_8": T + "a winged medal: a thick round medal with a raised numeral 1, two thick stylised feathered wings spreading up from its sides, on a short thick neck with a wide round foot." + THING,
+    "medal_9": T + "a big round medal with a raised winner's cup in its centre, framed by a thick sunburst of short pointed rays round its rim, on a short thick neck with a wide round foot." + THING,
+    "medal_10": T + "a big round medal with a raised lion's head in the middle and a raised twisted rope rim, a thick folded ribbon above it, standing on a short thick neck with a wide round foot." + THING,
+    # the ball
+    "ball_6": T + "a football (soccer ball) with raised panels sitting in the bowl of a small winner's cup with two thick handles, the ball half sunk into the bowl, the cup on a thick stem with a wide round foot." + THING,
+    "ball_7": T + "a football (soccer ball) with raised panels flying up at the top of a thick curved trail of three bands that sweeps up from a wide round foot, like a comet." + THING,
+    "ball_8": T + "a football (soccer ball) with raised panels resting in front of a small football goal whose back and sides are thick solid plates with a shallow engraved net pattern (nothing see-through), the ball touching the goal, all on one wide oval foot." + THING,
+    "ball_9": T + "a football jersey standing upright, short sleeves, a big raised number 10 on its chest, a football (soccer ball) with raised panels at its bottom edge touching it, on a wide round foot." + THING,
+    "ball_10": T + "a football (soccer ball) with raised panels sitting on top of a heraldic shield-shaped crest with a raised five-pointed star and a thick rim, the crest on a short thick neck with a wide round foot." + THING,
+    # football
+    "football_6": P + "a boy football (soccer) player about ten years old, child proportions, in a jersey, shorts and long socks, standing proudly with a ball held under one arm against his hip, the other hand giving a thumbs up." + PERSON,
+    "football_7": P + "a football (soccer) player taking a throw-in: both feet flat on the ground side by side, body arched back, both hands holding the ball behind his head." + PERSON,
+    "football_8": P + "a woman football (soccer) player with a ponytail celebrating a goal on her knees: kneeling upright on both knees, both arms spread wide, head up, a ball on the ground touching one knee." + PERSON,
+    "football_9": P + "an older football coach with grey hair in a tracksuit jacket and long tracksuit trousers, a whistle on his chest, standing with arms crossed over the chest, one foot resting on a ball on the ground." + PERSON,
+    "football_10": P + "a woman football (soccer) goalkeeper in gloves and a long-sleeved jersey kicking the ball out of her hands: standing on one foot, the other leg swung forward at knee height with the ball touching the instep, arms spread for balance." + PERSON,
+    # ice hockey
+    "hockey_6": P + "a boy ice hockey player about ten years old, child proportions, in full gear and a helmet with a face cage, standing on both skates holding a hockey stick as thick as his wrist across his body in both gloves, its blade on the ground." + PERSON,
+    "hockey_7": P + "an ice hockey player kneeling on one knee, his helmet held under one arm against his hip, the other glove resting on the top of a hockey stick as thick as his wrist that stands upright beside him with its blade on the ground." + PERSON,
+    "hockey_8": P + "a woman ice hockey player in full gear and helmet standing on both skates, lifting above her head with both gloves a classic winner's cup: a round bowl with two handles on a short stem; no stick." + PERSON,
+    "hockey_9": P + "an ice hockey defenceman blocking a shot: down on one knee, the other skate flat on the ground, a hockey stick as thick as his wrist held in both gloves lying flat on the ground in front of him." + PERSON,
+    "hockey_10": P + "an older ice hockey player with a moustache, in a jersey and a helmet without a visor, standing on both skates, a hockey stick as thick as his wrist laid across his shoulders behind his neck with both gloves draped over it." + PERSON,
+    # the goalkeeper
+    "hockey_goalie_6": P + "an ice hockey goalkeeper standing on both skates in big leg pads, smiling, holding his mask in one hand at his hip, the other hand holding a thick goalie stick upright beside him with the wide blade on the ground." + PERSON,
+    "hockey_goalie_7": P + "an ice hockey goalkeeper celebrating a win: kneeling on both big leg pads and sitting back on his heels, the mask pushed up on top of his head, both arms raised high with the catching glove and the blocker, a thick goalie stick lying flat on the ground in front touching his pads." + PERSON,
+    "hockey_goalie_8": P + "a small boy ice hockey goalkeeper about eight years old, child proportions, in oversized leg pads, a big mask with a cage, catching glove and blocker, standing in the ready stance, a thick goalie stick with its wide blade on the ground." + PERSON,
+    "hockey_goalie_9": P + "an ice hockey goalkeeper in the mask leaning forward with both hands resting on the top of a thick goalie stick that stands upright in front of his leg pads, the wide blade on the ground, calm and confident." + PERSON,
+    "hockey_goalie_10": P + "a woman ice hockey goalkeeper in a loose thick padded goalie jersey and chest protector (the body not seen through the clothes) in the butterfly position: kneeling with the big leg pads spread flat on the ground, mask on, the catching glove and the blocker raised in front of her chest, a thick goalie stick with its wide blade on the ground before the pads." + PERSON,
+    # golf
+    "golf_6": P + "a woman golfer in a polo shirt and a skirt at the address: bent forward from the hips, both hands together on the grip of a golf driver as thick as her wrist, its big club head on the ground behind a ball on a tee." + PERSON,
+    "golf_7": P + "a golfer in a cap and a polo shirt with a golf glove on one hand, standing on both feet and smiling, holding a winner's cup with two handles up beside his head with both hands; a golf ball in the cup's bowl." + PERSON,
+    "golf_8": P + "an older golfer with a flat cap and a V-neck pullover, raising his cap with one hand in greeting, the other hand on the grip of a putter as thick as his wrist whose head is on the ground beside his foot." + PERSON,
+    "golf_9": P + "a golfer in a cap reading the green: crouching low on both feet, holding a putter as thick as his wrist across his knees in both hands, the flat L-shaped putter head clearly seen at its end, looking ahead." + PERSON,
+    "golf_10": P + "a woman golfer in a visor standing on both feet with a golf bag on her shoulder held by its thick strap, three golf clubs with thick heads sticking up out of the bag, the other hand on her hip." + PERSON,
+    # minigolf
+    "minigolf_6": P + "a girl minigolf player about eight years old with two pigtails, child proportions, in a T-shirt and shorts, holding a short putter as thick as her wrist straight down in front of her with both hands, a ball at the putter's head, smiling." + PERSON,
+    "minigolf_7": P + "an older man minigolf player with glasses, a cap and a cardigan, putting: bent slightly forward, both hands on the grip of a short putter as thick as his wrist that reaches down to the ground, a ball at its head." + PERSON,
+    "minigolf_8": P + "a minigolf player in a T-shirt and shorts pointing ahead with one arm stretched out, the other hand holding a short putter as thick as his wrist upright beside him with its head on the ground." + PERSON,
+    "minigolf_9": P + "a woman minigolf player with a ponytail celebrating: standing on both feet, holding a short minigolf putter as thick as her wrist horizontally above her head with both hands, its flat L-shaped putter head clearly seen at one end, a ball on the ground at her feet." + PERSON,
+    "minigolf_10": P + "a minigolf player kneeling on one knee setting a ball on the ground with one hand, the other hand holding a short minigolf putter as thick as his wrist upright beside him by its grip, its flat L-shaped putter head on the ground." + PERSON,
+    # tennis
+    "tennis_6": P + "a man tennis player in a shirt and shorts hitting a volley at the net: crouched low, knees bent, both feet on the ground, the racket held out in front of the body at chest height in one hand." + RACKET + PERSON,
+    "tennis_7": P + "a woman tennis player in a dress holding a winner's cup at her chest with both hands, a tennis racket tucked under her arm." + RACKET + PERSON,
+    "tennis_8": P + "a boy tennis player about ten years old, child proportions, in a cap, a T-shirt and shorts, in the ready position: knees bent, both hands holding a tennis racket in front of him." + RACKET + PERSON,
+    "tennis_9": P + "an older tennis player in classic long white trousers and a cable-knit sweater vest, standing on both feet, a tennis racket resting on his shoulder held by its handle, the other hand in his pocket." + RACKET + PERSON,
+    "tennis_10": P + "a man tennis player hitting a one-handed backhand: feet apart and both on the ground, body turned, the racket arm stretched across and forward, the other arm back for balance." + RACKET + PERSON,
+    # floorball
+    "floorball_6": P + "a boy floorball player about ten years old, child proportions, in a jersey, shorts and knee socks, standing with a floorball stick as thick as his wrist upright beside him, its curved blade on the ground, a ball with round holes in his other hand at chest height." + PERSON,
+    "floorball_7": P + "a floorball goalkeeper standing in the ready stance: feet apart and knees bent, padded long-sleeved jersey, long padded trousers, a helmet with a face cage, no stick, both open gloved hands in front at waist height." + PERSON,
+    "floorball_8": P + "a floorball player kneeling on one knee as in a team photo, one hand holding a floorball stick as thick as his wrist upright beside him with its curved blade on the ground, the other hand on his knee, a ball with round holes beside the blade." + PERSON,
+    "floorball_9": P + "a woman floorball player with a ponytail celebrating: standing on both feet, holding a floorball stick as thick as her wrist horizontally above her head with both hands." + PERSON,
+    "floorball_10": P + "a floorball player taking a shot: body leaning forward, feet wide apart and both on the ground, a floorball stick as thick as his wrist in both hands swept low, its curved blade touching a ball with round holes on the ground." + PERSON,
+    # basketball
+    "basketball_6": P + "a woman basketball player with a ponytail protecting the ball: feet wide apart and both flat on the ground, knees bent, a basketball held tight under her chin with both hands, elbows out to the sides." + PERSON,
+    "basketball_7": P + "a boy basketball player about ten years old, child proportions, dribbling: knees bent, one hand on top of a basketball at his side that touches the ground, the other arm out." + PERSON,
+    "basketball_8": P + "a basketball player making a chest pass: one foot stepping forward, both feet on the ground, both hands pushing a basketball forward from the chest." + PERSON,
+    "basketball_9": P + "a wheelchair basketball player sitting in a sports wheelchair with two big tilted wheels that are solid thick discs without spokes and a small front wheel, holding a basketball on his lap with both hands, the wheels touching the ground." + PERSON,
+    "basketball_10": P + "a basketball player doing a lay-up: one knee raised high in front, the other foot FLAT on the ground, one arm stretched up holding a basketball above the head, the other arm bent in front." + PERSON,
+    # volleyball
+    "volleyball_6": P + "a woman beach volleyball player in a loose sports T-shirt and shorts, barefoot, standing on both feet with a volleyball held against her hip with one hand, the other hand in a small wave; nothing under her feet." + PERSON,
+    "volleyball_7": P + "a volleyball libero kneeling on one knee with knee pads, both arms straight and joined in front, a volleyball resting on the forearms." + PERSON,
+    "volleyball_8": P + "a man volleyball player in knee pads standing confidently on both feet, holding a volleyball in both hands in front of his chest." + PERSON,
+    "volleyball_9": P + "a girl volleyball player about twelve years old, child proportions, with a ponytail and knee pads, serving underhand: one hand holding a volleyball on the open palm at waist height in front, the other arm drawn back low." + PERSON,
+    "volleyball_10": P + "a man beach volleyball player in a tank top, shorts and a cap, barefoot, celebrating: both fists clenched at the chest, a volleyball under one foot on the ground." + PERSON,
+    # handball
+    "handball_6": P + "a woman handball player passing the ball low from the hip: feet apart and both on the ground, one arm swinging a handball forward beside the hip, the other arm out." + PERSON,
+    "handball_7": P + "a handball goalkeeper in long trousers and a long-sleeved jersey making a split save: one leg stretched straight to the side flat on the ground, the other knee bent, both arms raised up and out with open hands." + PERSON,
+    "handball_8": P + "a boy handball player about ten years old, child proportions, standing on both feet holding a handball in both hands in front of his chest." + PERSON,
+    "handball_9": P + "a handball player passing over his head: feet apart and both on the ground, both hands holding a handball high above his head." + PERSON,
+    "handball_10": P + "a woman handball player with a ponytail celebrating on one knee, one hand holding a handball up high, the other fist clenched at her chest." + PERSON,
+    # runners
+    "runner_6": P + "an older man marathon runner with a headband and a grey beard jogging easily: upright body, one foot flat on the ground, the other on its toes behind, arms bent, a race number on his vest." + PERSON,
+    "runner_7": P + "a girl runner about ten years old, child proportions, in a T-shirt and shorts with a race number, in mid stride: one foot flat on the ground, the other on its toes behind, arms bent." + PERSON,
+    "runner_8": P + "a woman runner in a loose running T-shirt that covers her belly and running shorts, standing on both feet, a laurel wreath worn as a crown on her head, both fists clenched in joy at chest height, smiling." + PERSON,
+    "runner_9": P + "a runner crossing the finish line: chest pushed forward, both arms spread wide back like wings, one foot flat on the ground and the other on its toes behind." + PERSON,
+    "runner_10": P + "a race walker in a vest and shorts: the front leg straight with its heel on the ground, the back foot on its toes, arms bent and swinging, hips turned." + PERSON,
+    # cyclists
+    "cyclist_6": P + "a BMX rider with a full-face helmet standing on the pedals of a small BMX bicycle, seen exactly from the side:" + BIKE + "; hands on the high handlebars." + PERSON,
+    "cyclist_7": P + "a girl about ten years old, child proportions, in a helmet, riding a small bicycle, sitting on the saddle, both hands on the handlebars, seen exactly from the side:" + BIKE + "." + PERSON,
+    "cyclist_8": P + "a woman time-trial cyclist with a long aero helmet crouched low on a time-trial bicycle with her forearms on the aero bars, seen exactly from the side:" + BIKE + "." + PERSON,
+    "cyclist_9": P + "an older man in a flat cap riding upright on a classic touring bicycle with a basket, seen exactly from the side:" + BIKE + "; hands on the handlebars." + PERSON,
+    "cyclist_10": P + "a racing cyclist with a helmet sprinting out of the saddle, standing on the pedals, the road bicycle leaning slightly, seen from the side:" + BIKE + "." + PERSON,
+    # swimmers
+    "swimmer_6": P + "a woman swimmer in a cap and goggles swimming freestyle: her head turned to breathe and one arm stretched forward, the upper body rising out of a solid thick sculpted wave that is the bottom of the statuette." + PERSON,
+    "swimmer_7": P + "a girl swimmer about ten years old, child proportions, in a swimsuit, a cap and goggles on the forehead, standing on both feet holding a thick kickboard against her chest with both arms." + PERSON,
+    "swimmer_8": P + "a lean young man swimmer of normal slim build (no bulging muscles) in knee-length swim jammers and a cap with goggles pushed up on it, standing on both feet, warming up: one arm stretched across his chest held at the elbow by the other hand, looking ahead with a calm readable face." + PERSON,
+    "swimmer_9": P + "a swimmer doing breaststroke: head and shoulders rising out of a solid thick sculpted wave that is the bottom of the statuette, both hands together in front of the face." + PERSON,
+    "swimmer_10": P + "a woman swimmer in a swimsuit and cap standing on her toes on both feet, both arms spread to the sides and slightly back, about to dive." + PERSON,
+    # skiers
+    "skier_6": P + "a ski jumper in a helmet and a ski suit landing in the telemark position: one knee forward, the other back, both very long thick wide skis flat on the ground side by side, arms spread to the sides." + PERSON,
+    "skier_7": P + "a child skier about eight years old, child proportions, in a helmet and goggles in the snowplough: both thick wide skis on the ground in a V with the tips together, knees bent, short thick ski poles held at the sides." + PERSON,
+    "skier_8": P + "a woman cross-country skier in a hat in the skating step: both thick narrow skis on the ground in a V, one leg pushing out, thick ski poles planted behind her." + PERSON,
+    "skier_9": P + "an older skier in a knitted hat with a bobble and a jacket, standing upright on two thick wide skis on the ground, leaning on two thick ski poles planted in front of him with both hands." + PERSON,
+    "skier_10": P + "a woman biathlete in a race suit and a hat standing on two thick narrow skis on the ground, aiming a thick sturdy sport rifle at the shoulder in the standing shooting position." + PERSON,
+    # table tennis (it has six: the new ones are _7 ... _11)
+    "table_tennis_7": P + "a woman table tennis player with a ponytail playing a backhand: feet apart and both flat on the ground, knees bent, the ping pong paddle held in front of her body at chest height, the round blade facing forward." + BAT + PERSON,
+    "table_tennis_8": P + "a boy table tennis player about ten years old, child proportions, standing on both feet, holding a ping pong paddle by its short handle in one hand and a small ball in the other hand, smiling." + BAT + PERSON,
+    "table_tennis_9": P + "an older man table tennis player with grey hair playing a forehand topspin: low stance, feet wide apart and both flat on the ground, the ping pong paddle swung up beside his head." + BAT + PERSON,
+    "table_tennis_10": P + "a para table tennis player sitting in a wheelchair with two big wheels that are solid thick discs without spokes, the wheels touching the ground, one hand holding a ping pong paddle forward, the other hand on the wheel." + BAT + PERSON,
+    "table_tennis_11": P + "a woman table tennis player chopping in defence: very low, feet wide apart and both flat on the ground, the ping pong paddle held low beside her knee, the other arm out for balance." + BAT + PERSON,
+    # darts
+    "darts_6": P + "an older darts player with a round belly in a polo shirt celebrating: standing on both feet, both fists raised, one fist holding a chunky thick dart." + PERSON,
+    "darts_7": T + "one giant very thick chunky dart standing upright on its point, its point sunk into a wide round foot, four thick flights at the top." + THING,
+    "darts_8": P + "a woman darts player standing on both feet, one hand raised at shoulder height holding three chunky thick darts fanned out, the other hand on her hip." + PERSON,
+    "darts_9": T + "a thick five-pointed star with a small round dartboard with raised rings in its centre and one thick chunky dart stuck in the bullseye, on a short thick neck with a wide round foot." + THING,
+    "darts_10": P + "a man darts player in a shirt aiming, seen from the side: leaning forward at the waist, front foot flat on the ground, the throwing hand at eye level holding one chunky thick dart." + PERSON,
+    # chess
+    "chess_6": T + "a chess pawn piece, classic Staunton shape, a ball head on a turned collar, a wide round foot; tall." + THING,
+    "chess_7": T + "a chess king and a chess queen of classic Staunton shape standing side by side and touching along their whole height, on one shared wide round foot." + THING,
+    "chess_8": T + "a chess knight standing in front of a small chessboard that stands upright behind it like a thick tablet with raised squares, both on one wide round foot." + THING,
+    "chess_9": P + "a girl chess player about ten years old, child proportions, standing on both feet, holding a big chess king piece in both hands in front of her chest, smiling." + PERSON,
+    "chess_10": T + "a modern stylised chess king: a tall faceted body, a crown of thick points and a thick cross on top, a wide round foot." + THING,
+    # fishing
+    "fishing_6": T + "a big brown trout leaping out of a solid thick sculpted splash of water that is the bottom of the piece, its body arched sideways in an S, spots and scales in relief, mouth closed, the fins and the tail thick." + THING,
+    "fishing_7": P + "a boy angler about ten years old, child proportions, in a cap and rubber boots, standing on both feet holding up a fish in both hands in front of his chest, smiling; no fishing rod." + PERSON,
+    "fishing_8": P + "an angler in a vest kneeling on one knee releasing a big carp: holding it horizontally in both hands just above a solid thick sculpted wave that is the bottom of the statuette, the carp touching the wave; no fishing rod." + PERSON,
+    "fishing_9": P + "an older angler with a grey beard and a brimmed hat, standing on both feet in rubber boots, holding a big zander fish upright against his chest with both hands; no fishing rod." + PERSON,
+    "fishing_10": P + "a woman angler with a braid kneeling on one knee, holding a big carp horizontally in both arms in front of her; no fishing rod." + PERSON,
+    # bowling (ninepins: the balls are smooth, without finger holes, docs/AX.md §16)
+    "bowling_6": P + "a bowler celebrating a strike: kneeling on one knee, both fists raised, a smooth bowling ball without finger holes on the ground touching his knee." + PERSON,
+    "bowling_7": P + "an older man bowler in a polo shirt standing on both feet, holding a smooth bowling ball without finger holes in both hands at his chest, looking ahead at the pins." + PERSON,
+    "bowling_8": T + "one big bowling pin with a thick raised laurel wreath round its neck and a raised five-pointed star on its belly, on a wide round foot." + THING,
+    "bowling_9": T + "a smooth bowling ball without finger holes resting on top of three thick bowling pins that stand close together and touch each other, on one thick round disc." + THING,
+    "bowling_10": P + "a woman bowler releasing a smooth ball without finger holes: a low lunge with the front foot flat on the ground, the back knee near the ground, the bowling arm forward with the ball on the ground touching her hand." + PERSON,
+    # pool
+    "pool_6": P + "a pool billiards player in a waistcoat chalking the tip of a billiard cue as thick as his wrist, the cue upright with its butt on the ground, standing on both feet." + PERSON,
+    "pool_7": P + "a woman pool billiards player with a ponytail standing on both feet, leaning with both hands on the top of a billiard cue as thick as her wrist that stands upright in front of her, its butt on the ground." + PERSON,
+    "pool_8": T + "a big billiard eight ball (a sphere with a raised circle and the number 8) inside a thick laurel wreath that rises round it from a short thick stem with a wide round foot." + THING,
+    "pool_9": P + "an older snooker player with grey hair in a waistcoat and a bow tie standing on both feet, holding a long billiard cue DIAGONALLY across his chest with both hands, from low at his left hip up past his right shoulder, like a guard of honour; the cue as thick as his wrist, its thin end above his shoulder close to his head." + PERSON,
+    "pool_10": T + "a big billiard eight ball (a sphere with a raised circle and the number 8) sitting on top of a thick five-pointed star that stands on a wide round foot." + THING,
+    # nohejbal, a sport of its own (7 Dec 2026): `nohejbal_1` is built as `nohejbal` (build nohejbal --raw v_nohejbal_1.glb)
+    "nohejbal_1": P + "a nohejbal player hitting the smash, the scissor kick: standing on one leg, the other leg raised high above his head kicking a football (soccer ball) with the sole of the foot, the ball touching that foot above head height, arms spread for balance." + NOHEJ + PERSON,
+    "nohejbal_2": P + "a nohejbal player heading the ball: both feet on the ground, knees slightly bent, leaning back a little, a football (soccer ball) touching his forehead, arms out to the sides." + NOHEJ + PERSON,
+    "nohejbal_3": P + "a nohejbal player receiving the ball with the inside of his foot: standing on one foot, the other leg lifted with the knee bent and turned out, a football (soccer ball) touching the inside of that foot at knee height, arms out." + NOHEJ + PERSON,
+    "nohejbal_4": P + "a nohejbal player juggling the ball on his thigh: the standing foot flat on the ground, the other knee raised high so that the thigh is level at hip height and the lower leg hangs down, a football (soccer ball) resting on the TOP of that thigh near the knee, arms out for balance." + NOHEJ + PERSON,
+    "nohejbal_5": P + "a woman nohejbal player with a ponytail volleying the ball: the standing foot FLAT on the ground (not jumping), the other leg swung up in front at hip height, a football (soccer ball) touching the top of that foot, arms out for balance." + NOHEJ + PERSON,
 }
 
 
@@ -278,40 +433,72 @@ def upload(path):
     return token
 
 
+def start_model(n):
+    """One image-to-model task, or None when the generator says too many run at once (HTTP 429: asked again later)."""
+    try:
+        made = tg.api("POST", "/v3/generation/image-to-model", {"file": {"type": "png", "file_token": upload(concept_path(n))}, "model": tg.env("TRIPO_MODEL", "v3.1-20260211"),
+                                                                "texture": False, "pbr": False, "export_uv": False, "geometry_quality": "detailed"})
+    except SystemExit as e:
+        if "HTTP 429" in str(e):
+            return None
+        raise
+    task = (made.get("data") or {}).get("task_id")
+    if not task:
+        raise SystemExit("no task for %s: %s" % (n, str(made.get("message"))[:200]))
+    log_add({"name": n, "step": "model", "task": task, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+    print(n, "started", flush=True)
+    return task
+
+
+def take(n, task):
+    """Polls a task once: True when it is over (the raw GLB downloaded, or failed)."""
+    try:
+        d = tg.api("GET", "/v3/tasks/" + task).get("data") or {}
+    except SystemExit:
+        return False
+    status = d.get("status")
+    if status in ("queued", "running"):
+        return False
+    url = (d.get("output") or {}).get("model_url") or (d.get("output") or {}).get("base_model_url")
+    if status != "success" or not url:
+        print(n, "FAILED:", status, flush=True)
+        return True
+    urllib.request.urlretrieve(url, raw_path(n) + ".part")       # whole or not at all: a build may be waiting for the file
+    os.replace(raw_path(n) + ".part", raw_path(n))
+    print(n, "done", os.path.getsize(raw_path(n)), "bytes", flush=True)
+    return True
+
+
 def models(names, again=False, batch=6):
-    """The request the app sends for a photo (TripoGenerator::fromImage): geometry only, detailed. 40 credits each."""
-    names = [n for n in names if os.path.isfile(concept_path(n)) and (again or not os.path.isfile(raw_path(n)))]
-    for i in range(0, len(names), batch):
-        waiting = {}
-        for n in names[i:i + batch]:
-            made = tg.api("POST", "/v3/generation/image-to-model", {"file": {"type": "png", "file_token": upload(concept_path(n))}, "model": tg.env("TRIPO_MODEL", "v3.1-20260211"),
-                                                                    "texture": False, "pbr": False, "export_uv": False, "geometry_quality": "detailed"})
-            task = (made.get("data") or {}).get("task_id")
-            if not task:
-                raise SystemExit("no task for %s: %s" % (n, str(made.get("message"))[:200]))
-            log_add({"name": n, "step": "model", "task": task, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
-            waiting[n] = task
-            print(n, "started", flush=True)
-        started = time.time()
-        while waiting and time.time() - started < 1500:
-            time.sleep(8)
-            for n, task in list(waiting.items()):
-                try:
-                    d = tg.api("GET", "/v3/tasks/" + task).get("data") or {}
-                except SystemExit:
-                    continue
-                status = d.get("status")
-                if status in ("queued", "running"):
-                    continue
+    """The request the app sends for a photo (TripoGenerator::fromImage): geometry only, detailed. 40 credits each.
+    At most `batch` tasks run at once (the generator refuses more than about ten for the key, HTTP 429): a new one starts when one ends."""
+    todo = [n for n in names if os.path.isfile(concept_path(n)) and (again or not os.path.isfile(raw_path(n)))]
+    waiting = {}
+    started = time.time()
+    while (todo or waiting) and time.time() - started < 7200:
+        while todo and len(waiting) < batch:
+            task = start_model(todo[0])
+            if task is None:
+                break
+            waiting[todo.pop(0)] = task
+        time.sleep(8)
+        for n, task in list(waiting.items()):
+            if take(n, task):
                 del waiting[n]
-                url = (d.get("output") or {}).get("model_url") or (d.get("output") or {}).get("base_model_url")
-                if status != "success" or not url:
-                    print(n, "FAILED:", status, flush=True)
-                    continue
-                urllib.request.urlretrieve(url, raw_path(n))
-                print(n, "done", os.path.getsize(raw_path(n)), "bytes", flush=True)
-        for n in waiting:
-            print(n, "TIMEOUT (task still running)")
+    for n in waiting:
+        print(n, "TIMEOUT (task still running)")
+
+
+def fetch(names):
+    """The raw model of the last task logged for a name, when the run that started it did not wait for it (no new task, no credits)."""
+    rows = [json.loads(line) for line in open(LOG, encoding="utf-8")]
+    for n in names:
+        tasks = [r["task"] for r in rows if r.get("name") == n and r.get("step") == "model"]
+        if not tasks:
+            print(n, "no task logged")
+            continue
+        while not take(n, tasks[-1]):
+            time.sleep(8)
 
 
 def splat(m, azim=0.0, elev=10.0, size=520, n=1200000, fit=1.06):
@@ -614,6 +801,8 @@ def main(argv):
         csheet(argv[1], names_of(argv[2]))
     elif len(argv) >= 2 and argv[0] == "model":
         models(names_of(argv[1]), again, opt("--batch", 6, int))
+    elif len(argv) >= 2 and argv[0] == "fetch":
+        fetch(names_of(argv[1]))
     elif len(argv) >= 3 and argv[0] == "review":
         review(argv[1], argv[2].split(","), opt("--turns", 3, int))
     elif len(argv) >= 2 and argv[0] == "build":

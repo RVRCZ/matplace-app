@@ -54,6 +54,8 @@ PROMPTS = {
     "floorball": "A floorball player running with a very thick floorball stick held low in both hands, the blade on the ground beside a ball," + FIGURE + STYLE,
     "basketball": "A basketball player jumping to shoot, the ball in the raised hands, one foot still on the ground," + FIGURE + STYLE,
     "volleyball": "A volleyball player spiking, one arm raised high to hit the ball that touches the hand, one foot on the ground," + FIGURE + STYLE,
+    # round 3 (7 Dec 2026, docs/AX.md §22): made by the picture route alone (trophy_variants.CONCEPTS["nohejbal_1"]); these words were never sent
+    "nohejbal": "A nohejbal (Czech foot tennis) player kicking a football high with one foot, the ball touching the foot, the hands not touching the ball," + FIGURE + STYLE,
     "handball": "A handball player in a throwing pose, the arm with the ball drawn back, the other arm forward," + FIGURE + STYLE,
     "cyclist": "A racing cyclist riding a road bicycle, crouched over the handlebars, seen from the side: solid disc wheels with thick tyres, very thick frame tubes, no spokes, no cables, no chain; a stylised bronze sculpture with thick limbs. " + STYLE,
     "swimmer": "A swimmer on a starting block in the start dive pose, bent forward with the arms stretched down to the block, cap and goggles; the starting block is a solid thick block under the feet;" + FIGURE + STYLE,
