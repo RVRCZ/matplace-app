@@ -218,6 +218,54 @@ class ModelFile extends Model
     }
 
     /**
+     * A figure that stands on a base of its own (docs/AX.md §23): a model generated from a photo or words (a bust, a figure, a pet on
+     * its plinth), a trophy of the trophy tool, or the coloured twin of either (origin `paint`, followed to its source). Its supports
+     * may stand on the model (the base), at the figures' angle: from the bed they grow as tall trunks round the base (F26-000246).
+     */
+    public function standsOnOwnBase(): bool
+    {
+        $f = $this;
+        for ($hops = 0; $f && $hops < 5; $hops++) {
+            if ($f->origin === 'generated' || ($f->origin === 'tool' && $f->origin_ref === 'trophy')) {
+                return true;
+            }
+            if ($f->origin !== 'paint' || ! $f->origin_ref) {
+                return false;
+            }
+            $f = self::where('uuid', (string) $f->origin_ref)->first();
+        }
+
+        return false;
+    }
+
+    /**
+     * The height of the base a figure stands on, in the model's own units (mm of the file), as it was made: the trophy's or the changed
+     * base's measure (`tool_params.pedestal_h_mm`), else the generation's; followed through the coloured twin to its source. Null when the
+     * figure has no base (or says nothing of it).
+     */
+    public function baseHeightMm(): ?float
+    {
+        $f = $this;
+        for ($hops = 0; $f && $hops < 5; $hops++) {
+            $own = $f->tool_params['pedestal_h_mm'] ?? null;
+            if (is_numeric($own)) {
+                return (float) $own > 0.5 ? (float) $own : null;
+            }
+            if ($f->origin === 'generated' && $f->origin_ref) {
+                $said = GenerationRequest::where('token', (string) $f->origin_ref)->first()?->description['pedestal_h_mm'] ?? null;
+
+                return is_numeric($said) && (float) $said > 0.5 ? (float) $said : null;
+            }
+            if ($f->origin !== 'paint' || ! $f->origin_ref) {
+                return null;
+            }
+            $f = self::where('uuid', (string) $f->origin_ref)->first();
+        }
+
+        return null;
+    }
+
+    /**
      * Sensible print settings for this kind of model; the calculator starts from them, the customer can still change them.
      *
      * @return array<string, mixed>

@@ -30,6 +30,7 @@ use App\Engines\Farm\PhpPrintPreparer;
 use App\Engines\Gcode\SupportLines;
 use App\Engines\Mesh\MeshDecimator;
 use App\Engines\Mesh\StlFile;
+use App\Engines\Mesh\SupportBlocker;
 use App\Engines\Mesh\SupportsCheck;
 use App\Engines\Mesh\ThreeMfWriter;
 use App\Engines\Slicer\OrcaSlicer;
@@ -129,6 +130,18 @@ class PrepareFarmOrder implements ShouldQueue
      */
     private function instanceProject(FarmOrder $order, $disk, string $pieceRel, PreparedMesh $piece, PreparedMesh $plate, ?array $lay, Dimensions $bed, Stopwatch $clock, string $name = 'plate.3mf'): ?string
     {
+        // a figure on its own base (a trophy, a bust, a pet) with automatic supports: a project with a support blocker over the base
+        // (docs/AX.md §23), one copy too; the prepared piece is in mm, scaled already, and not turned (else the base is not at the bottom)
+        $base = ! empty($piece->orientation['changed']) ? null : $this->blockedBase($order, (float) $order->unit_scale * (float) ($order->scale ?: 1));
+        if (($lay === null || count($lay['placements']) < 2) && $base !== null && $piece->triangles <= (int) config('farm.copies.instances_max_triangles', 1500000)) {
+            [$lo, $hi] = StlFile::bounds($disk->path($pieceRel));
+            $path = $disk->path($order->dir().'/'.$name);
+            $clock->measure('project', fn () => ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $disk->path($pieceRel), 'extruder' => 1]], [],
+                [[round($bed->x / 2 - ($lo[0] + $hi[0]) / 2, 4), round($bed->y / 2 - ($lo[1] + $hi[1]) / 2, 4), round(-$lo[2], 4)]]));
+            $clock->note('support_blocker', SupportBlocker::add($path, $base) !== []);
+
+            return $path;
+        }
         if ($lay === null || count($lay['placements']) < 2) {
             return null;
         }
@@ -143,8 +156,28 @@ class PrepareFarmOrder implements ShouldQueue
         $items = array_map(fn ($p) => [round($p[1] + $cx, 4), round($p[2] + $cy, 4), $lay['lift'], $p[0]], $lay['placements']);
         $path = $disk->path($order->dir().'/'.$name);
         $clock->measure('project', fn () => ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $disk->path($pieceRel), 'extruder' => 1]], [], $items));
+        if ($base !== null) {
+            $clock->note('support_blocker', SupportBlocker::add($path, $base) !== []);
+        }
 
         return $path;
+    }
+
+    /**
+     * The height of the base a support blocker covers (SupportBlocker, docs/AX.md §23), in the units of the mesh sliced (`$scale` =
+     * mm of the slicer per unit of the model file): a figure on its own base whose supports are automatic and stand on the model (the
+     * supports set up by sliceSetup). Null when nothing is to be blocked: no such figure, no base, supports off, or switched off by
+     * config (farm.support_blocker).
+     */
+    private function blockedBase(FarmOrder $order, float $scale): ?float
+    {
+        $file = $order->modelFile;
+        if (! config('farm.support_blocker', true) || $order->isTest() || $order->supports === 'off' || ! $file?->standsOnOwnBase()) {
+            return null;
+        }
+        $h = $file->baseHeightMm();
+
+        return $h !== null ? $h * max(0.0001, $scale) : null;
     }
 
     /**
@@ -559,7 +592,8 @@ class PrepareFarmOrder implements ShouldQueue
         // a figure made from a photo stands on its own base: with the farm's "supports from the bed only" nothing can
         // grow under a dog's belly or a chin, the base is in the way (F26-000171, 15 Nov 2026: the belly sagged). For
         // such a model the supports may stand on the model too; a printer's own setting still wins
-        if (! $noSupports && $order->modelFile?->origin === 'generated') {
+        // … and so does a trophy and the coloured twin of either (docs/AX.md §23, F26-000246: the twin of a trophy took the bed's trunks)
+        if (! $noSupports && $order->modelFile?->standsOnOwnBase()) {
             $overrides['process'] += ['support_on_build_plate_only' => '0'];
             // …and a rounded belly is propped only where it is flattest at the farm's 25°: the same dog got 6.6 g of
             // supports more at 40° (78.5 → 85.1 g, 222 → 258 min, measured on production 16 Nov 2026). A figure made
@@ -1261,6 +1295,11 @@ class PrepareFarmOrder implements ShouldQueue
         }
         $painted = $paintedFile
             && $clock->measure('repaint', fn () => app(PaintedColors::class)->project($file, $disk->path($projectRel), $scale, $move, $partFilament, $plan ? $plan['full']['offsets'] : [[0.0, 0.0, 0.0]]));
+        // a figure on its own base: no supports on the base's walls, under its letters or from the bed beside it (docs/AX.md §23). The
+        // painted project keeps the model's own units (its scale is the build's transform), so is the base's height
+        if ($painted && ($blocked = $this->blockedBase($order, 1.0)) !== null) {
+            $clock->note('support_blocker', $clock->measure('blocker', fn () => SupportBlocker::add($disk->path($projectRel), $blocked)) !== []);
+        }
         $clock->note('one_plate_project', $painted ? 'painted' : 'parts');
         // the parts' project: an object per part, placed once per copy of the plate (every part the same offsets, so the
         // motif stays set in its body; Orca slices every object once and prints its instances)

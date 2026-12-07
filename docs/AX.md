@@ -744,3 +744,87 @@ the back he asked "bude tu problém s barvami? a vystouplé nápisy zapustit na 
   No size, price or fit check depends on how far the letters stand out (they never counted in `plinth_mm` or `face_width_mm`).
 * Test: `tests/Feature/TrophyLettersSunkTest.php` (the round plinth, the column and the square plinth of the screenshot's lines: every
   triangle standing out of the wall is gold, no outward triangle of the wall is, front and back stand 0.6 / 0.5 mm out).
+
+## 23. The supports of a trophy stand on its base, none on the base's walls (7 Dec 2026, `fix/trophy-supports-on-base`)
+
+F26-000246 (order 664, the cyclist on a square base, silk "duhová Forest" and black, Kobra X #12, 6 Dec 2026): the tree supports
+under the rider and the bicycle grew from the bed round the base, up to 140 mm, and left spaghetti where their tips met the figure
+(under the arms, the helmet, the edges of the rider); small black supports stuck to the front face of the base.
+
+### 23.1 Why
+
+* `PrepareFarmOrder::sliceSetup` gave `support_on_build_plate_only = 0` and the figures' angle (`farm.support_threshold_angle_figure`,
+  32) to `origin = generated` alone. The trophy is `tool/trophy`, its coloured twin (what prints) `paint`: both got the printer's
+  own settings (25° on the farm; whatever the printer row says about the bed).
+* Even allowed to stand on the model (the shared process profile says `support_on_build_plate_only = 0` too, so the control slice
+  below had it before as well), Orca 2.5's trees (`tree(auto)`, organic) go round the figure to the bed: the plinth is 36 mm deep
+  under a figure whose arms and head reach beyond it, and a branch reaches the bed sooner than the base's top. The cap of the base
+  overhangs its waist: Orca propped it on the front face (the "black supports under the letters").
+
+### 23.2 What changed
+
+* `ModelFile::standsOnOwnBase()`: generated, `tool/trophy`, and `paint` followed to its source (up to five hops). It replaces the
+  `origin === 'generated'` test for `support_on_build_plate_only = 0` and the figures' angle (a printer's own setting still wins, the
+  `+=` as before). `ModelFile::baseHeightMm()`: `tool_params.pedestal_h_mm`, else the generation's `description.pedestal_h_mm`.
+* **Support blocker** (`App\Engines\Mesh\SupportBlocker::add`): the project the farm slices gets, for every placed object (every
+  copy), an Orca `support_blocker` volume – 3MF components, the figure the `normal_part` (its painting and filament kept), the box a
+  `<part subtype="support_blocker">` in `Metadata/model_settings.config`. The box goes from under the bed to 0.6 mm under the base's
+  top and reaches beyond the whole model by the figure's height above the base (at least 15 mm): nothing of a figure on its own base
+  lies under the base's top outside the base, so the box only takes away the supports of the base itself (its walls, the cap, the
+  letters) and the bed beside it; every tree stands on the base's top. With a margin of 15 mm alone the trees went to the bed just
+  beyond it (31.9 g, trunks still 140 mm): a branch leans ~45° and reaches as far as it is high.
+* Where: the painted project (`PaintedColors::project`, one plate of several filaments: the trophies' usual order) and the project
+  of copies; a single copy of a figure in one colour is now sliced as a one-item project too (centred where the slicer centres a
+  mesh) so it can carry the box. Only when the supports are automatic (not off, not a test), the piece was not turned by the
+  preparer, and the base's height is known; `farm.support_blocker` (`FARM_SUPPORT_BLOCKER`, on) switches it off. The timings say
+  `support_blocker: true`.
+
+### 23.3 Measured (Orca 2.5.0 CLI on this PC, the farm's own path)
+
+`tests/Feature/TrophySupportsRealOrcaTest.php` (skipped unless `ORCA_LOCAL`): the cyclist trophy of `TrophyMaker` (120 mm figure,
+square base 30.1 mm, "Jan Novák / Okresní přebor 2026" in front, gold on black silk), ordered gold on a Kobra X profile and sliced by
+`PrepareFarmOrder` (one plate, two filaments, prime tower). Pictures and G-codes: `C:	mp	rophy_supports\{before,after}`
+(`cyclist_supports.png` front/side/first layer, `front_face.png`), the scripts `analyse.py`, `letters.py`, `variant.py`.
+
+| | before (main) | after |
+| --- | --- | --- |
+| supports | 30.4 g (interface 0.26 g) | 23.5 g (interface 0.54 g) |
+| whole print | 151.8 g, 367 min | 145.1 g, 355 min |
+| supports on the bed | 6.7 m of first-layer support, 8.7 g beside the base under its top | none |
+| tallest branch | 140.6 mm from the bed | ~110 mm, from the base's top (30.1 → 140.6) |
+| support tips (islands ending under the model) | 54 | 51 |
+| supports on the front face of the base | 658 segments under the cap, z 26–30 mm | 0 (back face 0) |
+
+Other settings tried on the same plate (Orca 2.5, without the blocker unless said): angle 25 → 32: 30.4 → 30.9 g; 40°: 40.1 g, 60 tips
+(Orca's angle supports *more* the higher it is); `tree_hybrid` 31.6 g; branch angle 60°: 33.1 g, still from the bed.
+
+### 23.4 Sturdier tips for silk (proposal only, nothing changed in the tuning rows)
+
+The spaghetti sits where the tips meet the figure; the tips of `tree(auto)` are 0.8 mm (`tree_support_tip_diameter`), the branches
+2 mm (`tree_support_branch_diameter_organic`), `tree_support_top_rate` 30 %. On the blocked plate:
+
+| process overrides | supports | whole print | tips |
+| --- | --- | --- | --- |
+| as now | 23.5 g | 145.1 g, 5 h 41 min | 51 |
+| tip 1.2, branch 3 | 28.2 g | 149.8 g, 5 h 45 min | 45 |
+| **tip 1.5, branch 3, top rate 50 %** | 27.6 g | 149.1 g, 5 h 44 min | 38 |
+| interface 3 top layers, spacing 0.3, top z 0.2 | 23.0 g | 144.5 g, 5 h 42 min | 49 |
+
+Proposal for silk (a row of "Ladění" for the silk kinds, Roman's call): `tree_support_tip_diameter` 1.5, `tree_support_branch_diameter_organic`
+and `tree_support_branch_diameter` 3, `tree_support_top_rate` 50 %: a quarter fewer and thicker tips for +4 g and +3 min; with it a
+slower support (`support_speed` 80 instead of 150, not measured) so the thin start of a branch is not pulled into the air.
+
+### 23.5 Tests
+
+`tests/Feature/TrophySupportsOnBaseTest.php`: a trophy and its twin stand on their own base (an upload does not); the painted trophy
+order is sliced with `support_on_build_plate_only = 0`, the angle ≥ 32 and a blocker in `plate.3mf` (components, the painting kept,
+the box from under the bed to under the top); a trophy in one colour gets a one-copy project with the blocker; a plain upload keeps
+the farm's settings (no key, 25°, no project); the blocker wraps every copy, as wide as the model and its margin, and a project of
+components is left alone.
+
+### 23.6 Open
+
+* Not printed. The box is honoured by Orca 2.5 as measured; Orca 2.4 (the S1's production slicer) reads the same 3MF format, not
+  sliced here.
+* A figure turned by the preparer gets no box (the base would not be at the bottom); a project of parts on parts is left alone.
+* The supports of a figure that are not trophies (a bust or a pet from a photo with its base) get the box too; not measured.
