@@ -14,7 +14,7 @@ namespace App\Domain\Tools;
 final class TrophyGallery
 {
     public const KEYS = ['cup', 'star', 'medal', 'football', 'ball', 'hockey', 'hockey_goalie', 'golf', 'minigolf', 'tennis', 'floorball', 'basketball', 'volleyball',
-        'handball', 'runner', 'cyclist', 'swimmer', 'skier', 'table_tennis', 'darts', 'chess', 'fishing', 'bowling', 'pool'];
+        'nohejbal', 'handball', 'runner', 'cyclist', 'swimmer', 'skier', 'table_tennis', 'darts', 'chess', 'fishing', 'bowling', 'pool'];
 
     /** Keys of round 1 that were renamed: a link or a request with the old key still gets its figure. */
     public const ALIASES = ['bicycle' => 'cyclist'];

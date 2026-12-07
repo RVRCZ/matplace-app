@@ -256,6 +256,45 @@ final class TrophyTest extends TestCase
         }
     }
 
+    /**
+     * Round 3 (the owner, 7 Dec 2026: "Nech vygenerovat dalších 5 kvalitních trofejí pro každý sport, přidej nohejbal", docs/AX.md §22): every
+     * sport of before has ten figures or more (`<key>_6` … `<key>_10`, table tennis `_7` … `_11`), and nohejbal is a sport of its own with five,
+     * after volleyball, with its tile and its name in three languages. The closedness of every file is checked by the test above.
+     */
+    public function test_round_three_gives_every_sport_ten_figures_and_adds_nohejbal(): void
+    {
+        $i = array_search('nohejbal', TrophyGallery::KEYS, true);
+        $this->assertNotFalse($i, 'nohejbal is a sport');
+        $this->assertSame('volleyball', TrophyGallery::KEYS[$i - 1], 'nohejbal comes after volleyball');
+        $this->assertCount(25, TrophyGallery::KEYS);
+        $this->assertSame(['nohejbal', 'nohejbal_2', 'nohejbal_3', 'nohejbal_4', 'nohejbal_5'], TrophyGallery::variants('nohejbal'));
+        $this->assertSame('nohejbal', TrophyGallery::sport('nohejbal_4'));
+        $this->assertContains('nohejbal_5', TrophyGallery::accepted());
+        foreach (TrophyGallery::KEYS as $key) {
+            if ($key === 'nohejbal') {
+                continue;
+            }
+            $variants = TrophyGallery::variants($key);
+            $this->assertGreaterThanOrEqual(10, count($variants), $key.' has ten figures or more');
+            $this->assertLessThanOrEqual(TrophyGallery::MAX_VARIANTS, count($variants), $key);
+            foreach (range(6, 10) as $n) {
+                $this->assertContains($key.'_'.($key === 'table_tennis' ? $n + 1 : $n), $variants, $key.' has its figures of round 3');
+            }
+        }
+        foreach (['cs' => ['/tools/trophy', 'Nohejbal'], 'en' => ['/en/tools/trophy', 'Footvolley (nohejbal)'], 'es' => ['/es/tools/trophy', 'Futvóley (nohejbal)']] as $lang => [$path, $label]) {
+            app()->setLocale($lang);
+            $this->assertSame($label, __('trophy.figure.nohejbal'), $lang);
+            $html = $this->get($path)->assertOk()->assertSee($label)->getContent();
+            $this->assertStringContainsString('data-sport="nohejbal"', $html, $lang.': the tile of nohejbal');
+            $this->assertStringContainsString('nohejbal_5', $html, $lang.': its variants are offered');
+            $this->assertLessThan(strpos($html, 'data-sport="handball"'), strpos($html, 'data-sport="nohejbal"'), $lang);
+            $this->assertGreaterThan(strpos($html, 'data-sport="volleyball"'), strpos($html, 'data-sport="nohejbal"'), $lang);
+        }
+        app()->setLocale('cs');
+        $this->get('/tools/trophy/figure/nohejbal.png')->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get('/tools/trophy/figure/nohejbal_3.png')->assertOk();
+    }
+
     /** A variant makes a trophy and its own key is kept with it; the lines typed in the window's question come with the first request. */
     public function test_a_variant_makes_a_trophy_with_the_lines_typed_in_the_window_and_keeps_its_key(): void
     {
