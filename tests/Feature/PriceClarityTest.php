@@ -183,7 +183,7 @@ class PriceClarityTest extends TestCase
         $order = FarmOrder::factory()->create(['status' => FarmOrder::STATUS_SLICED]);
         $page = $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()
             ->assertSee('id="order-question"', false)->assertSee('data-order="'.$order->token.'"', false)
-            ->assertSee('Proč zatím neobjednáváte?')->assertDontSee('id="exit-survey"', false)->getContent();
+            ->assertSeeInOrder(['Zajímá nás váš názor', 'Proč zatím neobjednáváte?'])->assertDontSee('id="exit-survey"', false)->getContent();
         foreach (['Je to na mě drahé', 'Doprava je drahá', 'Chci jinou barvu', 'Jen se dívám', 'Něco jiného'] as $i => $word) {
             $this->assertStringContainsString('data-oq-reason="'.ExitAnswer::ON_ORDER_QUESTION[$i].'" class="chip">'.$word.'</button>', $page);
         }

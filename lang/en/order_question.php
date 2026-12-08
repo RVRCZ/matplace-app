@@ -2,7 +2,8 @@
 
 // "Why not order yet?" under the price of an unpaid order (resources/views/partials/order_question.blade.php, App\Models\ExitAnswer::ON_ORDER_QUESTION)
 return [
-    'title' => 'Why not order yet?',
+    'title' => "We'd like your opinion",
+    'question' => 'Why not order yet?',
     'reasons' => [
         'price' => 'It\'s too expensive for me',
         'delivery' => 'Delivery is too expensive',

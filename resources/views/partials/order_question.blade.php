@@ -1,4 +1,4 @@
-{{-- "Proč zatím neobjednáváte?" (Roman, 8 Dec 2026): guests looked at the price for 10-20 s and left without a word, and the window that asked
+{{-- "Zajímá nás váš názor" / "Proč zatím neobjednáváte?" (Roman, 8 Dec 2026): guests looked at the price for 10-20 s and left without a word, and the window that asked
      them as they left (partials/exit_survey) was answered by nobody. This is a small bar in the page under the price instead: shown by
      resources/js/calc/order_question.ts 25 s after the price while the order is unpaid, one tap sends the answer to POST /api/exit
      (ExitController, ExitAnswer::ON_ORDER_QUESTION, trigger `question`; /admin/farm/exits), "Něco jiného" lets words follow. Closed or
@@ -8,7 +8,10 @@
     <div id="order-question" class="mt-3 rounded-xl border border-line bg-slate-50 px-3 py-2.5 text-sm" role="region" aria-labelledby="order-question-title" hidden
         data-url="{{ route('api.exit') }}" data-order="{{ $order->token }}">
         <div class="flex items-center justify-between gap-2">
-            <p id="order-question-title" class="font-semibold text-ink">{{ __('order_question.title') }}</p>
+            <div>
+                <p id="order-question-title" class="font-semibold text-ink">{{ __('order_question.title') }}</p>
+                <p class="text-xs text-muted">{{ __('order_question.question') }}</p>
+            </div>
             <button type="button" data-oq-close class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink" aria-label="{{ __('order_question.close') }}"><x-icon name="x" class="h-4 w-4" /></button>
         </div>
         <div data-oq-ask class="mt-1.5 flex flex-wrap gap-2">

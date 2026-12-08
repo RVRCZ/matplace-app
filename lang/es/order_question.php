@@ -2,7 +2,8 @@
 
 // "¿Por qué no lo pide todavía?" under the price of an unpaid order (resources/views/partials/order_question.blade.php, App\Models\ExitAnswer::ON_ORDER_QUESTION)
 return [
-    'title' => '¿Por qué no lo pide todavía?',
+    'title' => 'Nos interesa su opinión',
+    'question' => '¿Por qué no lo pide todavía?',
     'reasons' => [
         'price' => 'Es caro para mí',
         'delivery' => 'El envío es caro',
