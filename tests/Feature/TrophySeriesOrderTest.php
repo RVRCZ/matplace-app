@@ -332,7 +332,7 @@ final class TrophySeriesOrderTest extends TestCase
         // a form without the box (an older one) keeps them; the statue prices are untouched
         $this->actingAs($admin)->post('/admin/farm/settings', $form)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertEquals([[100, 300], [150, 420.5]], app(FarmSettings::class)->get('trophy_series_prices'));
-        $this->assertEquals([[80, 490], [120, 690], [160, 990], [210, 1490]], app(FarmSettings::class)->get('statue_prices'));
+        $this->assertEquals([[100, 490], [150, 690], [200, 990], [250, 1490]], app(FarmSettings::class)->get('statue_prices'));
 
         $prices = app(TrophySeriesPrice::class);
         $this->assertSame([100.0, 300.0], $prices->bandFor(80));
@@ -352,7 +352,7 @@ final class TrophySeriesOrderTest extends TestCase
         $q = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=3')->assertOk()->json('quote');
         $this->assertTrue($q['inquiry']);
         $this->assertEqualsWithDelta(120, $q['size_mm'], 0.5);
-        // one trophy keeps the statue price of its size
+        // one trophy the bands do not reach keeps the statue price of its size (120 mm: 690 Kč)
         $one = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=1')->assertOk()->json('quote');
         $this->assertFalse($one['inquiry']);
         $this->assertEquals(690, $one['total']);
@@ -391,9 +391,9 @@ final class TrophySeriesOrderTest extends TestCase
         $this->assertSame($ids['stříbrná'], $byHex[TrophyColors::HEX['silver']], 'the figure and the lettering silver');
         $this->assertSame($ids['černá'], $byHex['#1b1b1d'], 'the base black');
         $this->assertSame(FarmPrinter::where('key', 'kobra-s1-01')->value('id'), $order->farm_printer_id);
-        // one trophy: the statue price of its size, the order page opens with the colours set and the price to pay
+        // one trophy: the band of its figure (120 mm: 350 Kč, since 8 Dec 2026), the order page opens with the colours set and the price to pay
         $state = $this->act()->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
-        $this->assertEquals(690, $state['price']['print_total']);
+        $this->assertEquals(350, $state['price']['print_total']);
         $this->assertTrue($state['by_parts']);
         $this->assertEqualsCanonicalizing([$ids['stříbrná'], $ids['černá']], array_values(array_unique(array_map(fn ($p) => (int) $p['color_id'], $state['parts']))));
 
@@ -541,13 +541,13 @@ final class TrophySeriesOrderTest extends TestCase
         // the page starts with the gold trophy: the stage is made gold
         $gold = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'dedication' => 'vítěz', 'style' => 'smooth', 'target_mm' => 120, 'pedestal_h' => 30, 'figure_color' => 'gold']);
         $this->assertSame('gold', $gold->tool_params['figure_color']);
-        // one piece: the statue price; the set of 12: the series price per piece at once
-        $this->assertEquals(690, $this->act()->getJson('/api/trophy/'.$gold->uuid.'/quote?copies=1')->assertOk()->json('quote.total'));
+        // one piece: the band of its figure; the set of 12: the same band per piece at once
+        $this->assertEquals(350, $this->act()->getJson('/api/trophy/'.$gold->uuid.'/quote?copies=1')->assertOk()->json('quote.total'));
         $q = $this->act()->getJson('/api/trophy/'.$gold->uuid.'/quote?copies=1,1,10')->assertOk()->json('quote');
         $this->assertSame(12, $q['count']);
         $this->assertEquals(350, $q['unit']);
         $this->assertEquals(12 * 350, $q['total']);
-        $this->assertLessThan(690, $q['unit'], 'more pieces: the lower price per piece');
+        $this->assertEquals(350, $q['unit'], 'a piece of the set costs what one trophy costs');
 
         // the switch over the stage on "Účastník": the stage made with the participants' lines and colour (what options() sends)
         $crowd = ['name' => 'Turnaj Plzeň 2027', 'dedication' => 'účastník'];

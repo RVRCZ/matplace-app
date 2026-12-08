@@ -35,7 +35,8 @@ class BlogSyncTest extends TestCase
         $old->refresh();
         $this->assertSame([Post::FORMAT_MARKDOWN, 'Kolik stojí 3D tisk na zakázku v roce 2026?', '2026-04-22 22:34:00', 'blog/old.jpg'],
             [$old->format, $old->titleIn('cs'), $old->published_at->format('Y-m-d H:i:s'), $old->cover_path], 'the date stays, an empty cover in the file keeps the old one');
-        $this->assertSame('2026-10-18 20:00:00', $old->updated_at->format('Y-m-d H:i:s'), 'dateModified from the file');
+        // the article's own date of the last change (its prices became the settings' on 8 Dec 2026)
+        $this->assertSame('2026-12-08 12:00:00', $old->updated_at->format('Y-m-d H:i:s'), 'dateModified from the file');
         $this->assertStringNotContainsString('/tiskarny', $old->html('cs'));
         $this->assertStringContainsString('<h2>Co dál</h2>', $old->html('cs'));
 
@@ -47,7 +48,7 @@ class BlogSyncTest extends TestCase
         $this->get('/blog/printpal-io-a-ai-nastroje-pro-3d-tisk-navod')->assertNotFound();
 
         $this->artisan('blog:sync')->expectsOutputToContain('Changed 0 article(s).')->assertSuccessful();
-        $this->assertSame('2026-10-18 20:00:00', $old->refresh()->updated_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 12:00:00', $old->refresh()->updated_at->format('Y-m-d H:i:s'));
     }
 
     public function test_an_article_with_an_html_translation_is_left_alone(): void
