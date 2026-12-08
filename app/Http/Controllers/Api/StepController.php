@@ -29,7 +29,9 @@ class StepController extends Controller
         // the image-upload window on the image tools (21 Nov 2026)
         'img_seen', 'img_pick', 'img_camera', 'img_close', 'img_qty',
         // "why are you leaving?" shown, closed without an answer (exit_survey.ts, 29 Nov 2026)
-        'exit_seen', 'exit_skip'];
+        'exit_seen', 'exit_skip',
+        // "Co vás zastavilo?" shown under the price of an unpaid order (order_question.ts, 8 Dec 2026)
+        'oq_seen'];
 
     public function __invoke(Request $request): Response
     {

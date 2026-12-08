@@ -34,15 +34,18 @@ class ExitSurveyTest extends TestCase
         $this->get(route((string) config('tools.figure.route')))->assertOk()->assertDontSee('id="exit-survey"', false);
     }
 
-    public function test_an_unpaid_order_asks_its_customer_and_a_paid_one_does_not(): void
+    public function test_an_unpaid_order_asks_its_customer_in_the_bar_under_the_price_and_a_paid_one_does_not(): void
     {
+        // since 8 Dec 2026 the order page asks "Co vás zastavilo?" in a bar under the price (partials/order_question,
+        // PriceClarityTest), never in this window, whatever the window's switch says
         $order = FarmOrder::factory()->create(['status' => FarmOrder::STATUS_SLICED]);
         $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()
-            ->assertSee('id="exit-survey"', false)->assertSee('data-order="'.$order->token.'"', false)
-            ->assertSee('data-exit-reason="delivery"', false)->assertDontSee('data-exit-reason="looking"', false);
+            ->assertDontSee('id="exit-survey"', false)->assertDontSee('data-exit-reason=', false)
+            ->assertSee('id="order-question"', false)->assertSee('data-order="'.$order->token.'"', false)
+            ->assertSee('data-oq-reason="delivery"', false);
 
         $paid = FarmOrder::factory()->create(['status' => FarmOrder::STATUS_QUEUED, 'user_id' => $order->user_id]);
-        $this->actingAs($order->user)->get(route('farm.orders.show', $paid))->assertOk()->assertDontSee('id="exit-survey"', false);
+        $this->actingAs($order->user)->get(route('farm.orders.show', $paid))->assertOk()->assertDontSee('id="exit-survey"', false)->assertDontSee('id="order-question"', false);
     }
 
     public function test_an_answer_is_kept_and_the_words_that_follow_join_it(): void

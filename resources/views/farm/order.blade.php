@@ -178,6 +178,11 @@
                     <p id="farm-copies-line" class="mt-1 hidden text-sm font-semibold text-slate-700"></p>
                     {{-- after a new calculation: why the price is not what it was (another machine, another material, other settings) --}}
                     <p id="farm-price-why" class="mt-2 hidden rounded-lg bg-action-soft px-3 py-2 text-sm text-ink" role="status"></p>
+                    {{-- an order not paid yet, seen by its customer: "Co vás zastavilo?" under the price, once per order (partials/order_question;
+                         it replaced the window of partials/exit_survey on this page, 8 Dec 2026) --}}
+                    @if(empty($state['admin']) && in_array($order->status, [\App\Models\FarmOrder::STATUS_AWAITING_CHOICES, \App\Models\FarmOrder::STATUS_UPLOADED, \App\Models\FarmOrder::STATUS_SLICED], true) && ! \App\Models\ExitAnswer::questionDone($order))
+                        @include('partials.order_question', ['order' => $order])
+                    @endif
                     <dl class="mt-3 grid grid-cols-3 gap-2 text-sm">
                         <div><dt class="text-slate-500">{{ __('farm.order.time') }}</dt><dd id="farm-time" class="font-semibold">—</dd></div>
                         <div><dt class="text-slate-500">{{ __('farm.order.weight') }}</dt><dd id="farm-grams" class="font-semibold">—</dd></div>
@@ -501,8 +506,4 @@
         <div class="action-bar-sub">{{ __('farm.order.price_bar_note') }}</div>
     </x-action-bar>
 </div>
-{{-- an order not paid yet, seen by its customer: asked once why they leave (partials/exit_survey) --}}
-@if(empty($state['admin']) && in_array($order->status, [\App\Models\FarmOrder::STATUS_AWAITING_CHOICES, \App\Models\FarmOrder::STATUS_UPLOADED, \App\Models\FarmOrder::STATUS_SLICED], true))
-    @include('partials.exit_survey', ['page' => 'order', 'order' => $order->token])
-@endif
 @endsection
