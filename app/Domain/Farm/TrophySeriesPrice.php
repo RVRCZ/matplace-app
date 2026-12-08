@@ -14,7 +14,8 @@ use App\Models\ModelFile;
  * with its placing in front does not move it a band up. A figure taller than the last band, or no bands at all: no price (null), the
  * series goes to an inquiry.
  *
- * A single trophy keeps the statue prices (StatuePrice).
+ * A single trophy costs the same band as one piece (StatuePrice::forOrder takes these bands for a trophy, Roman 8 Dec 2026), so a
+ * series of n costs n × what one trophy costs.
  */
 final class TrophySeriesPrice
 {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Farm\FarmSettings;
+use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
 use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
@@ -50,8 +51,9 @@ class StatuePriceTest extends TestCase
     {
         $file = $this->generated();
         // the measured piece may run up to 2 % over the limit and keep the tier (120 mm on the slider measured 120.56 mm,
-        // order 589 of 30 Nov 2026); the next size the slider offers (+5 mm) is in the next tier
-        foreach ([[60, 490], [80, 490], [81.6, 490], [81.7, 690], [120, 690], [120.6, 690], [122.4, 690], [123, 990], [160, 990], [163.2, 990], [164, 1490], [210, 1490], [214.2, 1490]] as [$mm, $czk]) {
+        // order 589 of 30 Nov 2026); the next size the slider offers (+5 mm) is in the next tier. The tiers of 8 Dec 2026:
+        // up to 100 / 150 / 200 / 250 mm for 490 / 690 / 990 / 1 490 Kč
+        foreach ([[60, 490], [100, 490], [102, 490], [102.1, 690], [105, 690], [150, 690], [150.6, 690], [153, 690], [154, 990], [155, 990], [200, 990], [204, 990], [205, 1490], [250, 1490], [255, 1490]] as [$mm, $czk]) {
             $price = $this->price($this->order($file, $mm));
             $this->assertEquals($czk, $price['print_total'], "{$mm} mm");
             $this->assertEquals($czk, $price['total']);
@@ -62,8 +64,8 @@ class StatuePriceTest extends TestCase
 
     public function test_figures_and_pets_are_statues_too_and_copies_multiply(): void
     {
-        $this->assertEquals(990, $this->price($this->order($this->generated('figure'), 150))['print_total']);
-        $pet = $this->price($this->order($this->generated('pet'), 100, ['copies' => 3]));
+        $this->assertEquals(990, $this->price($this->order($this->generated('figure'), 180))['print_total']);
+        $pet = $this->price($this->order($this->generated('pet'), 120, ['copies' => 3]));
         $this->assertEquals(2070, $pet['print_total']);
         $this->assertEquals(690, $pet['statue']['unit']);
         $this->assertSame(3, $pet['statue']['copies']);
@@ -75,8 +77,8 @@ class StatuePriceTest extends TestCase
         $file->forceFill(['bbox' => ['x' => 40, 'y' => 20, 'z' => 20]])->save();
         $order = $this->order($file, 200, ['check' => ['dims' => ['x' => 200, 'y' => 10, 'z' => 10], 'piece_dims' => ['x' => 70, 'y' => 10, 'z' => 10]]]);
         $this->assertEquals(490, $this->price($order)['print_total']);
-        // nothing prepared yet: the file's box in the chosen size (40 mm x 2.5 = 100 mm)
-        $bare = $this->order($file, 1, ['check' => null, 'scale' => 2.5]);
+        // nothing prepared yet: the file's box in the chosen size (40 mm x 3 = 120 mm)
+        $bare = $this->order($file, 1, ['check' => null, 'scale' => 3]);
         $this->assertEquals(690, $this->price($bare)['print_total']);
     }
 
@@ -84,7 +86,7 @@ class StatuePriceTest extends TestCase
     {
         $source = $this->generated();
         $twin = ModelFile::factory()->create(['origin' => 'paint', 'origin_ref' => $source->uuid]);
-        $this->assertEquals(690, $this->price($this->order($twin, 100))['print_total']);
+        $this->assertEquals(690, $this->price($this->order($twin, 120))['print_total']);
 
         $upload = ModelFile::factory()->create(['origin' => 'upload']);
         $price = $this->price($this->order($upload, 100));
@@ -99,16 +101,16 @@ class StatuePriceTest extends TestCase
     public function test_over_the_last_tier_the_computed_price_applies_but_never_under_the_floor(): void
     {
         $file = $this->generated();
-        $price = $this->price($this->order($file, 250));
+        $price = $this->price($this->order($file, 270));
         $this->assertEquals(1490, $price['print_total'], 'cheap print: the top tier is the floor');
         $this->assertEquals(1490, $price['statue']['unit']);
-        $this->assertEquals(2980, $this->price($this->order($file, 250, ['copies' => 2]))['print_total']);
+        $this->assertEquals(2980, $this->price($this->order($file, 270, ['copies' => 2]))['print_total']);
 
         // a computed price above the floor stays untouched
         $big = ['est_minutes' => 3000, 'est_grams' => 900];
-        $plain = $this->price($this->order(ModelFile::factory()->create(), 250, $big));
+        $plain = $this->price($this->order(ModelFile::factory()->create(), 270, $big));
         $this->assertGreaterThan(1490, $plain['print_total']);
-        $price = $this->price($this->order($file, 250, $big));
+        $price = $this->price($this->order($file, 270, $big));
         $this->assertEquals($plain['print_total'], $price['print_total']);
         $this->assertArrayNotHasKey('statue', $price);
     }
@@ -135,8 +137,8 @@ class StatuePriceTest extends TestCase
 
     public function test_a_stopped_statue_keeps_the_printed_share_not_the_whole_price(): void
     {
-        $price = $this->price($this->order($this->generated(), 100));
-        $flow = app(\App\Domain\Farm\OrderFlow::class);
+        $price = $this->price($this->order($this->generated(), 120));
+        $flow = app(OrderFlow::class);
         $this->assertSame(690.0, (float) $price['print_total']);
         // nothing printed: only the fee of an order stays, a tenth printed: a little more, everything printed: the whole price
         $none = $flow->shareOfPrice($price, 0.0);
@@ -150,10 +152,37 @@ class StatuePriceTest extends TestCase
 
     public function test_an_order_in_euros_is_converted(): void
     {
-        $price = $this->price($this->order($this->generated(), 100, ['currency' => 'EUR']), 'EUR');
+        $price = $this->price($this->order($this->generated(), 120, ['currency' => 'EUR']), 'EUR');
         $this->assertSame('EUR', $price['currency']);
         $this->assertGreaterThan(0, $price['print_total']);
         $this->assertEquals(690, $price['czk']['print_total']);
+    }
+
+    public function test_one_trophy_costs_the_trophy_band_of_its_figure_and_a_figure_past_the_bands_the_statue_tier(): void
+    {
+        $trophy = fn (float $figure) => ModelFile::factory()->create(['origin' => 'tool', 'origin_ref' => 'trophy', 'tool_params' => ['trophy' => ['target_mm' => $figure], 'pedestal_h_mm' => 30]]);
+        // the figure's height decides, not the 30 mm base under it (trophy_series_prices: 80 / 120 / 160 / 210 mm for 250 / 350 / 490 / 690 Kč)
+        foreach ([[80, 250], [100, 350], [120, 350], [150, 490], [200, 690]] as [$figure, $czk]) {
+            $price = $this->price($this->order($trophy($figure), $figure + 30));
+            $this->assertEquals($czk, $price['print_total'], "a figure of {$figure} mm");
+            $this->assertSame('figure', $price['statue']['kind']);
+            $this->assertEquals($figure, $price['statue']['size_mm']);
+        }
+        // the coloured twin of a trophy too
+        $twin = ModelFile::factory()->create(['origin' => 'paint', 'origin_ref' => $trophy(120)->uuid]);
+        $this->assertEquals(350, $this->price($this->order($twin, 150))['print_total']);
+
+        // a figure taller than the last band (a series of it is an inquiry) and a farm without bands: the statue tier of its size
+        app(FarmSettings::class)->set('trophy_series_prices', [[100, 300]]);
+        $this->app->forgetScopedInstances();
+        $this->assertEquals(300, $this->price($this->order($trophy(90), 120))['print_total']);
+        $this->assertEquals(690, $this->price($this->order($trophy(120), 150))['print_total']);
+        app(FarmSettings::class)->set('trophy_series_prices', []);
+        $this->assertEquals(490, $this->price($this->order($trophy(90), 120))['print_total']);
+
+        // a bust is never priced by the trophy bands
+        app(FarmSettings::class)->set('trophy_series_prices', [[300, 100]]);
+        $this->assertEquals(690, $this->price($this->order($this->generated(), 120))['print_total']);
     }
 
     public function test_the_admin_saves_the_tiers_and_a_malformed_list_is_refused(): void

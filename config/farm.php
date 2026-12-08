@@ -219,8 +219,10 @@ return [
         'rounding' => 10.0,                 // final price rounded up to a multiple of this (0 = no rounding); 10 = like the calculator
         // statues made from a photo (bust, whole figure, pet) cost a fixed price by size instead of the computed one (StatuePrice):
         // pairs [up to mm of the largest dimension, CZK with VAT per piece]; above the last tier the computed price applies but
-        // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč).
-        'statue_prices' => [[80, 490], [120, 690], [160, 990], [210, 1490]],
+        // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč); the sizes moved up
+        // on 8 Dec 2026 to the Czech competitors' (10 cm 490 Kč, 20 cm 990 Kč, Roman). THE ADMIN'S STORED VALUE WINS over this default
+        // (farm_settings, /admin/farm/settings "Pevné ceny sošek z fotky"): a farm that ever saved its settings keeps its own list.
+        'statue_prices' => [[100, 490], [150, 690], [200, 990], [250, 1490]],
         // key rings / charms from a picture (/tools/charm): price bands by the longest side, the same pairs as above (CharmPrice).
         // Ships EMPTY on purpose: with no band the page shows no price and the order is priced by the computed price, as before.
         // A band price is charged as set (the page shows it); a piece over the last band keeps the computed price.
@@ -228,6 +230,7 @@ return [
         // a series of trophies (2+ pieces, /tools/trophy, docs/AX.md §19): the price of ONE piece by the height of its figure, the same pairs
         // [up to mm, CZK with VAT per piece] (TrophySeriesPrice); the series costs pieces × the band. A figure taller than the last band, or
         // [] = no price: the series goes to an inquiry. Placeholders of 6 Dec 2026, the owner sets them in the farm's settings.
+        // Since 8 Dec 2026 ONE trophy costs its band too (StatuePrice::forOrder), not the statue price of its size.
         'trophy_series_prices' => [[80, 250], [120, 350], [160, 490], [210, 690]],
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.

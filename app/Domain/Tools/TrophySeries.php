@@ -380,8 +380,8 @@ final class TrophySeries
     }
 
     /**
-     * What the series costs (docs/AX.md §19; the owner, 6 Dec 2026): one piece is the fixed price of its size (the statue prices, the
-     * order's own price function); two or more are pieces × the band of the figure's height (TrophySeriesPrice, `trophy_series_prices`),
+     * What the series costs (docs/AX.md §19; the owner, 6 Dec 2026): one piece is the fixed price of its size (the trophy bands since
+     * 8 Dec 2026, through the order's own price function, StatuePrice::forOrder); two or more are pieces × the band of the figure's height (TrophySeriesPrice, `trophy_series_prices`),
      * whatever the print computes to. A figure the bands do not reach (or no bands at all) has no price: `inquiry`, priced by hand.
      *
      * @param  list<int>  $copies  the pieces of each distinct line

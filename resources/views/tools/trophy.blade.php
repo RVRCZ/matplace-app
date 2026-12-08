@@ -1,7 +1,7 @@
 {{-- The trophy (/tools/trophy, docs/AX.md): a figure on a base with a name, alone or as a series with names. The page of the bust (tools/figure.blade.php) and of
      the giant statue (tools/giant.blade.php) in one: the window in the viewer offers our ready-made figures first and, smaller, three more ways (a photo, a model file of
      the visitor's own, a description), then asks for the lettering; the tiles are the lettering, the style, the size and the base; under them the names of a series and the price (one piece = the fixed
-     price of its size, from two the computed price with the discount against the fixed ones). resources/js/calc/trophy.ts drives it. --}}
+     price of its figure's height, from two pieces × that same band: TrophySeriesPrice, docs/AX.md §19). resources/js/calc/trophy.ts drives it. --}}
 @php
     $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
         'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',

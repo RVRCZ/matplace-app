@@ -276,7 +276,7 @@ final class TrophyMaker
             $this->normalizer->toPrintableStl($sourceStl, $abs, $o['target_mm'], false, ['pedestal', 'solid'], array_filter([
                 'pedestal' => $o['pedestal'], 'name' => $o['name'] ?: null, 'dedication' => $o['dedication'] ?: null, 'sides' => $o['sides'] ?? null, 'place' => $o['place'] ?? null,
                 // the size is the height of the figure alone ("Výška figury"), the whole base comes under it: 120 mm on a 30 mm base is about
-                // 150 mm in all, and the fixed price is the one of 120 mm (StatuePrice::trophyFigure, docs/AX.md §9)
+                // 150 mm in all, and the fixed price is the trophy band of 120 mm (StatuePrice::trophyFigure, docs/AX.md §9)
                 'height' => true, 'figure_height' => true, 'ped_h' => $o['pedestal_h'], 'plaque_w' => $o['plaque_w'], 'source_out' => $newSource,
                 // a trophy's plinth reaches beyond the figure's whole footprint (mesh_tool pedestal_mesh: a ball on a plaque a third its width hid it)
                 'trophy' => true,
