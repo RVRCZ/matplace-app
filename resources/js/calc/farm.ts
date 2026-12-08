@@ -1033,10 +1033,12 @@ export function bootFarmOrder(): void {
             // the rows of dots: one tap gives the row a colour of the set; the machine's number of colours is the only limit
             const members = current?.members ?? [];
             const row = (label: string, hex: string | null, id: number, attr: string, off: (a: Member) => string | null): string => {
-                const name = members.find((a) => a.id === id)?.name ?? '';
+                // the colour AND its material, written out: two blacks of one set (PLA+ and PLA Silk) look alike as dots, and a title
+                // shows only on hover (Roman, 8 Dec 2026)
+                const chosenOne = members.find((a) => a.id === id);
                 return `<div class="col-span-full rounded-xl border border-slate-200 p-2">
-                    <div class="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700"><span class="font-semibold">${esc(label)}:</span> <span>${esc(name)}</span>${designTag(hex)}</div>
-                    <div class="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="${esc(label)}">${members.map((a) => { const why = a.id === id ? null : off(a); return `<button type="button" role="radio" aria-checked="${a.id === id}" ${attr} data-colour="${a.id}" title="${esc(why ?? `${a.name}${a.kind ? ` · ${a.kind}` : ''}`)}" aria-label="${esc(a.name)}"${why ? ' disabled' : ''} class="flex h-11 w-11 items-center justify-center rounded-full ${a.id === id ? 'ring-2 ring-action ring-offset-2' : ''} disabled:opacity-30">${dot(a, 'h-9 w-9')}</button>`; }).join('')}</div>
+                    <div class="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700"><span class="font-semibold">${esc(label)}:</span> <span>${esc(chosenOne?.name ?? '')}</span>${chosenOne?.kind ? `<span class="text-slate-500">${esc(chosenOne.kind)}</span>` : ''}${designTag(hex)}</div>
+                    <div class="mt-2 flex flex-wrap gap-x-1 gap-y-2" role="radiogroup" aria-label="${esc(label)}">${members.map((a) => { const why = a.id === id ? null : off(a); return `<button type="button" role="radio" aria-checked="${a.id === id}" ${attr} data-colour="${a.id}" title="${esc(why ?? `${a.name}${a.kind ? ` · ${a.kind}` : ''}`)}" aria-label="${esc(`${a.name}${a.kind ? ` ${a.kind}` : ''}`)}"${why ? ' disabled' : ''} class="flex w-[4.5rem] flex-col items-center gap-1 rounded-lg p-1 text-center disabled:opacity-30"><span class="flex h-11 w-11 items-center justify-center rounded-full ${a.id === id ? 'ring-2 ring-action ring-offset-2' : ''}">${dot(a, 'h-9 w-9')}</span><span class="w-full break-words text-[11px] leading-tight text-slate-700">${esc(a.name)}${a.kind ? `<span class="block text-slate-500">${esc(a.kind)}</span>` : ''}</span></button>`; }).join('')}</div>
                 </div>`;
             };
             const overLimit = (main: number, ids: number[]): string | null => (new Set<number>([main, ...ids]).size > limit ? tr('farm.order.pos_reason.limit') : null);
