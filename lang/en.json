@@ -4034,5 +4034,13 @@
     "trophy.view.bronze": "Bronze",
     "trophy.view.crowd": "Participant",
     "trophy.series.replaces": "Lines here replace the winners' trophies and the participants from the Inscription step: each line is one piece with its own name.",
-    "trophy.figure.nohejbal": "Footvolley (nohejbal)"
+    "trophy.figure.nohejbal": "Footvolley (nohejbal)",
+    "price.tier": "up to :size :price",
+    "price.tier.and": " and ",
+    "price.tier.size": "up to :size",
+    "blog.prices.size.statue": "Size (longest side)",
+    "blog.prices.size.trophy": "Height of the figure",
+    "blog.prices.price": "Price per piece",
+    "blog.prices.note.statue": "The custom model included, delivery not included.",
+    "blog.prices.note.trophy": "One piece and every piece of a series, delivery not included."
 }

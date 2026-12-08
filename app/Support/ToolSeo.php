@@ -39,6 +39,9 @@ final class ToolSeo
             }
         }
 
+        // the prices and limits a text names (":statue_tiers", ":guest") come from the settings the tools use (SiteNumbers), never typed in
+        $texts = is_array($texts) ? SiteNumbers::fill($texts, $locale) : $texts;
+
         return is_array($texts) && ! empty($texts['h1']) ? $texts + ['intro' => [], 'steps' => [], 'faq' => [], 'examples' => []] : null;
     }
 

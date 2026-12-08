@@ -4034,5 +4034,13 @@
     "trophy.view.bronze": "Bronce",
     "trophy.view.crowd": "Participante",
     "trophy.series.replaces": "Las líneas de aquí sustituyen los trofeos de los ganadores y los participantes del paso Inscripción: cada línea es una pieza con su propio nombre.",
-    "trophy.figure.nohejbal": "Futvóley (nohejbal)"
+    "trophy.figure.nohejbal": "Futvóley (nohejbal)",
+    "price.tier": "hasta :size :price",
+    "price.tier.and": " y ",
+    "price.tier.size": "hasta :size",
+    "blog.prices.size.statue": "Tamaño (lado más largo)",
+    "blog.prices.size.trophy": "Altura de la figura",
+    "blog.prices.price": "Precio por pieza",
+    "blog.prices.note.statue": "Con el modelo a medida incluido, sin envío.",
+    "blog.prices.note.trophy": "Una pieza y cada pieza de una serie, sin envío."
 }

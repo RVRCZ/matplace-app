@@ -14,6 +14,15 @@ use App\Models\FarmVideo;
  *                           or just the link while the calculation is not here (another database, a typo)
  *   [farm: <YYYY-MM>]       the farm's figures for that month (FarmMonthStats), counted when the page is shown, so an
  *                           article scheduled for the month after carries real numbers; nothing for a bad month
+ *   [prices: statue]        the fixed prices of a statue from a photo by size (setting statue_prices) as a table, in the
+ *   [prices: trophy]        reader's currency; the trophies' (trophy_series_prices); nothing while the list is empty
+ *
+ * and inside any sentence a number in braces, written in when the page is shown from the same settings the tools use
+ * (App\Support\SiteNumbers, Roman 8 Dec 2026: an article must never name an old price or limit again):
+ *
+ *   {guest} {account}       free models from a photo a day without / with an account
+ *   {cz_point} {ship_from}  a parcel to a pickup point in Czechia, the cheapest parcel at home
+ *   {statue_from} {statue_tiers} {trophy_from} {trophy_tiers}   the smallest price, the whole list in words
  *
  * The line is swapped for a plain word before Markdown renders (raw HTML is stripped there on purpose) and the
  * paragraph the word becomes is swapped for the view afterwards.
@@ -21,11 +30,15 @@ use App\Models\FarmVideo;
 final class BlogEmbeds
 {
     // only spaces at the ends of the line: \s would eat the blank line after it and glue the word to the next paragraph
-    private const LINE = '/^\[(video|calc|farm):[ \t]*([A-Za-z0-9_-]{1,40})\][ \t]*$/m';
+    private const LINE = '/^\[(video|calc|farm|prices):[ \t]*([A-Za-z0-9_-]{1,40})\][ \t]*$/m';
+
+    /** {guest}, {statue_tiers} …: a name of SiteNumbers::NAMES in braces; anything else in braces stays as written. */
+    private const NUMBER = '/\{(?<name>[a-z_]{3,20})\}/';
 
     /** @param  callable(string): string  $toHtml  the Markdown renderer */
     public static function render(string $markdown, callable $toHtml): string
     {
+        $markdown = self::numbers($markdown);
         $embeds = [];
         $markdown = (string) preg_replace_callback(self::LINE, function (array $m) use (&$embeds) {
             $embeds[] = [$m[1], $m[2]];
@@ -48,8 +61,28 @@ final class BlogEmbeds
         return array_values(array_unique(array_map(fn ($x) => $x[2], array_filter($m, fn ($x) => $x[1] === 'calc'))));
     }
 
+    /** The numbers in braces written in ("{guest} bez účtu" → "3 bez účtu"); worked out only when the text names one. */
+    public static function numbers(string $markdown): string
+    {
+        $numbers = null;
+
+        return (string) preg_replace_callback(self::NUMBER, function (array $m) use (&$numbers) {
+            if (! in_array($m['name'], SiteNumbers::NAMES, true)) {
+                return $m[0];
+            }
+            $numbers ??= SiteNumbers::all();
+
+            return $numbers[$m['name']] ?? $m[0];
+        }, $markdown);
+    }
+
     private static function view(string $kind, string $ref): string
     {
+        if ($kind === 'prices') {
+            $rows = in_array($ref, ['statue', 'trophy'], true) ? SiteNumbers::rows($ref) : [];
+
+            return $rows ? view('blog._prices', ['rows' => $rows, 'which' => $ref])->render() : '';
+        }
         if ($kind === 'video') {
             $query = FarmVideo::query()->where('status', FarmVideo::STATUS_PUBLISHED)->whereNotNull('youtube_id');
             $video = $ref === 'latest' ? $query->latest('published_at')->first() : $query->where('youtube_id', $ref)->first();

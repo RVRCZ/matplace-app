@@ -4,7 +4,7 @@ excerpt: Cenu 3D tisku nemusíte odhadovat podle tabulek. Nahrajte model a kalku
 seo_description: "Kolik stojí 3D tisk na zakázku: skutečné ceny pěti modelů z naší farmy, z čeho se cena skládá, kolik stojí doprava a jak ušetřit. Cenu modelu vidíte hned."
 cover:
 published_at: 2026-04-22 22:34:00
-updated_at: 2026-10-18 20:00:00
+updated_at: 2026-12-08 12:00:00
 ---
 Cenu 3D tisku nemusíte odhadovat. Nahrajte model na [hlavní stránku](/) a za pár vteřin uvidíte dobu tisku, kolik gramů materiálu spotřebuje a kolik stojí jeho tisk u nás. Tiskneme na vlastní farmě tiskáren, takže číslo z kalkulace je cena, za kterou model opravdu vytiskneme. Níže najdete skutečné ceny pěti modelů, z čeho se cena skládá a jak ji snížit.
 
@@ -31,7 +31,7 @@ Pět modelů jsme 18. 10. 2026 spočítali na matplace.com, materiál PLA+, bě�
 | Plný váleček | ⌀ 60 × 100 mm | 74 g | 1 h 27 min | 170 Kč |
 | Tentýž váleček zvětšený | ⌀ 120 × 200 mm | 503 g | 8 h 14 min | 910 Kč |
 
-Busty z fotky vycházejí podle výšky na 99 Kč (80 mm), 130 Kč (120 mm) a 200 Kč (150 mm). Podrobnosti najdete v článku [Jak vzniká busta z fotky](/blog/jak-vznika-busta-z-fotky).
+Busty a sošky z fotky mají pevnou cenu podle velikosti včetně modelu na míru: {statue_tiers}. Podrobnosti najdete v článku [Jak vzniká busta z fotky](/blog/jak-vznika-busta-z-fotky).
 
 Ceny jsou bez dopravy. Pro svůj model uvidíte přesné číslo hned po nahrání.
 

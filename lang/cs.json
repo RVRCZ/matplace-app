@@ -4036,5 +4036,13 @@
     "trophy.view.bronze": "Bronzová",
     "trophy.view.crowd": "Účastník",
     "trophy.series.replaces": "Řádky tady nahradí trofeje pro vítěze i účastníky z kroku Nápis: každý řádek je jeden kus se svým jménem.",
-    "trophy.figure.nohejbal": "Nohejbal"
+    "trophy.figure.nohejbal": "Nohejbal",
+    "price.tier": "do :size :price",
+    "price.tier.and": " a ",
+    "price.tier.size": "do :size",
+    "blog.prices.size.statue": "Velikost (nejdelší strana)",
+    "blog.prices.size.trophy": "Výška figury",
+    "blog.prices.price": "Cena za kus",
+    "blog.prices.note.statue": "Včetně modelu na míru, bez dopravy.",
+    "blog.prices.note.trophy": "Jeden kus i každý kus série, bez dopravy."
 }

@@ -31,7 +31,7 @@ return [
 
     'figure' => [
         'order' => [
-            ['q' => 'How much is a printed bust and how big is it?', 'farm' => true, 'a' => 'A bust from a photo has a fixed price by size, the custom model included: up to 8 cm 490 CZK, up to 12 cm 690 CZK, up to 16 cm 990 CZK and up to 21 cm 1,490 CZK (one piece, without delivery). Change the size before ordering and the price follows.'],
+            ['q' => 'How much is a printed bust and how big is it?', 'farm' => true, 'a' => 'A bust from a photo has a fixed price by size, the custom model included: :statue_tiers (one piece, without delivery). Change the size before ordering and the price follows.'],
             ['q' => 'How long do printing and delivery take?', 'farm' => true, 'a' => 'The model takes 2 to 4 minutes. An 80 mm bust prints in about an hour, a 150 mm one in just under three hours. We dispatch on the day the print ends, on working days, and Packeta usually delivers within 1 to 2 working days in the Czech Republic.'],
             ['q' => 'What is the bust printed from, and in what colour?', 'a' => 'In one colour of PLA or PLA+. Matte shades suit figures best: they show the print layers less.'],
             ['q' => 'What if I do not like the model?', 'a' => 'You look at the model in 3D first. Within the daily limit (:guest without an account, :account with one) you can try another photo; the base, the name and the dedication change without a new generation.'],

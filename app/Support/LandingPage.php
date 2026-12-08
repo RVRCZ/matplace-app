@@ -94,18 +94,9 @@ final class LandingPage
             ->values()->all();
     }
 
-    /** The numbers the answers name: delivery (config/farm.php, in the visitor's currency) and the daily limit of models from a photo. */
+    /** The numbers the answers name (App\Support\SiteNumbers: delivery, the daily limit of models from a photo, the statue prices). */
     public static function numbers(): array
     {
-        $currency = Currency::current();
-        $zones = (array) config('farm.shipping.zones', []);
-        $price = fn (?string $zone, string $kind) => isset($zones[$zone][$kind][$currency]) ? Money::of((float) $zones[$zone][$kind][$currency], $currency)->format() : '—';
-        $eu = collect(['EU1', 'EU2', 'EU3'])->map(fn ($z) => $zones[$z]['point'][$currency] ?? null)->filter()->min();
-
-        return [
-            ':cz_point' => $price('CZ', 'point'), ':cz_home' => $price('CZ', 'home'), ':sk_point' => $price('SK', 'point'),
-            ':eu_point' => $eu !== null ? Money::of((float) $eu, $currency)->format() : '—',
-            ':guest' => (string) (int) config('ai.daily_limits.generate_guest'), ':account' => (string) (int) config('ai.daily_limits.generate_user'),
-        ];
+        return SiteNumbers::colon();
     }
 }

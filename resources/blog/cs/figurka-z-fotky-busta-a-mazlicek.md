@@ -4,7 +4,7 @@ excerpt: Z jedné fotky vytvoříte za pár minut 3D model busty se jménem na p
 seo_description: "Z jedné fotky vznikne za pár minut busta se jménem nebo figurka psa či kočky. Jakou fotku poslat, jak velká figurka bude a kolik stojí její 3D tisk."
 cover:
 published_at: 2026-10-18 20:00:00
-updated_at: 2026-10-18 20:00:00
+updated_at: 2026-12-08 12:00:00
 ---
 Figurka podle fotky je dárek, který nikdo jiný nemá. Na matplace.com ji vytvoříte ze dvou nástrojů: [Busta nebo figurka z fotky](/tools/figure) pro lidi a [Figurka mazlíčka z fotky](/tools/pet-figurine) pro psy, kočky a další zvířata. Oba vytvoří 3D model za pár minut, ukážou cenu tisku a model si můžete i stáhnout.
 
@@ -48,17 +48,13 @@ U zvířecích figurek se při tisku i později nejčastěji lámou tenké nohy 
 
 Výšku obou figurek nastavíte od 30 do 250 mm včetně podstavce. Na poličku se hodí 80 až 150 mm. Čím větší figurka, tím víc detailu v obličeji nebo srsti a tím silnější nohy.
 
-Skutečné ceny tisku moderní busty z PLA+:
+Busta i soška mazlíčka mají pevnou cenu podle velikosti (nejdelší strany), včetně modelu na míru:
 
-| Výška | Materiál | Doba tisku | Cena tisku |
-|---|---|---|---|
-| 80 mm | 14 g | asi 1 h | 99 Kč |
-| 120 mm | 40 g | asi 1 h 50 min | 130 Kč |
-| 150 mm | 72 g | asi 2 h 40 min | 200 Kč |
+[prices: statue]
 
-U figurky mazlíčka uvidíte cenu hned po vytvoření, záleží na stylu a velikosti. K ceně tisku se připočte doprava Zásilkovnou, na výdejní místo v Česku 99 Kč.
+Velikost změníte posuvníkem před objednáním a cena se podle ní upraví. K ceně se připočte doprava Zásilkovnou, na výdejní místo v Česku {cz_point}.
 
-Vytvoření modelu je zdarma v denním limitu: jeden model denně bez účtu, tři s účtem. Platíte až tisk, jehož cenu vidíte předem. Model si můžete zdarma stáhnout jako STL nebo projekt pro svou tiskárnu.
+Vytvoření modelu je zdarma v denním limitu: {guest} bez účtu, {account} s účtem. Platíte až tisk, jehož cenu vidíte předem. Model si můžete zdarma stáhnout jako STL nebo projekt pro svou tiskárnu.
 
 ## Barva a materiál
 
