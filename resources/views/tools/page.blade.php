@@ -193,6 +193,13 @@
                 {{-- on a phone the way on is the bar fixed to the bottom (x-action-bar below), which mirrors this button; the button itself stays for lg --}}
                 <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
             </div>
+            {{-- what delivery adds to the price on the button ("+ doprava od 99 Kč", Roman 8 Dec 2026: the order page added 99 Kč nobody
+                 expected). The cheapest parcel at home in the visitor's currency (Shipping::cheapestHome); shown by tool_page.ts only while
+                 the button names a price ("Objednat za 690 Kč", the words before :price of param.go.buy); the phone's bar repeats it --}}
+            @php $shipFrom = $next === \App\Support\NextStep::FARM ? app(\App\Domain\Farm\Shipping::class)->cheapestHome(\App\Support\Currency::current()) : null; @endphp
+            @if($shipFrom)
+                <p id="tool-go-shipping" class="w-full text-xs text-ink sm:text-right" data-buy-prefix="{{ trim(\Illuminate\Support\Str::before(__('param.go.buy'), ':price')) }}" hidden>{{ __('toolpage.shipping_from', ['price' => $shipFrom->format()]) }}</p>
+            @endif
             <p data-again-why class="w-full text-xs text-ink max-lg:hidden" hidden></p>
             <p class="w-full text-xs text-muted">@hasSection('price-note')@yield('price-note')@else{{ \App\Support\NextStep::text('param.go.hint', [], $tool) }}@endif</p>
             {{-- "send me my bust": a visitor without an account keeps his model from a photo by e-mail, the link only, never the
@@ -216,6 +223,6 @@
 {{-- a tool that names a price (`barPrice` = the id of the element it stands in: the part's range from the estimate) shows it in the bar beside
      the button; once the button itself says it ("Objednat za X") the number is not repeated and the button takes the whole bar (data-bar-auto,
      site/sticky.ts). One wording on every tool: "Objednat za X" with a known price, "Pokračovat" without (docs/AN.md §29) --}}
-@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" class="action-bar-solo lg:hidden" />@endif
+@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" sub="tool-go-shipping" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" sub="tool-go-shipping" class="action-bar-solo lg:hidden" />@endif
 @include('partials.exit_survey', ['page' => $tool])
 @endsection

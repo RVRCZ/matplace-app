@@ -271,6 +271,9 @@
     /* a bar with nothing but its button (the tool page on a phone, Roman 28 Nov 2026): the button over the whole width */
     .action-bar-solo .action-bar-inner > div:first-child { display: none; }
     .action-bar-solo [data-bar-button] { flex: 1 1 auto; }
+    /* … with its second line still said under the button ("+ doprava od 99 Kč" of a tool page, Roman 8 Dec 2026) */
+    .action-bar-solo .action-bar-inner:has([data-bar-sub]:not([hidden])) { flex-wrap: wrap; row-gap: 0.125rem; }
+    .action-bar-solo .action-bar-inner > div:first-child:has([data-bar-sub]:not([hidden])) { display: block; order: 2; flex-basis: 100%; text-align: center; }
     /* a change that happened out of sight (a new price, a model ready): a ring that fades, nothing moves (sticky.ts flash()) */
     .flash-change { animation: mp-flash 1.2s ease-out; }
     @keyframes mp-flash { from { box-shadow: 0 0 0 3px rgb(201 71 20 / 0.55); } to { box-shadow: 0 0 0 3px rgb(201 71 20 / 0); } }

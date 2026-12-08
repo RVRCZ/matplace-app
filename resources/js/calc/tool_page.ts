@@ -75,6 +75,7 @@ export class Stage {
         this.emptyTakesFile();
         this.spy();
         this.el('tool-go').addEventListener('click', () => { if (this.goHref) void this.leave(this.ordered(this.goHref)); else void this.goAction?.(); });
+        this.shippingLine();
         // the second action (secondary(): the card's button beside the main one)
         document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-again]')) void this.againAction?.(); });
         // a phone has one button in its bar (Roman, 28 Nov 2026: two buttons and the line why took most of the screen): while
@@ -388,6 +389,24 @@ export class Stage {
      * first in the calculation); kept as a no-op for the modules that still call it (param.ts).
      */
     price(_c: PriceConfig, _g: { volume_mm3: number; area_mm2: number | null } | null, _o: PriceOptions = {}): void { /* no estimate on the tool page */ }
+
+    /**
+     * "+ doprava od 99 Kč" under the main button (tools/page.blade.php #tool-go-shipping, Roman 8 Dec 2026): said only while the
+     * button names a price ("Objednat za 690 Kč": its words start as param.go.buy does before the price), whichever module wrote
+     * the label; the phone's bar mirrors the line as its second line (components/action-bar `sub`).
+     */
+    private shippingLine(): void {
+        const line = document.getElementById('tool-go-shipping');
+        const label = document.getElementById('tool-go-label');
+        const prefix = line?.dataset.buyPrefix?.trim() ?? '';
+        if (!line || !label || prefix === '') return;
+        const sync = (): void => {
+            const text = (label.textContent ?? '').replace(/\s+/g, ' ').trim();
+            line.hidden = !(text.startsWith(prefix) && /\d/.test(text.slice(prefix.length)));
+        };
+        new MutationObserver(sync).observe(label, { childList: true, characterData: true, subtree: true });
+        sync();
+    }
 
     /** The main action: one orange button on the page. A link (a finished model) or a function (save the design first). */
     go(o: { label?: string; href?: string | null; run?: (() => void | Promise<void>) | null; disabled?: boolean }): void {

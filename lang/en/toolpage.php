@@ -16,6 +16,8 @@ return [
     'history' => 'Undo and redo',
     'undo' => 'Undo',
     'redo' => 'Redo',
+    // under the main button while it names a price ("Objednat za 690 Kč"): the cheapest parcel at home (Shipping::cheapestHome)
+    'shipping_from' => '+ delivery from :price',
     'restore' => 'Restore my last settings',
     // a tool that starts from a photo shows a printed piece of it until there is a model (tools/page.blade.php)
     'sample' => 'A finished print, as an example',
