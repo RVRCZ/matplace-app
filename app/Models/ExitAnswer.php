@@ -24,8 +24,7 @@ class ExitAnswer extends Model
         'later' => 'vrátí se později',
         'other' => 'něco jiného',
         // the question on the order page (partials/order_question, Roman 8 Dec 2026)
-        'color' => 'barva nesedí',
-        'trying' => 'jen to zkouší',
+        'color' => 'chce jinou barvu',
         self::CLOSED => 'zavřel otázku bez odpovědi',
     ];
 
@@ -38,10 +37,10 @@ class ExitAnswer extends Model
     public const ON_TOOL = ['look', 'price', 'slow', 'unclear', 'broken', 'looking', 'later', 'other'];
 
     /**
-     * "Co vás zastavilo?" under the price of an unpaid order (partials/order_question.blade.php, order_question.ts; Roman 8 Dec 2026):
+     * "Proč zatím neobjednáváte?" under the price of an unpaid order (partials/order_question.blade.php, order_question.ts; Roman 8 Dec 2026):
      * a bar in the page 25 s after the price, one tap, once per order. Its own switch (features.order_question).
      */
-    public const ON_ORDER_QUESTION = ['price', 'delivery', 'color', 'trying', 'other'];
+    public const ON_ORDER_QUESTION = ['price', 'delivery', 'color', 'looking', 'other'];
 
     public const TRIGGER_QUESTION = 'question';
 

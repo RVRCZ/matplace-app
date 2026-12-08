@@ -1,4 +1,4 @@
-{{-- "Co vás zastavilo?" (Roman, 8 Dec 2026): guests looked at the price for 10-20 s and left without a word, and the window that asked
+{{-- "Proč zatím neobjednáváte?" (Roman, 8 Dec 2026): guests looked at the price for 10-20 s and left without a word, and the window that asked
      them as they left (partials/exit_survey) was answered by nobody. This is a small bar in the page under the price instead: shown by
      resources/js/calc/order_question.ts 25 s after the price while the order is unpaid, one tap sends the answer to POST /api/exit
      (ExitController, ExitAnswer::ON_ORDER_QUESTION, trigger `question`; /admin/farm/exits), "Něco jiného" lets words follow. Closed or

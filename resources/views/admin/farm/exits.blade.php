@@ -24,7 +24,7 @@
     Zobrazeno <strong>{{ $asked }}×</strong>, odpovědělo <strong>{{ $total - $oq['answered'] }}</strong> ({{ $share($total - $oq['answered'], $asked) }}), zavřelo bez odpovědi {{ $skipped }}.
 </p>
 <p class="mt-1 text-sm text-slate-700">
-    Otázku „Co vás zastavilo?“ pod cenou nezaplacené objednávky (25 s po ceně, jednou na objednávku, vypínač FEATURE_ORDER_QUESTION)
+    Otázku „Proč zatím neobjednáváte?“ pod cenou nezaplacené objednávky (25 s po ceně, jednou na objednávku, vypínač FEATURE_ORDER_QUESTION)
     {{ config('features.order_question') ? 'je zapnutá' : 'je vypnutá' }}:
     zobrazena <strong>{{ $oq['shown'] }}×</strong>, odpovědělo <strong>{{ $oq['answered'] }}</strong> ({{ $share($oq['answered'], $oq['shown']) }}), zavřelo bez odpovědi {{ $oq['closed'] }}.
 </p>

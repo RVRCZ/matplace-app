@@ -1,13 +1,13 @@
 <?php
 
-// "What stopped you?" under the price of an unpaid order (resources/views/partials/order_question.blade.php, App\Models\ExitAnswer::ON_ORDER_QUESTION)
+// "Why not order yet?" under the price of an unpaid order (resources/views/partials/order_question.blade.php, App\Models\ExitAnswer::ON_ORDER_QUESTION)
 return [
-    'title' => 'What stopped you?',
+    'title' => 'Why not order yet?',
     'reasons' => [
-        'price' => 'Price',
-        'delivery' => 'Delivery',
-        'color' => 'Colour',
-        'trying' => 'Just trying it out',
+        'price' => 'It\'s too expensive for me',
+        'delivery' => 'Delivery is too expensive',
+        'color' => 'I want a different colour',
+        'looking' => 'Just looking',
         'other' => 'Something else',
     ],
     'more' => 'Tell us what (optional)',

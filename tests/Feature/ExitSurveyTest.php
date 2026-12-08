@@ -36,7 +36,7 @@ class ExitSurveyTest extends TestCase
 
     public function test_an_unpaid_order_asks_its_customer_in_the_bar_under_the_price_and_a_paid_one_does_not(): void
     {
-        // since 8 Dec 2026 the order page asks "Co vás zastavilo?" in a bar under the price (partials/order_question,
+        // since 8 Dec 2026 the order page asks "Proč zatím neobjednáváte?" in a bar under the price (partials/order_question,
         // PriceClarityTest), never in this window, whatever the window's switch says
         $order = FarmOrder::factory()->create(['status' => FarmOrder::STATUS_SLICED]);
         $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()

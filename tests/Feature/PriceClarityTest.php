@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * Prices said before the order (Roman, 8 Dec 2026): texts that name statue prices and the free daily models read them from the
- * settings (App\Support\SiteNumbers), the new statue tiers, "+ doprava od 99 Kč" under a priced button, "Co vás zastavilo?" on the
+ * settings (App\Support\SiteNumbers), the new statue tiers, "+ doprava od 99 Kč" under a priced button, "Proč zatím neobjednáváte?" on the
  * order page.
  */
 class PriceClarityTest extends TestCase
@@ -183,8 +183,8 @@ class PriceClarityTest extends TestCase
         $order = FarmOrder::factory()->create(['status' => FarmOrder::STATUS_SLICED]);
         $page = $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()
             ->assertSee('id="order-question"', false)->assertSee('data-order="'.$order->token.'"', false)
-            ->assertSee('Co vás zastavilo?')->assertDontSee('id="exit-survey"', false)->getContent();
-        foreach (['Cena', 'Doprava', 'Barva', 'Jen to zkouším', 'Něco jiného'] as $i => $word) {
+            ->assertSee('Proč zatím neobjednáváte?')->assertDontSee('id="exit-survey"', false)->getContent();
+        foreach (['Je to na mě drahé', 'Doprava je drahá', 'Chci jinou barvu', 'Jen se dívám', 'Něco jiného'] as $i => $word) {
             $this->assertStringContainsString('data-oq-reason="'.ExitAnswer::ON_ORDER_QUESTION[$i].'" class="chip">'.$word.'</button>', $page);
         }
         // its own switch, independent of the exit survey's
@@ -233,7 +233,7 @@ class PriceClarityTest extends TestCase
 
         $admin = User::factory()->create();
         $admin->setRole(User::ROLE_ADMIN, true);
-        $html = $this->actingAs($admin)->get('/admin/farm/exits')->assertOk()->assertSee('Co vás zastavilo?')
+        $html = $this->actingAs($admin)->get('/admin/farm/exits')->assertOk()->assertSee('Proč zatím neobjednáváte?')
             ->assertSee('doprava nebo termín nevyhovuje')->assertSee('objednávka, otázka pod cenou')->getContent();
         $this->assertMatchesRegularExpression('/zobrazena <strong>2×<\/strong>, odpovědělo <strong>1<\/strong> \(50 %\), zavřelo bez odpovědi 1/u', $html);
         $this->assertStringNotContainsString('zavřel otázku bez odpovědi', $html, 'a closed question is no answer in the list');

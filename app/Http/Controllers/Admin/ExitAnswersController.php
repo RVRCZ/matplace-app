@@ -42,7 +42,7 @@ class ExitAnswersController extends Controller
             'tally' => $tally,
             'asked' => $steps('exit_seen'),
             'skipped' => $steps('exit_skip'),
-            // "Co vás zastavilo?" under the price of an order (8 Dec 2026): shown, answered, closed without an answer
+            // "Proč zatím neobjednáváte?" under the price of an order (8 Dec 2026): shown, answered, closed without an answer
             'oq' => ['shown' => $steps('oq_seen'), 'answered' => (clone $question)->where('reason', '!=', ExitAnswer::CLOSED)->count(), 'closed' => (clone $question)->where('reason', ExitAnswer::CLOSED)->count()],
             'window' => $window,
         ]);

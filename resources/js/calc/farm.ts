@@ -1497,7 +1497,7 @@ export function bootFarmOrder(): void {
             // another price than the one shown: a ring that fades round the card, where the customer's eyes are not
             if (print !== null && shownPrice !== null && Math.abs(print - shownPrice) > 0.005) flash($('farm-card'));
             if (print !== null) shownPrice = print;
-            // "Co vás zastavilo?" 25 s after the price, while the order waits for its customer (order_question.ts)
+            // "Proč zatím neobjednáváte?" 25 s after the price, while the order waits for its customer (order_question.ts)
             if (print !== null && unpaid()) orderQuestionPriceShown();
             const shipLine = $('farm-shipping-line');
             if (shipLine) { shipLine.textContent = shippingLine(); show(shipLine, shipLine.textContent !== ''); }

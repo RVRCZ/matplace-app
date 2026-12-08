@@ -1,5 +1,5 @@
 /**
- * "Co vás zastavilo?" under the price of an unpaid order (resources/views/partials/order_question.blade.php; Roman, 8 Dec 2026).
+ * "Proč zatím neobjednáváte?" under the price of an unpaid order (resources/views/partials/order_question.blade.php; Roman, 8 Dec 2026).
  * farm.ts says when the price is on the page (orderQuestionPriceShown) and when the order is no longer the customer's to decide
  * (orderQuestionStop: paid, sent to the gateway). 25 s after the first price the bar opens in the page, nothing over it; one tap
  * sends the reason (POST /api/exit, trigger `question`), "Něco jiného" lets words follow with the answer's ref. Closing it sends
