@@ -35,11 +35,11 @@ class PriceClarityTest extends TestCase
     {
         $this->assertSame([[100, 490], [150, 690], [200, 990], [250, 1490]], config('farm.settings.statue_prices'));
         $this->assertSame([[80, 250], [120, 350], [160, 490], [210, 690]], config('farm.settings.trophy_series_prices'));
-        // the pet opens at 150 mm: the second tier; the bust at 110 mm: over 100 mm (+2 %), so the second tier as well
+        // the pet opens at 150 mm: the second tier; the bust at 100 mm: the first tier (Roman 8 Dec 2026: the cheaper start)
         $this->assertSame(150, (int) config('ai.default_target_mm'));
         $this->get(route('tools.pet'))->assertOk()->assertSee('Soška na míru včetně modelu: 690'.self::NB.'Kč');
-        $this->assertSame(110, (int) config('ai.bust_target_mm'));
-        $this->get(route('tools.figure'))->assertOk()->assertSee('Soška na míru včetně modelu: 690'.self::NB.'Kč');
+        $this->assertSame(100, (int) config('ai.bust_target_mm'));
+        $this->get(route('tools.figure'))->assertOk()->assertSee('Soška na míru včetně modelu: 490'.self::NB.'Kč');
         // every tier is reachable with the 250 mm the size sliders end at
         foreach (['tools.figure', 'tools.pet'] as $route) {
             $this->get(route($route))->assertSee('max="250" step="5"', false);
