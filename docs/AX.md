@@ -968,3 +968,6 @@ components is left alone.
   sliced here.
 * A figure turned by the preparer gets no box (the base would not be at the bottom); a project of parts on parts is left alone.
 * The supports of a figure that are not trophies (a bust or a pet from a photo with its base) get the box too; not measured.
+* 8 Dec 2026 (F26-000250): the silk rows of §23.4 became the Kobra X tuning (7 Dec) but a painted plate took the base's rows only;
+  since `fix/silk-figure-supports` the plate takes every filament's rows (the one reaching highest wins) and silk supports stand
+  two layers off on one top interface layer – docs/AL.md §10.14. Measured there: the 1.5 mm tips put an interface roof on every tip.

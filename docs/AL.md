@@ -1001,6 +1001,88 @@ do roviny“). Limit z §10.1 a §10.7 (`copies > 1` → po dílech, u návrhu s
 - **Nechat být / neověřeno:** malovaný 3MF (kopie měl), jednobarevný zarovnaný návrh (`multi_material: false`) jde dál jako jeden
   kus; díly se dál neotáčejí; stránka zakázky jen `tsc` a JSON stavu, ne v prohlížeči.
 
+### 10.14 Proces podložky z řádků všech filamentů, silk podpěry o dvě vrstvy níž (větev `fix/silk-figure-supports`, 8. 12. 2026)
+
+**Nehoda.** F26-000250 (zakázka 676, Kobra X #12, 7.–8. 12. 2026): volejbalová trofej, podstavec černé PLA+ (druh 2), postava
+zlatý PLA Silk (druh 4) jako druhý filament na jedné podložce, jemná kvalita 0,12 mm, stromové podpěry na podstavci (blokátor
+§AX 24). Při odstraňování podpěr se tenké nohy postavy zlomily v nejslabším místě, vysoké tenké větve mezi nohama šly do
+špaget. Z `print.gcode` a z produkční DB: (1) řez vzal procesní přepisy jen z řádků **hlavního druhu zakázky** (PLA+, řádek
+114 bez procesních přepisů) – ladění silku na Kobře X (řádky 116/157/158 ze 7. 12.: `outer_wall_speed 80`,
+`sparse_infill_density 25%`, `tree_support_tip_diameter 1.5`, `tree_support_branch_diameter(_organic) 3`,
+`tree_support_top_rate 50%`) se na podložku nedostalo (v G-codu 0,8 / 2 / 30 % / 150); (2) `support_top_z_distance 0.12` =
+**jedna vrstva** při 0,12 mm, `support_interface_top_layers 2`, `support_interface_spacing 0.5`: podpěra skoro přivařená
+na silk, který drží mezi vrstvami slabě – model praskne dřív, než podpěra povolí.
+
+**Pravidlo A (Roman 8. 12. 2026, „B“): proces podložky z řádků všech jejích filamentů, na sporný klíč vyhrává ten, který
+sahá nejvýš.** `PrepareFarmOrder::plateProcess()`: v `prepareOnePlate` má každý filament svůj `PrintProfile::for(tiskárna,
+druh cívky, cívka)` (dosud se z něj bral jen `filament`); jeho `process` (řádky druhu na stroji, cívky, cívky na stroji) se
+sloučí: filamenty seřazené podle toho, **jak vysoko sahají jejich díly na podložce** (vrch dílu po přípravě), shoda (na 0,1 mm)
+→ větší objem → nižší index filamentu; první v pořadí si nechá všechny své klíče, další doplní jen ty, které vyšší nejmenuje.
+Výsledek nahradí v `sliceSetup` řádky hlavního druhu (`$profile->process`) na jejich dosavadním místě v pořadí: nad
+`process_overrides` tiskárny, pod volbami zákazníka a admina. Do `timings` jde
+`plate_process` (např. `T1>T0` = vyhrál filament 1).
+
+Proč „nejvýš“ a ne „ne‑hlavní“ ani „nejvíc objemu nad podstavcem“:
+
+- Podpěry visí pod tím, co je nahoře: u trofeje, busty i zvířete na vlastním podstavci je to postava, ne podstavec – a postava
+  sahá nejvýš vždy, bez ohledu na to, kterou barvu zakázka vede jako hlavní (u trofeje F26-000250 byl hlavní podstavec, u
+  jiných cest může být hlavní postava; pravidlo „ne‑hlavní vyhrává“ by pak dalo vyhrát podstavci).
+- Objem nad podstavcem by chtěl výšku podstavce (malovaný 3MF ji nemá vždy) a řez sítí; vrch dílu je z přípravy zadarmo
+  (`$tops` z `StlFile::bounds` v té smyčce, která díly stejně posouvá).
+- Běžný malovaný 3MF / návrh z dílů: nejvýš sahá zpravidla tělo; vložka či motiv přidá své klíče, které tělo nejmenuje (silk
+  vložka do PLA+ těla dá podložce své stromy i výplň, rychlost obvodu zůstane tělu). Nic se neztratí, spor má jasného vítěze.
+- **Jeden filament se nemění:** `sliceSetup` bez `$plate` bere `$profile->process` hlavního druhu přesně jako dřív (testy níže);
+  `profile_fingerprint` v `slice_params` zůstává otisk hlavního druhu (OrderFlow podle něj při platbě rozhoduje o novém řezu).
+
+Proces Orcy je jeden na objekt a malovaná trofej je **jeden objekt**: silkové ladění platí pro celou podložku, i pro černý
+podstavec. Změřeno níže: `sparse_infill_density 25%` (místo 15 %) přidá na této trofeji +24 g a +39 min, jen kvůli výplni
+podstavce. Kdyby to mělo platit jen pro postavu, šlo by to rozsahem výšky (Orca `layer_config_ranges` od vrchu podstavce) –
+nedělal jsem, rozhodnutí pro Romana.
+
+**Pravidlo B: silk na podložce → podpěry povolí.** `PrepareFarmOrder::silkSupportRelease(vrstva, tryska)` na konci
+`sliceSetup`, když je na podložce silk (u jednoho filamentu: druh zakázky má `finish = silk`), podpěry nejsou vypnuté a nejde
+o test: `support_top_z_distance` = **nejmenší celý počet vrstev, který dá aspoň 0,2 mm** (`farm.silk_support_gap_mm`,
+`FARM_SILK_SUPPORT_GAP`, pro trysku 0,4; jiná tryska v poměru) a `support_interface_top_layers` **1**
+(`farm.silk_support_interface_layers`, `FARM_SILK_SUPPORT_INTERFACE`). Hodnoty: 0,12 mm → **0,24** (2 vrstvy), 0,2 → 0,2
+(1 vrstva; 2 × 0,2 = 0,4 je moc volné), 0,28 → 0,28, 0,1 → 0,2, 0,15 → 0,3, tryska 0,2 a 0,06 mm → 0,12. Přidává se `+=`:
+řádek, zákazník nebo admin, který klíč jmenuje, vyhraje. Proč celé vrstvy: Orca 2.5 při `independent_support_layer_height = 0`
+(vždy s věží – profil má 1, v G-codu je 0) mezeru zaokrouhlí na násobek vrstvy (`std::round(gap / layer_height)`); změřeno:
+0,2 i 0,24 při 0,12 mm dají **týž G-code** (shodné gramy, čas, rozložení mezer). Píše se tedy hodnota, kterou Orca opravdu
+tiskne. Silkové špičky 1,5 / 3 / 50 % zůstávají (viz měření – mají vedlejší účinek, rozhodne Roman).
+
+**Měření (Orca 2.5.0 CLI na PC, skutečný `plate.3mf` F26-000250).** Nastavení řezu farmy z 7. 12. jsem rekonstruoval z
+konfiguračního bloku `print.gcode` (`process_fine.json` + přepisy farmy, Kobra X stroj, `filament_pla_kobrax` + `filament_pla_silk`
+s přepisy řádků); kontrola: lokální řez má **identický konfigurační blok** a stejné gramy i čas jako produkční G-code
+(56,54 + 50,69 g, 6 h 13 min). „Po“ = tytéž přepisy + to, co pro takovou zakázku vydá nový `sliceSetup` (výpis z
+`SilkFigurePlateProcessTest`). Skripty, obrázky a čísla: `C:\tmp\f250\compare\` (README.md).
+
+| | před (produkce) | jen A (silkové řádky) | A + B (tato větev) |
+| --- | --- | --- | --- |
+| `tree_support_tip_diameter` / větev / `top_rate` | 0,8 / 2 / 30 % | 1,5 / 3 / 50 % | 1,5 / 3 / 50 % |
+| `outer_wall_speed`, výplň | 150, 15 % | 80, 25 % | 80, 25 % |
+| `support_top_z_distance`, horní interface | 0,12 (1 vrstva), 2 vrstvy | 0,12, 2 | **0,24 (2 vrstvy), 1** |
+| nejčastější mezera podpěra → model (G-code) | 0,12 mm | 0,12 mm | **0,24 mm** |
+| podpěry / z toho interface | 16,4 g / 0,13 g | 20,7 g / 1,23 g | 20,3 g / 0,65 g |
+| styčná délka pod modelem (mezera ≤ 0,5 mm) | 2 774 mm | 5 149 mm | 3 534 mm |
+| celkem, čas | 107,2 g, 6 h 13 min | 135,4 g, 7 h 14 min | 135,0 g, 7 h 15 min |
+
+Vedlejší zjištění: **špička 1,5 mm sama zapne střechu (interface) na každé špičce** (organické stromy Orcy dávají střechu
+špičce, jejíž plocha přesáhne nejmenší plochu střechy; s 0,8 mm ne) – interface 0,13 → 1,23 g a styčná délka pod silkem
+skoro dvojnásobná, mezi stehny vznikne souvislá střecha. Jedna horní vrstva interface to vrací na 0,65 g / 3 534 mm. Bez
+horního interface (`0`) 3 168 mm, se špičkou 0,8 a mezerou 0,24 3 203 mm a 0,13 g. Stromy mezi nohama jsou se silkem
+tlustší (tenkých řezů větví ≤ 2 mm² nad podstavcem 39 → 8), nejvyšší sloupec z podstavce zůstává ~105 mm (tvar to chce:
+podpírá paže a míč ~100 mm nad podstavcem). Nic z toho není ověřeno tiskem.
+
+**Testy.** `tests/Feature/SilkFigurePlateProcessTest.php` (6): `plateProcess` (vítěz podle výšky, shoda → objem → index,
+doplnění klíčů), `silkSupportRelease` (hodnoty výše, config), malovaná trofej černé PLA+ + zlatý silk na jemnou kvalitu (silkové
+řádky na podložce, klíč podstavce zůstane, 0,24 a 1, `plate_process` začíná filamentem zlaté), dvě PLA+ barvy na jedné
+podložce (řádek druhu jako dřív, nic ze silku), silková vložka nižší než tělo (tělo drží svůj obvod, vložka přidá stromy a
+výplň, mezera 0,24), jeden filament (PLA+ beze změny, silk sám 0,2 a 1 na standardní kvalitu, vypnuté podpěry nic).
+
+**Při nasazení.** Žádná migrace ani změna dat. Řádky silku na Kobře X (116/157/158) se na podložky s PLA+ podstavcem začnou
+uplatňovat samy – a s nimi výplň 25 % na celou podložku (cena trofejí se silkovou postavou vyjde z hlavičky o ~25 % gramů a
+~16 % času víc). Zakázky nařezané před nasazením si nesou starý řez, dokud se neřežou znovu (změna voleb, nový řez z adminu).
+
 # Zakázka velkého modelu: řez až po volbách a potvrzení barvy (TODO #41, session 2)
 
 Větev `feature/order-flow-big` (z `main` b74f733), 25. 10. 2026. Zadání `docs/prompts/flow-objednavky.md`; první stránku

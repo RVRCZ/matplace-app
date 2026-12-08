@@ -87,6 +87,10 @@ return [
     // a figure on its own base (a trophy, a bust, a pet) is sliced with an Orca support blocker over its base (docs/AX.md §24): no supports
     // on the base's walls, under its letters or rising from the bed beside it; false = as before
     'support_blocker' => (bool) env('FARM_SUPPORT_BLOCKER', true),
+    // The supports of a print with silk in it let go before the model does (F26-000250, docs/AL.md §10.14): the model lies at least
+    // this far above them (mm for a 0.4 nozzle, in whole layers: 0.24 at 0.12 mm, 0.2 at 0.2 mm), on this many top interface layers
+    'silk_support_gap_mm' => (float) env('FARM_SILK_SUPPORT_GAP', 0.2),
+    'silk_support_interface_layers' => (int) env('FARM_SILK_SUPPORT_INTERFACE', 1),
 
     // The outer wall of a figure made from a photo, mm/s (0 = the profile's own). Measured on the test dog, Kobra X,
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.
