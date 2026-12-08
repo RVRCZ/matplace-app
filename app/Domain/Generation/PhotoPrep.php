@@ -43,6 +43,13 @@ final class PhotoPrep
     /** The error of a request whose model failed the comparison twice: the page has its own words for it (`pet.unfit`). */
     public const UNFIT = 'photo_unfit';
 
+    /**
+     * The error of a request whose photo could not be cleaned, not even a minute later (Roman, 8 Dec 2026: a model of the
+     * photo as it was sent made the monsters of requests 486 and 374, the owner standing beside the pet). Nothing is
+     * generated; the page says why and to try again in a few minutes (`refusal.*.not_prepared`).
+     */
+    public const NOT_PREPARED = 'photo_not_prepared';
+
     private const COMPLETE = 'If the edge of the photo cuts off a part of a subject that stays (feet, legs, paws, a tail, an arm, the top of the head), '
         .'complete that part plausibly and in the same look, so that every subject is whole in the picture; change nothing of what the photo shows. ';
 
@@ -178,19 +185,22 @@ final class PhotoPrep
 
     /**
      * Step 1: the clean picture takes the place of the photo (and is deleted with it when the run ends). True when it did;
-     * false when it could not be drawn: the request then says why (`prep.clean = failed`) and goes on as it would without
-     * this class (the generator's own cleaning, then the photo as it is). Never throws.
+     * false when it could not be drawn: the request then says why (`prep.clean = failed`) and goes on with the generator's
+     * own cleaning; when that fails too, GenerateModel asks here once more and then stops (self::NOT_PREPARED). Never throws.
+     *
+     * @param  string|null  $words  other words than self::instruction (a bust, a cartoon, the pet with its owner: the words of GenerateModel)
+     * @param  bool  $complete  whether a picture still cut off at an edge is completed (not for a bust: it is cut across the chest by nature)
      */
-    public function clean(GenerationRequest $req, string $wish = ''): bool
+    public function clean(GenerationRequest $req, string $wish = '', ?string $words = null, bool $complete = true): bool
     {
         $d = (array) $req->description;
         $abs = Storage::disk('local')->path((string) $req->image_path);
         try {
-            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish), self::context($req), self::timeout());
+            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish), self::context($req), self::timeout());
             if (@getimagesizefromstring($bytes) === false) {
                 throw new EngineException('the answer is not a picture');
             }
-            [$bytes, $whole] = $this->completed($bytes, $req);
+            [$bytes, $whole] = $complete ? $this->completed($bytes, $req) : [$bytes, null];
         } catch (\Throwable $e) {
             Log::warning('The clean picture was not drawn, the photo goes on as before', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             $req->update(['description' => ['prep' => ['clean' => 'failed', 'clean_error' => mb_substr($e->getMessage(), 0, 200)] + (array) ($d['prep'] ?? [])] + $d]);
@@ -318,7 +328,7 @@ final class PhotoPrep
         $note = '';
         if (! empty($front['ok']) && is_file($sheet)) {
             try {
-                $seen = $this->compare($picture, $sheet, $req);
+                $seen = $this->compareAgain($picture, $sheet, $req);
                 $faults = array_values(array_filter(self::FAULTS, fn (string $f) => ! empty($seen[$f])));
                 $code = $faults[0] ?? null;
                 $check = $code ?? 'ok';
@@ -375,6 +385,50 @@ final class PhotoPrep
         }
         // production keeps no info lines (project memory: prod log level is warning)
         Log::warning('A generated model did not match its photo twice, no order is offered', ['id' => $req->id, 'code' => $code]);
+    }
+
+    /**
+     * The request stops before any model is made: its photo could not be cleaned (self::NOT_PREPARED). The page tells the
+     * customer why and to try again in a few minutes; the owner sees it in the activity stream (step `clean`).
+     */
+    public function notPrepared(GenerationRequest $req, string $why): void
+    {
+        $req->update(['status' => 'failed', 'error' => self::NOT_PREPARED,
+            'description' => ['clean_failed' => mb_substr($why, 0, 200)] + array_diff_key((array) $req->description, array_flip(['stage', 'reclean']))]);
+        try {
+            Event::create([
+                'session_id' => $req->anonymous_session_id, 'user_id' => $req->owner_user_id, 'locale' => Locales::current(), 'type' => 'photo_rejected',
+                'subject_type' => 'generation_request', 'subject_id' => $req->id,
+                'meta' => array_filter(['step' => 'clean', 'code' => 'not_prepared', 'kind' => ! empty($req->description['with_person']) ? 'pet_owner' : ($req->description['kind'] ?? null)]),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Event was not recorded', ['type' => 'photo_rejected', 'error' => $e->getMessage()]);
+        }
+        Log::warning('The photo could not be cleaned, no model is made of it', ['id' => $req->id, 'why' => mb_substr($why, 0, 200)]);
+    }
+
+    /**
+     * The comparison, asked again when nobody answered (Gemini "high demand"): config ai.photo_prep.check_tries times,
+     * check_wait seconds apart. The last failure is thrown.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws \Throwable
+     */
+    private function compareAgain(string $picture, string $sheet, GenerationRequest $req): array
+    {
+        $tries = max(1, (int) config('ai.photo_prep.check_tries', 3));
+        for ($i = 1; ; $i++) {
+            try {
+                return $this->compare($picture, $sheet, $req);
+            } catch (\Throwable $e) {
+                if ($i >= $tries) {
+                    throw $e;
+                }
+                Log::warning('A generated model was not compared with its picture, asked again', ['id' => $req->id, 'try' => $i, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                sleep(max(0, (int) config('ai.photo_prep.check_wait', 20)));
+            }
+        }
     }
 
     /**

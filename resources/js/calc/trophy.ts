@@ -829,7 +829,7 @@ export function bootTrophy(stage: Stage): void {
             const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
             if (!res.ok || !b?.generation) { refuse('photo', res.status, b); return; }
             const g = await follow(b.generation, t('trophy.photo.working'));
-            if (!g?.file) { refuse('photo', 0, { code: failedWith === 'photo_unfit' ? 'unfit' : 'failed' }); return; }
+            if (!g?.file) { refuse('photo', 0, { code: failedWith === 'photo_unfit' ? 'unfit' : failedWith === 'photo_not_prepared' ? 'not_prepared' : 'failed' }); return; }
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
             // the generator knows the two lines of the front only: the placing, the colour, the series' base and the other sides come with a new base, at once

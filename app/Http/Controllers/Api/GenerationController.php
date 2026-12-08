@@ -193,7 +193,7 @@ class GenerationController extends Controller
                     $disk->put($rel, file_get_contents($request->file($field)->getRealPath()));
                     $since = microtime(true);
                     $check = app(VisionDescriber::class)->moderate($disk->path($rel), $view, match ($data['kind'] ?? null) {
-                        'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', default => null
+                        'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', 'bust' => 'bust', default => null
                     });
                     $pass->took('check', $since)->checked($view, $check);
                     if ($check['ok']) {

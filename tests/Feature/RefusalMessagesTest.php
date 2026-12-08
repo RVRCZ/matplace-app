@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Generation\Refusals;
+use App\Models\GenerationRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -159,6 +160,48 @@ class RefusalMessagesTest extends TestCase
                 ->assertJsonPath('title', 'Tuhle fotku jsme nepřijali')
                 ->assertJsonPath('message', __("refusal.{$page}.cropped"));
         }
+    }
+
+    /**
+     * Roman, 8 Dec 2026 (the monsters customers made): a bust of a photo without a person (request 382, two dogs on a blanket),
+     * a bust of a hidden face and a pet lying on its back (request 373) are refused before anything is made, each with the
+     * plain reason and what to do instead.
+     */
+    public function test_a_bust_without_a_face_and_a_pet_on_its_back_are_refused_with_their_reason(): void
+    {
+        config(['engines.generator' => 'fake', 'ai.anthropic.api_key' => 'k', 'ai.daily_limits.generate_guest' => 50]);
+        Storage::fake('models');
+        Storage::fake('local');
+        Http::preventStrayRequests();
+        $answer = 'no_person';
+        $told = [];
+        Http::fake(['api.anthropic.com/*' => function ($r) use (&$answer, &$told) {
+            $told[] = (string) $r['system'];
+
+            return Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => false, 'subject' => 'other', 'reason' => $answer])]]]);
+        }]);
+        $send = fn (array $more) => $this->post('/api/generate', ['image' => UploadedFile::fake()->image('photo.jpg', 600, 800), 'consent' => 1] + $more, ['Accept' => 'application/json']);
+        app()->setLocale('cs');
+
+        foreach (['no_person' => 'bust', 'cropped' => 'bust', 'face_hidden' => 'bust', 'pose' => 'pet'] as $code => $kind) {
+            $answer = $code;
+            $send(['kind' => $kind])->assertStatus(422)->assertJsonPath('error', 'photo_rejected')->assertJsonPath('code', $code)
+                ->assertJsonPath('title', 'Tuhle fotku jsme nepřijali')->assertJsonPath('message', __("refusal.{$kind}.{$code}"));
+        }
+        $this->assertStringContainsString('This photo is for a BUST', $told[0]);
+        $this->assertStringContainsString('"face_hidden" when the face cannot be seen', $told[0]);
+        $this->assertStringContainsString('Glasses, sunglasses, a hat', $told[0], 'what is no reason is said too');
+        $this->assertStringContainsString('"pose" when the animal lies on its back', end($told));
+        $this->assertStringContainsString('curled up, sitting or standing is fine', end($told));
+        // the pet with its owner and the trophy's animal are checked for the pose as well, each page with its own sentence
+        $answer = 'pose';
+        $send(['kind' => 'pet', 'with_person' => '1'])->assertStatus(422)->assertJsonPath('message', __('refusal.pet_owner.pose'));
+        $send(['kind' => 'pet', 'tool' => 'trophy'])->assertStatus(422)->assertJsonPath('message', __('refusal.trophy_pet.pose'));
+        // a figure is no bust: its check knows nothing of faces
+        $answer = 'cropped';
+        $send(['kind' => 'figure'])->assertStatus(422);
+        $this->assertStringNotContainsString('This photo is for a BUST', end($told));
+        $this->assertSame(0, GenerationRequest::count());
     }
 
     public function test_a_free_reason_gets_the_pages_sentence_and_keeps_its_raw_words_in_the_answer(): void

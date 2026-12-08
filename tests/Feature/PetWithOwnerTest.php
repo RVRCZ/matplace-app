@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Domain\Generation\ModelNormalizer;
 use App\Domain\Generation\PedestalChanger;
+use App\Domain\Generation\PhotoPrep;
 use App\Engines\Contracts\MeshRepair;
 use App\Engines\Generator\FakeGenerator;
 use App\Engines\Repair\PythonTool;
 use App\Jobs\GenerateModel;
+use App\Models\Event;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -209,10 +211,10 @@ class PetWithOwnerTest extends TestCase
         $this->make()->assertCreated();
         $this->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'bust', 'consent' => 1], ['Accept' => 'application/json'])->assertCreated();
         $this->assertSame([GenerateModel::CLEAN_PROMPT, GenerateModel::CLEAN_BUST_PROMPT], FakeGenerator::$restyled);
-        // more sides of the photo: no cleaning, as for every pet
+        // more sides of the photo: every side cleaned with the same words (Roman, 8 Dec 2026: the sides went as they were sent)
         FakeGenerator::$restyled = [];
         $this->make(['with_person' => '1', 'image_left' => UploadedFile::fake()->image('left.jpg')])->assertCreated();
-        $this->assertSame([], FakeGenerator::$restyled);
+        $this->assertSame([GenerateModel::CLEAN_PET_OWNER_PROMPT, GenerateModel::CLEAN_PET_OWNER_PROMPT], FakeGenerator::$restyled);
 
         $p = GenerateModel::CLEAN_PET_OWNER_PROMPT;
         // what must stay is said before what goes, as in the lessons of the bust's wording
@@ -230,20 +232,32 @@ class PetWithOwnerTest extends TestCase
         }
     }
 
-    public function test_a_cleaning_that_fails_does_not_cost_a_bust_or_a_pet_alone_its_model(): void
+    public function test_a_photo_that_cannot_be_cleaned_makes_no_model_and_the_page_says_why(): void
     {
-        // Roman's portrait, 15 Nov 2026: the image model failed twice and the bust with it
+        // Roman, 8 Dec 2026: a model of the photo as it was sent made monsters (requests 486 and 374, the owner standing
+        // beside the pet). Now the photo is asked again a minute later, then the customer is told to try again in a while
         $this->vision(true);
         FakeGenerator::$imageFails = true;
+        FakeGenerator::$models = 0;
         try {
-            $this->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'bust', 'consent' => 1], ['Accept' => 'application/json'])
-                ->assertCreated()->assertJsonPath('generation.status', 'done');
-            $bust = GenerationRequest::latest('id')->firstOrFail();
-            $this->assertSame(['model', 'fake_image_failed'], [$bust->description['stage'], $bust->description['clean_failed']]);
-            $this->make()->assertCreated()->assertJsonPath('generation.status', 'done');
-            // a cartoon and a pet with its owner are nothing without the redrawn picture: those still fail
-            $this->make(['with_person' => '1'])->assertCreated()->assertJsonPath('generation.status', 'failed');
-            $this->make(['style' => 'cartoon'])->assertCreated()->assertJsonPath('generation.status', 'failed');
+            foreach ([
+                ['image' => UploadedFile::fake()->image('me.jpg', 600, 800), 'kind' => 'bust'],
+                ['image' => UploadedFile::fake()->image('rex.jpg', 800, 600), 'kind' => 'pet'],
+                ['image' => UploadedFile::fake()->image('rex.jpg', 800, 600), 'kind' => 'pet', 'with_person' => '1'],
+                ['image' => UploadedFile::fake()->image('rex.jpg', 800, 600), 'kind' => 'pet', 'style' => 'cartoon'],
+            ] as $form) {
+                // no second cleaner here (AI_PHOTO_PREP is off in the tests; the minute's wait and Gemini: PhotoPrepTest): the
+                // customer is told at once, nothing was made and the photo is gone
+                $this->post('/api/generate', $form + ['consent' => 1], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('generation.status', 'failed');
+                $req = GenerationRequest::latest('id')->firstOrFail();
+                $this->assertSame(['failed', PhotoPrep::NOT_PREPARED, 'fake_image_failed'], [$req->status, $req->error, $req->description['clean_failed']], $form['kind']);
+                $this->assertArrayNotHasKey('stage', $req->description);
+                $this->assertNull($req->image_path);
+                $this->assertSame(PhotoPrep::NOT_PREPARED, $this->getJson('/api/generate/'.$req->token)->json('generation.error'));
+            }
+            $this->assertSame(0, FakeGenerator::$models, 'no model of a photo as it was sent');
+            $this->assertSame(4, Event::where('type', 'photo_rejected')->where('meta->step', 'clean')->where('meta->code', 'not_prepared')->count());
+            $this->assertSame([], Storage::disk('local')->allFiles('photos'));
         } finally {
             FakeGenerator::$imageFails = false;
         }

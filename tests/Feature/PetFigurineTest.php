@@ -242,9 +242,11 @@ class PetFigurineTest extends TestCase
         $this->assertSame(['bust', 'model', 5], [$bust->description['kind'], $bust->description['stage'], $bust->cost_cents]);
         $this->assertStringContainsString('same person', GenerateModel::CLEAN_BUST_PROMPT);
         $this->assertStringNotContainsString('glasses', GenerateModel::CLEAN_BUST_PROMPT);
-        // with more sides the photos go as they are: the redrawn picture would replace them all
-        $this->make(['image_left' => UploadedFile::fake()->image('left.jpg')])->assertCreated();
-        $this->assertArrayNotHasKey('stage', GenerationRequest::latest('id')->firstOrFail()->description);
+        // with more sides every side is cleaned with the same words (Roman, 8 Dec 2026: the sides went as they were sent and the
+        // owner beside the dog became part of the figure): two pictures of 5 and the model of both clean sides (10 a side)
+        $this->make(['image_left' => UploadedFile::fake()->image('left.jpg')])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $sides = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame(['model', 30], [$sides->description['stage'], $sides->cost_cents]);
         config(['ai.clean_photo' => 'auto']);
         // without the switch a miniature is made as the generator is set up, like the realistic figure
         config(['ai.smooth_figures_standard' => false]);

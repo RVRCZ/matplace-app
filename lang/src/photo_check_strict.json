@@ -1,0 +1,52 @@
+{
+    "refusal.title.prepare": [
+        "Fotku se teď nepodařilo připravit",
+        "We could not prepare the photo just now",
+        "Ahora no hemos podido preparar la foto"
+    ],
+    "refusal.any.not_prepared": [
+        "Než z fotky uděláme model, odstraníme z ní pozadí a všechno, co na sošku nepatří (další lidi, nábytek, vodítko). Tahle úprava se teď nepovedla, ani když jsme ji o minutu později zkusili znovu. Z neupravené fotky by model vyšel zdeformovaný, proto jsme ho vůbec nedělali. Nejčastěji je služba úprav jen chvíli přetížená: fotka i vaše volby zůstaly, zkuste to prosím za pár minut znovu. Když to nepůjde ani pak, zkuste jinou fotku. Tento pokus se do denního limitu nepočítá.",
+        "Before we make a model of a photo, we remove its background and everything that does not belong on the figurine (other people, furniture, a leash). That did not work just now, not even when we tried again a minute later. A model of the photo as it is would come out deformed, so we did not make one at all. Usually the editing service is only busy for a while: the photo and your choices are kept, please try again in a few minutes. If it still does not work then, try another photo. This attempt does not count towards the daily limit.",
+        "Antes de crear un modelo a partir de una foto, le quitamos el fondo y todo lo que no pertenece a la figura (otras personas, muebles, una correa). Eso no ha funcionado ahora, ni siquiera al intentarlo de nuevo un minuto después. Un modelo de la foto tal cual saldría deformado, así que no lo hemos hecho. Normalmente el servicio de edición solo está saturado un rato: la foto y sus opciones se mantienen, inténtelo de nuevo dentro de unos minutos. Si entonces sigue sin funcionar, pruebe con otra foto. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy.not_prepared": [
+        "Než z fotky uděláme figuru, odstraníme z ní pozadí a všechno, co na trofej nepatří. Tahle úprava se teď nepovedla, ani když jsme ji o minutu později zkusili znovu. Z neupravené fotky by figura vyšla zdeformovaná, proto jsme ji vůbec nedělali. Fotka, popis i nápis zůstaly: zkuste to prosím za pár minut znovu, nebo zatím zvolte hotovou figuru z nabídky nahoře. Tento pokus se do denního limitu nepočítá.",
+        "Before we make a figure of a photo, we remove its background and everything that does not belong on the trophy. That did not work just now, not even when we tried again a minute later. A figure of the photo as it is would come out deformed, so we did not make one at all. The photo, the description and the lettering are kept: please try again in a few minutes, or pick a ready-made figure from the gallery above for now. This attempt does not count towards the daily limit.",
+        "Antes de crear una figura a partir de una foto, le quitamos el fondo y todo lo que no pertenece al trofeo. Eso no ha funcionado ahora, ni siquiera al intentarlo de nuevo un minuto después. Una figura de la foto tal cual saldría deformada, así que no la hemos hecho. La foto, la descripción y la inscripción se mantienen: inténtelo de nuevo dentro de unos minutos, o elija por ahora una figura ya hecha de la galería de arriba. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy_pet.not_prepared": [
+        "Než z fotky uděláme figuru, odstraníme z ní pozadí a všechno, co na trofej nepatří. Tahle úprava se teď nepovedla, ani když jsme ji o minutu později zkusili znovu. Z neupravené fotky by figura vyšla zdeformovaná, proto jsme ji vůbec nedělali. Fotka i nápis zůstaly: zkuste to prosím za pár minut znovu, nebo zatím zvolte hotovou figuru z nabídky nahoře. Tento pokus se do denního limitu nepočítá.",
+        "Before we make a figure of a photo, we remove its background and everything that does not belong on the trophy. That did not work just now, not even when we tried again a minute later. A figure of the photo as it is would come out deformed, so we did not make one at all. The photo and the lettering are kept: please try again in a few minutes, or pick a ready-made figure from the gallery above for now. This attempt does not count towards the daily limit.",
+        "Antes de crear una figura a partir de una foto, le quitamos el fondo y todo lo que no pertenece al trofeo. Eso no ha funcionado ahora, ni siquiera al intentarlo de nuevo un minuto después. Una figura de la foto tal cual saldría deformada, así que no la hemos hecho. La foto y la inscripción se mantienen: inténtelo de nuevo dentro de unos minutos, o elija por ahora una figura ya hecha de la galería de arriba. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.bust.no_person": [
+        "Na fotce jsme nenašli člověka. Busta se dělá z fotky jednoho člověka: celá hlava a ramena, zepředu nebo z boku. Pro hračku nebo předmět nahoře přepněte na Sošku; zvíře uděláte jako sošku mazlíčka. Vaše volby zůstaly.",
+        "We did not find a person on the photo. A bust is made of a photo of one person: the whole head and the shoulders, from the front or from the side. For a toy or an object switch to Figure above; an animal is made as a pet figurine. Your choices are kept.",
+        "No hemos encontrado a una persona en la foto. Un busto se hace con la foto de una persona: la cabeza entera y los hombros, de frente o de lado. Para un juguete o un objeto cambie arriba a Figura; un animal se hace como figura de mascota. Sus opciones se mantienen."
+    ],
+    "refusal.bust.cropped": [
+        "Na fotce není vidět celá hlava: část hlavy nebo obličeje je useknutá okrajem fotky, nebo je člověk tak daleko, že je obličej maličký. Vyberte fotku, kde je celá hlava i s vlasy a rameny a obličej je dobře vidět. Vaše volby zůstaly.",
+        "The photo does not show the whole head: a part of the head or the face is cut off by the edge of the photo, or the person is so far away that the face is tiny. Choose a photo with the whole head, the hair and the shoulders, where the face is clearly visible. Your choices are kept.",
+        "En la foto no se ve la cabeza entera: el borde de la foto corta una parte de la cabeza o de la cara, o la persona está tan lejos que la cara es diminuta. Elija una foto con la cabeza entera, el pelo y los hombros, en la que la cara se vea bien. Sus opciones se mantienen."
+    ],
+    "refusal.bust.face_hidden": [
+        "Na fotce není vidět obličej: člověk je otočený zády, nebo má obličej zakrytý (rouškou, šálou, rukou). Busta potřebuje celý odkrytý obličej, vyberte prosím fotku zepředu nebo z boku. Brýle ani čepice nevadí. Vaše volby zůstaly.",
+        "The face cannot be seen on the photo: the person is turned away, or the face is covered (by a face mask, a scarf, a hand). A bust needs the whole face uncovered, please choose a photo from the front or from the side. Glasses or a cap are fine. Your choices are kept.",
+        "En la foto no se ve la cara: la persona está de espaldas o tiene la cara tapada (con una mascarilla, una bufanda, una mano). Un busto necesita la cara entera descubierta, elija una foto de frente o de lado, por favor. Las gafas o una gorra no son problema. Sus opciones se mantienen."
+    ],
+    "refusal.pet.pose": [
+        "Mazlíček na fotce leží na zádech s nohama ve vzduchu. Z takové pózy soška nestojí na podstavci a vyjde zkroucená. Vyberte fotku, kde zvíře stojí, sedí nebo leží na břiše či na boku. Jméno a ostatní volby zůstaly.",
+        "The pet on the photo lies on its back with its legs in the air. A figurine of that pose does not stand on its base and comes out twisted. Choose a photo where the animal stands, sits or lies on its belly or its side. The name and the other choices are kept.",
+        "La mascota de la foto está tumbada boca arriba con las patas al aire. Una figura con esa postura no se sostiene en su base y sale retorcida. Elija una foto en la que el animal esté de pie, sentado o tumbado boca abajo o de lado. El nombre y las demás opciones se mantienen."
+    ],
+    "refusal.pet_owner.pose": [
+        "Zvíře na fotce leží na zádech s nohama ve vzduchu. Z takové pózy soška nestojí na podstavci a vyjde zkroucená. Vyberte fotku, kde zvíře stojí, sedí nebo leží na břiše vedle člověka.",
+        "The animal on the photo lies on its back with its legs in the air. A figurine of that pose does not stand on its base and comes out twisted. Choose a photo where the animal stands, sits or lies on its belly beside the person.",
+        "El animal de la foto está tumbado boca arriba con las patas al aire. Una figura con esa postura no se sostiene en su base y sale retorcida. Elija una foto en la que el animal esté de pie, sentado o tumbado boca abajo junto a la persona."
+    ],
+    "refusal.trophy_pet.pose": [
+        "Zvíře na fotce leží na zádech s nohama ve vzduchu: na trofeji by nestálo a vyšlo by zkroucené. Vyberte fotku, kde zvíře stojí, sedí nebo leží na břiše, nebo zvolte hotovou figuru z nabídky nahoře.",
+        "The animal on the photo lies on its back with its legs in the air: it would not stand on the trophy and would come out twisted. Choose a photo where the animal stands, sits or lies on its belly, or pick a ready-made figure from the gallery above.",
+        "El animal de la foto está tumbado boca arriba con las patas al aire: no se sostendría en el trofeo y saldría retorcido. Elija una foto en la que el animal esté de pie, sentado o tumbado boca abajo, o elija una figura ya hecha de la galería de arriba."
+    ]
+}
