@@ -4086,5 +4086,6 @@
     "edit.gcode.report.colors.parts.closed": ":n barvy vedle sebe: jeden díl na barvu. Pro svou tiskárnu si stáhněte 3MF po barvách.",
     "map.tip.closed": "Mapa se tiskne naplocho bez podpěr. Město má tři barvy nad sebou: podklad, silnice a budovy; projekt pro vaši tiskárnu má výměny filamentu v sobě. Snímek mapy nahrát nejde, zadejte místo.",
     "auth.login_hint.closed": "Účet potřebujete k uložení svých modelů. Nástroje fungují i bez něj.",
-    "auth.register_hint.closed": "Jeden účet na všechno: vaše modely a návrhy na jednom místě."
+    "auth.register_hint.closed": "Jeden účet na všechno: vaše modely a návrhy na jednom místě.",
+    "figure.pedestal.oval": "Oválný"
 }

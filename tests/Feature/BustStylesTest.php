@@ -84,7 +84,7 @@ class BustStylesTest extends TestCase
         auth()->logout();
 
         // the bust page: the shown styles and the plain bases, starting with the owner's choice
-        $this->assertSame(['classic' => true, 'classic_round' => false, 'socle' => false, 'round' => false, 'square' => false, 'hexagon' => false, 'column' => false, 'plaque' => false, 'none' => false], $this->offered());
+        $this->assertSame(['classic' => true, 'classic_round' => false, 'socle' => false, 'round' => false, 'oval' => false, 'square' => false, 'hexagon' => false, 'column' => false, 'plaque' => false, 'none' => false], $this->offered());
         $page = $this->get('/tools/figure')->getContent();
         $this->assertStringContainsString(__('figure.pedestal.about.classic'), $page);
         $this->assertStringNotContainsString(__('figure.pedestal.about.antique'), $page);
@@ -146,7 +146,7 @@ class BustStylesTest extends TestCase
         $this->assertSame([], app(BustStyles::class)->shown());
         $this->assertSame('round', app(BustStyles::class)->default());
         auth()->logout();
-        $this->assertSame(['round' => true, 'square' => false, 'hexagon' => false, 'column' => false, 'plaque' => false, 'none' => false], $this->offered());
+        $this->assertSame(['round' => true, 'oval' => false, 'square' => false, 'hexagon' => false, 'column' => false, 'plaque' => false, 'none' => false], $this->offered());
         $this->bust()->assertCreated();
         $this->assertSame('round', GenerationRequest::latest('id')->firstOrFail()->description['pedestal']);
 

@@ -352,6 +352,9 @@ class GenerateModel implements ShouldQueue
                 // the size asked for is the bust's height, base and all, not its longest side (a wide plate made it small)
                 'height' => $kind === 'bust' ? true : null,
                 'tidy' => in_array($kind, ['bust', 'figure'], true) ? true : null,
+                // a whole figure stands on its lowest feet and sinks into the base only as far as a pet's paws (mesh_tool.feet_seat;
+                // 9 Dec 2026: the seat of a bust's chest put the base over a sitting puppy's paws)
+                'seat' => $kind === 'figure' ? 'feet' : null,
                 // the closed figure without a base is kept: changing the base later needs no new generation
                 'source_out' => in_array($kind, ['bust', 'figure', 'pet'], true) ? dirname($abs).'/source.stl' : null,
                 // the whole bust before the chest cut: its cut can be moved and it can be tilted later without a new generation
@@ -378,6 +381,8 @@ class GenerateModel implements ShouldQueue
                 $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error'] : [],
                 // the height of the base as made and the triangles of a faceted figure: the page's sliders start from them
                 in_array($kind, ['bust', 'figure', 'pet'], true) ? ['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability'] : [],
+                // how deep a whole figure's feet stand in its base and by what section they join it (mesh_tool.feet_seat)
+                $kind === 'figure' ? ['overlap_mm', 'contact_mm2'] : [],
             )));
             // the paid result stays for a week next to the file: a better normalisation can be run again without new credits
             // where the coloured GLB lies over the STL, exactly (the browser draws it with this and clips it at the base)

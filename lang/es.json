@@ -4084,5 +4084,6 @@
     "edit.gcode.report.colors.parts.closed": ":n colores uno junto a otro: una pieza por color. Para su impresora descargue el 3MF por colores.",
     "map.tip.closed": "El mapa se imprime en plano y sin soportes. La ciudad tiene tres colores superpuestos: la base, las calles y los edificios; el proyecto para su impresora lleva los cambios de filamento. No se puede subir una imagen de mapa: indique el lugar.",
     "auth.login_hint.closed": "Necesita una cuenta para guardar sus modelos. Las herramientas funcionan sin ella.",
-    "auth.register_hint.closed": "Una cuenta para todo: sus modelos y diseños en un solo lugar."
+    "auth.register_hint.closed": "Una cuenta para todo: sus modelos y diseños en un solo lugar.",
+    "figure.pedestal.oval": "Ovalado"
 }
