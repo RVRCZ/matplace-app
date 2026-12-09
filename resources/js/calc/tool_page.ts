@@ -42,6 +42,9 @@ export interface ToolCfg {
     intake?: IntakePayload | null;   // opened from the home page's router: the photo and the parameters to start with (docs/AN.md §22)
     /** the main button makes the farm order itself and opens its page, the calculation left out (Stage.leave, docs/AN.md §26); null = the calculation as before */
     order?: { store: string; busy: string; max_copies: number } | null;
+    /** a closed farm for a visitor who is not an admin (App\Support\PricesShown, docs/AL.md §23.9): the page has no main button
+     *  (#tool-go) and no phone bar, the download is the way on; nothing a module does to the button can bring it back */
+    closed?: boolean;
 }
 export interface PriceConfig { rough: RoughConfig; orientation_profiles: Profile[]; round_to: number; materials: { code: string; density: number }[]; default_material?: string; max_colors?: number }
 export type MenuItem = { heading: string } | { label: string; hint?: string; icon?: string; href?: string; download?: string; run?: () => void | Promise<void> };
@@ -101,7 +104,17 @@ export class Stage {
         return Object.entries(replace).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), typeof text === 'string' ? text : key);
     };
 
-    el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
+    el<T extends HTMLElement>(id: string): T { return (document.getElementById(id) ?? this.stub(id)) as T; }
+
+    /** The main button and its label where the page has none (a closed farm, cfg.closed): a detached element, so a module that
+     *  relabels or switches the button changes nothing on the page and nothing breaks. Every other missing id stays null. */
+    private stubs = new Map<string, HTMLElement>();
+    private stub(id: string): HTMLElement | null {
+        if (id !== 'tool-go' && id !== 'tool-go-label') return null;
+        let el = this.stubs.get(id);
+        if (!el) { el = document.createElement(id === 'tool-go' ? 'button' : 'span'); this.stubs.set(id, el); }
+        return el;
+    }
 
     /** "2 díly", "5 dílů": the form of the word the number asks for. */
     count(key: string, n: number): string {

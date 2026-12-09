@@ -55,10 +55,10 @@
     <p id="map-warnings" class="note-warn hidden text-sm" role="status" aria-live="polite"></p>
     <p id="map-one-colour" class="hidden text-sm font-medium text-ink">{{ __('map.one_colour') }}</p>
     {{-- a single map of a place: ordered in its colours on the tool changer (MapColours), or in one colour by the link --}}
-    <p id="map-colour-order" class="hidden text-sm text-ink">{{ __('map.colours.note') }} <a id="map-order-one" class="whitespace-nowrap font-medium underline" href="#">{{ __('map.order.one') }}</a></p>
+    <p id="map-colour-order" class="hidden text-sm text-ink @if(\App\Support\PricesShown::hidden()) !hidden @endif">{{ __('map.colours.note') }} <a id="map-order-one" class="whitespace-nowrap font-medium underline" href="#">{{ __('map.order.one') }}</a></p>
     {{-- a composition of tiles: what they cost together, and the order once it is made --}}
     <div id="map-tiles" class="hidden space-y-1 text-sm">
-        <p id="map-tiles-price" class="font-medium text-ink" aria-live="polite"></p>
+        <p id="map-tiles-price" class="font-medium text-ink @if(\App\Support\PricesShown::hidden()) !hidden @endif" aria-live="polite"></p>
         <p id="map-tiles-done" class="note-ok hidden text-sm" role="status" aria-live="polite"></p>
         <ul id="map-tiles-orders" class="hidden space-y-1"></ul>
     </div>

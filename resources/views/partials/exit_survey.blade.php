@@ -13,7 +13,8 @@
             <div data-exit-ask>
                 <p class="mt-1 text-sm text-muted">{{ __('exit.lead') }}</p>
                 <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                    @foreach($onOrder ? \App\Models\ExitAnswer::ON_ORDER : \App\Models\ExitAnswer::ON_TOOL as $reason)
+                    {{-- a closed farm names no price to a visitor who is not an admin: no "the price is too high" either (PricesShown, docs/AL.md §23.9) --}}
+                    @foreach(array_diff($onOrder ? \App\Models\ExitAnswer::ON_ORDER : \App\Models\ExitAnswer::ON_TOOL, \App\Support\PricesShown::hidden() && ! $onOrder ? ['price'] : []) as $reason)
                         <button type="button" data-exit-reason="{{ $reason }}" class="btn-secondary !min-h-11 w-full !justify-start px-3 text-left text-sm">{{ __('exit.reasons.'.$reason) }}</button>
                     @endforeach
                 </div>

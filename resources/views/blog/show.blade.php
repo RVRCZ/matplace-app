@@ -47,8 +47,13 @@
         <h2 class="text-lg font-bold text-ink">{{ __('site.blog.cta_title') }}</h2>
         <p class="mt-1 text-sm text-slate-700">{{ __('site.blog.cta_text') }}</p>
         <div class="mt-3 flex flex-wrap gap-2">
-            <a href="{{ route('home') }}" class="btn-primary text-sm">{{ __('site.blog.cta_price') }}</a>
-            <a href="{{ route('tools') }}" class="btn-quiet text-sm">{{ __('footer.tools') }}</a>
+            {{-- a closed farm: no calculation for a visitor who is not an admin, the tools are the way on (PricesShown, docs/AL.md §23.9) --}}
+            @if(\App\Support\PricesShown::forVisitor())
+                <a href="{{ route('home') }}" class="btn-primary text-sm">{{ __('site.blog.cta_price') }}</a>
+                <a href="{{ route('tools') }}" class="btn-quiet text-sm">{{ __('footer.tools') }}</a>
+            @else
+                <a href="{{ route('tools') }}" class="btn-primary text-sm">{{ __('footer.tools') }}</a>
+            @endif
         </div>
     </aside>
 

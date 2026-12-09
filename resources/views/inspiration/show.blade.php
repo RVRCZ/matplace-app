@@ -8,7 +8,9 @@
     // what the page says to search engines: our value, not the source's name alone (App\Domain\Catalog\InspirationSeo, docs/AN.md §16)
     $seo = \App\Domain\Catalog\InspirationSeo::texts($model, $sliced, $ours ? $text : '');
     // a sale is offered only where the licence allows it: the order goes through the calculation's own page (/c/<token>)
-    $sellable = $sliced && ! $model->license_restricted && $model->sliceCalculation;
+    // a closed farm (PricesShown, docs/AL.md §23.9): a visitor who is not an admin sees the size and the print time, no price, no sale
+    $pricesShown = \App\Support\PricesShown::forVisitor();
+    $sellable = $pricesShown && $sliced && ! $model->license_restricted && $model->sliceCalculation;
     $dur = fn (int $m) => $m >= 60 ? intdiv($m, 60).' h '.($m % 60).' min' : $m.' min';
     $images = $model->imageUrls();
     // prints the farm made of this very model and may show (App\Domain\Catalog\CatalogPhotos, docs/AP.md §14)
@@ -93,7 +95,7 @@
             @endif
 
             {{-- the print time and the price in three materials from the slice of the model's own file (catalog:slice, docs/AN.md §13) --}}
-            @if($sliced)
+            @if($sliced && $pricesShown)
                 <section id="model-calc" class="card mt-4 p-4" data-sliced>
                     <h2 class="font-bold">{{ __('models.inspiration.calc_title') }}</h2>
                     <p class="mt-1 text-sm text-slate-700">{{ __('models.inspiration.calc_lead', ['infill' => 15, 'grams' => round((float) $model->slice_grams)]) }}</p>
@@ -125,10 +127,10 @@
                 @if($model->max_mm)
                     <div><dt class="text-muted">{{ __('models.inspiration.size') }}</dt><dd class="font-semibold">{{ __('models.inspiration.size_value', ['mm' => $model->max_mm]) }}</dd></div>
                 @endif
-                @if($model->est_grams && $model->est_minutes && ! $sliced)
+                @if($model->est_grams && $model->est_minutes && (! $sliced || ! $pricesShown))
                     <div><dt class="text-muted">{{ __('models.inspiration.estimate') }}</dt><dd class="font-semibold">{{ __('models.inspiration.estimate_value', ['grams' => $model->est_grams, 'time' => $dur((int) $model->est_minutes)]) }}</dd></div>
                 @endif
-                @if($quote['available'])
+                @if($quote['available'] && $pricesShown)
                     <div data-price><dt class="text-muted">{{ __('models.inspiration.price') }}</dt><dd class="font-semibold">{{ __('models.inspiration.price_value', ['price' => $quote['total_text'], 'material' => $quote['material']]) }}<span class="block text-xs font-normal text-muted">{{ __('models.inspiration.price_note') }}</span></dd></div>
                 @endif
                 @if($model->tags)
@@ -182,7 +184,7 @@
     <nav id="model-next" class="card mt-8 p-4" aria-labelledby="model-next-title">
         <h2 id="model-next-title" class="font-bold">{{ __('catalog.next.title') }}</h2>
         <ul class="mt-2 flex flex-col gap-x-6 gap-y-1 text-sm sm:flex-row sm:flex-wrap">
-            <li><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('catalog.next.calc') }}</a></li>
+            @if($pricesShown)<li><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('catalog.next.calc') }}</a></li>@endif
             <li><a href="{{ route('tools') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('catalog.next.tools') }}</a></li>
             <li><a href="{{ route('tools.gifts') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('catalog.next.gifts') }}</a></li>
         </ul>

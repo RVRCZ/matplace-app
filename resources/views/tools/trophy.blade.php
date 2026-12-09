@@ -223,7 +223,8 @@
 
 {{-- the price right under the tiles: one piece is the fixed price of its size, a series pieces × the price of one piece by the height of the
      figure (docs/AX.md §19); one trophy may go to its order in gold, silver or bronze with the colours already chosen --}}
-<div id="trophy-price" class="card mt-3 p-4">
+{{-- a closed farm names no price to a visitor who is not an admin (PricesShown, docs/AL.md §23.9): the card stays for the script, never shown --}}
+<div id="trophy-price" class="card mt-3 p-4 @if(\App\Support\PricesShown::hidden()) !hidden @endif">
     <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>

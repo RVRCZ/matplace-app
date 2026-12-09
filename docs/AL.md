@@ -3504,6 +3504,59 @@ které tahle kapitola nechala otevřené. Body výše platí s těmito změnami:
   otázka „Kdy začne tisk?“ v „Než objednáte“ a ve strukturovaných datech FAQPage je pryč (`LandingPage::order()` se se
   stavem nemění). Klíč `farm.state.pause.faq_q` ve slovníku zůstal nepoužitý.
 
+### 23.9 Zavřeno = žádné ceny, žádná kalkulace, žádný slib tisku (9. 12. 2026, feature/closed-farm-no-prices)
+
+Rozhodnutí Romana 9. 12. 2026: při stavu **Zavřeno** návštěvník, který není administrátor, nevidí **žádnou cenu**, **žádné
+tlačítko ani odkaz na kalkulaci / kalkulačku** a **žádnou větu, která slibuje tisk u nás** (místo ní znění o stažení modelu).
+Zůstávají nástroje samotné (návrh, 3D náhled, rozměry) a stažení modelu. Administrátor vidí vše jako při Otevřeno
+(`FarmGate::offered` ho nechá objednat). Odstávka a Otevřeno se nemění. Titulky, H1 a meta popisy bez ceny zůstávají
+(SEO); meta popis s cenou ztratí jen větu s cenou.
+
+**Jeden přepínač:** `App\Support\PricesShown::hidden()` = `FarmState::isClosed()` a návštěvník není administrátor
+(pro JSON kalkulačky s vynuceným režimem `NextStep::force`: režim není `farm`). Na něm stojí tři věci:
+
+1. **`App\Support\ClosedTranslator`** (vyměněný `translator` v `AppServiceProvider`): klíč, který má v `lang/<jazyk>.json`
+   variantu `<klíč>.closed`, se při `hidden()` říká v ní – všude (Blade, texty pro skripty, `NextStep::text`).
+   `ClosedTranslator::seo($klíč)` vrací původní znění (meta popis `/gifts`). Nové varianty: `lang/src/closed_no_prices.json`.
+2. **`App\Support\ClosedText`** pro dlouhé texty: cena v závorce („(asi 4 EUR)“) a na konci výčtu („26 g, 42 minut, 80 Kč“)
+   zmizí; věta, která dál jmenuje cenu nebo slibuje tisk u nás / objednávku / kalkulaci / cenu / platbu / dopravu
+   (regulární výrazy pro cs, en, es), zmizí – nabízela-li zároveň stažení, nahradí ji jednou za text `closed.download`
+   („Model si zdarma stáhnete pro svou tiskárnu.“); souvětí se středníkem si nechá části bez slibu. Otázka na cenu nebo tisk
+   u nás zmizí i s odpovědí, prázdná odpověď také. Krok návodu „Objednejte tisk, nebo stáhněte“ → `closed.download.step`.
+   Použito v: `ToolSeo::texts` (intro, kroky, otázky, popisky příkladů; popis a `howto_description` jen bez ceny),
+   `LandingPage::order/who`, `/3d-tisk-praha` a `/business` (celé; nadpis sekce se slibem zmizí, nebo s kartami nástrojů
+   dostane `closed.tools.heading`; tabulka skutečných cen pryč), `/faq` (jen ceny a otázky na cenu – ostatní odpovědi
+   zůstávají pro zákazníky, jejichž zakázky čekají), věta pod názvem nástroje (`tools/page` `#tool-lead`), blog
+   (`BlogEmbeds::withoutPrices`: věty s cenou pryč, v tabulce a nadpisu pomlčka, `[prices: …]` a `[calc: …]` nic,
+   úryvek a meta popis bez ceny, staré HTML články s pomlčkou místo částky).
+3. **Pohledy a skripty** ptají `PricesShown::forVisitor()` / `hidden()`.
+
+| Místo | Při Zavřeno pro neadministrátora |
+|---|---|
+| Stránka nástroje (`tools/page`) | žádné `#tool-go`, žádný pruh na telefonu, žádné „+ doprava od“, žádný odhad ceny (`MP_TOOL.price` = null); „Stáhnout model“ je jediné `btn-primary`; `MP_TOOL.closed` = true; `Stage.el('tool-go'/'tool-go-label')` vrací odpojený prvek, takže moduly (param, figure, trophy, giant, part, map, art, paint…) tlačítko nemohou vrátit ani spadnout; věta pod tlačítky `param.go.hint.closed` (stažení, ne kalkulace) |
+| Ceny na stránkách nástrojů | karta ceny dílu, sochy a trofeje a cena dlaždic mapy mají `!hidden` (zůstávají pro skripty, nikdy se neukážou); odkaz „objednat v jedné barvě“ u mapy také; cena sošky (`_statue_price`) už dřív jen pro režim farm |
+| Hlavička | žádné „Cena ze souboru“, žádná volba měny |
+| `/tools` | karta „Cena ze souboru“ (calc) a odkaz „Cena tisku z vlastního souboru“ pryč; „kam dál“ nástroje bez calc |
+| `/materials` | řádek „Cena proti běžnému plastu“ a blok „Co je teď v tiskárnách“ s tlačítkem do kalkulačky pryč |
+| Katalog `/model/…` | tabulka cen ze slice, cena kusu, tlačítko do kalkulace, odkaz na kalkulačku a `Product`/`offers` pryč; místo nich odhad gramů a času; meta popis bez cen (`InspirationSeo`) |
+| Katalog designérů `/models` | cena (karta, stránka, API `quote`) nedostupná, tlačítko „Objednat“ pryč |
+| Úvodní strana | jako dosud (23.8) + `router.trust.preview.closed`, příklady s cenou (`calculator/_examples`) pryč |
+| Kalkulačka `/?open=…`, `/c/<token>` | zůstává (stahuje se přes ni projekt, otevírá ji router úvodní strany); `CalculationController::describe` dá neadministrátorovi `prices: []`, `colors: null` a `rough` bez cen, takže stránka i API ukážou jen rozměry, gramy a čas; tlačítko tisku tu už nebylo (`FarmGate::offered`) |
+| Blog | věty s cenou, tabulka cen, karta kalkulace a tlačítko „Spočítat cenu tisku“ pryč (tlačítko vede na nástroje) |
+| Dotazník odchodu | bez volby „Cena je moc vysoká“ na stránce nástroje |
+| Přihlášení, registrace, Moje modely | `auth.login_hint.closed`, `auth.register_hint.closed` (bez „objednání tisku“); u modelu v účtu žádné „Pokračovat k barvám a ceně“ |
+
+**Zůstává záměrně:** titulky a H1 (i „Kalkulačka 3D tisku: z modelu rovnou k ceně“ jako nadpis textu úvodní strany),
+meta popisy bez ceny („Tisk u nás, nebo stažení zdarma.“), stránky `about`, `terms`, `business_terms`, `complaints`,
+`cookies`, `contact` (firma a právo), odpovědi `/faq` bez ceny, upozornění o smazání fotky („když si model objednáte…“),
+věty o tisku doma, OG obrázky (soubory v mezipaměti; u modelů designérů „tiskneme od …“), skryté prvky, které ukazují
+jen skripty v režimu farm. Stránky zakázek, e-maily a administrace se nemění (žádný jejich klíč nemá variantu `.closed`).
+
+Test `tests/Feature/ClosedFarmNoPricesTest.php`: host při Zavřeno (figure, pet, trophy, stamp, charm, gingerbread, qr,
+úvod, `/gifts`, článek s `[prices: statue]`, en/es) – žádná částka v celém HTML, žádné `#tool-go`, pruh, „Cena ze
+souboru“, odkaz `/c/…`, slib tisku; titulek a H1 beze změny; administrátor vidí stránky otevřené farmy; Otevřeno beze změny;
+sdílená kalkulace bez ceny; filtr textu.
+
 ---
 
 ## 24. Tiskárna bez měniče: ACE sundané, nabízí se jen přímá cívka (13. 11. 2026, feature/printer-no-changer)

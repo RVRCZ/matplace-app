@@ -7,7 +7,8 @@
     // a landing page shows the prints of its own tool ($only), the home page all of them
     $items = collect(config('site.example_items', []))->filter(fn ($i) => \App\Domain\Tools\ToolVisibility::isPublic($i['tool']) && (empty($only) || $i['tool'] === $only));
 @endphp
-@if($items->isNotEmpty())
+{{-- a closed farm shows no price and no calculation to a visitor who is not an admin (PricesShown, docs/AL.md §23.9) --}}
+@if($items->isNotEmpty() && \App\Support\PricesShown::forVisitor())
 <section id="{{ empty($only) ? 'home-examples' : 'landing-result' }}" class="{{ empty($only) ? 'mt-14' : 'mt-10' }}" aria-labelledby="home-examples-title">
     @if(empty($only))
         <h2 id="home-examples-title" class="text-3xl font-extrabold tracking-tight text-ink">{{ __('site.examples.title') }}</h2>
