@@ -175,3 +175,56 @@ is collapsed again with the stored goal. The base and the name are smooth, the p
 asked of the generator, and the coloured GLB and the colouring link are not offered. Limits: one body, volume within 3 %, else smooth with
 `lowpoly_error`. The slider "Výška podstavce" works for every base but `cut` (`pedestal_h`); the height of the model is the figure's and the base is
 added. Note keys: `lowpoly_faces`, `pedestal_h_mm`, `pedestal_auto_mm`, `base_grown_for_stability`, `footprint_mm`.
+
+## 11. A whole figure stands on its feet; the oval base (9 Dec 2026, branch fix/figure-base-overlap)
+
+The owner, 9 Dec 2026: a customer's sitting puppy (figure tool, kind `figure`, hexagon, generation token `wonhg9t31dpp`, request 508,
+96 x 110 x 66 mm) showed only the white tips of its paws above the base. Cause: a whole figure went through the seat of a **bust**.
+`seat_of` puts the top of the base where the section of the body reaches half of its widest in the lowest 35 % (for a bust the end
+of the chest, so that a hanging hand does not decide it); under a sitting puppy that is the rump, well above the paws. On top of it
+the base reached 3.5 % of the size into the figure (`max(2.0, 0.035 x size)`, 3.9 mm at 110 mm), the joint a generated chest needs.
+Measured on the old code: a synthetic sitting puppy at 110 mm had its paws 6.5 mm in the base (of 9 mm), a dachshund at 80 mm lost its
+legs to the belly (12.2 mm), a table tennis player from a photo his shoes (11.8 mm on the plaque), a batter 4.4 mm.
+
+**The rule (`extras.seat = "feet"`, `mesh_tool.feet_seat`).** `GenerateModel` sends it for `kind = figure` (also a person made on the
+trophy page from a photo, and the faceted style), `PedestalChanger::change` ("Změnit jen podstavec a jméno") for a request of
+`kind = figure`. Then:
+- the top of the base is at the **lowest point of the figure** plus the joint; the centre and radius stay those of `seat_of` (the base
+  sits under the weight as before), and the radius grows to hold every foot that touches the ground (plus 2 % of the size, 1.5 mm at
+  least), even past the "never wider than 55 % of the figure" cap: a foot beside the base would hang down beside it;
+- the joint is the pet's (`pet_kind.stand` `sink`): **`max(1.0, 0.015 x size)`** (1.2 mm at 80 mm, 1.65 mm at 110 mm). Chosen over
+  the trophy's 0.8 % (`seat = bottom`, 3 Dec 2026, "boty zabořené do podstavce") because that one is for ready-made statuettes with a
+  flat sole; a generated paw or shoe is rounded, and 1.5 % is what joins the pet's paws in production since October. Where the
+  section of the figure at that depth is under `(0.05 x size)^2` (16 mm2 at 80 mm: a single toe, a tip), the joint goes deeper in
+  0.25 mm steps until it is, never past the old 3.5 % (`FEET_*` constants);
+- `clean_level` (the cut of a generated chest's torn end, up to 8 % of the height) is not run: toes read as a torn edge to it;
+- the stability rule, the base heights and the bust are untouched. A bust's own styles (classic*, socle, antique, cut) ignore the word.
+- Report keys (in the file's millimetres): `seat: feet`, `overlap_mm`, `contact_mm2`; stored in the request's `description` (figure)
+  and in a changed file's `tool_params`.
+
+After (same meshes): the puppy 1.6 mm (of 9 mm paws), the dachshund 1.2 mm, the table tennis player 1.6 mm, the batter 1.7 mm; all one
+closed body; a bust on round or classic gives the same file as before. Pictures and the script: `C:\tmp\figure_base\`.
+
+Not changed: pets (`kind = pet`, `pet_kind.stand`, already this rule), the trophy page's statuettes (`seat = bottom`), busts
+(`kind = bust`, no word). Models made before keep their base until it is changed ("Změnit jen podstavec a jméno" makes it anew with
+the rule, from `source.stl`).
+
+**The oval base (`pedestal = oval`, `PedestalChanger::TYPES`).** The pet's oval offered for a bust and a whole figure too (radio
+"Oválný" / "Oval" / "Ovalado" after "Kulatý", the select of the change dialog, the validation of `/api/generate` and
+`/api/files/{uuid}/pedestal` through `BustStyles::allowed`). Built in `pedestal_mesh` like the round and the hexagon (`stepped`: a foot
+and a tier, the top a plain core in the figure, the same joint). Its half axes (`oval_axes`): the oval holds every foot in the lowest
+12 % of the figure (grown by the factor that brings the farthest foot inside: an oval only as wide and deep as the feet cut the
+corners of their box) with the pet's rim (4 % of the size, 2.5 mm at least); neither half axis is under the stability rule's half
+side (`stab_side / 2`: the reach of the centre of mass plus its margin, and 0.195 x the height), the long one lies along the wider
+footprint (across the front, X, when the two are within 10 %: then the figure's wider side), at least 1.2 times the short one.
+Like round and hexagon it carries no name (not in `NAMED`; a name typed switches a figure to the plaque as before), and under a trophy it
+is not one of the lettered plinths (`TROPHY_LINED`; `TrophyMaker` has its own list and was not changed). Report key `oval_mm`
+[width, depth]. Measured: the sitting puppy 67 x 94 mm (round 92 x 92), the dachshund 37 x 80 mm, the batter 97 x 50 mm.
+
+Tests: `tests/Feature/FigureBaseOverlapTest.php` (real Python: the paws stand in the base by the joint only for round, hexagon,
+square, plaque and oval, one closed body; without the word the old seat swallows them; a bust's socle gives the identical file with
+or without the word and the round base under a bust keeps at least 3.5 %; a tip on the ground is joined deeper but never past 3.5 %;
+the oval along the long side, one body, the shorter side at least 35 % of the height; the figure tool sends the seat, offers the
+oval in three languages, the change of base keeps the rule, a bust's request has no `overlap_mm`).
+**Not verified:** the customer's own model (on production only), a print of the shallower joint (its strength is the pet's, which
+prints), the look of the oval in the browser viewer (the viewer draws the STL it gets).

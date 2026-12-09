@@ -4084,5 +4084,6 @@
     "edit.gcode.report.colors.parts.closed": ":n colours side by side: one part per colour. For your own printer download the 3MF by colours.",
     "map.tip.closed": "A map prints flat without supports. A city has three colours one above the other: the plate, the roads and the buildings; the project for your printer carries the filament changes. A picture of a map cannot be uploaded: name the place.",
     "auth.login_hint.closed": "You need an account to keep your models. The tools work without one.",
-    "auth.register_hint.closed": "One account for everything: your models and designs in one place."
+    "auth.register_hint.closed": "One account for everything: your models and designs in one place.",
+    "figure.pedestal.oval": "Oval"
 }

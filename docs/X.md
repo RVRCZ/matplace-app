@@ -306,7 +306,8 @@ the base covers it with 15 % of the figure's height on every side (12 mm at leas
 is at least 0.195 × the height and reaches the centre of mass plus the margin, the centre moves halfway towards the weight; socle/antique/classic_stem get
 `r_foot` of at least 0.175 × the height (the profile keeps its proportions). Notes: `base_grown_for_stability`, `footprint_mm`,
 `stability_shift_mm`. The page says "Podstavec je větší kvůli stabilitě." at the height slider. A low wide animal (a lying dog) keeps today's base.
-The model's height is never grown by this rule.
+The model's height is never grown by this rule. The oval base of a bust or a figure (9 Dec 2026, docs/AF.md §11) keeps it with its
+shorter half axis (never under the plinths' `stab_side / 2`).
 
 **Tests.** `tests/Feature/LowpolyAndBaseHeightTest.php` (real Python on meshes made in the test: `MeshFixtures::pawedCylinderStl`).
 **Open.** The classic block/disc and the bust bases take no stretch towards the weight (the chest decides their width); a bust seldom needs it.
