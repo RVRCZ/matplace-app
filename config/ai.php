@@ -157,6 +157,8 @@ return [
     ],
     'default_target_mm' => (int) env('AI_DEFAULT_TARGET_MM', 150),
     // the size the bust / figure page opens with (Roman, 19 Nov 2026: 110 mm; the pet page keeps the default above)
+    // the size a pet figurine's page opens at (Roman 9 Dec 2026: 10 cm = the first statue tier, 490 Kč; „soška pejska od 490 Kč“)
+    'pet_target_mm' => (int) env('AI_PET_TARGET_MM', 100),
     'bust_target_mm' => (int) env('AI_BUST_TARGET_MM', 100),   // the longest side of a generated model when nobody says otherwise
     // photo size guess → volume: box volume × typical fill of a printed part (hollow-ish objects)
     'photo_fill_factor' => 0.35,

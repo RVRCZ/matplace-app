@@ -98,12 +98,12 @@
     </x-tool-section>
 
     <x-tool-section id="base" :title="__('toolpage.section.base')">
-        <label class="lbl">{{ __('pet.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.default_target_mm', 150) }} mm</span>
-            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.default_target_mm', 150) }}" class="mt-1 w-full accent-ink">
+        <label class="lbl">{{ __('pet.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.pet_target_mm', 100) }} mm</span>
+            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.pet_target_mm', 100) }}" class="mt-1 w-full accent-ink">
             <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.size.hint') }}</span>
             <span id="pet-owner-size" class="mt-1 hidden text-xs font-normal text-ink">{{ __('pet.owner.size') }}</span>
         </label>
-        @include('tools._statue_price', ['mm' => (int) config('ai.default_target_mm', 150), 'tool' => 'pet'])
+        @include('tools._statue_price', ['mm' => (int) config('ai.pet_target_mm', 100), 'tool' => 'pet'])
 
         <fieldset>
             <legend class="lbl">{{ __('pet.base') }}</legend>
