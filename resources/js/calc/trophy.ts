@@ -604,6 +604,9 @@ export function bootTrophy(stage: Stage): void {
         if (ready.status !== 'ready' || !ready.stl_url) { stage.busy(false); say(t('trophy.upload.failed')); stage.error(t('trophy.upload.failed')); return false; }
         file = ready;
         stage.show(await loadGeometryFromUrl(ready.stl_url), { kind: ready.kind ?? null, flat: radio('trophy_style') === 'lowpoly' });
+        // the trophy can be downloaded like every tool's model (the menu stayed empty, so the button was always grey; with the
+        // farm closed it is the page's only way on: Roman, 9 Dec 2026)
+        stage.fileDownloads(ready);
         stage.busy(false); stage.error(null); say('');
         stage.revealStage();
         if (fresh) {
