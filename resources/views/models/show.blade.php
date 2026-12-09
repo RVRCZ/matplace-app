@@ -88,7 +88,8 @@
                     <p class="hint mt-2">{{ __('models.price.note') }}</p>
                 @else
                     <p class="text-sm text-slate-600">{{ __('models.price.unavailable') }}</p>
-                    <a href="{{ route('farm.start', ['designer_model' => $card->id]) }}" class="btn-primary mt-3 w-full">{{ __('models.order') }}</a>
+                    {{-- a closed farm: no order for a visitor who is not an admin (PricesShown, docs/AL.md §23.9) --}}
+                    @if(\App\Support\PricesShown::forVisitor())<a href="{{ route('farm.start', ['designer_model' => $card->id]) }}" class="btn-primary mt-3 w-full">{{ __('models.order') }}</a>@endif
                 @endif
             </section>
 

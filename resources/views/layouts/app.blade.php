@@ -74,7 +74,10 @@
          the account, the rest (price from a file, language, currency) in a quiet menu, so the first screen keeps its height --}}
     @php
         $languages = \App\Support\Locales::switcher();
-        $currencyOpen = ! \App\Support\Currency::locked();
+        // a closed farm (PricesShown, docs/AL.md §23.9): a visitor who is not an admin sees no price, so no currency to pick and no
+        // "Price from a file" in the menu (the calculator stays at its address: the home page and the downloads open it)
+        $pricesShown = \App\Support\PricesShown::forVisitor();
+        $currencyOpen = ! \App\Support\Currency::locked() && $pricesShown;
         $showModels = \App\Models\DesignerModel::enoughToShow();
     @endphp
     <header class="border-b border-slate-200 bg-white">
@@ -86,7 +89,7 @@
                 <a href="{{ route('models.index') }}" class="nav-link max-sm:hidden">{{ __('models.nav') }}</a>
                 @endif
                 <a href="{{ route('tools') }}" class="nav-link">{{ __('footer.tools') }}</a>
-                <a href="{{ route('home') }}" class="nav-link max-sm:hidden">{{ __('nav.price') }}</a>
+                @if($pricesShown)<a href="{{ route('home') }}" class="nav-link max-sm:hidden">{{ __('nav.price') }}</a>@endif
                 @auth
                     {{-- a field salesperson's offers (docs/W.md section 17); nobody else sees the link --}}
                     @if(auth()->user()->canSell())<a href="{{ route('sales.offers.index') }}" class="nav-link font-medium" data-sales-nav>{{ __('sales.nav') }}</a>@endif
@@ -105,7 +108,7 @@
                     <div class="absolute right-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-2 text-sm text-ink shadow-sm">
                         {{-- what the phone's row has no room for --}}
                         <div class="border-b border-line pb-1 sm:hidden">
-                            <a href="{{ route('home') }}" class="nav-link w-full">{{ __('nav.price') }}</a>
+                            @if($pricesShown)<a href="{{ route('home') }}" class="nav-link w-full">{{ __('nav.price') }}</a>@endif
                             @if($showModels)<a href="{{ route('models.index') }}" class="nav-link w-full">{{ __('models.nav') }}</a>@endif
                             @auth<form method="post" action="{{ route('logout') }}">@csrf<button type="submit" class="nav-link w-full">{{ __('auth.logout') }}</button></form>@endauth
                         </div>

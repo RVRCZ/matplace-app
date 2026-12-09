@@ -39,6 +39,8 @@ final class BlogEmbeds
     public static function render(string $markdown, callable $toHtml): string
     {
         $markdown = self::numbers($markdown);
+        // a closed farm (PricesShown, docs/AL.md §23.9): no sentence with a price for a visitor who is not an admin
+        $markdown = self::withoutPrices($markdown);
         $embeds = [];
         $markdown = (string) preg_replace_callback(self::LINE, function (array $m) use (&$embeds) {
             $embeds[] = [$m[1], $m[2]];
@@ -76,8 +78,40 @@ final class BlogEmbeds
         }, $markdown);
     }
 
+    /**
+     * The article without its prices while a closed farm hides them: a line of a table or a heading keeps its words with a
+     * dash for the amount, every other line loses the sentences that name one (ClosedText::prices); a list item or a
+     * paragraph left empty goes. Nothing changes while prices are shown.
+     */
+    public static function withoutPrices(string $markdown): string
+    {
+        if (! ClosedText::hidden() || ! ClosedText::hasPrice($markdown)) {
+            return $markdown;
+        }
+        $lines = [];
+        foreach (preg_split('/\R/u', $markdown) as $line) {
+            if (! ClosedText::hasPrice($line)) {
+                $lines[] = $line;
+            } elseif (preg_match('/^\s*[|#]/u', $line)) {
+                $lines[] = ClosedText::maskPrices($line);
+            } else {
+                preg_match('/^(\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)?)(.*)$/u', $line, $m);
+                $rest = ClosedText::prices($m[2]);
+                if ($rest !== '') {
+                    $lines[] = $m[1].$rest;
+                }
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
     private static function view(string $kind, string $ref): string
     {
+        // a closed farm shows no price table and no calculation's card to a visitor who is not an admin (PricesShown)
+        if (($kind === 'prices' || $kind === 'calc') && ClosedText::hidden()) {
+            return '';
+        }
         if ($kind === 'prices') {
             $rows = in_array($ref, ['statue', 'trophy'], true) ? SiteNumbers::rows($ref) : [];
 

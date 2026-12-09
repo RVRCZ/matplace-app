@@ -1,7 +1,8 @@
 {{-- A printable model in the catalogue grid: picture, name, designer, what it costs from. $card = DesignerModel --}}
 @php
     $cover = $card->coverUrl();
-    $from = app(\App\Domain\Catalog\ModelPricing::class)->quote($card);
+    // a closed farm names no price to a visitor who is not an admin (PricesShown, docs/AL.md §23.9)
+    $from = \App\Support\PricesShown::hidden() ? ['available' => false] : app(\App\Domain\Catalog\ModelPricing::class)->quote($card);
 @endphp
 <article class="card flex flex-col overflow-hidden">
     <a href="{{ $card->publicUrl() }}" class="block aspect-[4/3] overflow-hidden bg-slate-50" tabindex="-1" aria-hidden="true">

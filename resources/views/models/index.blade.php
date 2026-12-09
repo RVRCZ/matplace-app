@@ -38,7 +38,7 @@
             <p class="text-slate-600">{{ __('models.empty') }}</p>
             {{-- the empty page leads on: a file of one's own (the calculator), the inspiration catalogue, the tools --}}
             <p class="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm">
-                <a href="{{ route('home') }}" class="btn-primary">{{ __('models.own_file') }}</a>
+                @if(\App\Support\PricesShown::forVisitor())<a href="{{ route('home') }}" class="btn-primary">{{ __('models.own_file') }}</a>@endif
                 <a href="{{ route('catalog.index') }}" class="text-action-dark underline">{{ __('models.inspiration_link') }}</a>
                 <a href="{{ route('tools') }}" class="text-action-dark underline">{{ __('models.tools_link') }}</a>
             </p>

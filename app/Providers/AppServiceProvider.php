@@ -15,6 +15,7 @@ use App\Domain\Tools\ToolVisibility;
 use App\Events\AccountErasing;
 use App\Models\Event as Visit;
 use App\Routing\LocalizedUrlGenerator;
+use App\Support\ClosedTranslator;
 use App\Support\RegisterGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Translation\Translator;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -43,6 +45,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Palette::class);
         // which tools the admin switched off: read once per request (the catalogue asks for every tool)
         $this->app->scoped(ToolVisibility::class);
+
+        // a closed farm says its texts without prices and without the print to visitors who are not admins: the "<key>.closed"
+        // variant wherever one exists (App\Support\ClosedTranslator, PricesShown; docs/AL.md §23.9)
+        $this->app->extend('translator', function (Translator $t) {
+            $closed = new ClosedTranslator($t->getLoader(), $t->getLocale());
+            $closed->setFallback($t->getFallback());
+
+            return $closed;
+        });
 
         // route() follows the language of the page (App\Support\Locales): the framework's generator is swapped for ours
         $this->app->extend('url', function (UrlGenerator $url, $app) {

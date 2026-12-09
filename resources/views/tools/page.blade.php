@@ -22,6 +22,9 @@
     $available = $available ?? true;
     $sampleDrop = ! empty($sample) && trim($__env->yieldContent('viewer-drop')) !== '';
     $next = \App\Support\NextStep::mode();
+    // a closed farm for a visitor who is not an admin (PricesShown, docs/AL.md §23.9): no main button into the calculation or the
+    // order, no phone bar, no price, no delivery line; the download is the one main action. An admin sees the page of an open farm
+    $closedFarm = \App\Support\PricesShown::hidden();
     $bed = config('pricing.bed_mm');
     // the last step of every tool is the same: the material and how many pieces (the tool names only its own steps)
     $materials = $config['materials'] ?? [];
@@ -29,12 +32,12 @@
     $folded = ! empty($more);
     $sections = ($sections ?? []) + ($materials && ! $folded ? ['print' => \App\Support\NextStep::text('param.step.inquiry')] : []);
     $shared = [
-        'tool' => $tool, 'module' => $module, 'locale' => app()->getLocale(), 'next' => $next,
+        'tool' => $tool, 'module' => $module, 'locale' => app()->getLocale(), 'next' => $next, 'closed' => $closedFarm,
         'home' => route('home'), 'files' => url('/api/files'), 'tools' => route('tools'),
         'bed' => ['x' => (float) $bed['x'], 'y' => (float) $bed['y'], 'z' => (float) $bed['z'], 'margin' => (float) ($config['bed_margin_mm'] ?? 0)],
         'colors' => $config['colors'] ?? app(\App\Domain\Farm\Palette::class)->payload(),
         // what the rough price is counted from (resources/js/calc/rough.ts); a tool without it shows no estimate
-        'price' => isset($config['rough']) ? \Illuminate\Support\Arr::only($config, ['rough', 'orientation_profiles', 'round_to', 'materials', 'default_material']) : null,
+        'price' => isset($config['rough']) && ! $closedFarm ? \Illuminate\Support\Arr::only($config, ['rough', 'orientation_profiles', 'round_to', 'materials', 'default_material']) : null,
         'artwork' => ['upload' => route('api.tools.artwork'), 'library' => route('api.artwork.library'), 'mine' => route('api.artwork.mine'), 'file' => url('/api/artwork/file')],
         // the picture-upload window (imgwindow.ts); clean = the "Clean the photo" button is offered (AI_CLEAN_ARTWORK)
         'imgwin' => in_array($tool, \App\Domain\Tools\ParametricGenerator::IMAGE_WINDOW, true) ? ['clean' => \App\Domain\Tools\ArtworkCleaner::enabled(), 'clean_url' => route('api.tools.artwork.clean'), 'max_mb' => 5] : null,
@@ -73,7 +76,8 @@
                 <button type="button" id="tool-redo" class="tool-icon-btn" title="{{ __('toolpage.redo') }} (Ctrl+Shift+Z)" aria-label="{{ __('toolpage.redo') }}" disabled><x-icon name="redo-2" class="h-4 w-4" /></button>
             </div>
         </div>
-        <p id="tool-lead" class="mt-1 text-sm text-muted">{{ $lead }}</p>
+        {{-- a closed farm: the sentence without the print with us, the download instead (ClosedText, docs/AL.md §23.9) --}}
+        <p id="tool-lead" class="mt-1 text-sm text-muted">{{ \App\Support\ClosedText::text((string) $lead) }}</p>
         @if($verified = config('tools.'.$tool.'.verified'))
             <p class="mt-2 inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-1 text-xs font-medium text-ok"><x-icon name="badge-check" class="h-3.5 w-3.5" />{{ __('toolpage.verified', ['date' => \Illuminate\Support\Carbon::parse($verified)->isoFormat('LL')]) }}</p>
         @endif
@@ -180,7 +184,7 @@
                  not fit beside "Download the model" at 390 px; side by side on wider screens as before --}}
             <div class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <div class="relative">
-                    <button type="button" id="tool-download" class="btn-secondary w-full gap-1.5" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-download-menu" disabled><x-icon name="download" class="h-4 w-4" />{{ __('toolpage.download') }}<x-icon name="chevron-down" class="h-4 w-4" /></button>
+                    <button type="button" id="tool-download" class="{{ $closedFarm ? 'btn-primary' : 'btn-secondary' }} w-full gap-1.5" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-download-menu" disabled><x-icon name="download" class="h-4 w-4" />{{ __('toolpage.download') }}<x-icon name="chevron-down" class="h-4 w-4" /></button>
                     <div id="tool-download-menu" role="menu" class="absolute bottom-full right-0 z-20 mb-2 hidden w-72 rounded-xl border border-line bg-card p-1 text-sm shadow-sm"></div>
                 </div>
                 {{-- share the result: the phone's share sheet, else the link copied (Stage.shareable; docs/AN.md §12) --}}
@@ -191,7 +195,7 @@
                      figure pages after a change that needs a new model, 15 Nov 2026); the phone has its copy in the bar below --}}
                 <button type="button" data-again class="btn-secondary w-full gap-1.5 sm:w-auto max-lg:hidden" hidden></button>
                 {{-- on a phone the way on is the bar fixed to the bottom (x-action-bar below), which mirrors this button; the button itself stays for lg --}}
-                <span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>
+                @unless($closedFarm)<span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>@endunless
             </div>
             {{-- what delivery adds to the price on the button ("+ doprava od 99 Kč", Roman 8 Dec 2026: the order page added 99 Kč nobody
                  expected). The cheapest parcel at home in the visitor's currency (Shipping::cheapestHome); shown by tool_page.ts only while
@@ -223,6 +227,8 @@
 {{-- a tool that names a price (`barPrice` = the id of the element it stands in: the part's range from the estimate) shows it in the bar beside
      the button; once the button itself says it ("Objednat za X") the number is not repeated and the button takes the whole bar (data-bar-auto,
      site/sticky.ts). One wording on every tool: "Objednat za X" with a known price, "Pokračovat" without (docs/AN.md §29) --}}
-@if(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" sub="tool-go-shipping" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" sub="tool-go-shipping" class="action-bar-solo lg:hidden" />@endif
+@if($closedFarm)
+{{-- a closed farm: no bar, the download in the card is the way on (the phone shows it there) --}}
+@elseif(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" sub="tool-go-shipping" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" sub="tool-go-shipping" class="action-bar-solo lg:hidden" />@endif
 @include('partials.exit_survey', ['page' => $tool])
 @endsection

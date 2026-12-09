@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Farm\OrderService;
+use App\Support\ClosedText;
 use App\Support\LandingPage;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Lang;
@@ -39,6 +40,50 @@ class PageController extends Controller
         ]);
     }
 
+    /**
+     * A closed farm (PricesShown, docs/AL.md §23.9) on the pages that sell the print: /3d-tisk-praha and /business name
+     * no price and promise no print with us (ClosedText; their table of real prices goes too), /faq keeps its answers for
+     * the customers whose orders wait but names no price and asks nothing about one. The titles, the description and the
+     * H1 stay; the other pages (about, terms, complaints, cookies, contact) are the company's and the law's, left as they are.
+     *
+     * @param  array<string, mixed>  $texts
+     * @return array<string, mixed>
+     */
+    private static function closed(string $page, array $texts): array
+    {
+        if (! ClosedText::hidden() || ! in_array($page, ['praha', 'business', 'faq'], true)) {
+            return $texts;
+        }
+        $sell = $page !== 'faq';
+        $text = fn (string $t): string => $sell ? ClosedText::text($t) : ClosedText::prices($t);
+        if (isset($texts['lead']) && is_string($texts['lead'])) {
+            $texts['lead'] = $text($texts['lead']);
+        }
+        $texts['description'] = isset($texts['description']) && is_string($texts['description']) ? ClosedText::prices($texts['description']) : ($texts['description'] ?? null);
+        $sections = [];
+        foreach ((array) ($texts['sections'] ?? []) as $section) {
+            unset($section['prices']);
+            $section['p'] = array_values(array_filter(array_map($text, (array) ($section['p'] ?? [])), fn ($p) => $p !== ''));
+            $section['li'] = array_values(array_filter(array_map($text, (array) ($section['li'] ?? [])), fn ($p) => $p !== ''));
+            // a heading that promises the print ("Jak objednat"): its section goes, or says what the tools make
+            if ($sell && ClosedText::promises((string) ($section['h'] ?? ''))) {
+                if (empty($section['tools'])) {
+                    continue;
+                }
+                $section['h'] = __('closed.tools.heading');
+            }
+            if ($section['p'] || $section['li'] || ! empty($section['tools'])) {
+                $sections[] = $section;
+            }
+        }
+        $texts['sections'] = $sections;
+        if (isset($texts['items'])) {
+            $texts['items'] = ClosedText::faq((array) $texts['items'], null, $sell);
+        }
+
+        return $texts;
+    }
+
     public function __invoke(string $page): View
     {
         abort_unless(isset(self::PAGES[$page]) && Lang::has('pages.'.$page.'.title'), 404);
@@ -49,6 +94,6 @@ class PageController extends Controller
             return is_array($value) ? array_map($fill, $value) : (is_string($value) ? strtr($value, $numbers) : $value);
         };
 
-        return view('pages.static', ['key' => $page, 'page' => $fill((array) __('pages.'.$page)), 'updated' => Lang::has('pages.updated') ? __('pages.updated') : null]);
+        return view('pages.static', ['key' => $page, 'page' => self::closed($page, $fill((array) __('pages.'.$page))), 'updated' => Lang::has('pages.updated') ? __('pages.updated') : null]);
     }
 }

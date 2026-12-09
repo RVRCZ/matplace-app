@@ -364,7 +364,8 @@ class FarmStateTest extends TestCase
         $closed = (string) $this->get('/tools/qr')->assertOk()->assertDontSee('data-farm-pause', false)->assertDontSee('Kdy začne tisk?')->getContent();
         $this->assertStringNotContainsString(e(__('param.go.hint.farm')), $closed);
         $this->assertStringContainsString(e(__('param.go.hint.closed')), $closed, 'no price of a print is promised');
-        $this->assertStringContainsString('<span id="tool-go-label">Spočítat dobu tisku a materiál</span>', $closed);
+        // a closed farm has no button into the calculation for a guest: the download is the way on (docs/AL.md §23.9)
+        $this->assertStringNotContainsString('id="tool-go"', $closed);
         $this->assertStringContainsString('<span id="tool-go-label">Spočítat cenu a možnosti tisku</span>', $paused);
         $this->assertStringNotContainsString(e(__('landing.qr.order.1.q')), $closed, 'the questions about printing with us are gone');
         $this->assertStringContainsString(e(__('footer.promise.closed')), $closed);

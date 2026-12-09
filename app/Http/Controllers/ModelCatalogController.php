@@ -6,6 +6,7 @@ use App\Domain\Catalog\ModelPricing;
 use App\Models\CatalogCategory;
 use App\Models\DesignerModel;
 use App\Support\Locales;
+use App\Support\PricesShown;
 use App\Support\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -58,7 +59,8 @@ class ModelCatalogController extends Controller
         return view('models.show', [
             'card' => $card,
             'designer' => $card->profile,
-            'quote' => $pricing->quote($card, 1, null, $request->user()?->id),
+            // a closed farm shows no price and no order to a visitor who is not an admin (PricesShown, docs/AL.md §23.9)
+            'quote' => PricesShown::hidden() ? ['available' => false] : $pricing->quote($card, 1, null, $request->user()?->id),
             'materials' => $pricing->materials(),
             'more' => DesignerModel::printable()->with(['images', 'modelFile', 'profile'])->where('designer_profile_id', $card->designer_profile_id)->whereKeyNot($card->id)->latest('id')->limit(4)->get(),
             'preview' => ! $card->isPrintable(),
@@ -71,6 +73,6 @@ class ModelCatalogController extends Controller
         abort_unless($designerModel->isPrintable(), 404);
         $data = $request->validate(['copies' => ['nullable', 'integer', 'min:1', 'max:64'], 'material' => ['nullable', 'string', 'max:20']]);
 
-        return response()->json($pricing->quote($designerModel, (int) ($data['copies'] ?? 1), $data['material'] ?? null, $request->user()?->id));
+        return response()->json(PricesShown::hidden() ? ['available' => false] : $pricing->quote($designerModel, (int) ($data['copies'] ?? 1), $data['material'] ?? null, $request->user()?->id));
     }
 }

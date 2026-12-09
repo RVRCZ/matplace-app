@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Intake\IntakeHints;
 use App\Domain\Intake\IntakePage;
 use App\Models\User;
+use App\Support\ClosedTranslator;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -128,7 +129,8 @@ class FarmStateHomeTest extends TestCase
             $this->assertStringContainsString(e(__('farm.state.closed.note', [], $lang)), $closed, $lang);
             $this->assertSame([__('router.submit.hint.closed', [], $lang), __('router.submit.hint.closed', [], $lang)], $this->hintOf($closed), $lang);
             foreach (['router.submit.hint', 'router.gifts.lead', 'router.file.title', 'router.file.lead', 'home.start.file.hint', 'home.start.gift.hint', 'home.farm.home.step3.text'] as $key) {
-                $this->assertStringNotContainsString(e(__($key, [], $lang)), $closed, "$lang: $key promises a price or a print");
+                // (__() itself says the closed variant to a guest of a closed farm now, ClosedTranslator: the original is asked for as written)
+                $this->assertStringNotContainsString(e(ClosedTranslator::seo($key, [], $lang)), $closed, "$lang: $key promises a price or a print");
                 $this->assertStringContainsString(e(__($key.'.closed', [], $lang)), $closed, "$lang: $key.closed");
             }
             $this->assertSame($this->seoOf($open), $this->seoOf($closed), "$lang: the title, the description and the h1 do not follow the state");

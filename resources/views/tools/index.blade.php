@@ -1,7 +1,9 @@
 @php
     // the spare-part inquiry needs printers to answer it: marketplace only, by the live switch (the admin toggles it at runtime)
     // what is on offer: the config and the admin's switch (/admin/tools) together
-    $all = collect(\App\Domain\Tools\ToolVisibility::listed())->filter(fn ($t, $k) => \Illuminate\Support\Facades\Route::has($t['route']) && ($k !== 'figure' || $generator) && ($k !== 'part' || \App\Domain\Intake\IntakeDesign::paramEnabled()) && ($k !== 'spare' || config('features.marketplace')));
+    $all = collect(\App\Domain\Tools\ToolVisibility::listed())->filter(fn ($t, $k) => \Illuminate\Support\Facades\Route::has($t['route']) && ($k !== 'figure' || $generator) && ($k !== 'part' || \App\Domain\Intake\IntakeDesign::paramEnabled()) && ($k !== 'spare' || config('features.marketplace'))
+        // a closed farm: no "Price from a file" for a visitor who is not an admin (PricesShown, docs/AL.md §23.9)
+        && ($k !== 'calc' || \App\Support\PricesShown::forVisitor()));
     $by = fn (string $intent) => $all->filter(fn ($t) => $t['intent'] === $intent);
     // the filter offers a category only when a listed tool is in it
     $cats = collect(['images', 'names', 'home', 'parts', 'toys', 'signs', 'craft', 'edit', 'sell'])->filter(fn ($c) => $all->contains(fn ($t) => in_array($c, $t['categories'], true)));
@@ -119,7 +121,7 @@
     <nav id="tools-more" class="mt-10 border-t border-line pt-4 text-sm" aria-label="{{ __('tools.seo.more') }}">
         <span class="font-semibold text-ink">{{ __('tools.seo.more') }}</span>
         <span class="flex flex-wrap gap-x-5">
-            <a href="{{ route('home') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('tools.seo.more.price') }}</a>
+            @if(\App\Support\PricesShown::forVisitor())<a href="{{ route('home') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('tools.seo.more.price') }}</a>@endif
             <a href="{{ route('tools.gifts') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.gifts') }}</a>
             @if(\Illuminate\Support\Facades\Lang::has('pages.praha.title'))<a href="{{ route('pages.praha') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.praha') }}</a>@endif
             @if(\Illuminate\Support\Facades\Lang::has('pages.business.title'))<a href="{{ route('tools.business') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.business') }}</a>@endif
