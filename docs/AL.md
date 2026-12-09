@@ -1083,6 +1083,43 @@ výplň, mezera 0,24), jeden filament (PLA+ beze změny, silk sám 0,2 a 1 na st
 uplatňovat samy – a s nimi výplň 25 % na celou podložku (cena trofejí se silkovou postavou vyjde z hlavičky o ~25 % gramů a
 ~16 % času víc). Zakázky nařezané před nasazením si nesou starý řez, dokud se neřežou znovu (změna voleb, nový řez z adminu).
 
+### 10.15 Figurka na vlastním podstavci: 4 stěny, tenké průřezy plné, nohy stromů nad podstavcem (větev `fix/figure-walls-tree-feet`, 9. 12. 2026)
+
+**Zkušební tisk.** F26-000251 (volejbalistka, celá ze silku, Kobra X, 0,2 mm, s opravou z §10.14): spodky na podpěrách lepší, ale
+při odstraňování podpěr se obě nohy zlomily v kotníku nad botou, po vrstvě; průřez kotníku byl 2 stěny kolem řídké výplně 25 %
+(i lehký tlak ho zlomil). Na vrchu černého podstavce zůstaly oválné stopy nohou stromů se zlatými tečkami po obvodu.
+
+**Pravidla** (`PrepareFarmOrder::sliceSetup`, jen pro `ModelFile::standsOnOwnBase()` – trofej, busta, zvíře na podstavci –
+a ne pro testy; vše `+=`, tedy řádek ladění, tiskárna, zákazník („stěny“) nebo admin, který klíč jmenuje, vyhraje):
+
+- `wall_loops` = `farm.figure_wall_loops` (`FARM_FIGURE_WALLS`, 4; 0 = vypnuto). Kotník ~6–7 mm vyjde s 4 stěnami bez řídké výplně.
+- `minimum_sparse_infill_area` = `farm.figure_solid_area_mm2` (`FARM_FIGURE_SOLID_AREA`, 100 mm²; 0 = profil 15). Klíč Orca 2.5
+  má, platí po oblastech vrstvy: každý průřez menší než 100 mm² (kotníky ~40 mm², zápěstí, krk) je plná výplň; boty a tělo ne.
+- Když jsou podpěry možné: `support_bottom_z_distance` = stejná mezera jako nahoře (`PrepareFarmOrder::figureFeetRelease`, celé
+  vrstvy ≥ 0,2 mm: 0,2 při 0,2 mm = beze změny proti profilu, 0,24 při 0,12 mm místo 0,12) a `support_bottom_interface_spacing`
+  `farm.figure_support_bottom_spacing` (1,0 mm místo 0,5) – o třetinu méně čar na vrchu podstavce.
+- Nezměněno a proč (změřeno): `tree_support_auto_brim` – límec stromů na podstavec nikdy nesahá (žádný `Brim` nad z 1, řez s 0 je
+  identický); `support_interface_bottom_layers` – bez spodního interface Orca tiskne nohu **přímo na podstavec** (mezera 0), mezera
+  existuje jen pod interface. Nohy tedy už stály o vrstvu výš; tečky jsou nejspíš první vrstva spodního interface prověšená přes tu
+  jednu vrstvu (předpoklad).
+
+**Měřeno** (Orca 2.5 CLI, deska F26-000250 celá silk, Kobra X, 0,2 mm; V0 = prod dnes, shodné s F26-000251: 133,49 g, 4 h 58 min;
+po = přesně klíče z nového `sliceSetup`). Tabulky a skripty: `C:	mp250\compare\walls_feet\README.md`.
+
+| | čas | celkem | kotník (stěny / řídká výplň / zaplnění) | nejmenší zaplnění 12 mm nad podstavcem | čáry spodního interface na podstavci |
+| --- | --- | --- | --- | --- | --- |
+| V0 | 4 h 58 min | 133,5 g | 1,7–1,9 / 18–20 mm / 0,6–0,7 | 0,57 | 1 149 mm |
+| jen 4 stěny | 5 h 31 min | 153,7 g | 2,8–3,1 / 0 / 0,9–1,0 | 0,74 | – |
+| jen plocha 100 mm² | 5 h 16 min | 144,4 g | 1,7–1,9 / 0 (plná) / 1,0 | 0,57 (boty) | – |
+| **po (obojí + nohy)** | **5 h 44 min** | **160,4 g** | 2,8–3,1 / 0 / 0,9–1,0 | **0,99** | **778 mm**, mezera 0,2 |
+
+Cena: +45 min a +27 g (+20 %) na této trofeji – 4 stěny dostane i podstavec (jeden malovaný objekt). Pevnost ani stopy na podstavci
+řez nezměří; ověří až tisk.
+
+**Testy.** `tests/Feature/FigureWallsFeetTest.php` (5): mezera nohou a rozteč (0,2 / 0,24 / 0,28 / tryska 0,2, config), malovaná
+trofej na standard (4 stěny, 100, 0,2, 1, bez klíčů brim a spodních vrstev) a na jemnou (0,24 dole i nahoře), řádek ladění / zákazník /
+admin vyhrává, vypnuté podpěry (stěny ano, nohy ne) a config 0 (nic), běžný upload beze změny.
+
 # Zakázka velkého modelu: řez až po volbách a potvrzení barvy (TODO #41, session 2)
 
 Větev `feature/order-flow-big` (z `main` b74f733), 25. 10. 2026. Zadání `docs/prompts/flow-objednavky.md`; první stránku

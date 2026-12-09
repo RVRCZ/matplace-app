@@ -606,6 +606,18 @@ class PrepareFarmOrder implements ShouldQueue
             // with a smaller one
             $overrides['process']['support_threshold_angle'] = (string) max((int) ($overrides['process']['support_threshold_angle'] ?? 0), (int) config('farm.support_threshold_angle_figure', 32));
         }
+        // a figure on its own base breaks where it is thinnest: F26-000251 (all-silk volleyball trophy, 0.2 mm, 9 Dec 2026) lost both
+        // legs at the ankle, a section of 2 walls round sparse infill, when the supports came off. Its walls go up to
+        // farm.figure_wall_loops (4: the 6–7 mm ankle prints solid); a row, the printer, the customer or the admin naming wall_loops wins
+        $onOwnBase = ! $order->isTest() && (bool) $order->modelFile?->standsOnOwnBase();
+        if ($onOwnBase && ($walls = (int) config('farm.figure_wall_loops', 4)) > 0) {
+            $overrides['process'] += ['wall_loops' => (string) $walls];
+        }
+        // … and every cross-section smaller than farm.figure_solid_area_mm2 (100: ankles ~40–55 mm², wrists, neck) prints as solid infill
+        // (Orca's minimum_sparse_infill_area, per region of a layer; Roman 9 Dec 2026: "even gentle pressure snapped the ankles")
+        if ($onOwnBase && ($solid = (float) config('farm.figure_solid_area_mm2', 100)) > 0) {
+            $overrides['process'] += ['minimum_sparse_infill_area' => (string) $solid];
+        }
         // the skin of a face is what the customer looks at: a figure made from a photo prints its outer wall slowly
         // (Roman, 17 Nov 2026). The profiles' 200 mm/s is never reached on such a shape – the test dog sliced the same
         // at 200 and at 80 – so the number has to go under what the machine really does: 45 mm/s is 5 % more time
@@ -627,6 +639,12 @@ class PrepareFarmOrder implements ShouldQueue
         // silk is weak between its layers: its supports stand off by whole layers of at least 0.2 mm so they break off before the
         // model does (F26-000250, docs/AL.md §10.14). Computed from the layer the slice ends up with; a row, the customer or the
         // admin naming the keys still wins
+        // the trees of a figure on its own base stand on the base's top, a face the customer sees: their feet stand off it by the same
+        // whole layers as the model above them, on a sparse first interface (F26-000251: dotted ovals where the feet had been). Orca
+        // keeps that gap only under a bottom interface: without one the foot is printed straight onto the base (measured, §10.15)
+        if ($onOwnBase && ! $noSupports && ($overrides['process']['enable_support'] ?? null) !== '0') {
+            $overrides['process'] += self::figureFeetRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
+        }
         $silk = $plate !== null ? $plate['silk'] : $order->material?->finish === 'silk';
         if ($silk && ! $order->isTest() && ($overrides['process']['enable_support'] ?? null) !== '0') {
             $overrides['process'] += self::silkSupportRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
@@ -983,11 +1001,30 @@ class PrepareFarmOrder implements ShouldQueue
      */
     public static function silkSupportRelease(float $layer, float $nozzle = 0.4): array
     {
+        return ['support_top_z_distance' => self::supportGap($layer, $nozzle), 'support_interface_top_layers' => (string) (int) config('farm.silk_support_interface_layers', 1)];
+    }
+
+    /**
+     * How the trees of a figure on its own base stand on it (F26-000251, docs/AL.md §10.15): `support_bottom_z_distance` the same whole
+     * layers of at least farm.silk_support_gap_mm as above the model (0.24 at 0.12 mm, 0.2 at 0.2 mm), the first (bottom) interface
+     * layer sparse (farm.figure_support_bottom_spacing, 1 mm). The bottom interface itself stays: Orca 2.5 keeps the gap only under
+     * one – with `support_interface_bottom_layers` 0 the feet were printed straight onto the base's top.
+     *
+     * @return array<string, string>
+     */
+    public static function figureFeetRelease(float $layer, float $nozzle = 0.4): array
+    {
+        return ['support_bottom_z_distance' => self::supportGap($layer, $nozzle), 'support_bottom_interface_spacing' => (string) (float) config('farm.figure_support_bottom_spacing', 1.0)];
+    }
+
+    /** The smallest whole number of layers that is at least farm.silk_support_gap_mm (for a 0.4 nozzle, in proportion for another), mm. */
+    private static function supportGap(float $layer, float $nozzle): string
+    {
         $layer = $layer > 0 ? $layer : 0.2;
         $least = (float) config('farm.silk_support_gap_mm', 0.2) * ($nozzle > 0 ? $nozzle : 0.4) / 0.4;
         $layers = max(1, (int) ceil($least / $layer - 1e-6));
 
-        return ['support_top_z_distance' => (string) round($layers * $layer, 3), 'support_interface_top_layers' => (string) (int) config('farm.silk_support_interface_layers', 1)];
+        return (string) round($layers * $layer, 3);
     }
 
     /**

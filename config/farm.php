@@ -91,6 +91,12 @@ return [
     // this far above them (mm for a 0.4 nozzle, in whole layers: 0.24 at 0.12 mm, 0.2 at 0.2 mm), on this many top interface layers
     'silk_support_gap_mm' => (float) env('FARM_SILK_SUPPORT_GAP', 0.2),
     'silk_support_interface_layers' => (int) env('FARM_SILK_SUPPORT_INTERFACE', 1),
+    // A figure on its own base (trophy, bust, pet; F26-000251, docs/AL.md §10.15): this many walls (0 = the profile's own), so a thin ankle
+    // prints solid; its trees stand off the base's top by the gap above, on a first interface layer of lines this far apart (mm)
+    'figure_wall_loops' => (int) env('FARM_FIGURE_WALLS', 4),
+    // … and every cross-section of it smaller than this (mm²) prints solid (Orca minimum_sparse_infill_area; 0 = the profile's 15)
+    'figure_solid_area_mm2' => (float) env('FARM_FIGURE_SOLID_AREA', 100),
+    'figure_support_bottom_spacing' => (float) env('FARM_FIGURE_SUPPORT_BOTTOM_SPACING', 1.0),
 
     // The outer wall of a figure made from a photo, mm/s (0 = the profile's own). Measured on the test dog, Kobra X,
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.
