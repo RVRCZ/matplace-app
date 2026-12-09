@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Tools\ModelPainter;
+use App\Engines\Mesh\StlFile;
 use App\Engines\Mesh\SupportBlocker;
 use App\Engines\Mesh\ThreeMfWriter;
 use App\Engines\Repair\PythonTool;
@@ -158,6 +159,29 @@ final class TrophySupportsOnBaseTest extends TestCase
         $this->assertFileDoesNotExist(Storage::disk('farm')->path($plain->dir().'/plate.3mf'));
     }
 
+    /**
+     * Combined supports (Roman 9 Dec 2026, F26-000253, docs/AX.md §25): the box covers the base and a small margin only, not the figure
+     * that reaches beyond it, so the figure's trees go to the bed beside the base where they can and stand on its top only where they cannot.
+     */
+    public function test_the_blocker_covers_the_base_and_its_margin_not_the_figure_beyond_it(): void
+    {
+        $base = $this->dir.'/base.stl';
+        $figure = $this->dir.'/figure.stl';
+        $whole = $this->dir.'/whole.stl';
+        MeshFixtures::cubeStl($base, 30.0);                 // the base: x, y 0..30, z 0..30
+        MeshFixtures::cubeStl($this->dir.'/f.stl', 60.0);
+        StlFile::translate($this->dir.'/f.stl', $figure, [-15.0, -15.0, 30.0]);   // the figure on it, 15 mm beyond the base all round
+        StlFile::concat([$base, $figure], $whole);
+        $path = $this->dir.'/figure.3mf';
+        ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $whole, 'extruder' => 1]]);
+        $box = SupportBlocker::add($path, 30.0)[1];
+        $this->assertEqualsWithDelta([-3.0, -3.0, 33.0, 33.0], [$box[0], $box[1], $box[3], $box[4]], 0.01, 'the base and 3 mm, not the figure (−15…45)');
+        $this->assertEqualsWithDelta(30.0 - SupportBlocker::TOP_GAP_MM, $box[5], 0.01);
+        // the margin is the farm's to choose
+        ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $whole, 'extruder' => 1]]);
+        $this->assertEqualsWithDelta(-5.0, SupportBlocker::add($path, 30.0, 5.0)[1][0], 0.01);
+    }
+
     public function test_the_blocker_wraps_every_placed_copy_and_leaves_a_project_of_parts_alone(): void
     {
         $stl = $this->dir.'/tower.stl';
@@ -171,7 +195,7 @@ final class TrophySupportsOnBaseTest extends TestCase
         $this->assertSame(2, substr_count($model, '<components>'));
         $this->assertStringContainsString('<metadata key="extruder" value="2"/>', $settings);
         $box = $boxes[1];
-        $this->assertEqualsWithDelta(40.0 + 2 * SupportBlocker::MARGIN_MM, $box[3] - $box[0], 0.01, 'as wide as the model and its margin');
+        $this->assertEqualsWithDelta(40.0 + 2 * SupportBlocker::MARGIN_MM, $box[3] - $box[0], 0.01, 'as wide as the base and its margin');
         $this->assertEqualsWithDelta(30.0 - SupportBlocker::TOP_GAP_MM, $box[5] - ($box[2] + 1.0), 0.001);
         // twice is once: a project of components already is not wrapped again
         $this->assertSame([], SupportBlocker::add($path, 30.0));

@@ -87,6 +87,9 @@ return [
     // a figure on its own base (a trophy, a bust, a pet) is sliced with an Orca support blocker over its base (docs/AX.md §24): no supports
     // on the base's walls, under its letters or rising from the bed beside it; false = as before
     'support_blocker' => (bool) env('FARM_SUPPORT_BLOCKER', true),
+    // how far the blocker reaches beyond the base (mm of the model): its walls and cap stay free, the figure's trees go to the bed beside
+    // it where they can and stand on its top only where they cannot ("combined supports", docs/AX.md §25)
+    'support_blocker_margin_mm' => (float) env('FARM_SUPPORT_BLOCKER_MARGIN', 3.0),
     // The supports of a print with silk in it let go before the model does (F26-000250, docs/AL.md §10.14): the model lies at least
     // this far above them (mm for a 0.4 nozzle, in whole layers: 0.24 at 0.12 mm, 0.2 at 0.2 mm), on this many top interface layers
     'silk_support_gap_mm' => (float) env('FARM_SILK_SUPPORT_GAP', 0.2),

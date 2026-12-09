@@ -138,7 +138,7 @@ class PrepareFarmOrder implements ShouldQueue
             $path = $disk->path($order->dir().'/'.$name);
             $clock->measure('project', fn () => ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $disk->path($pieceRel), 'extruder' => 1]], [],
                 [[round($bed->x / 2 - ($lo[0] + $hi[0]) / 2, 4), round($bed->y / 2 - ($lo[1] + $hi[1]) / 2, 4), round(-$lo[2], 4)]]));
-            $clock->note('support_blocker', SupportBlocker::add($path, $base) !== []);
+            $clock->note('support_blocker', SupportBlocker::add($path, $base, (float) config('farm.support_blocker_margin_mm', SupportBlocker::MARGIN_MM)) !== []);
 
             return $path;
         }
@@ -157,7 +157,7 @@ class PrepareFarmOrder implements ShouldQueue
         $path = $disk->path($order->dir().'/'.$name);
         $clock->measure('project', fn () => ThreeMfWriter::write($path, [['name' => 'print', 'stl' => $disk->path($pieceRel), 'extruder' => 1]], [], $items));
         if ($base !== null) {
-            $clock->note('support_blocker', SupportBlocker::add($path, $base) !== []);
+            $clock->note('support_blocker', SupportBlocker::add($path, $base, (float) config('farm.support_blocker_margin_mm', SupportBlocker::MARGIN_MM)) !== []);
         }
 
         return $path;
@@ -1397,7 +1397,7 @@ class PrepareFarmOrder implements ShouldQueue
         // a figure on its own base: no supports on the base's walls, under its letters or from the bed beside it (docs/AX.md §24). The
         // painted project keeps the model's own units (its scale is the build's transform), so is the base's height
         if ($painted && ($blocked = $this->blockedBase($order, 1.0)) !== null) {
-            $clock->note('support_blocker', $clock->measure('blocker', fn () => SupportBlocker::add($disk->path($projectRel), $blocked)) !== []);
+            $clock->note('support_blocker', $clock->measure('blocker', fn () => SupportBlocker::add($disk->path($projectRel), $blocked, (float) config('farm.support_blocker_margin_mm', SupportBlocker::MARGIN_MM))) !== []);
         }
         $clock->note('one_plate_project', $painted ? 'painted' : 'parts');
         // the parts' project: an object per part, placed once per copy of the plate (every part the same offsets, so the

@@ -9,27 +9,25 @@ use App\Engines\Exceptions\EngineException;
  * tree supports grew from the bed round the trophy's base up to the rider, and small ones stuck under the raised letters of its front).
  *
  * Every object of the project that the build places becomes the volume of an object of its own together with a box from below the
- * bed up to a little under the base's top, as wide as the whole model and a margin (3MF components, the box a part of
- * subtype `support_blocker` in Metadata/model_settings.config, the way Orca and Bambu Studio write a modifier volume). The slicer
- * then builds no support inside the box: nothing on the side walls of the base and under its lettering, nothing rising from the bed
- * beside it; the figure's supports still stand on the base's top (support_on_build_plate_only off, PrepareFarmOrder). The painting of
- * the figure stays on its mesh (Orca reads it per volume), its filament is the object's.
+ * bed up to a little under the base's top, as wide as the base and a small margin (3MF components, the box a part of subtype
+ * `support_blocker` in Metadata/model_settings.config, the way Orca and Bambu Studio write a modifier volume). The slicer then builds
+ * no support inside the box: nothing on the side walls of the base, under its cap or its lettering. Outside it the trees of the figure
+ * go to the bed where they can reach it and stand on the base's top only where they cannot (support_on_build_plate_only off,
+ * PrepareFarmOrder): "combined supports", Roman 9 Dec 2026 after F26-000253 – the feet of trees on the top left oval marks there, and
+ * until then the box reached as far beyond the whole model as the figure was tall, so every tree stood on the top. The painting of the
+ * figure stays on its mesh (Orca reads it per volume), its filament is the object's.
  *
  * The box is measured on the mesh itself, in the object's own coordinates (the build's transform, scale and copies included, applies to
- * it as to the figure): its lowest point and its extent. Under the base's top only the base itself is model (the figure stands on the
- * top), so the box takes away the supports of the base (its walls, the cap over them, the letters) and the bed beside it, nothing the
- * figure needs: the trees under the figure stand on the base's top.
+ * it as to the figure): its lowest point and the extent of the base (the vertices under its top).
  */
 final class SupportBlocker
 {
     /**
-     * How far the box reaches beyond the whole model (the figure included) at least, mm of the model; as far as the figure is tall
-     * above the base when that is more (box()). Nothing of a figure on its own base lies
-     * under the base's top outside the base, so the box only takes the bed away from the supports: a tree that would have stood on the
-     * bed beside the base stands on the base's top instead (Orca 2.5, the cyclist: 30.4 g of supports from the bed up to 140 mm, 21.3 g
-     * standing on the base, docs/AX.md §24).
+     * How far the box reaches beyond the base by default, mm of the model (farm.support_blocker_margin_mm): the walls and the cap stay
+     * free and a trunk passes the base this far off at least (Orca keeps only 0.35 mm). Until 9 Dec 2026 the box reached beyond the whole
+     * model by at least 15 mm and the figure's height (docs/AX.md §24, §25).
      */
-    public const MARGIN_MM = 15.0;
+    public const MARGIN_MM = 3.0;
 
     /** How far under the base's top the box ends: the supports of the figure stand on the top, the letters' upper edges below it. */
     public const TOP_GAP_MM = 0.6;
@@ -43,7 +41,7 @@ final class SupportBlocker
      *
      * @return array<int, list<float>>
      */
-    public static function add(string $project, float $baseTop): array
+    public static function add(string $project, float $baseTop, float $margin = self::MARGIN_MM): array
     {
         if ($baseTop <= self::TOP_GAP_MM + 0.5) {
             return [];
@@ -74,7 +72,7 @@ final class SupportBlocker
         $resources = '';
         $wrappers = [];
         foreach ($ids as $id) {
-            $box = self::box($model, $id, $baseTop);
+            $box = self::box($model, $id, $baseTop, $margin);
             if ($box === null) {
                 continue;
             }
@@ -129,12 +127,12 @@ final class SupportBlocker
     }
 
     /**
-     * The box of one mesh object: the extent of the whole model in X and Y and the margin, from under the bed to under the base's top.
-     * Null when the mesh has no vertex under the top (no base there).
+     * The box of one mesh object: the extent of the base in X and Y (its vertices under the top) and the margin, from under the bed to
+     * under the base's top. Null when the mesh has no vertex under the top (no base there).
      *
      * @return list<float>|null
      */
-    private static function box(string $model, int $id, float $baseTop): ?array
+    private static function box(string $model, int $id, float $baseTop, float $margin): ?array
     {
         // found with strpos: a figure's vertices are megabytes of XML, more than a lazy pattern may backtrack over
         if (! preg_match('/<object\b[^>]*\bid="'.$id.'"[^>]*>\s*<mesh>/', $model, $head, PREG_OFFSET_CAPTURE)) {
@@ -150,26 +148,25 @@ final class SupportBlocker
             return null;
         }
         $zmin = INF;
-        $zmax = -INF;
         foreach ($pts as $p) {
             $zmin = min($zmin, (float) $p[3]);
-            $zmax = max($zmax, (float) $p[3]);
         }
         $limit = $zmin + $baseTop - self::BASE_BAND_MM;
         $lo = [INF, INF];
         $hi = [-INF, -INF];
         $base = false;
         foreach ($pts as $p) {
-            $base = $base || (float) $p[3] <= $limit;
+            if ((float) $p[3] > $limit) {
+                continue;   // the figure: outside the box, so its trees may reach the bed beside the base
+            }
+            $base = true;
             $lo = [min($lo[0], (float) $p[1]), min($lo[1], (float) $p[2])];
             $hi = [max($hi[0], (float) $p[1]), max($hi[1], (float) $p[2])];
         }
         if (! $base) {
             return null;
         }
-        // a branch leans up to ~45°: from a tip as high as the figure it reaches the bed that far beside the model, so the box reaches as
-        // far (the cyclist with 15 mm: the trees went to the bed just beyond it; with the figure's height: all on the base)
-        $o = max(self::MARGIN_MM, $zmax - $zmin - $baseTop);
+        $o = max(0.0, $margin);
 
         return [round($lo[0] - $o, 3), round($lo[1] - $o, 3), round($zmin - 1.0, 3), round($hi[0] + $o, 3), round($hi[1] + $o, 3), round($zmin + $baseTop - self::TOP_GAP_MM, 3)];
     }
