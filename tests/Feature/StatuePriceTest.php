@@ -98,6 +98,18 @@ class StatuePriceTest extends TestCase
         $this->assertArrayNotHasKey('statue', $this->price($this->order(ModelFile::factory()->create(['origin' => 'generated', 'origin_ref' => $text->token]), 100)));
     }
 
+    public function test_within_a_tier_the_fixed_price_is_exact_even_when_the_print_computes_dearer(): void
+    {
+        // four walls and solid thin parts (9 Dec 2026) made a 350 Kč trophy compute to 443 Kč: the page's price holds
+        $big = ['est_minutes' => 3000, 'est_grams' => 900];
+        $plain = $this->price($this->order(ModelFile::factory()->create(), 120, $big));
+        $this->assertGreaterThan(690, $plain['print_total']);
+        $price = $this->price($this->order($this->generated(), 120, $big));
+        $this->assertEquals(690, $price['print_total']);
+        $this->assertTrue($price['statue']['within']);
+        $this->assertEqualsWithDelta($price['print_total'], $price['net'] + $price['vat'], 0.01);
+    }
+
     public function test_over_the_last_tier_the_computed_price_applies_but_never_under_the_floor(): void
     {
         $file = $this->generated();

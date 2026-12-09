@@ -591,7 +591,7 @@ Edited in the farm's settings right under `statue_prices` (same pairs rule; `[]`
   operator's mail (now with the figure's height) as before.
 * One piece keeps `statue_prices` (490/690/990/1490). **Superseded 8 Dec 2026 (`feature/price-clarity`, Roman):** one trophy costs
   the same band as one piece of a series (`StatuePrice::forOrder` takes `trophy_series_prices` for a file with a figure height,
-  `trophyFigure`), so n pieces cost n × one trophy. Still a floor like every statue price (a dearer computed price wins). A figure
+  `trophyFigure`), so n pieces cost n × one trophy. Exact within the bands since 9 Dec 2026 like every statue price (OrderService::withStatuePrice; F26-000253 computed 443 Kč for a 350 Kč trophy); only above the last band is it a floor. A figure
   taller than the last band, or no bands at all: the statue tiers of its size as before. The default figure of 120 mm → 350 Kč.
 * The page shows "Cena za n kusů: X za kus podle výšky figury." and the total (`GET api/trophy/{file}/quote` →
   `{count, total, unit, size_mm, band_mm, inquiry}`).

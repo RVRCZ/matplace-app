@@ -144,7 +144,7 @@ final class StatuePrice
 
     /**
      * @param  bool  $tierOnly  the fixed price of the size even for a piece of a series (what the discount is measured from)
-     * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null
+     * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float, within: bool}|null
      */
     public function forOrder(FarmOrder $order, bool $tierOnly = false): ?array
     {
@@ -172,16 +172,19 @@ final class StatuePrice
         if (! $tiers) {
             return null;
         }
-        // above the last tier the computed price applies, never under the last tier's price (a floor)
+        // within a tier its price is exact (OrderService::withStatuePrice); above the last tier the computed price applies, never
+        // under the last tier's price (a floor)
         $unit = end($tiers)[1];
+        $within = false;
         foreach ($tiers as [$upTo, $price]) {
             if ($size <= $upTo * (1 + self::TOLERANCE) + 1e-6) {
                 $unit = $price;
+                $within = true;
                 break;
             }
         }
         $copies = max(1, (int) $order->copies);
 
-        return ['kind' => $kind, 'size_mm' => round($size, 1), 'unit' => $unit, 'copies' => $copies, 'total' => round($unit * $copies, 2)];
+        return ['kind' => $kind, 'size_mm' => round($size, 1), 'unit' => $unit, 'copies' => $copies, 'total' => round($unit * $copies, 2), 'within' => $within];
     }
 }
