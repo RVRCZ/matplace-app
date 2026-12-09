@@ -1116,6 +1116,12 @@ po = přesně klíče z nového `sliceSetup`). Tabulky a skripty: `C:	mp250\com
 Cena: +45 min a +27 g (+20 %) na této trofeji – 4 stěny dostane i podstavec (jeden malovaný objekt). Pevnost ani stopy na podstavci
 řez nezměří; ověří až tisk.
 
+**Podpěry jen z podložky (otázka Romana, změřeno, nic nezměněno).** Tatáž deska bez blokátoru s `support_on_build_plate_only 1`
+(geometrie podstavce je současná, zapuštěné nápisy už měla): podepře skoro totéž – bez podpěry zůstane ~2 % plochy (vnitřní strana
+kolen z ≈ 60 a spodek míče z ≈ 97), podstavce se nedotkne nic (kmeny 1–5 mm od přední a zadní stěny, nic nad podstavcem), ale stojí
+na čtyřech kmenech 135 mm od podložky (tvar selhání F26-000246), +5,4 g, +12 min. Doporučení: další zkušební tisk na podstavci s touto
+větví; zůstanou-li stopy na vrchu podstavce, přepnout trofeje na podpěry jen z podložky (rozhodnutí Romana, nepostaveno).
+
 **Testy.** `tests/Feature/FigureWallsFeetTest.php` (5): mezera nohou a rozteč (0,2 / 0,24 / 0,28 / tryska 0,2, config), malovaná
 trofej na standard (4 stěny, 100, 0,2, 1, bez klíčů brim a spodních vrstev) a na jemnou (0,24 dole i nahoře), řádek ladění / zákazník /
 admin vyhrává, vypnuté podpěry (stěny ano, nohy ne) a config 0 (nic), běžný upload beze změny.
