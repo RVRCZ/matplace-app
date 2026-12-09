@@ -263,6 +263,10 @@ final class ModelPainter
         }
         // the faceted look is gold on black, like the bear on the owner's picture (docs/X.md): the report says it was made faceted
         $palette = array_values(array_map('strtolower', (array) config(isset($report['lowpoly_faces']) ? 'engines.paint.auto_palette_lowpoly' : 'engines.paint.auto_palette')));
+        // a pet: copper on black (Roman 9 Dec 2026), whatever its style
+        if (app(\App\Domain\Farm\StatuePrice::class)->kindOf($src) === 'pet' && ($pet = (array) config('engines.paint.auto_palette_pet')) !== []) {
+            $palette = array_values(array_map('strtolower', $pet));
+        }
         // a trophy in the colour of its placing (TrophyColors, docs/AX.md §18): the figure and the lettering in it, the base as it was
         if (($figure = TrophyColors::hex($src->tool_params['figure_color'] ?? null)) !== null && count($palette) >= 2) {
             $palette = [$figure, $palette[1], $figure];
