@@ -627,7 +627,11 @@ class OrderController extends Controller
             $file = $calc?->modelFile ?? ModelFile::where('uuid', (string) $data['file'])->firstOrFail();
             // a shared calculation link is an invitation to print: the token authorizes the order and the
             // file stays with its owner (a guest got a silent 403 from a shared /c/ link, 22 Nov 2026)
-            if (! $calc || $this->ownsFile($request, $file)) {
+            // … and so is the link of a statue made from a photo (a bust, a figure, a pet; ?generation=…): whoever got it may order
+            // the print, the model stays its maker's (Roman 10 Dec 2026: a dog bust made for a Facebook enquiry; before, the
+            // stranger's "Objednat" fell back to the old calculator). Its uuid is only known through the link
+            $sharedStatue = ! $calc && ! $this->ownsFile($request, $file) && app(\App\Domain\Farm\StatuePrice::class)->kindOf($file) !== null;
+            if ((! $calc || $this->ownsFile($request, $file)) && ! $sharedStatue) {
                 $this->claim($request, $file);
             }
         }

@@ -1045,6 +1045,24 @@ T2 ; slot chosen by matplace farm
         $this->postJson('/farm/orders', ['file' => $file])->assertForbidden();
     }
 
+    public function test_a_shared_statue_from_a_photo_can_be_ordered_by_whoever_has_its_link(): void
+    {
+        config(['farm.public' => true]);
+        $uuid = $this->upload(20.0);
+        $file = ModelFile::where('uuid', $uuid)->firstOrFail();
+        $token = 'shr'.uniqid();
+        \App\Models\GenerationRequest::create(['token' => $token, 'type' => 'image', 'status' => 'done', 'description' => ['kind' => 'bust'], 'result_model_file_id' => $file->id]);
+        $file->forceFill(['origin' => 'generated', 'origin_ref' => $token])->save();
+
+        // a guest who got the ?generation= link orders the print; the bust stays its maker's
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $r = $this->postJson('/farm/orders', ['file' => $uuid, 'from' => 'tool'])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertNull($order->user_id);
+        $this->assertSame($this->user->id, $order->modelFile->fresh()->owner_user_id);
+    }
+
     public function test_somebody_elses_order_does_not_exist_for_me(): void
     {
         $order = $this->order();
