@@ -222,6 +222,8 @@ class UploadController extends Controller
             'glb_clip' => $glbFit['clip'] ?? [],
             // the steps of a pet base under paws that stood higher: drawn as the base, not in the animal's colours
             'glb_risers' => $glbFit['risers'] ?? [],
+            // the raised name below the base's top: its triangles on stl_url and the colour it prints in, drawn so at once
+            'glb_name' => $glbFit ? ModelPainter::nameOf($f) : null,
             'kind' => $f->kind(),
             'check' => ModelCheck::report($f),
             'hints' => $f->printHints(),

@@ -138,6 +138,16 @@ class AutoColorsTest extends TestCase
         $this->assertSame(ModelFile::STATUS_READY, $named->refresh()->status, (string) $named->error);
         $this->assertSame(['#1b1b1d', '#d4a531', '#f4f4f2'], $this->sorted(PaintedColors::printed($named)));
         $res->assertJsonPath('file.print_uuid', $named->uuid);
+        // the raised name is known at once, in the colour it prints in, for the coloured preview (Roman, 10 Dec 2026: a pet's
+        // name stayed graphite like its base): the runs are exactly the triangles the twin paints as the name
+        $name = ModelPainter::nameOf($second->refresh());
+        $this->assertNotNull($name);
+        $this->assertSame('#d4a531', $name['hex']);
+        $states = (string) Storage::disk(ModelFile::DISK)->get('files/'.$named->uuid.'/paint/states.bin');
+        $this->assertSame(ModelPainter::runsOf($states, "\x02"), $name['runs']);
+        $this->assertSame(substr_count($states, "\x02"), array_sum(array_map(fn ($r) => $r[1] - $r[0], $name['runs'])));
+        // the bust of the first base has no name: nothing to draw
+        $this->assertNull(ModelPainter::nameOf($src->refresh()));
     }
 
     public function test_a_gold_name_beside_a_gold_figure_is_named_lettering(): void
