@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AffiliateAdminController;
 use App\Http\Controllers\Admin\CatalogController as AdminCatalogController;
 use App\Http\Controllers\Admin\CollectionController as AdminCollectionController;
 use App\Http\Controllers\Admin\ContentController as AdminContentController;
+use App\Http\Controllers\Admin\DemandController as AdminDemandController;
 use App\Http\Controllers\Admin\EmailController as AdminEmailController;
 use App\Http\Controllers\Admin\ExitAnswersController;
 use App\Http\Controllers\Admin\FarmCatalogController;
@@ -752,6 +753,14 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/intake/{intake}/status', [AdminIntakeController::class, 'status'])->name('intake.status');
     // held as advertising by hand, or given back and decided after all (§23.2)
     Route::post('/intake/{intake}/spam', [AdminIntakeController::class, 'spam'])->name('intake.spam');
+
+    // demands seen in groups and the offers made of them, a dry run: read and rated here, nothing is sent out (docs/AY.md)
+    Route::get('/demands', [AdminDemandController::class, 'index'])->name('demands.index');
+    Route::post('/demands', [AdminDemandController::class, 'store'])->middleware('throttle:30,1,admin-ai')->name('demands.store');
+    Route::get('/demands/{demand}', [AdminDemandController::class, 'show'])->whereNumber('demand')->name('demands.show');
+    Route::get('/demands/{demand}/photo', [AdminDemandController::class, 'photo'])->whereNumber('demand')->name('demands.photo');
+    Route::post('/demands/{demand}/rate', [AdminDemandController::class, 'rate'])->whereNumber('demand')->name('demands.rate');
+    Route::post('/demands/{demand}/again', [AdminDemandController::class, 'again'])->whereNumber('demand')->middleware('throttle:30,1,admin-ai')->name('demands.again');
 
     $catalog = AdminCatalogController::class;
     Route::get('/catalog', [$catalog, 'index'])->name('catalog.index');

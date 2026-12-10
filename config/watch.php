@@ -20,6 +20,20 @@ return [
     'auto_draft' => (bool) env('WATCH_AUTO_DRAFT', true),
     'auto_draft_max' => 5,
 
+    // ── demands from groups (docs/AY.md §2) ──────────────────────────────────
+    // Facebook's mails about new posts of a group, forwarded to the shared mailbox: each becomes a Demand with an offer
+    // (App\Domain\Demands\DemandInbox) and the owner is mailed. A dry run: nothing is ever posted or sent to the author.
+    'demands' => [
+        'enabled' => (bool) env('WATCH_DEMANDS', true),
+        // a sender containing one of these carries posts of groups
+        'senders' => ['facebookmail.com'],
+        // subjects that are never a post: requests to join, security and account mails, digests of pages
+        'skip_subjects' => ['žádá o zapojení', 'žádají o zapojení', 'requested to join', 'asked to join', 'přihlásil', 'přihlášení', 'login', 'heslo', 'password',
+            'bezpečnost', 'security', 'kód', 'code', 'potvrďte', 'confirm', 'faktur', 'receipt', 'invoice', 'reklam', 'ads'],
+        // a mail older than this is left alone (switching the feature on does not read weeks of old notifications)
+        'max_age_hours' => 24,
+    ],
+
     // ── the server ───────────────────────────────────────────────────────────
     'disk_warn_percent' => 85,
     'disk_critical_percent' => 93,

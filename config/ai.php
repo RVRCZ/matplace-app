@@ -27,8 +27,13 @@ return [
         // the home page's router (TODO #78, docs/AN.md §22): a photo and a few words → a tool, a shape or a person; a visitor waits for it, so 20 s at most
         'kind_models' => ['classify' => env('ANTHROPIC_CLASSIFY_MODEL'), 'design' => env('ANTHROPIC_DESIGN_MODEL', 'claude-sonnet-5-5'), 'filament' => env('ANTHROPIC_FILAMENT_MODEL', 'claude-sonnet-5-5'), 'intake' => env('ANTHROPIC_INTAKE_MODEL', 'claude-sonnet-5-5'),
             // the parametric designer (OpenSCAD scripts, docs/AV.md): a script of a few hundred lines, so a longer wait than the router's
-            'designer' => env('ANTHROPIC_DESIGNER_MODEL', 'claude-sonnet-5-5')],
-        'kind_timeouts' => ['intake' => (int) env('ANTHROPIC_INTAKE_TIMEOUT', 20), 'designer' => (int) env('ANTHROPIC_DESIGNER_TIMEOUT', 90)],
+            'designer' => env('ANTHROPIC_DESIGNER_MODEL', 'claude-sonnet-5-5'),
+            // demands seen in groups (docs/AY.md): reading a post, the router's own question for it, the words of a reply
+            'demand_read' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5'), 'demand_route' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5'),
+            'demand_reply' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5')],
+        'kind_timeouts' => ['intake' => (int) env('ANTHROPIC_INTAKE_TIMEOUT', 20), 'designer' => (int) env('ANTHROPIC_DESIGNER_TIMEOUT', 90),
+            // three calls of one queued job (MakeDemandOffer) must end inside the queue's retry_after (90 s by default)
+            'demand_read' => 25, 'demand_route' => 25, 'demand_reply' => 25],
     ],
 
     /*

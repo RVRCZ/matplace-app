@@ -2,7 +2,8 @@
 
 @php
     $kinds = ['translate' => 'Překlad popisů', 'classify' => 'Kategorie modelů', 'describe' => 'Popis z obrázku', 'text' => 'Přepis popisu', 'social' => 'Text příspěvku', 'email' => 'Návrh e-mailu', 'collections' => 'Návrhy kolekcí',
-        'generate' => 'Generování 3D modelu', 'moderate' => 'Kontrola nahrané fotky', 'advise' => 'Rada k tisku', 'inspect' => 'Hodnocení testovacího tisku'];
+        'generate' => 'Generování 3D modelu', 'moderate' => 'Kontrola nahrané fotky', 'advise' => 'Rada k tisku', 'inspect' => 'Hodnocení testovacího tisku',
+        'demand_read' => 'Poptávka: čtení příspěvku', 'demand_route' => 'Poptávka: výběr nástroje', 'demand_reply' => 'Poptávka: text odpovědi'];
     $czk = fn (float $v) => \App\Support\Money::czk($v)->format('cs');
 @endphp
 

@@ -4,6 +4,8 @@
         'Statistiky' => ['admin.stats.funnel', ['admin.stats.*', 'admin.search_console.*']],
         'Farma' => ['admin.farm.dashboard', ['admin.farm.*', 'admin.youtube.*']],
         'Rozcestník' => ['admin.intake.index', ['admin.intake.*']],
+        // demands seen in groups and the offers made of them, a dry run (docs/AY.md)
+        'Poptávky' => ['admin.demands.index', ['admin.demands.*']],
         'Katalog' => ['admin.catalog.index', ['admin.catalog.*']],
         'Nástroje' => ['admin.tools.index', ['admin.tools.*']],
         'Kolekce' => ['admin.collections.index', ['admin.collections.*']],
@@ -18,11 +20,13 @@
     // answers "Máme zájem" the office has not dealt with yet
     $salesWaiting = \App\Models\SalesOffer::where('status', 'interested')->whereNull('handled_at')->count();
     $drafts = \App\Models\OutgoingEmail::where('status', 'draft')->count();
+    // offers nobody has rated yet
+    $demandsTodo = \App\Models\Demand::whereNull('verdict')->whereIn('status', ['offered', 'failed'])->count();
     // people's unread mails in the shared box, as the watch last counted them (docs/AU.md)
     $unreadHuman = (int) (\Illuminate\Support\Facades\Cache::get(\App\Domain\Mail\MailboxWatch::CACHE)['unread_human'] ?? 0);
 @endphp
 <nav class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-sm font-semibold" aria-label="Admin">
     @foreach($sections as $label => [$route, $patterns])
-        <a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif class="{{ request()->routeIs(...$patterns) ? 'text-action-dark underline' : 'text-slate-600 hover:text-ink' }}">{{ $label }}@if($label === 'E-maily' && $unreadHuman > 0) <span class="rounded-full bg-red-600 px-1.5 text-xs text-white" title="nepřečtené od lidí">{{ $unreadHuman }}</span>@endif @if($label === 'Nabídky' && $salesWaiting > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="zájem k vyřízení">{{ $salesWaiting }}</span>@endif @if($label === 'E-maily' && $drafts > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="koncepty ke schválení">{{ $drafts }}</span>@endif</a>
+        <a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif class="{{ request()->routeIs(...$patterns) ? 'text-action-dark underline' : 'text-slate-600 hover:text-ink' }}">{{ $label }}@if($label === 'E-maily' && $unreadHuman > 0) <span class="rounded-full bg-red-600 px-1.5 text-xs text-white" title="nepřečtené od lidí">{{ $unreadHuman }}</span>@endif @if($label === 'Nabídky' && $salesWaiting > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="zájem k vyřízení">{{ $salesWaiting }}</span>@endif @if($label === 'Poptávky' && $demandsTodo > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="nabídky k ohodnocení">{{ $demandsTodo }}</span>@endif @if($label === 'E-maily' && $drafts > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="koncepty ke schválení">{{ $drafts }}</span>@endif</a>
     @endforeach
 </nav>

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Mail;
 
+use App\Domain\Demands\DemandInbox;
 use App\Domain\Farm\FarmSettings;
 use App\Engines\Mail\Mailbox;
 use App\Engines\Mail\MailboxFailed;
@@ -35,7 +36,7 @@ final class MailboxWatch
     /** Cache key with the last pass: ['unread_human' => n, 'checked_at' => iso]; the admin's badge and the health check read it. */
     public const CACHE = 'watch.mailbox';
 
-    public function __construct(private readonly Mailbox $mailbox, private readonly FarmSettings $settings) {}
+    public function __construct(private readonly Mailbox $mailbox, private readonly FarmSettings $settings, private readonly DemandInbox $demands) {}
 
     /**
      * Which of the four kinds a message is, by its sender and subject (config/watch.php). `$own` = our own addresses.
@@ -86,7 +87,19 @@ final class MailboxWatch
         $out['available'] = true;
         $own = $this->ownAddresses();
         $human = [];
+        $out['demands'] = 0;
         foreach ($this->mailbox->recent(100, true) as $m) {
+            // a post of a watched group (docs/AY.md §2): it becomes a demand with an offer of its own and leaves the inbox;
+            // a failure there must not stop the watch over people's mails
+            try {
+                if ($this->demands->take($m)) {
+                    $out['demands']++;
+
+                    continue;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
             $kind = self::kind($m['from'], $m['subject'], $own);
             if ($kind === self::OWN || $kind === self::REPORT) {
                 $this->mailbox->archive($m['id']);
