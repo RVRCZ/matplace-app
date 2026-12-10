@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\BlogEmbeds;
+use App\Support\ClosedText;
 use App\Support\Locales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -67,7 +68,8 @@ class Post extends Model
     {
         $text = trim((string) ($this->excerpt[$locale ?? app()->getLocale()] ?? ''));
 
-        return $text !== '' ? $text : Str::limit(trim((string) preg_replace('/\s+/u', ' ', strip_tags($this->html($locale)))), 200);
+        // a closed farm names no price to a visitor who is not an admin (ClosedText, docs/AL.md §23.9)
+        return ClosedText::prices($text !== '' ? $text : Str::limit(trim((string) preg_replace('/\s+/u', ' ', strip_tags($this->html($locale)))), 200), $locale);
     }
 
     /** The body as HTML that is safe to print: Markdown rendered without raw HTML, carried-over HTML as it was cleaned on import. */
@@ -76,7 +78,8 @@ class Post extends Model
         $body = (string) ($this->body[$locale ?? app()->getLocale()] ?? '');
 
         if ($this->format === self::FORMAT_HTML) {
-            return $body;
+            // the old site's articles: a closed farm shows a dash where they name an amount (ClosedText, docs/AL.md §23.9)
+            return ClosedText::hidden() ? ClosedText::maskPrices($body) : $body;
         }
 
         // the lines [video: …] and [calc: …] become a player and a card (App\Support\BlogEmbeds); raw HTML stays stripped

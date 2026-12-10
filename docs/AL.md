@@ -1001,6 +1001,131 @@ do roviny“). Limit z §10.1 a §10.7 (`copies > 1` → po dílech, u návrhu s
 - **Nechat být / neověřeno:** malovaný 3MF (kopie měl), jednobarevný zarovnaný návrh (`multi_material: false`) jde dál jako jeden
   kus; díly se dál neotáčejí; stránka zakázky jen `tsc` a JSON stavu, ne v prohlížeči.
 
+### 10.14 Proces podložky z řádků všech filamentů, silk podpěry o dvě vrstvy níž (větev `fix/silk-figure-supports`, 8. 12. 2026)
+
+**Nehoda.** F26-000250 (zakázka 676, Kobra X #12, 7.–8. 12. 2026): volejbalová trofej, podstavec černé PLA+ (druh 2), postava
+zlatý PLA Silk (druh 4) jako druhý filament na jedné podložce, jemná kvalita 0,12 mm, stromové podpěry na podstavci (blokátor
+§AX 24). Při odstraňování podpěr se tenké nohy postavy zlomily v nejslabším místě, vysoké tenké větve mezi nohama šly do
+špaget. Z `print.gcode` a z produkční DB: (1) řez vzal procesní přepisy jen z řádků **hlavního druhu zakázky** (PLA+, řádek
+114 bez procesních přepisů) – ladění silku na Kobře X (řádky 116/157/158 ze 7. 12.: `outer_wall_speed 80`,
+`sparse_infill_density 25%`, `tree_support_tip_diameter 1.5`, `tree_support_branch_diameter(_organic) 3`,
+`tree_support_top_rate 50%`) se na podložku nedostalo (v G-codu 0,8 / 2 / 30 % / 150); (2) `support_top_z_distance 0.12` =
+**jedna vrstva** při 0,12 mm, `support_interface_top_layers 2`, `support_interface_spacing 0.5`: podpěra skoro přivařená
+na silk, který drží mezi vrstvami slabě – model praskne dřív, než podpěra povolí.
+
+**Pravidlo A (Roman 8. 12. 2026, „B“): proces podložky z řádků všech jejích filamentů, na sporný klíč vyhrává ten, který
+sahá nejvýš.** `PrepareFarmOrder::plateProcess()`: v `prepareOnePlate` má každý filament svůj `PrintProfile::for(tiskárna,
+druh cívky, cívka)` (dosud se z něj bral jen `filament`); jeho `process` (řádky druhu na stroji, cívky, cívky na stroji) se
+sloučí: filamenty seřazené podle toho, **jak vysoko sahají jejich díly na podložce** (vrch dílu po přípravě), shoda (na 0,1 mm)
+→ větší objem → nižší index filamentu; první v pořadí si nechá všechny své klíče, další doplní jen ty, které vyšší nejmenuje.
+Výsledek nahradí v `sliceSetup` řádky hlavního druhu (`$profile->process`) na jejich dosavadním místě v pořadí: nad
+`process_overrides` tiskárny, pod volbami zákazníka a admina. Do `timings` jde
+`plate_process` (např. `T1>T0` = vyhrál filament 1).
+
+Proč „nejvýš“ a ne „ne‑hlavní“ ani „nejvíc objemu nad podstavcem“:
+
+- Podpěry visí pod tím, co je nahoře: u trofeje, busty i zvířete na vlastním podstavci je to postava, ne podstavec – a postava
+  sahá nejvýš vždy, bez ohledu na to, kterou barvu zakázka vede jako hlavní (u trofeje F26-000250 byl hlavní podstavec, u
+  jiných cest může být hlavní postava; pravidlo „ne‑hlavní vyhrává“ by pak dalo vyhrát podstavci).
+- Objem nad podstavcem by chtěl výšku podstavce (malovaný 3MF ji nemá vždy) a řez sítí; vrch dílu je z přípravy zadarmo
+  (`$tops` z `StlFile::bounds` v té smyčce, která díly stejně posouvá).
+- Běžný malovaný 3MF / návrh z dílů: nejvýš sahá zpravidla tělo; vložka či motiv přidá své klíče, které tělo nejmenuje (silk
+  vložka do PLA+ těla dá podložce své stromy i výplň, rychlost obvodu zůstane tělu). Nic se neztratí, spor má jasného vítěze.
+- **Jeden filament se nemění:** `sliceSetup` bez `$plate` bere `$profile->process` hlavního druhu přesně jako dřív (testy níže);
+  `profile_fingerprint` v `slice_params` zůstává otisk hlavního druhu (OrderFlow podle něj při platbě rozhoduje o novém řezu).
+
+Proces Orcy je jeden na objekt a malovaná trofej je **jeden objekt**: silkové ladění platí pro celou podložku, i pro černý
+podstavec. Změřeno níže: `sparse_infill_density 25%` (místo 15 %) přidá na této trofeji +24 g a +39 min, jen kvůli výplni
+podstavce. Kdyby to mělo platit jen pro postavu, šlo by to rozsahem výšky (Orca `layer_config_ranges` od vrchu podstavce) –
+nedělal jsem, rozhodnutí pro Romana.
+
+**Pravidlo B: silk na podložce → podpěry povolí.** `PrepareFarmOrder::silkSupportRelease(vrstva, tryska)` na konci
+`sliceSetup`, když je na podložce silk (u jednoho filamentu: druh zakázky má `finish = silk`), podpěry nejsou vypnuté a nejde
+o test: `support_top_z_distance` = **nejmenší celý počet vrstev, který dá aspoň 0,2 mm** (`farm.silk_support_gap_mm`,
+`FARM_SILK_SUPPORT_GAP`, pro trysku 0,4; jiná tryska v poměru) a `support_interface_top_layers` **1**
+(`farm.silk_support_interface_layers`, `FARM_SILK_SUPPORT_INTERFACE`). Hodnoty: 0,12 mm → **0,24** (2 vrstvy), 0,2 → 0,2
+(1 vrstva; 2 × 0,2 = 0,4 je moc volné), 0,28 → 0,28, 0,1 → 0,2, 0,15 → 0,3, tryska 0,2 a 0,06 mm → 0,12. Přidává se `+=`:
+řádek, zákazník nebo admin, který klíč jmenuje, vyhraje. Proč celé vrstvy: Orca 2.5 při `independent_support_layer_height = 0`
+(vždy s věží – profil má 1, v G-codu je 0) mezeru zaokrouhlí na násobek vrstvy (`std::round(gap / layer_height)`); změřeno:
+0,2 i 0,24 při 0,12 mm dají **týž G-code** (shodné gramy, čas, rozložení mezer). Píše se tedy hodnota, kterou Orca opravdu
+tiskne. Silkové špičky 1,5 / 3 / 50 % zůstávají (viz měření – mají vedlejší účinek, rozhodne Roman).
+
+**Měření (Orca 2.5.0 CLI na PC, skutečný `plate.3mf` F26-000250).** Nastavení řezu farmy z 7. 12. jsem rekonstruoval z
+konfiguračního bloku `print.gcode` (`process_fine.json` + přepisy farmy, Kobra X stroj, `filament_pla_kobrax` + `filament_pla_silk`
+s přepisy řádků); kontrola: lokální řez má **identický konfigurační blok** a stejné gramy i čas jako produkční G-code
+(56,54 + 50,69 g, 6 h 13 min). „Po“ = tytéž přepisy + to, co pro takovou zakázku vydá nový `sliceSetup` (výpis z
+`SilkFigurePlateProcessTest`). Skripty, obrázky a čísla: `C:\tmp\f250\compare\` (README.md).
+
+| | před (produkce) | jen A (silkové řádky) | A + B (tato větev) |
+| --- | --- | --- | --- |
+| `tree_support_tip_diameter` / větev / `top_rate` | 0,8 / 2 / 30 % | 1,5 / 3 / 50 % | 1,5 / 3 / 50 % |
+| `outer_wall_speed`, výplň | 150, 15 % | 80, 25 % | 80, 25 % |
+| `support_top_z_distance`, horní interface | 0,12 (1 vrstva), 2 vrstvy | 0,12, 2 | **0,24 (2 vrstvy), 1** |
+| nejčastější mezera podpěra → model (G-code) | 0,12 mm | 0,12 mm | **0,24 mm** |
+| podpěry / z toho interface | 16,4 g / 0,13 g | 20,7 g / 1,23 g | 20,3 g / 0,65 g |
+| styčná délka pod modelem (mezera ≤ 0,5 mm) | 2 774 mm | 5 149 mm | 3 534 mm |
+| celkem, čas | 107,2 g, 6 h 13 min | 135,4 g, 7 h 14 min | 135,0 g, 7 h 15 min |
+
+Vedlejší zjištění: **špička 1,5 mm sama zapne střechu (interface) na každé špičce** (organické stromy Orcy dávají střechu
+špičce, jejíž plocha přesáhne nejmenší plochu střechy; s 0,8 mm ne) – interface 0,13 → 1,23 g a styčná délka pod silkem
+skoro dvojnásobná, mezi stehny vznikne souvislá střecha. Jedna horní vrstva interface to vrací na 0,65 g / 3 534 mm. Bez
+horního interface (`0`) 3 168 mm, se špičkou 0,8 a mezerou 0,24 3 203 mm a 0,13 g. Stromy mezi nohama jsou se silkem
+tlustší (tenkých řezů větví ≤ 2 mm² nad podstavcem 39 → 8), nejvyšší sloupec z podstavce zůstává ~105 mm (tvar to chce:
+podpírá paže a míč ~100 mm nad podstavcem). Nic z toho není ověřeno tiskem.
+
+**Testy.** `tests/Feature/SilkFigurePlateProcessTest.php` (6): `plateProcess` (vítěz podle výšky, shoda → objem → index,
+doplnění klíčů), `silkSupportRelease` (hodnoty výše, config), malovaná trofej černé PLA+ + zlatý silk na jemnou kvalitu (silkové
+řádky na podložce, klíč podstavce zůstane, 0,24 a 1, `plate_process` začíná filamentem zlaté), dvě PLA+ barvy na jedné
+podložce (řádek druhu jako dřív, nic ze silku), silková vložka nižší než tělo (tělo drží svůj obvod, vložka přidá stromy a
+výplň, mezera 0,24), jeden filament (PLA+ beze změny, silk sám 0,2 a 1 na standardní kvalitu, vypnuté podpěry nic).
+
+**Při nasazení.** Žádná migrace ani změna dat. Řádky silku na Kobře X (116/157/158) se na podložky s PLA+ podstavcem začnou
+uplatňovat samy – a s nimi výplň 25 % na celou podložku (cena trofejí se silkovou postavou vyjde z hlavičky o ~25 % gramů a
+~16 % času víc). Zakázky nařezané před nasazením si nesou starý řez, dokud se neřežou znovu (změna voleb, nový řez z adminu).
+
+### 10.15 Figurka na vlastním podstavci: 4 stěny, tenké průřezy plné, nohy stromů nad podstavcem (větev `fix/figure-walls-tree-feet`, 9. 12. 2026)
+
+**Zkušební tisk.** F26-000251 (volejbalistka, celá ze silku, Kobra X, 0,2 mm, s opravou z §10.14): spodky na podpěrách lepší, ale
+při odstraňování podpěr se obě nohy zlomily v kotníku nad botou, po vrstvě; průřez kotníku byl 2 stěny kolem řídké výplně 25 %
+(i lehký tlak ho zlomil). Na vrchu černého podstavce zůstaly oválné stopy nohou stromů se zlatými tečkami po obvodu.
+
+**Pravidla** (`PrepareFarmOrder::sliceSetup`, jen pro `ModelFile::standsOnOwnBase()` – trofej, busta, zvíře na podstavci –
+a ne pro testy; vše `+=`, tedy řádek ladění, tiskárna, zákazník („stěny“) nebo admin, který klíč jmenuje, vyhraje):
+
+- `wall_loops` = `farm.figure_wall_loops` (`FARM_FIGURE_WALLS`, 4; 0 = vypnuto). Kotník ~6–7 mm vyjde s 4 stěnami bez řídké výplně.
+- `minimum_sparse_infill_area` = `farm.figure_solid_area_mm2` (`FARM_FIGURE_SOLID_AREA`, 100 mm²; 0 = profil 15). Klíč Orca 2.5
+  má, platí po oblastech vrstvy: každý průřez menší než 100 mm² (kotníky ~40 mm², zápěstí, krk) je plná výplň; boty a tělo ne.
+- Když jsou podpěry možné: `support_bottom_z_distance` = stejná mezera jako nahoře (`PrepareFarmOrder::figureFeetRelease`, celé
+  vrstvy ≥ 0,2 mm: 0,2 při 0,2 mm = beze změny proti profilu, 0,24 při 0,12 mm místo 0,12) a `support_bottom_interface_spacing`
+  `farm.figure_support_bottom_spacing` (1,0 mm místo 0,5) – o třetinu méně čar na vrchu podstavce.
+- Nezměněno a proč (změřeno): `tree_support_auto_brim` – límec stromů na podstavec nikdy nesahá (žádný `Brim` nad z 1, řez s 0 je
+  identický); `support_interface_bottom_layers` – bez spodního interface Orca tiskne nohu **přímo na podstavec** (mezera 0), mezera
+  existuje jen pod interface. Nohy tedy už stály o vrstvu výš; tečky jsou nejspíš první vrstva spodního interface prověšená přes tu
+  jednu vrstvu (předpoklad).
+
+**Měřeno** (Orca 2.5 CLI, deska F26-000250 celá silk, Kobra X, 0,2 mm; V0 = prod dnes, shodné s F26-000251: 133,49 g, 4 h 58 min;
+po = přesně klíče z nového `sliceSetup`). Tabulky a skripty: `C:	mp250\compare\walls_feet\README.md`.
+
+| | čas | celkem | kotník (stěny / řídká výplň / zaplnění) | nejmenší zaplnění 12 mm nad podstavcem | čáry spodního interface na podstavci |
+| --- | --- | --- | --- | --- | --- |
+| V0 | 4 h 58 min | 133,5 g | 1,7–1,9 / 18–20 mm / 0,6–0,7 | 0,57 | 1 149 mm |
+| jen 4 stěny | 5 h 31 min | 153,7 g | 2,8–3,1 / 0 / 0,9–1,0 | 0,74 | – |
+| jen plocha 100 mm² | 5 h 16 min | 144,4 g | 1,7–1,9 / 0 (plná) / 1,0 | 0,57 (boty) | – |
+| **po (obojí + nohy)** | **5 h 44 min** | **160,4 g** | 2,8–3,1 / 0 / 0,9–1,0 | **0,99** | **778 mm**, mezera 0,2 |
+
+Cena: +45 min a +27 g (+20 %) na této trofeji – 4 stěny dostane i podstavec (jeden malovaný objekt). Pevnost ani stopy na podstavci
+řez nezměří; ověří až tisk.
+
+**Podpěry jen z podložky (otázka Romana, změřeno, nic nezměněno).** Tatáž deska bez blokátoru s `support_on_build_plate_only 1`
+(geometrie podstavce je současná, zapuštěné nápisy už měla): podepře skoro totéž – bez podpěry zůstane ~2 % plochy (vnitřní strana
+kolen z ≈ 60 a spodek míče z ≈ 97), podstavce se nedotkne nic (kmeny 1–5 mm od přední a zadní stěny, nic nad podstavcem), ale stojí
+na čtyřech kmenech 135 mm od podložky (tvar selhání F26-000246), +5,4 g, +12 min. Doporučení: další zkušební tisk na podstavci s touto
+větví; zůstanou-li stopy na vrchu podstavce, přepnout trofeje na podpěry jen z podložky (rozhodnutí Romana, nepostaveno).
+
+**Testy.** `tests/Feature/FigureWallsFeetTest.php` (5): mezera nohou a rozteč (0,2 / 0,24 / 0,28 / tryska 0,2, config), malovaná
+trofej na standard (4 stěny, 100, 0,2, 1, bez klíčů brim a spodních vrstev) a na jemnou (0,24 dole i nahoře), řádek ladění / zákazník /
+admin vyhrává, vypnuté podpěry (stěny ano, nohy ne) a config 0 (nic), běžný upload beze změny.
+
 # Zakázka velkého modelu: řez až po volbách a potvrzení barvy (TODO #41, session 2)
 
 Větev `feature/order-flow-big` (z `main` b74f733), 25. 10. 2026. Zadání `docs/prompts/flow-objednavky.md`; první stránku
@@ -3421,6 +3546,59 @@ které tahle kapitola nechala otevřené. Body výše platí s těmito změnami:
 - **Odstávka je na stránce nástroje jednou (mění řádek „Stránky nástrojů“ v 23.4).** Věta pod tlačítky zůstává; první
   otázka „Kdy začne tisk?“ v „Než objednáte“ a ve strukturovaných datech FAQPage je pryč (`LandingPage::order()` se se
   stavem nemění). Klíč `farm.state.pause.faq_q` ve slovníku zůstal nepoužitý.
+
+### 23.9 Zavřeno = žádné ceny, žádná kalkulace, žádný slib tisku (9. 12. 2026, feature/closed-farm-no-prices)
+
+Rozhodnutí Romana 9. 12. 2026: při stavu **Zavřeno** návštěvník, který není administrátor, nevidí **žádnou cenu**, **žádné
+tlačítko ani odkaz na kalkulaci / kalkulačku** a **žádnou větu, která slibuje tisk u nás** (místo ní znění o stažení modelu).
+Zůstávají nástroje samotné (návrh, 3D náhled, rozměry) a stažení modelu. Administrátor vidí vše jako při Otevřeno
+(`FarmGate::offered` ho nechá objednat). Odstávka a Otevřeno se nemění. Titulky, H1 a meta popisy bez ceny zůstávají
+(SEO); meta popis s cenou ztratí jen větu s cenou.
+
+**Jeden přepínač:** `App\Support\PricesShown::hidden()` = `FarmState::isClosed()` a návštěvník není administrátor
+(pro JSON kalkulačky s vynuceným režimem `NextStep::force`: režim není `farm`). Na něm stojí tři věci:
+
+1. **`App\Support\ClosedTranslator`** (vyměněný `translator` v `AppServiceProvider`): klíč, který má v `lang/<jazyk>.json`
+   variantu `<klíč>.closed`, se při `hidden()` říká v ní – všude (Blade, texty pro skripty, `NextStep::text`).
+   `ClosedTranslator::seo($klíč)` vrací původní znění (meta popis `/gifts`). Nové varianty: `lang/src/closed_no_prices.json`.
+2. **`App\Support\ClosedText`** pro dlouhé texty: cena v závorce („(asi 4 EUR)“) a na konci výčtu („26 g, 42 minut, 80 Kč“)
+   zmizí; věta, která dál jmenuje cenu nebo slibuje tisk u nás / objednávku / kalkulaci / cenu / platbu / dopravu
+   (regulární výrazy pro cs, en, es), zmizí – nabízela-li zároveň stažení, nahradí ji jednou za text `closed.download`
+   („Model si zdarma stáhnete pro svou tiskárnu.“); souvětí se středníkem si nechá části bez slibu. Otázka na cenu nebo tisk
+   u nás zmizí i s odpovědí, prázdná odpověď také. Krok návodu „Objednejte tisk, nebo stáhněte“ → `closed.download.step`.
+   Použito v: `ToolSeo::texts` (intro, kroky, otázky, popisky příkladů; popis a `howto_description` jen bez ceny),
+   `LandingPage::order/who`, `/3d-tisk-praha` a `/business` (celé; nadpis sekce se slibem zmizí, nebo s kartami nástrojů
+   dostane `closed.tools.heading`; tabulka skutečných cen pryč), `/faq` (jen ceny a otázky na cenu – ostatní odpovědi
+   zůstávají pro zákazníky, jejichž zakázky čekají), věta pod názvem nástroje (`tools/page` `#tool-lead`), blog
+   (`BlogEmbeds::withoutPrices`: věty s cenou pryč, v tabulce a nadpisu pomlčka, `[prices: …]` a `[calc: …]` nic,
+   úryvek a meta popis bez ceny, staré HTML články s pomlčkou místo částky).
+3. **Pohledy a skripty** ptají `PricesShown::forVisitor()` / `hidden()`.
+
+| Místo | Při Zavřeno pro neadministrátora |
+|---|---|
+| Stránka nástroje (`tools/page`) | žádné `#tool-go`, žádný pruh na telefonu, žádné „+ doprava od“, žádný odhad ceny (`MP_TOOL.price` = null); „Stáhnout model“ je jediné `btn-primary`; `MP_TOOL.closed` = true; `Stage.el('tool-go'/'tool-go-label')` vrací odpojený prvek, takže moduly (param, figure, trophy, giant, part, map, art, paint…) tlačítko nemohou vrátit ani spadnout; věta pod tlačítky `param.go.hint.closed` (stažení, ne kalkulace) |
+| Ceny na stránkách nástrojů | karta ceny dílu, sochy a trofeje a cena dlaždic mapy mají `!hidden` (zůstávají pro skripty, nikdy se neukážou); odkaz „objednat v jedné barvě“ u mapy také; cena sošky (`_statue_price`) už dřív jen pro režim farm |
+| Hlavička | žádné „Cena ze souboru“, žádná volba měny |
+| `/tools` | karta „Cena ze souboru“ (calc) a odkaz „Cena tisku z vlastního souboru“ pryč; „kam dál“ nástroje bez calc |
+| `/materials` | řádek „Cena proti běžnému plastu“ a blok „Co je teď v tiskárnách“ s tlačítkem do kalkulačky pryč |
+| Katalog `/model/…` | tabulka cen ze slice, cena kusu, tlačítko do kalkulace, odkaz na kalkulačku a `Product`/`offers` pryč; místo nich odhad gramů a času; meta popis bez cen (`InspirationSeo`) |
+| Katalog designérů `/models` | cena (karta, stránka, API `quote`) nedostupná, tlačítko „Objednat“ pryč |
+| Úvodní strana | jako dosud (23.8) + `router.trust.preview.closed`, příklady s cenou (`calculator/_examples`) pryč |
+| Kalkulačka `/?open=…`, `/c/<token>` | zůstává (stahuje se přes ni projekt, otevírá ji router úvodní strany); `CalculationController::describe` dá neadministrátorovi `prices: []`, `colors: null` a `rough` bez cen, takže stránka i API ukážou jen rozměry, gramy a čas; tlačítko tisku tu už nebylo (`FarmGate::offered`) |
+| Blog | věty s cenou, tabulka cen, karta kalkulace a tlačítko „Spočítat cenu tisku“ pryč (tlačítko vede na nástroje) |
+| Dotazník odchodu | bez volby „Cena je moc vysoká“ na stránce nástroje |
+| Přihlášení, registrace, Moje modely | `auth.login_hint.closed`, `auth.register_hint.closed` (bez „objednání tisku“); u modelu v účtu žádné „Pokračovat k barvám a ceně“ |
+
+**Zůstává záměrně:** titulky a H1 (i „Kalkulačka 3D tisku: z modelu rovnou k ceně“ jako nadpis textu úvodní strany),
+meta popisy bez ceny („Tisk u nás, nebo stažení zdarma.“), stránky `about`, `terms`, `business_terms`, `complaints`,
+`cookies`, `contact` (firma a právo), odpovědi `/faq` bez ceny, upozornění o smazání fotky („když si model objednáte…“),
+věty o tisku doma, OG obrázky (soubory v mezipaměti; u modelů designérů „tiskneme od …“), skryté prvky, které ukazují
+jen skripty v režimu farm. Stránky zakázek, e-maily a administrace se nemění (žádný jejich klíč nemá variantu `.closed`).
+
+Test `tests/Feature/ClosedFarmNoPricesTest.php`: host při Zavřeno (figure, pet, trophy, stamp, charm, gingerbread, qr,
+úvod, `/gifts`, článek s `[prices: statue]`, en/es) – žádná částka v celém HTML, žádné `#tool-go`, pruh, „Cena ze
+souboru“, odkaz `/c/…`, slib tisku; titulek a H1 beze změny; administrátor vidí stránky otevřené farmy; Otevřeno beze změny;
+sdílená kalkulace bez ceny; filtr textu.
 
 ---
 

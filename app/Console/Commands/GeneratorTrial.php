@@ -83,7 +83,7 @@ class GeneratorTrial extends Command
                     // what the site does with a bust: clean, cut across the chest, on its base, turned to the front
                     $normalizer->toPrintableStl($status->meshPath, $stl, (float) $this->option('size'), $ext === 'glb',
                         $kind === 'plain' ? ['clean', 'solid'] : ['clean', 'pedestal', 'solid'],
-                        array_filter(['front' => $kind === 'bust' ? 'auto' : null, 'cut' => $kind === 'bust' ? 'bust' : null, 'tidy' => $kind === 'plain' ? null : true]));
+                        array_filter(['front' => $kind === 'bust' ? 'auto' : null, 'cut' => $kind === 'bust' ? 'bust' : null, 'tidy' => $kind === 'plain' ? null : true, 'seat' => $kind === 'figure' ? 'feet' : null]));
                     $raw = $out.'/'.$stem.'-'.$name.'-raw.'.$ext;
                     File::move($status->meshPath, $raw);
                     $row = ['ok' => true, 'stl' => basename($stl), 'raw' => basename($raw), 'report' => $normalizer->report, 'stl_bytes' => filesize($stl), 'raw_bytes' => filesize($raw)] + $row;

@@ -16,6 +16,8 @@ return [
     'history' => 'Deshacer y rehacer',
     'undo' => 'Deshacer',
     'redo' => 'Rehacer',
+    // under the main button while it names a price ("Objednat za 690 Kč"): the cheapest parcel at home (Shipping::cheapestHome)
+    'shipping_from' => '+ envío desde :price',
     'restore' => 'Recuperar mis últimos ajustes',
     // a tool that starts from a photo shows a printed piece of it until there is a model (tools/page.blade.php)
     'sample' => 'Ejemplo de una pieza impresa',

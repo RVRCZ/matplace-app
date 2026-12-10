@@ -11,6 +11,11 @@ use App\Models\ModelFile;
  * Fixed prices of statues made from a photo (bust, whole figure, pet), by the model's largest dimension (decided 29 Nov 2026:
  * the computed price of a statue was around 200 Kč). The tiers are the setting `statue_prices`, pairs [up to mm, CZK with VAT
  * per piece]; an empty list switches the feature off. Everything else keeps the computed price.
+ *
+ * A trophy (one piece of the trophy tool, or a person from a photo made on the trophy page) is priced by the trophy bands
+ * (`trophy_series_prices`, TrophySeriesPrice) and the height of its figure, as one piece of a series is: a shop trophy costs
+ * 100-350 Kč in Czechia, the statue price of the default figure was 690 Kč (Roman, 8 Dec 2026). A figure taller than the last
+ * band, or no bands at all: the statue tiers, as before.
  */
 final class StatuePrice
 {
@@ -20,17 +25,21 @@ final class StatuePrice
      * How far over a tier's limit the measured piece may be and still get that tier. The slider offers whole sizes (120 mm) and
      * the page promises that tier's price, but the slicer measures the finished piece a little over (order 589, 30 Nov 2026:
      * 120 mm on the slider, 120.56 mm measured), which must not bump the price. The slider's step of 5 mm is wider than 2 %
-     * of any tier, so the next slider value still lands in the next tier on both the page and the order.
+     * of every tier below 250 mm, so the next slider value still lands in the next tier on both the page and the order (tiers
+     * of 8 Dec 2026: 100 / 150 / 200 / 250 mm take up to 102 / 153 / 204 / 255 mm; the sliders offer 105, 155, 205 and end at 250).
      */
     public const TOLERANCE = 0.02;
 
     public function __construct(private readonly FarmSettings $settings) {}
 
-    /** @return list<array{0: float, 1: float}> valid pairs, smallest size first */
-    public function tiers(): array
+    /**
+     * @param  string  $key  statue_prices, or trophy_series_prices (TrophySeriesPrice::KEY) for a trophy
+     * @return list<array{0: float, 1: float}> valid pairs, smallest size first
+     */
+    public function tiers(string $key = 'statue_prices'): array
     {
         $out = [];
-        foreach ((array) $this->settings->get('statue_prices') as $pair) {
+        foreach ((array) $this->settings->get($key) as $pair) {
             if (is_array($pair) && count($pair) === 2 && is_numeric($pair[0] ?? null) && is_numeric($pair[1] ?? null) && $pair[0] > 0 && $pair[1] > 0) {
                 $out[] = [(float) $pair[0], (float) $pair[1]];
             }
@@ -135,12 +144,12 @@ final class StatuePrice
 
     /**
      * @param  bool  $tierOnly  the fixed price of the size even for a piece of a series (what the discount is measured from)
-     * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float}|null
+     * @return array{kind: string, size_mm: float, unit: float, copies: int, total: float, within: bool}|null
      */
     public function forOrder(FarmOrder $order, bool $tierOnly = false): ?array
     {
         $tiers = $this->tiers();
-        if (! $tiers || ! ($kind = $this->kindOf($order->modelFile)) || (! $tierOnly && $this->isSeries($order->modelFile))) {
+        if (! ($kind = $this->kindOf($order->modelFile)) || (! $tierOnly && $this->isSeries($order->modelFile))) {
             return null;
         }
         $box = $order->check['piece_dims'] ?? $order->check['dims'] ?? null;
@@ -154,16 +163,28 @@ final class StatuePrice
         // trophies start with) moves it a tier up; a bust, a figure or a pet by its longest side as ever
         $figure = $this->trophyFigure($order->modelFile);
         $size = $figure !== null ? $figure * (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1) : $dims->max();
-        // above the last tier the computed price applies, never under the last tier's price (a floor)
+        // a trophy costs what one piece of a series of its size costs (the trophy bands); a figure the bands do not reach (a series
+        // of it is an inquiry) or no bands at all: the statue tiers of its size, as before 8 Dec 2026
+        $bands = $figure !== null ? $this->tiers(TrophySeriesPrice::KEY) : [];
+        if ($bands && $size <= end($bands)[0] * (1 + self::TOLERANCE) + 1e-6) {
+            $tiers = $bands;
+        }
+        if (! $tiers) {
+            return null;
+        }
+        // within a tier its price is exact (OrderService::withStatuePrice); above the last tier the computed price applies, never
+        // under the last tier's price (a floor)
         $unit = end($tiers)[1];
+        $within = false;
         foreach ($tiers as [$upTo, $price]) {
             if ($size <= $upTo * (1 + self::TOLERANCE) + 1e-6) {
                 $unit = $price;
+                $within = true;
                 break;
             }
         }
         $copies = max(1, (int) $order->copies);
 
-        return ['kind' => $kind, 'size_mm' => round($size, 1), 'unit' => $unit, 'copies' => $copies, 'total' => round($unit * $copies, 2)];
+        return ['kind' => $kind, 'size_mm' => round($size, 1), 'unit' => $unit, 'copies' => $copies, 'total' => round($unit * $copies, 2), 'within' => $within];
     }
 }

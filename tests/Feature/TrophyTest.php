@@ -95,9 +95,10 @@ final class TrophyTest extends TestCase
     }
 
     /** The fixed price of a size from the setting, the way StatuePrice picks it. */
+    /** What ONE trophy with a figure of this height costs: the trophy bands since 8 Dec 2026 (StatuePrice::forOrder), not the statue tiers. */
     private function tier(float $mm): float
     {
-        foreach (app(StatuePrice::class)->tiers() as [$upTo, $price]) {
+        foreach (app(StatuePrice::class)->tiers(TrophySeriesPrice::KEY) as [$upTo, $price]) {
             if ($mm <= $upTo * (1 + StatuePrice::TOLERANCE) + 1e-6) {
                 return $price;
             }

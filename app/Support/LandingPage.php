@@ -36,15 +36,22 @@ final class LandingPage
             array_filter(MapVillage::textsFor((array) __('landing.'.$tool.'.order')), fn ($i) => is_array($i) && ($farm || empty($i['farm']))),
         ));
         // a pause of the farm (FarmState) is said once on the page, under its buttons (tools/page: farm._pause); the
-        // questions and the page's FAQPage data stay the same in every state
+        // questions and the page's FAQPage data stay the same in an open and a paused farm. A closed one asks nothing
+        // about the price or the print with us and answers without them (ClosedText, docs/AL.md §23.9)
 
-        return $items;
+        return ClosedText::faq($items);
     }
 
     /** @return list<array{t: string, text: string}> */
     public static function who(string $tool): array
     {
-        return self::has($tool) ? array_values(array_filter(MapVillage::textsFor((array) __('landing.'.$tool.'.who')), 'is_array')) : [];
+        $who = self::has($tool) ? array_values(array_filter(MapVillage::textsFor((array) __('landing.'.$tool.'.who')), 'is_array')) : [];
+        if (ClosedText::hidden()) {
+            // a closed farm: who it is for, without the price and the print with us (ClosedText)
+            $who = array_values(array_filter(array_map(fn (array $w) => ['text' => ClosedText::text((string) ($w['text'] ?? ''))] + $w, $who), fn (array $w) => $w['text'] !== ''));
+        }
+
+        return $who;
     }
 
     /**
@@ -70,7 +77,8 @@ final class LandingPage
         $out = [];
         foreach ((array) (self::links($tool)['related'] ?? []) as $key) {
             $route = config('tools.'.$key.'.route');
-            if ($route && Route::has($route) && ToolVisibility::isPublic($key)) {
+            // the calculator ("Price from a file") is no way on while a closed farm hides prices (PricesShown)
+            if ($route && Route::has($route) && ToolVisibility::isPublic($key) && ($key !== 'calc' || PricesShown::forVisitor())) {
                 $out[] = ['key' => $key, 'url' => route($route)];
             }
         }
@@ -94,18 +102,9 @@ final class LandingPage
             ->values()->all();
     }
 
-    /** The numbers the answers name: delivery (config/farm.php, in the visitor's currency) and the daily limit of models from a photo. */
+    /** The numbers the answers name (App\Support\SiteNumbers: delivery, the daily limit of models from a photo, the statue prices). */
     public static function numbers(): array
     {
-        $currency = Currency::current();
-        $zones = (array) config('farm.shipping.zones', []);
-        $price = fn (?string $zone, string $kind) => isset($zones[$zone][$kind][$currency]) ? Money::of((float) $zones[$zone][$kind][$currency], $currency)->format() : '—';
-        $eu = collect(['EU1', 'EU2', 'EU3'])->map(fn ($z) => $zones[$z]['point'][$currency] ?? null)->filter()->min();
-
-        return [
-            ':cz_point' => $price('CZ', 'point'), ':cz_home' => $price('CZ', 'home'), ':sk_point' => $price('SK', 'point'),
-            ':eu_point' => $eu !== null ? Money::of((float) $eu, $currency)->format() : '—',
-            ':guest' => (string) (int) config('ai.daily_limits.generate_guest'), ':account' => (string) (int) config('ai.daily_limits.generate_user'),
-        ];
+        return SiteNumbers::colon();
     }
 }

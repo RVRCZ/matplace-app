@@ -1272,7 +1272,9 @@ final class OrderService
     }
 
     /**
-     * A statue made from a photo costs the fixed price of its size (StatuePrice) when that is more than the computed one.
+     * A statue made from a photo costs exactly the fixed price of its size (StatuePrice), whether the computed one is more or less:
+     * the tool page promised it ("Objednat za 350 Kč"; F26-000253, 9 Dec 2026: four walls and solid ankles computed 443 Kč for a
+     * 350 Kč trophy, Roman: the fixed price holds). Above the last tier the tier is only a floor and a dearer computed price wins.
      * The lines stay consistent: the fixed line grows by the difference, so time + material + fixed = net and net + vat = print price.
      *
      * @param  array<string,mixed>  $price  computed in crowns
@@ -1281,7 +1283,7 @@ final class OrderService
     private function withStatuePrice(FarmOrder $order, array $price): array
     {
         $statue = $order->isGiant() ? null : $this->statues->forOrder($order);
-        if (! $statue || (float) $statue['total'] <= (float) $price['print_total']) {
+        if (! $statue || (empty($statue['within']) && (float) $statue['total'] <= (float) $price['print_total'])) {
             return $price;
         }
         $total = (float) $statue['total'];

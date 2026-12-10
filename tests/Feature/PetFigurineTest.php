@@ -136,9 +136,9 @@ class PetFigurineTest extends TestCase
         $this->assertSame(['miniature', 'round', 3], [$mini->description['style'], $mini->description['pedestal'], $mini->description['roughness']]);
         $this->make(['pedestal' => 'socle'])->assertCreated();
         $this->assertSame('plaque', GenerationRequest::latest('id')->firstOrFail()->description['pedestal']);
-        // a figure keeps the bases it had
+        // a figure keeps its own bases; the oval is one of them since 9 Dec 2026 (mesh_tool.oval_axes, docs/AF.md §11), a plinth of a pet is not
         $this->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg'), 'kind' => 'figure', 'consent' => 1, 'pedestal' => 'oval'], ['Accept' => 'application/json'])->assertCreated();
-        $this->assertSame('round', GenerationRequest::latest('id')->firstOrFail()->description['pedestal']);
+        $this->assertSame('oval', GenerationRequest::latest('id')->firstOrFail()->description['pedestal']);
     }
 
     public function test_the_plinth_with_the_name_on_its_front_is_what_the_page_opens_with(): void
@@ -475,9 +475,10 @@ class PetFigurineTest extends TestCase
         $this->assertSame('plaque', $file->tool_params['pedestal']);
         // and again from the new file: the figure is kept beside every one of them
         $this->postJson('/api/files/'.$new->json('file.uuid').'/pedestal', ['type' => 'round', 'name' => ''])->assertCreated()->assertJsonPath('file.generation.pet.type', 'round')->assertJsonPath('file.generation.pet.name', '');
-        // a figure is still changed the way it was, and takes no base of a pet
+        // a figure is still changed the way it was, and takes no name side of a pet; the oval is a figure's base too since 9 Dec 2026
         $figure = $this->post('/api/generate', ['image' => UploadedFile::fake()->image('me.jpg'), 'kind' => 'figure', 'consent' => 1], ['Accept' => 'application/json'])->assertCreated()->json('generation.file.uuid');
-        $this->postJson('/api/files/'.$figure.'/pedestal', ['type' => 'oval'])->assertStatus(422);
+        $this->postJson('/api/files/'.$figure.'/pedestal', ['type' => 'pyramid'])->assertStatus(422);
+        $this->postJson('/api/files/'.$figure.'/pedestal', ['type' => 'oval'])->assertCreated()->assertJsonPath('file.generation.pedestal.type', 'oval')->assertJsonPath('file.generation.pet', null);
         $this->postJson('/api/files/'.$figure.'/pedestal', ['type' => 'square'])->assertCreated()->assertJsonPath('file.generation.pedestal.type', 'square')->assertJsonPath('file.generation.pet', null);
     }
 

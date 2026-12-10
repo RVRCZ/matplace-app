@@ -5,7 +5,7 @@ seo_title: "STL z fotek pomocí AI: návod pro 3D tisk (2026)"
 seo_description: "Z jedné fotky vytvoří AI za minutu bustu, figurku mazlíčka nebo hrubý model předmětu; přesnou kopii dá fotogrammetrie. Kdy co použít a jak fotit."
 cover: blog/20260512_204822_96fc073b.webp
 published_at: 2026-05-12 20:48:31
-updated_at: 2026-10-18 20:00:00
+updated_at: 2026-12-08 12:00:00
 ---
 Z fotek dnes vznikne 3D model k tisku dvěma cestami. **Generativní AI** odhadne tvar z jediné fotky za minutu: hodí se na busty, figurky a dárky. **Fotogrammetrie** spočítá tvar z desítek snímků kolem dokola: hodí se na přesnou kopii skutečného předmětu. Tento návod ukazuje obě cesty, jak fotit a jak hotový model dostat do tisku.
 
@@ -20,7 +20,7 @@ Na matplace.com to funguje v těchto nástrojích:
 - **[Reliéf a litofanie z fotky](/tools/relief).** Fotka se nepromění v těleso, ale v obrázek z různě silného plastu. Proti světlu ukáže fotku, kde je plast tenčí, prosvítá víc. Víc v článku [Litofanie z fotky](/blog/litofanie-z-fotky).
 - **Hrubý model předmětu.** Na [hlavní stránce](/) zvolte „Mám fotku nebo nápad“ a nahrajte fotku jednoho předmětu na světlém pozadí. Když hotový model nenajdeme, vytvoříme z fotky hrubý tvar. Rozměr pak nastavte podle skutečnosti.
 
-Tvorba z fotky má denní limit: jeden model denně bez účtu, víc s účtem. Fotku pro bustu mažeme hned po vytvoření modelu.
+Tvorba z fotky má denní limit zdarma: {guest} bez účtu, {account} s účtem. Fotku pro bustu mažeme hned po vytvoření modelu.
 
 ### Jak fotit pro AI
 
@@ -54,7 +54,7 @@ Model z fotek bývá v pořádku jako obrázek, ale k tisku často potřebuje do
 
 Podrobný postup přípravy souboru je v článku [Jak připravit STL soubor pro 3D tisk](/blog/jak-pripravit-stl-soubor-pro-3d-tisk).
 
-Hotový model nahrajete na [hlavní stránku](/) a hned uvidíte dobu tisku a cenu. Busta 120 mm z PLA+ stojí 130 Kč, další příklady jsou v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
+Hotový model nahrajete na [hlavní stránku](/) a hned uvidíte dobu tisku a cenu. Bustu nebo sošku přímo z fotky u nás vytvoříte i s modelem za pevnou cenu od {statue_from}, další příklady cen jsou v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
 
 ## Časté otázky
 

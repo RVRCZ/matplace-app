@@ -836,6 +836,82 @@ def bottom_seat(m):
     return z0, cx, cy, r
 
 
+# A whole figure made of a photo (extras "seat": "feet", GenerateModel and PedestalChanger for kind "figure"; 9 Dec 2026, a sitting
+# puppy with only the white tips of its paws above the base): the base reaches into the figure only as far as the pet's base does
+# (pet_kind.stand, `sink`), enough to join a rounded paw or a shoe, far less than the 3.5 % that hides the generated chest of a bust.
+# Where the joint is thinner than FEET_MIN_CONTACT x size squared (a single toe), it goes deeper in quarter steps, never past the
+# old 3.5 %.
+FEET_OVERLAP = 0.015
+FEET_MIN_OVERLAP = 1.0
+FEET_MIN_CONTACT = 0.05
+# the oval base of a figure (9 Dec 2026, like the pet's, oval_axes): the long half axis at least this many times the short one
+OVAL_LONG = 1.2
+
+
+def feet_seat(m, target):
+    """
+    Where a whole figure from a photo stands (extras "seat": "feet"): on its lowest feet or paws. The centre and the radius are
+    the ones the figure always had (seat_of, from the body just above its seat), so the base sits under the weight as before;
+    only its top comes down to the lowest point of the figure, and the radius reaches every foot that touches the ground.
+    seat_of stays for busts: their torn chest must not decide the seat, while a figure's lowest point is its feet (a puppy's
+    paws are a tenth of its rump's section, seat_of put the base top at the rump and swallowed them).
+    Returns (z_seat, cx, cy, r, overlap, contact_mm2, reach): `reach` is the least radius that holds the feet on the ground.
+    """
+    import numpy as np
+    _, cx, cy, r = seat_of(m)
+    z0 = float(m.bounds[0][2])
+    overlap = max(FEET_MIN_OVERLAP, FEET_OVERLAP * target)
+    deepest = max(2.0, target * 0.035)
+    least = (FEET_MIN_CONTACT * target) ** 2
+    try:
+        if not m.is_watertight:
+            raise ValueError("open_body")
+        man = as_manifold(m)
+        contact = float(man.slice(z0 + overlap).area())
+        while contact < least and overlap < deepest - 1e-6:
+            overlap = min(deepest, overlap + 0.25)
+            contact = float(man.slice(z0 + overlap).area())
+    except Exception:  # noqa: BLE001 - an open body cannot be sliced: the pet's joint as it is
+        contact = 0.0
+    v = m.vertices
+    ground = v[v[:, 2] <= z0 + overlap]
+    # every foot on the ground stands on the base, with a rim (a foot outside the circle would hang beside it)
+    reach = float(np.hypot(ground[:, 0] - cx, ground[:, 1] - cy).max()) + max(1.5, 0.02 * target) if len(ground) else 0.0
+    return z0, cx, cy, r, overlap, contact, reach
+
+
+def oval_axes(m, cx, cy, least, target):
+    """
+    The half axes (along X, along Y) of a figure's oval base (pedestal "oval", 9 Dec 2026). Like the pet's oval (pet_kind.stand)
+    it follows what stands on the ground, not a circle round the figure: the oval holds every foot in the lowest 12 % of the
+    figure, with the pet's rim (4 % of the size, 2.5 mm at least). Neither is shorter than `least`, the half side the
+    stability rule asks of any base (the reach of the centre of mass plus its margin, and 0.195 x the height, see the plinth's
+    `stab_side`), so the oval holds the figure as the round base does. The long axis lies along the wider footprint (X, across the
+    front, when the two are within 10 %: then the wider side of the whole figure decides) and is 1.2 times the short one at least,
+    so the base reads as an oval.
+    """
+    import numpy as np
+    v = m.vertices
+    low = v[v[:, 2] <= float(m.bounds[0][2]) + 0.12 * float(m.extents[2])]
+    rim = max(2.5, 0.04 * target)
+    if len(low):
+        # the oval through the feet farthest out: an oval only as wide and as deep as the feet would cut the corners of their box
+        # (four paws at the corners stood half outside it), so it grows by the factor that brings every foot inside, then the rim
+        dx, dy = np.abs(low[:, 0] - cx), np.abs(low[:, 1] - cy)
+        a0, b0 = max(float(dx.max()), 1.0), max(float(dy.max()), 1.0)
+        grow = max(1.0, float(np.sqrt((dx / a0) ** 2 + (dy / b0) ** 2).max()))
+        rx, ry = grow * a0 + rim, grow * b0 + rim
+    else:
+        rx = ry = 0.0
+    if max(rx, ry) > 1.1 * max(min(rx, ry), 1e-6):
+        along_y = ry > rx
+    else:
+        along_y = float(m.extents[1]) > 1.1 * float(m.extents[0])
+    short = max(float(least), ry if not along_y else rx)
+    long = max(float(least), rx if not along_y else ry, OVAL_LONG * short)
+    return (short, long) if along_y else (long, short)
+
+
 def perimeter(cs):
     """Length of all outlines of a cross-section."""
     import numpy as np
@@ -1640,6 +1716,11 @@ def pedestal_mesh(kind, cx, cy, r, ped_h, overlap, extras, z_top=None, sizes=Non
     elif kind == "hexagon":
         a = np.linspace(0, 2 * np.pi, 6, endpoint=False) + np.pi / 6
         solid = stepped(M.CrossSection([np.stack([r * 1.12 * np.cos(a), r * 1.12 * np.sin(a)], 1)]))
+    elif kind == "oval":
+        # an oval like the pet's (oval_axes: it follows the feet, the long axis along the wider footprint, the stability rule kept)
+        hx, hy = extras.get("oval_axes") or (OVAL_LONG * r, r)
+        solid = stepped(M.CrossSection.circle(1.0, 128).scale([float(hx), float(hy)]))
+        note["oval_axes"] = [round(2 * float(hx), 1), round(2 * float(hy), 1)]
     elif kind == "column":
         # a column as it is turned on a lathe: a plinth, a convex moulding, a cove into the shaft, a shaft that
         # narrows a little, and a capital that flares at 45 degrees (prints without supports) under a rounded slab
@@ -2909,16 +2990,28 @@ def main(argv):
             if "pedestal" in opts and kind != "none":
                 # base under the figure: flat first layer, no supports under a ragged cut, stands on a shelf
                 on_bottom = str(extras.get("seat", "")) == "bottom"
-                z_seat, cx, cy, r = bottom_seat(m) if on_bottom else seat_of(m)
+                # a whole figure from a photo stands on its lowest feet (feet_seat; 9 Dec 2026); a bust's own styles keep the chest's seat
+                on_feet = str(extras.get("seat", "")) == "feet" and kind not in tuple(BUST_STYLES)
+                reach = 0.0
+                if on_feet:
+                    z_seat, cx, cy, r, feet_overlap, contact, reach = feet_seat(m, target)
+                    ped_note["seat"] = "feet"
+                    ped_note["contact_mm2"] = round(contact, 1)
+                else:
+                    z_seat, cx, cy, r = bottom_seat(m) if on_bottom else seat_of(m)
                 # a trophy's statuette (the owner, 3 Dec 2026: "nejmenší strana může být i 25 %, hlavně aby stály a nepřevracely se"):
                 # the least side is a quarter of the height, the base reaches an eighth of the height beyond the centre of mass
                 trophy_seat = on_bottom and bool(extras.get("trophy"))
                 r = max(r, target * (TROPHY_MIN_SIDE / 2 if trophy_seat else 0.18))
                 r = min(r, float(max(m.extents[0], m.extents[1])) * 0.55)   # never much wider than the figure itself
+                r = max(r, reach)                                            # but every foot on the ground stands on it
                 ped_h = max(3.0, target * 0.05)
                 # how far the base reaches into the figure: a statuette on its own flat bottom needs only what joins the two
-                # (the owner, 3 Dec 2026: "boty zabořené do podstavce": 2 % of the height hid the soles of a player's shoes)
-                overlap = max(0.6, target * 0.008) if on_bottom else max(2.0, target * 0.035)
+                # (the owner, 3 Dec 2026: "boty zabořené do podstavce": 2 % of the height hid the soles of a player's shoes);
+                # a whole figure from a photo as much as the pet's paws (feet_seat, 9 Dec 2026: 3.5 % hid a sitting puppy's paws)
+                overlap = feet_overlap if on_feet else max(0.6, target * 0.008) if on_bottom else max(2.0, target * 0.035)
+                if on_feet:
+                    ped_note["overlap_mm"] = round(overlap, 2)
                 stab = {"base_grown_for_stability": False}
                 stab_min_r = 0.0
                 stab_side = 0.0
@@ -2944,7 +3037,7 @@ def main(argv):
                             stab["footprint_mm"] = [round(2 * r, 1), round(2 * r, 1)]
                     except Exception as e:  # noqa: BLE001 - the base as it was is better than none
                         stab["stability_error"] = str(e)[:80]
-                if m.is_watertight and not on_bottom:
+                if m.is_watertight and not (on_bottom or on_feet):
                     # a torn bottom (the generator's open edge, closed by the rebuild) is cut away: the cut goes
                     # just above the lowest smooth slice, so the chest ends in a clean edge, not in torn paper
                     try:
@@ -3033,6 +3126,11 @@ def main(argv):
                                         rim = max(2.5, 0.03 * float(m.extents[2]))
                                         own = dict(own, contact_xy=[2 * (float(np.abs(low[:, 0] - px).max()) + rim), 2 * (float(np.abs(low[:, 1] - py).max()) + rim)], plinth_min=float(stab_side),
                                                    contact_r=float(np.hypot(low[:, 0] - px, low[:, 1] - py).max()) + rim)
+                            if kind == "oval":
+                                # it follows the feet on the ground, the long axis along the wider footprint; no half axis under the stability rule
+                                hx, hy = oval_axes(m, cx, cy, stab_side / 2 if stab_side > 0 else r, target)
+                                own = dict(own, oval_axes=[hx, hy])
+                                stab["footprint_mm"] = [round(2 * hx, 1), round(2 * hy, 1)]
                             ped, note = pedestal_mesh(kind, float(at.get("cx", cx)), float(at.get("cy", cy)), r, ped_h, overlap, own, z_base + overlap, sizes)
                             if sizes and kind != "cut":
                                 note.update(note_h)
@@ -3112,6 +3210,13 @@ def main(argv):
                 T = moved(m, T, TM(-m.bounds[0]))
                 factor = fit(m)
                 T = moved(m, T, np.diag([factor] * 3 + [1.0]))
+                if "overlap_mm" in ped_note:
+                    # in the file's millimetres: how deep the feet stand in the base, and the section they join it by
+                    ped_note["overlap_mm"] = round(float(ped_note["overlap_mm"]) * factor, 2)
+                    ped_note["contact_mm2"] = round(float(ped_note.get("contact_mm2", 0.0)) * factor * factor, 1)
+                if "oval_axes" in ped_note:
+                    # the oval's width and depth in the file's millimetres
+                    ped_note["oval_mm"] = [round(float(v) * factor, 1) for v in ped_note.pop("oval_axes")]
                 if "pedestal_auto" in ped_note:
                     ped_note["pedestal_auto_mm"] = round(float(ped_note["pedestal_auto"]) * factor, 1)
                     ped_note["pedestal_h_mm"] = round((float(ped_note["pedestal_auto"]) + ped_delta) * factor, 1)

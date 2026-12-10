@@ -50,7 +50,7 @@ final class BlogSeo
 
     public static function description(Post $post, ?string $locale = null): string
     {
-        return self::head($post->slug, $locale)['description'] ?: Str::limit($post->excerptIn($locale), 155);
+        return ClosedText::prices(self::head($post->slug, $locale)['description'] ?: Str::limit($post->excerptIn($locale), 155), $locale);
     }
 
     /**

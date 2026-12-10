@@ -5,7 +5,7 @@ seo_title: "Generování 3D modelů pomocí AI: z fotky nebo nápadu k STL"
 seo_description: "Jak AI vytvoří 3D model z popisu nebo fotky, co od výsledku čekat a kdy je lepší nástroj s rozměry. Postup od nápadu po výtisk, s cenami z kalkulace."
 cover: blog/20260523_130435_e0f041a2.png
 published_at: 2026-05-23 13:01:42
-updated_at: 2026-10-18 20:00:00
+updated_at: 2026-12-08 12:00:00
 ---
 Ještě před pár lety platilo: chcete‑li si něco vytisknout, musíte stáhnout hotový model, nebo se naučit modelovat. Dnes stačí napsat větu nebo nahrát fotku a za minutu máte 3D model. Tento článek vysvětluje, jak generování funguje, co od něj čekat a kdy je lepší jiná cesta.
 
@@ -27,7 +27,7 @@ Tvar z fotky nebo popisu vytvoří generátor, u busty je to náš dodavatel Tri
 - **Busta nebo figurka člověka:** [Busta nebo figurka z fotky](/tools/figure), jedna fotka zepředu a za minutu model s podstavcem a jménem. Postup popisuje článek [Jak vzniká busta z fotky](/blog/jak-vznika-busta-z-fotky).
 - **Pes nebo kočka:** [Figurka mazlíčka z fotky](/tools/pet-figurine), tři styly a jméno na podstavci.
 
-Generování má denní limit: jeden model denně zdarma bez účtu, víc s účtem.
+Generování má denní limit zdarma: {guest} bez účtu, {account} s účtem.
 
 ## Kdy AI nepotřebujete
 
@@ -48,7 +48,7 @@ Všechny nástroje najdete na stránce [Nástroje](/tools).
 3. **Nastavte velikost a materiál.** Kalkulace hned přepočítá dobu tisku, spotřebu a cenu.
 4. **Stáhněte, nebo nechte vytisknout.** STL nebo projekt pro svou tiskárnu stáhnete zdarma. Nebo vyberete barvu z cívek, které jsou právě v tiskárnách, a model vytiskneme na naší farmě.
 
-Pro představu: busta 80 mm z PLA+ stojí 99 Kč, 120 mm 130 Kč. Stojánek na telefon 120 Kč. Doprava Zásilkovnou na výdejní místo v Česku je 99 Kč. Víc příkladů je v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
+Pro představu: busta nebo soška z fotky má pevnou cenu podle velikosti včetně modelu na míru, {statue_tiers}. Stojánek na telefon 120 Kč. Doprava Zásilkovnou na výdejní místo v Česku je {cz_point}. Víc příkladů je v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
 
 ## Tipy pro lepší výsledek
 

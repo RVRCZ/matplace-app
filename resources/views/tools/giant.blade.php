@@ -78,7 +78,8 @@
 </x-tool-section>
 
 {{-- the price right under the tiles: a range until the figure is cut, the fixed price after it; never "we will count it after you press" --}}
-<div id="giant-price" class="card mt-3 p-4">
+{{-- a closed farm names no price to a visitor who is not an admin (PricesShown, docs/AL.md §23.9): the card stays for the script, never shown --}}
+<div id="giant-price" class="card mt-3 p-4 @if(\App\Support\PricesShown::hidden()) !hidden @endif">
     <div class="text-xs text-muted">{{ __('giant.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="giant-price-amount" aria-live="polite">–</div>
     <p id="giant-price-note" class="mt-1 text-xs text-muted">{{ __('giant.price.note.range') }}</p>

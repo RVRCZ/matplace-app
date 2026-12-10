@@ -20,7 +20,7 @@ return [
     'faq' => [
         ['q' => 'Jaká fotka je nejlepší?', 'a' => 'Celé zvíře z boku nebo z tříčtvrtečního úhlu, focené z jeho výšky, v klidu vsedě nebo ve stoje, před jednobarevným pozadím. Na fotce nemá být člověk, ruka držící zvíře by se stala součástí sošky. Vodítko a obojek nevadí.'],
         ['q' => 'Jak dlouho to trvá?', 'a' => 'Obvykle 1 až 3 minuty, kreslená soška asi o minutu déle. Stránku můžete zavřít a vrátit se odkazem, který se po spuštění objeví v adresním řádku.'],
-        ['q' => 'Kolik to stojí?', 'a' => 'Vytvoření sošky je zdarma v denním limitu: jedna denně bez účtu, tři s účtem. Platíte až tisk, jehož cenu uvidíte předem. Model si můžete zdarma stáhnout.'],
+        ['q' => 'Kolik to stojí?', 'a' => 'Vytvoření sošky je zdarma v denním limitu (:guest bez účtu, :account s účtem). Platíte až tisk, který má pevnou cenu podle velikosti včetně modelu na míru: :statue_tiers (za kus, bez dopravy). Model si můžete zdarma stáhnout.'],
         ['q' => 'Jak velká může soška být?', 'a' => 'Od 30 do 250 mm v nejdelším rozměru včetně podstavce. Menší soška má tenčí nohy a ocas, proto u malých velikostí doporučujeme miniaturu nebo kreslený styl.'],
         ['q' => 'Co když má soška tenké nohy nebo ocas?', 'a' => 'Stránka ukáže, kolik milimetrů má nejtenčí místo. Pod 2,5 mm se při tisku snadno zlomí. Pomůže miniatura na stůl, která nohy, ocas a uši zesílí, kreslený styl, nebo větší velikost.'],
         ['q' => 'Co se stane s mou fotkou?', 'a' => 'Fotka jde jen k našemu dodavateli generování modelů (Tripo) a hned po vytvoření sošky ji mažeme. U kreslené sošky mažeme i překreslený obrázek. Sošku vidí jen ten, kdo má odkaz.'],

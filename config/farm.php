@@ -87,6 +87,16 @@ return [
     // a figure on its own base (a trophy, a bust, a pet) is sliced with an Orca support blocker over its base (docs/AX.md §24): no supports
     // on the base's walls, under its letters or rising from the bed beside it; false = as before
     'support_blocker' => (bool) env('FARM_SUPPORT_BLOCKER', true),
+    // The supports of a print with silk in it let go before the model does (F26-000250, docs/AL.md §10.14): the model lies at least
+    // this far above them (mm for a 0.4 nozzle, in whole layers: 0.24 at 0.12 mm, 0.2 at 0.2 mm), on this many top interface layers
+    'silk_support_gap_mm' => (float) env('FARM_SILK_SUPPORT_GAP', 0.2),
+    'silk_support_interface_layers' => (int) env('FARM_SILK_SUPPORT_INTERFACE', 1),
+    // A figure on its own base (trophy, bust, pet; F26-000251, docs/AL.md §10.15): this many walls (0 = the profile's own), so a thin ankle
+    // prints solid; its trees stand off the base's top by the gap above, on a first interface layer of lines this far apart (mm)
+    'figure_wall_loops' => (int) env('FARM_FIGURE_WALLS', 4),
+    // … and every cross-section of it smaller than this (mm²) prints solid (Orca minimum_sparse_infill_area; 0 = the profile's 15)
+    'figure_solid_area_mm2' => (float) env('FARM_FIGURE_SOLID_AREA', 100),
+    'figure_support_bottom_spacing' => (float) env('FARM_FIGURE_SUPPORT_BOTTOM_SPACING', 1.0),
 
     // The outer wall of a figure made from a photo, mm/s (0 = the profile's own). Measured on the test dog, Kobra X,
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.
@@ -219,8 +229,10 @@ return [
         'rounding' => 10.0,                 // final price rounded up to a multiple of this (0 = no rounding); 10 = like the calculator
         // statues made from a photo (bust, whole figure, pet) cost a fixed price by size instead of the computed one (StatuePrice):
         // pairs [up to mm of the largest dimension, CZK with VAT per piece]; above the last tier the computed price applies but
-        // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč).
-        'statue_prices' => [[80, 490], [120, 690], [160, 990], [210, 1490]],
+        // never under the last tier's price; [] = off. Decided 29 Nov 2026 (the computed price was around 200 Kč); the sizes moved up
+        // on 8 Dec 2026 to the Czech competitors' (10 cm 490 Kč, 20 cm 990 Kč, Roman). THE ADMIN'S STORED VALUE WINS over this default
+        // (farm_settings, /admin/farm/settings "Pevné ceny sošek z fotky"): a farm that ever saved its settings keeps its own list.
+        'statue_prices' => [[100, 490], [150, 690], [200, 990], [250, 1490]],
         // key rings / charms from a picture (/tools/charm): price bands by the longest side, the same pairs as above (CharmPrice).
         // Ships EMPTY on purpose: with no band the page shows no price and the order is priced by the computed price, as before.
         // A band price is charged as set (the page shows it); a piece over the last band keeps the computed price.
@@ -228,6 +240,7 @@ return [
         // a series of trophies (2+ pieces, /tools/trophy, docs/AX.md §19): the price of ONE piece by the height of its figure, the same pairs
         // [up to mm, CZK with VAT per piece] (TrophySeriesPrice); the series costs pieces × the band. A figure taller than the last band, or
         // [] = no price: the series goes to an inquiry. Placeholders of 6 Dec 2026, the owner sets them in the farm's settings.
+        // Since 8 Dec 2026 ONE trophy costs its band too (StatuePrice::forOrder), not the statue price of its size.
         'trophy_series_prices' => [[80, 250], [120, 350], [160, 490], [210, 690]],
         // what the order page offers: packeta_point | packeta_home | pickup (in person, free). The farm has no place
         // to hand prints over yet, so pickup is off; the admin ticks it in the farm's settings once there is one.

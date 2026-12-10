@@ -115,6 +115,9 @@ Tests: `test_the_fixed_price_is_by_the_height_of_the_figure_not_of_the_figure_an
 The owner, a table tennis player on the default base: "vidím zabořené boty do podstavce a podstavec je na trofej velký" (113 x 113 mm under a 120 mm figure).
 
 * **Nothing of a whole statuette is cut or sunk** (`seat = bottom`): `clean_level` (the cut of a generated chest's torn end, up to 8 % of the height) is not run for it, and the base reaches only 0.8 % of the size (0.6 mm at least) into the figure, before 2 %. The soles of the shoes stay on top of the plinth.
+* (9 Dec 2026) A person from a photo made on this page (`kind = figure`, `description.trophy`) and every whole figure of the figure tool
+  now stand on their feet too: `seat = feet`, the joint of the pet's paws (1.5 % of the size, 1 mm at least), docs/AF.md §11. Before,
+  they took the seat of a bust's chest and its 3.5 % joint (a table tennis player from a photo had his shoes 11.8 mm in the plaque).
 * **The plinth follows what stands on it**: `contact_xy` = the lowest tenth of the figure measured each way from the base's centre plus a rim of 3 % of the height, `plinth_min` = the side the stability rule asks (a quarter of the height, `TROPHY_MIN_SIDE`, the owner's word the same evening; or the reach of the centre of mass plus an eighth of the height). Width and depth are each the largest of contact, stability, `TROPHY_PLINTH_SHARE` (0.6) of the figure's footprint that way, and `plaque_w`. The old floor of 125 % of the whole footprint is gone.
 * **Square stays square while the two sides are within 50 %** (`TROPHY_SQUARE_WITHIN`); a wide stance, a bicycle or a pool player gets a rectangle (player 99 x 63, cyclist 137 x 53, before 113 x 113 and 170 x 170). The round base follows the same floors (the radial reach of the feet, six tenths of the figure, the stability): a cup 147 mm wide stands on 88 mm, before 188.
 * `plinth_mm` [width, depth] of the waist is in the report and in `tool_params`.
@@ -589,7 +592,10 @@ Edited in the farm's settings right under `statue_prices` (same pairs rule; `[]`
   comparison and the discount are gone.
 * A figure over the last band (or no bands): no price → `quote.inquiry`, `series/order` 422 `series_inquiry`, the inquiry form and the
   operator's mail (now with the figure's height) as before.
-* One piece keeps `statue_prices` (490/690/990/1490).
+* One piece keeps `statue_prices` (490/690/990/1490). **Superseded 8 Dec 2026 (`feature/price-clarity`, Roman):** one trophy costs
+  the same band as one piece of a series (`StatuePrice::forOrder` takes `trophy_series_prices` for a file with a figure height,
+  `trophyFigure`), so n pieces cost n × one trophy. Exact within the bands since 9 Dec 2026 like every statue price (OrderService::withStatuePrice; F26-000253 computed 443 Kč for a 350 Kč trophy); only above the last band is it a floor. A figure
+  taller than the last band, or no bands at all: the statue tiers of its size as before. The default figure of 120 mm → 350 Kč.
 * The page shows "Cena za n kusů: X za kus podle výšky figury." and the total (`GET api/trophy/{file}/quote` →
   `{count, total, unit, size_mm, band_mm, inquiry}`).
 
@@ -965,3 +971,6 @@ components is left alone.
   sliced here.
 * A figure turned by the preparer gets no box (the base would not be at the bottom); a project of parts on parts is left alone.
 * The supports of a figure that are not trophies (a bust or a pet from a photo with its base) get the box too; not measured.
+* 8 Dec 2026 (F26-000250): the silk rows of §23.4 became the Kobra X tuning (7 Dec) but a painted plate took the base's rows only;
+  since `fix/silk-figure-supports` the plate takes every filament's rows (the one reaching highest wins) and silk supports stand
+  two layers off on one top interface layer – docs/AL.md §10.14. Measured there: the 1.5 mm tips put an interface roof on every tip.

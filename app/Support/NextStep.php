@@ -30,6 +30,12 @@ final class NextStep
         self::$forced = $mode !== null && in_array($mode, self::MODES, true) ? $mode : null;
     }
 
+    /** The mode forced for this request (the calculator's cached JSON), or null. */
+    public static function forced(): ?string
+    {
+        return self::$forced;
+    }
+
     public static function mode(): string
     {
         if (self::$forced !== null) {

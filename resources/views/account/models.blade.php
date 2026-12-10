@@ -21,7 +21,7 @@
     @else
         <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             @foreach($models as $m)
-                @include('account._model', ['m' => $m, 'lock' => $locks[$m->id] ?? null, 'farm' => (bool) config('farm.enabled')])
+                @include('account._model', ['m' => $m, 'lock' => $locks[$m->id] ?? null, 'farm' => (bool) config('farm.enabled') && \App\Support\PricesShown::forVisitor()])
             @endforeach
         </div>
         <div class="mt-4">{{ $models->links() }}</div>

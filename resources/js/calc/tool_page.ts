@@ -42,6 +42,9 @@ export interface ToolCfg {
     intake?: IntakePayload | null;   // opened from the home page's router: the photo and the parameters to start with (docs/AN.md §22)
     /** the main button makes the farm order itself and opens its page, the calculation left out (Stage.leave, docs/AN.md §26); null = the calculation as before */
     order?: { store: string; busy: string; max_copies: number } | null;
+    /** a closed farm for a visitor who is not an admin (App\Support\PricesShown, docs/AL.md §23.9): the page has no main button
+     *  (#tool-go) and no phone bar, the download is the way on; nothing a module does to the button can bring it back */
+    closed?: boolean;
 }
 export interface PriceConfig { rough: RoughConfig; orientation_profiles: Profile[]; round_to: number; materials: { code: string; density: number }[]; default_material?: string; max_colors?: number }
 export type MenuItem = { heading: string } | { label: string; hint?: string; icon?: string; href?: string; download?: string; run?: () => void | Promise<void> };
@@ -75,6 +78,7 @@ export class Stage {
         this.emptyTakesFile();
         this.spy();
         this.el('tool-go').addEventListener('click', () => { if (this.goHref) void this.leave(this.ordered(this.goHref)); else void this.goAction?.(); });
+        this.shippingLine();
         // the second action (secondary(): the card's button beside the main one)
         document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-again]')) void this.againAction?.(); });
         // a phone has one button in its bar (Roman, 28 Nov 2026: two buttons and the line why took most of the screen): while
@@ -100,7 +104,17 @@ export class Stage {
         return Object.entries(replace).reduce((s, [a, b]) => s.split(`:${a}`).join(String(b)), typeof text === 'string' ? text : key);
     };
 
-    el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
+    el<T extends HTMLElement>(id: string): T { return (document.getElementById(id) ?? this.stub(id)) as T; }
+
+    /** The main button and its label where the page has none (a closed farm, cfg.closed): a detached element, so a module that
+     *  relabels or switches the button changes nothing on the page and nothing breaks. Every other missing id stays null. */
+    private stubs = new Map<string, HTMLElement>();
+    private stub(id: string): HTMLElement | null {
+        if (id !== 'tool-go' && id !== 'tool-go-label') return null;
+        let el = this.stubs.get(id);
+        if (!el) { el = document.createElement(id === 'tool-go' ? 'button' : 'span'); this.stubs.set(id, el); }
+        return el;
+    }
 
     /** "2 díly", "5 dílů": the form of the word the number asks for. */
     count(key: string, n: number): string {
@@ -388,6 +402,24 @@ export class Stage {
      * first in the calculation); kept as a no-op for the modules that still call it (param.ts).
      */
     price(_c: PriceConfig, _g: { volume_mm3: number; area_mm2: number | null } | null, _o: PriceOptions = {}): void { /* no estimate on the tool page */ }
+
+    /**
+     * "+ doprava od 99 Kč" under the main button (tools/page.blade.php #tool-go-shipping, Roman 8 Dec 2026): said only while the
+     * button names a price ("Objednat za 690 Kč": its words start as param.go.buy does before the price), whichever module wrote
+     * the label; the phone's bar mirrors the line as its second line (components/action-bar `sub`).
+     */
+    private shippingLine(): void {
+        const line = document.getElementById('tool-go-shipping');
+        const label = document.getElementById('tool-go-label');
+        const prefix = line?.dataset.buyPrefix?.trim() ?? '';
+        if (!line || !label || prefix === '') return;
+        const sync = (): void => {
+            const text = (label.textContent ?? '').replace(/\s+/g, ' ').trim();
+            line.hidden = !(text.startsWith(prefix) && /\d/.test(text.slice(prefix.length)));
+        };
+        new MutationObserver(sync).observe(label, { childList: true, characterData: true, subtree: true });
+        sync();
+    }
 
     /** The main action: one orange button on the page. A link (a finished model) or a function (save the design first). */
     go(o: { label?: string; href?: string | null; run?: (() => void | Promise<void>) | null; disabled?: boolean }): void {

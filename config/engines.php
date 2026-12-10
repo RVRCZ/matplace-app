@@ -140,6 +140,8 @@ return [
         'auto_palette' => ['#f4f4f2', '#1b1b1d', '#d4a531'],
         // the faceted look (low-poly): the figure gold, the base black, the raised name gold
         'auto_palette_lowpoly' => ['#d4a531', '#1b1b1d', '#d4a531'],
+        // a pet figurine (Roman 9 Dec 2026): copper figure, black base, copper name; the order takes the loaded spools nearest to these
+        'auto_palette_pet' => ['#b87333', '#1b1b1d', '#b87333'],
     ],
 
     'mesh' => [

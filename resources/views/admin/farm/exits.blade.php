@@ -21,7 +21,12 @@
 <p class="mt-3 text-sm text-slate-700">
     Otázku „Než odejdete: co vám tu nesedí?“ dostal návštěvník, který se chystal odejít ze stránky nástroje nebo z nezaplacené objednávky
     (jednou za 30 dní, bez robotů a bez adminů).
-    Zobrazeno <strong>{{ $asked }}×</strong>, odpovědělo <strong>{{ $total }}</strong> ({{ $share($total, $asked) }}), zavřelo bez odpovědi {{ $skipped }}.
+    Zobrazeno <strong>{{ $asked }}×</strong>, odpovědělo <strong>{{ $total - $oq['answered'] }}</strong> ({{ $share($total - $oq['answered'], $asked) }}), zavřelo bez odpovědi {{ $skipped }}.
+</p>
+<p class="mt-1 text-sm text-slate-700">
+    Otázku „Proč zatím neobjednáváte?“ pod cenou nezaplacené objednávky (25 s po ceně, jednou na objednávku, vypínač FEATURE_ORDER_QUESTION)
+    {{ config('features.order_question') ? 'je zapnutá' : 'je vypnutá' }}:
+    zobrazena <strong>{{ $oq['shown'] }}×</strong>, odpovědělo <strong>{{ $oq['answered'] }}</strong> ({{ $share($oq['answered'], $oq['shown']) }}), zavřelo bez odpovědi {{ $oq['closed'] }}.
 </p>
 
 <div class="mt-4 grid gap-4 md:grid-cols-2">
@@ -56,7 +61,7 @@
                 <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{{ $reasons[$a->reason] ?? $a->reason }}</span>
                 @if($a->text)<span class="min-w-0 break-words text-slate-800">„{{ $a->text }}“</span>@endif
                 <span class="ml-auto flex flex-wrap items-baseline gap-x-2 text-xs text-slate-500">
-                    <span>{{ $a->page === 'order' ? 'objednávka' : 'nástroj '.$a->page }}@if($a->step) · krok {{ $a->step }}@endif @if($a->ms) · po {{ max(1, (int) round($a->ms / 1000)) }} s @endif</span>
+                    <span>{{ $a->page === 'order' ? ($a->trigger === \App\Models\ExitAnswer::TRIGGER_QUESTION ? 'objednávka, otázka pod cenou' : 'objednávka') : 'nástroj '.$a->page }}@if($a->step) · krok {{ $a->step }}@endif @if($a->ms) · po {{ max(1, (int) round($a->ms / 1000)) }} s @endif</span>
                     @if($a->order)<a class="underline" href="{{ route('admin.farm.orders.show', $a->order) }}">{{ $a->order->number ?? 'zakázka #'.$a->order->id }}</a>@endif
                     @if($a->user)
                         <a class="underline" href="{{ route('admin.users.show', $a->user) }}">{{ $a->user->email }}</a>

@@ -400,7 +400,7 @@ class FigureToolTest extends TestCase
             $html = $this->get($prefix.'/tools/figure')->assertOk()->assertSeeInOrder($names)->getContent();
             preg_match_all('/<label[^>]*?( data-bust-style)?\s*>\s*<input type="radio" name="pedestal" value="(\w+)"([^>]*)>/', $html, $m, PREG_SET_ORDER);
             // the three classic styles first, in the order of the owner's picture; then the older styles; then the plain bases
-            $this->assertSame(['classic', 'classic_round', 'classic_stem', 'socle', 'antique', 'cut', 'round', 'square', 'hexagon', 'column', 'plaque', 'none'], array_column($m, 2), $prefix);
+            $this->assertSame(['classic', 'classic_round', 'classic_stem', 'socle', 'antique', 'cut', 'round', 'oval', 'square', 'hexagon', 'column', 'plaque', 'none'], array_column($m, 2), $prefix);
             foreach ($m as [, $bustOnly, $value, $rest]) {
                 // what the page hides for a whole figure carries the mark its script goes by
                 $this->assertSame(in_array($value, PedestalChanger::BUST_STYLES, true), $bustOnly !== '', $value);

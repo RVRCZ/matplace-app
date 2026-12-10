@@ -60,7 +60,8 @@
 </x-tool-section>
 
 {{-- the range of the price from the estimate, right under the tiles; never "we will count it after you press" --}}
-<div id="part-price" class="card mt-3 hidden p-4">
+{{-- a closed farm names no price to a visitor who is not an admin (PricesShown, docs/AL.md §23.9): the card stays for the script, never shown --}}
+<div id="part-price" class="card mt-3 hidden p-4 @if(\App\Support\PricesShown::hidden()) !hidden @endif">
     <div class="text-xs text-muted">{{ __('part.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="part-price-amount" aria-live="polite"></div>
     {{-- the range's note, or the binding price's once the farm gave one (part.ts quoted) --}}

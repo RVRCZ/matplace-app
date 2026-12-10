@@ -20,6 +20,7 @@ import { renderGiant, type GiantState } from './giant_progress';
 import { printOnly, shippingText, totalText } from './order_price';
 import { estimate as roughEstimate, shapeOf, rangeFactors, type RoughConfig } from './rough';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
+import { orderQuestionPriceShown, orderQuestionStop } from './order_question';
 
 interface Price { time: number; material: number; fixed: number; min_price_applied: boolean; net: number; vat: number; shipping: number; total: number; print_total: number; royalty?: number; discount?: number; print_before_discount?: number; coupon?: { code: string }; inputs: { vat_percent: number } }
 /** A colour on offer: one per colour and kind (`group` joins the kinds of one colour into one tile, docs/AL.md §20). The admin's state names where its spools sit (`codes`, "Farm U #3 · ACE 3"), the customer's names no spool. Its price once sliced; before that the rates the page estimates with. */
@@ -352,7 +353,7 @@ export function bootFarmOrder(): void {
     const unpaid = (): boolean => !state.admin && ['awaiting_choices', 'uploaded', 'sliced'].includes(state.status);
     const step = (name: string, what?: string, ms?: number): void => {
         exitStage(name);
-        if (name === 'o_pay') exitDone();
+        if (name === 'o_pay') { exitDone(); orderQuestionStop(); }
         if (told.has(name) || !unpaid() || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         if (name !== 'o_left') lastStep = name;
@@ -1032,10 +1033,12 @@ export function bootFarmOrder(): void {
             // the rows of dots: one tap gives the row a colour of the set; the machine's number of colours is the only limit
             const members = current?.members ?? [];
             const row = (label: string, hex: string | null, id: number, attr: string, off: (a: Member) => string | null): string => {
-                const name = members.find((a) => a.id === id)?.name ?? '';
+                // the colour AND its material, written out: two blacks of one set (PLA+ and PLA Silk) look alike as dots, and a title
+                // shows only on hover (Roman, 8 Dec 2026)
+                const chosenOne = members.find((a) => a.id === id);
                 return `<div class="col-span-full rounded-xl border border-slate-200 p-2">
-                    <div class="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700"><span class="font-semibold">${esc(label)}:</span> <span>${esc(name)}</span>${designTag(hex)}</div>
-                    <div class="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="${esc(label)}">${members.map((a) => { const why = a.id === id ? null : off(a); return `<button type="button" role="radio" aria-checked="${a.id === id}" ${attr} data-colour="${a.id}" title="${esc(why ?? `${a.name}${a.kind ? ` · ${a.kind}` : ''}`)}" aria-label="${esc(a.name)}"${why ? ' disabled' : ''} class="flex h-11 w-11 items-center justify-center rounded-full ${a.id === id ? 'ring-2 ring-action ring-offset-2' : ''} disabled:opacity-30">${dot(a, 'h-9 w-9')}</button>`; }).join('')}</div>
+                    <div class="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700"><span class="font-semibold">${esc(label)}:</span> <span>${esc(chosenOne?.name ?? '')}</span>${chosenOne?.kind ? `<span class="text-slate-500">${esc(chosenOne.kind)}</span>` : ''}${designTag(hex)}</div>
+                    <div class="mt-2 flex flex-wrap gap-x-1 gap-y-2" role="radiogroup" aria-label="${esc(label)}">${members.map((a) => { const why = a.id === id ? null : off(a); return `<button type="button" role="radio" aria-checked="${a.id === id}" ${attr} data-colour="${a.id}" title="${esc(why ?? `${a.name}${a.kind ? ` · ${a.kind}` : ''}`)}" aria-label="${esc(`${a.name}${a.kind ? ` ${a.kind}` : ''}`)}"${why ? ' disabled' : ''} class="flex w-[4.5rem] flex-col items-center gap-1 rounded-lg p-1 text-center disabled:opacity-30"><span class="flex h-11 w-11 items-center justify-center rounded-full ${a.id === id ? 'ring-2 ring-action ring-offset-2' : ''}">${dot(a, 'h-9 w-9')}</span><span class="w-full break-words text-[11px] leading-tight text-slate-700">${esc(a.name)}${a.kind ? `<span class="block text-slate-500">${esc(a.kind)}</span>` : ''}</span></button>`; }).join('')}</div>
                 </div>`;
             };
             const overLimit = (main: number, ids: number[]): string | null => (new Set<number>([main, ...ids]).size > limit ? tr('farm.order.pos_reason.limit') : null);
@@ -1425,6 +1428,7 @@ export function bootFarmOrder(): void {
         const s = state;
         const working = s.status === 'uploaded';
         exitBusy(working);                // being sliced: the customer waits for the price, nobody asks why they leave
+        if (!unpaid()) orderQuestionStop();
         // while the order is being prepared and sliced the model is shown being printed; a print that runs on the farm is
         // shown at its progress, climbing with every report (Roman, 29 Nov 2026: the model pinned at the top of a phone, growing)
         const live = s.status === 'printing' && s.print && ['sent', 'printing', 'paused', 'unknown'].includes(s.print.status) ? s.print : null;
@@ -1495,6 +1499,8 @@ export function bootFarmOrder(): void {
             // another price than the one shown: a ring that fades round the card, where the customer's eyes are not
             if (print !== null && shownPrice !== null && Math.abs(print - shownPrice) > 0.005) flash($('farm-card'));
             if (print !== null) shownPrice = print;
+            // "Proč zatím neobjednáváte?" 25 s after the price, while the order waits for its customer (order_question.ts)
+            if (print !== null && unpaid()) orderQuestionPriceShown();
             const shipLine = $('farm-shipping-line');
             if (shipLine) { shipLine.textContent = shippingLine(); show(shipLine, shipLine.textContent !== ''); }
             const copiesLine = $('farm-copies-line');

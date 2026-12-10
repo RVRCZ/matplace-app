@@ -3,6 +3,7 @@
 namespace App\Domain\Catalog;
 
 use App\Models\CatalogModel;
+use App\Support\ClosedText;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
@@ -27,7 +28,8 @@ final class InspirationSeo
     {
         $name = Str::limit(trim(preg_replace('/\s+/', ' ', (string) $model->title)), self::NAME_MAX, '…');
         $license = $model->license && Lang::has('models.license.'.$model->license) ? __('models.license.'.$model->license) : __('models.license.unknown');
-        if ($sliced && ! empty($sliced['rows'])) {
+        // a closed farm names no price in the description either (ClosedText, docs/AL.md §23.9); the title stays
+        if ($sliced && ! empty($sliced['rows']) && ! ClosedText::hidden()) {
             $prices = implode(', ', array_map(fn (array $r) => $r['total_text'].' ('.$r['code'].')', $sliced['rows']));
             $minutes = (int) min(array_column($sliced['rows'], 'minutes'));
             $description = __('models.inspiration.seo_desc_sliced', ['name' => $name, 'prices' => $prices, 'time' => self::duration($minutes), 'license' => $license]);

@@ -14,6 +14,7 @@ use App\Models\AnonymousSession;
 use App\Models\Calculation;
 use App\Models\ModelFile;
 use App\Models\User;
+use App\Support\PricesShown;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -147,17 +148,21 @@ class CalculationController extends Controller
 
     public static function describe(Calculation $c): array
     {
+        // a closed farm (PricesShown, docs/AL.md §23.9): the calculation of a visitor who is not an admin carries the size, the grams
+        // and the print time, never a price (the page /c/<token>, the API, an article's card)
+        $hidden = PricesShown::hidden();
+
         return [
             'token' => $c->token,
             'url' => route('calc.share', $c->token),
             'status' => $c->status,
             'error' => $c->error,
             'params' => $c->params,
-            'rough' => config('features.marketplace') || ! is_array($c->rough) ? $c->rough : collect($c->rough)->except(['prices'])->all(),   // printers' rough lists never leak past the switch
+            'rough' => (config('features.marketplace') && ! $hidden) || ! is_array($c->rough) ? $c->rough : collect($c->rough)->except(['prices'])->all(),   // printers' rough lists never leak past the switch
             'slicer' => $c->slicer ? collect($c->slicer)->except(['gcode_path', 'raw'])->all() : null,
-            'prices' => $prices = self::currentPrices($c),
+            'prices' => $prices = $hidden ? [] : self::currentPrices($c),
             // a painted 3MF (docs/AL.md §14): the price in one colour and in its colours, with the colour changes of one plate
-            'colors' => self::colorPrices($c, $prices),
+            'colors' => $hidden ? null : self::colorPrices($c, $prices),
             'file' => $c->modelFile ? UploadController::describe($c->modelFile) : null,
             'created_at' => $c->created_at?->toIso8601String(),
         ];

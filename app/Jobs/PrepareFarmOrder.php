@@ -541,9 +541,13 @@ class PrepareFarmOrder implements ShouldQueue
      * What the slicer is given: the printer's profiles, the quality's layer, the strength's infill, the customer's and
      * the admin's overrides, supports as the model wants them.
      *
+     * A plate of several filaments passes `$plate`: the process of its filaments' rows merged (plateProcess) in place of the
+     * order's own kind, and whether a silk is among them (docs/AL.md §10.14). Without it the order's own kind and spool, as always.
+     *
+     * @param  array{process: array<string, mixed>, silk: bool}|null  $plate
      * @return array{params: SliceParams, profiles: array, overrides: array, profile: PrintProfile, layer: float, infill: int, quality: string}
      */
-    private function sliceSetup(FarmOrder $order, FarmSettings $settings): array
+    private function sliceSetup(FarmOrder $order, FarmSettings $settings, ?array $plate = null): array
     {
         $printer = $order->printer;
         $quality = $order->quality;
@@ -566,7 +570,8 @@ class PrepareFarmOrder implements ShouldQueue
         $overrides = [
             'machine' => (array) $printer->machine_overrides,
             // the farm's support threshold is above the slicer profile and below everything of the farm's own (docs/AL.md §17)
-            'process' => ['layer_height' => (string) $layer] + $profile->process + (array) $printer->process_overrides + $hints + ['support_threshold_angle' => (string) config('farm.support_threshold_angle', 25)],
+            // (a plate of several filaments: every filament's process rows, the figure's winning – plateProcess, docs/AL.md §10.14)
+            'process' => ['layer_height' => (string) $layer] + ($plate['process'] ?? $profile->process) + (array) $printer->process_overrides + $hints + ['support_threshold_angle' => (string) config('farm.support_threshold_angle', 25)],
             'filament' => $profile->filament,
         ];
         if ($order->isTest()) {
@@ -601,6 +606,18 @@ class PrepareFarmOrder implements ShouldQueue
             // with a smaller one
             $overrides['process']['support_threshold_angle'] = (string) max((int) ($overrides['process']['support_threshold_angle'] ?? 0), (int) config('farm.support_threshold_angle_figure', 32));
         }
+        // a figure on its own base breaks where it is thinnest: F26-000251 (all-silk volleyball trophy, 0.2 mm, 9 Dec 2026) lost both
+        // legs at the ankle, a section of 2 walls round sparse infill, when the supports came off. Its walls go up to
+        // farm.figure_wall_loops (4: the 6–7 mm ankle prints solid); a row, the printer, the customer or the admin naming wall_loops wins
+        $onOwnBase = ! $order->isTest() && (bool) $order->modelFile?->standsOnOwnBase();
+        if ($onOwnBase && ($walls = (int) config('farm.figure_wall_loops', 4)) > 0) {
+            $overrides['process'] += ['wall_loops' => (string) $walls];
+        }
+        // … and every cross-section smaller than farm.figure_solid_area_mm2 (100: ankles ~40–55 mm², wrists, neck) prints as solid infill
+        // (Orca's minimum_sparse_infill_area, per region of a layer; Roman 9 Dec 2026: "even gentle pressure snapped the ankles")
+        if ($onOwnBase && ($solid = (float) config('farm.figure_solid_area_mm2', 100)) > 0) {
+            $overrides['process'] += ['minimum_sparse_infill_area' => (string) $solid];
+        }
         // the skin of a face is what the customer looks at: a figure made from a photo prints its outer wall slowly
         // (Roman, 17 Nov 2026). The profiles' 200 mm/s is never reached on such a shape – the test dog sliced the same
         // at 200 and at 80 – so the number has to go under what the machine really does: 45 mm/s is 5 % more time
@@ -619,6 +636,19 @@ class PrepareFarmOrder implements ShouldQueue
         $overrides['process'] = PrintSettings::adminOverrides($order) + $overrides['process'];
         // the seam goes where nobody sees it: the tested scarf joint on every order, unless a row, the customer or the admin named a seam key
         $overrides['process'] += SeamRule::scarf($order, $overrides['process']);
+        // silk is weak between its layers: its supports stand off by whole layers of at least 0.2 mm so they break off before the
+        // model does (F26-000250, docs/AL.md §10.14). Computed from the layer the slice ends up with; a row, the customer or the
+        // admin naming the keys still wins
+        // the trees of a figure on its own base stand on the base's top, a face the customer sees: their feet stand off it by the same
+        // whole layers as the model above them, on a sparse first interface (F26-000251: dotted ovals where the feet had been). Orca
+        // keeps that gap only under a bottom interface: without one the foot is printed straight onto the base (measured, §10.15)
+        if ($onOwnBase && ! $noSupports && ($overrides['process']['enable_support'] ?? null) !== '0') {
+            $overrides['process'] += self::figureFeetRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
+        }
+        $silk = $plate !== null ? $plate['silk'] : $order->material?->finish === 'silk';
+        if ($silk && ! $order->isTest() && ($overrides['process']['enable_support'] ?? null) !== '0') {
+            $overrides['process'] += self::silkSupportRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
+        }
         $params = (new SliceParams(materialCode: $order->material->code, quality: $quality, infillPercent: $infill, supports: $order->isTest() || $noSupports ? false : null, treeSupports: true))
             ->withFarmProfile($profiles, $overrides);
         // trial prints before the whole farm moves to another slicer: an admin's orders take it first (docs/AL.md §22)
@@ -940,6 +970,64 @@ class PrepareFarmOrder implements ShouldQueue
     }
 
     /**
+     * The material process of a plate of several filaments (docs/AL.md §10.14): the process rows of every filament on it
+     * merged, and where two of them name the same key the filament that reaches highest on the plate wins – the figure over
+     * the base it stands on (its supports hang under it), a tie to the one with more volume, then to the lower filament.
+     * F26-000250: the slice took the black PLA+ base's rows alone and none of the gold silk figure's tuning.
+     *
+     * @param  array<int, array{process: array<string, mixed>, top: float, volume: float}>  $filaments  by filament index
+     * @return array{process: array<string, mixed>, order: list<int>} the merged process and the filaments from the winner down
+     */
+    public static function plateProcess(array $filaments): array
+    {
+        $order = array_keys($filaments);
+        usort($order, fn (int $a, int $b) => [round($filaments[$b]['top'], 1), round($filaments[$b]['volume'], 1)] <=> [round($filaments[$a]['top'], 1), round($filaments[$a]['volume'], 1)] ?: $a <=> $b);
+        $process = [];
+        foreach ($order as $n) {
+            $process += (array) $filaments[$n]['process'];   // the winner keeps its keys, the others add what it does not name
+        }
+
+        return ['process' => $process, 'order' => $order];
+    }
+
+    /**
+     * How the supports of a silk print let go (F26-000250, docs/AL.md §10.14): the model lies `support_top_z_distance` above
+     * the support, the smallest whole number of layers that is at least farm.silk_support_gap_mm (0.2 for a 0.4 nozzle, in
+     * proportion for another) – 0.24 at 0.12 mm layers, 0.2 at 0.2 mm, 0.28 at 0.28 mm. Orca 2.5 rounds the gap to whole layers
+     * itself when the support's layers follow the model's (always so with a prime tower): 0.2 at 0.12 mm slices as 0.24, so
+     * the value is written as Orca honours it. And a single top interface layer under the model instead of two.
+     *
+     * @return array<string, string>
+     */
+    public static function silkSupportRelease(float $layer, float $nozzle = 0.4): array
+    {
+        return ['support_top_z_distance' => self::supportGap($layer, $nozzle), 'support_interface_top_layers' => (string) (int) config('farm.silk_support_interface_layers', 1)];
+    }
+
+    /**
+     * How the trees of a figure on its own base stand on it (F26-000251, docs/AL.md §10.15): `support_bottom_z_distance` the same whole
+     * layers of at least farm.silk_support_gap_mm as above the model (0.24 at 0.12 mm, 0.2 at 0.2 mm), the first (bottom) interface
+     * layer sparse (farm.figure_support_bottom_spacing, 1 mm). The bottom interface itself stays: Orca 2.5 keeps the gap only under
+     * one – with `support_interface_bottom_layers` 0 the feet were printed straight onto the base's top.
+     *
+     * @return array<string, string>
+     */
+    public static function figureFeetRelease(float $layer, float $nozzle = 0.4): array
+    {
+        return ['support_bottom_z_distance' => self::supportGap($layer, $nozzle), 'support_bottom_interface_spacing' => (string) (float) config('farm.figure_support_bottom_spacing', 1.0)];
+    }
+
+    /** The smallest whole number of layers that is at least farm.silk_support_gap_mm (for a 0.4 nozzle, in proportion for another), mm. */
+    private static function supportGap(float $layer, float $nozzle): string
+    {
+        $layer = $layer > 0 ? $layer : 0.2;
+        $least = (float) config('farm.silk_support_gap_mm', 0.2) * ($nozzle > 0 ? $nozzle : 0.4) / 0.4;
+        $layers = max(1, (int) ceil($least / $layer - 1e-6));
+
+        return (string) round($layers * $layer, 3);
+    }
+
+    /**
      * The process settings of a plate that changes filaments: the prime tower on, the whole purge into the tower (and the
      * supports). Not into the infill: on trophies and busts the lettering's colour made a raster inside the body for two
      * layers and came out as a blot elsewhere on the outer wall (Roman, Kobra X, 5 Dec 2026).
@@ -1164,6 +1252,7 @@ class PrepareFarmOrder implements ShouldQueue
             return $verdict;
         };
         $meshes = [];
+        $tops = [];
         foreach ($paths as $i => $rel) {
             $placed = $disk->path($rel);
             $prepared = $placed.'.prepared';
@@ -1173,6 +1262,7 @@ class PrepareFarmOrder implements ShouldQueue
             [$wasLo, $wasHi] = StlFile::bounds($placed);
             [$nowLo, $nowHi] = StlFile::bounds($prepared);
             StlFile::translate($prepared, $placed, [($wasLo[0] + $wasHi[0] - $nowLo[0] - $nowHi[0]) / 2, ($wasLo[1] + $wasHi[1] - $nowLo[1] - $nowHi[1]) / 2, $wasLo[2] - $nowLo[2]]);
+            $tops[$i] = $wasLo[2] + $nowHi[2] - $nowLo[2];   // how high the part reaches on the plate (plateProcess)
             @unlink($prepared);
             $volumes[$i] = $partMesh->volumeMm3;
             $verdict = $judge($partMesh);
@@ -1246,9 +1336,9 @@ class PrepareFarmOrder implements ShouldQueue
 
         // ── slice: a 3MF with an object per part, each told its filament; a filament profile per spool ────────────
         $order->update(['stage' => 'slicing']);
-        // as built: the parts and their copies are only moved, never turned, so the front stays where the design has it
-        $setup = $this->withBackSeam($this->sliceSetup($order, $settings), $order, $mesh->orientation);
+        $main = PrintProfile::forOrder($order);
         $filaments = [];
+        $kinds = [];   // per filament: its rows' process, how high its parts reach, whether it is a silk (the plate's process below)
         // the spools first: on a tool changer a part without a spool shares the first colour's tool and that spool's profile
         foreach ([true, false] as $withSpool) {
             foreach ($index as $key => $n) {
@@ -1256,15 +1346,24 @@ class PrepareFarmOrder implements ShouldQueue
                     continue;
                 }
                 $spool = is_int($key) ? $spools->get($key) : null;
-                $profile = $spool && $spool->color ? PrintProfile::for($printer, $spool->color->material, $spool->color) : $setup['profile'];
+                $profile = $spool && $spool->color ? PrintProfile::for($printer, $spool->color->material, $spool->color) : $main;
                 // the spool's colour goes to the slicer: Orca wants one per filament (its colour vector must reach every
                 // filament a part uses) and purges by the distance between them
                 $filaments[$n] = ['profile' => $profile->filamentProfile, 'overrides' => $profile->filament, 'colour' => $spool?->color?->hex, 'volume_mm3' => 0.0, 'slot_id' => $spool?->id, 'color_id' => $spool?->farm_color_id];
+                $kinds[$n] = ['process' => $profile->process, 'top' => -INF, 'volume' => 0.0, 'silk' => (($spool && $spool->color ? $spool->color->material : $order->material)?->finish) === 'silk'];
             }
         }
         foreach ($filamentOf as $i => $n) {
             $filaments[$n]['volume_mm3'] += (float) $volumes[$i];
+            $kinds[$n]['volume'] += (float) $volumes[$i];
+            $kinds[$n]['top'] = max($kinds[$n]['top'], (float) $tops[$i]);
         }
+        // the process of the plate from every filament's rows, the figure's winning over its base's (docs/AL.md §10.14): the slice
+        // of F26-000250 took the black base's rows alone and none of the gold silk figure's tuning
+        $plateProcess = self::plateProcess($kinds);
+        $clock->note('plate_process', implode('>', array_map(fn (int $n) => 'T'.$n, $plateProcess['order'])));
+        // as built: the parts and their copies are only moved, never turned, so the front stays where the design has it
+        $setup = $this->withBackSeam($this->sliceSetup($order, $settings, ['process' => $plateProcess['process'], 'silk' => in_array(true, array_column($kinds, 'silk'), true)]), $order, $mesh->orientation);
         if ($toolChanger) {
             // every position up to the last tool used gets a filament (Orca addresses extruder n only among n loaded filaments):
             // the first colour's profile and colour, flagged, nothing printed from it; Orca heats, calibrates and cleans the

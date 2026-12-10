@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  */
 final class PedestalChanger
 {
-    public const TYPES = ['classic', 'classic_round', 'classic_stem', 'socle', 'antique', 'cut', 'round', 'square', 'hexagon', 'column', 'plaque', 'none'];
+    /** `oval` (9 Dec 2026): the pet's oval under a bust or a figure too (mesh_tool.oval_axes), a plain base without a name like the round one. */
+    public const TYPES = ['classic', 'classic_round', 'classic_stem', 'socle', 'antique', 'cut', 'round', 'oval', 'square', 'hexagon', 'column', 'plaque', 'none'];
 
     /**
      * Finishes of a sculptor's bust: they shape the chest too, so they are offered for busts first. The three classic
@@ -316,6 +317,8 @@ final class PedestalChanger
             'front' => $front,
             'sink' => $sink > 0 ? $sink / 100 : null,
             'tidy' => $tidy ?: null,
+            // a whole figure stands on its lowest feet, as when it was made (GenerateModel, mesh_tool.feet_seat)
+            'seat' => ($req->description['kind'] ?? null) === 'figure' ? 'feet' : null,
             'source_out' => $newSource,
             'cut' => $keepFull ? 'bust' : null,
             // the size is the bust's height, whatever base it stands on (GenerateModel)
@@ -383,7 +386,7 @@ final class PedestalChanger
     /** What the normaliser measured and the file's page needs later: the height of the base as made, the triangles of a faceted figure. */
     private function measured(array $report): array
     {
-        return array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability']));
+        return array_intersect_key($report, array_flip(['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability', 'overlap_mm', 'contact_mm2']));
     }
 
     /** The record of where the coloured GLB lies over this file (tool_params.glb), if it was measured. */

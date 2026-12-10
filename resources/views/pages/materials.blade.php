@@ -23,13 +23,19 @@
                     <dd class="font-semibold" aria-label="{{ $m['props']['strength'] }}/3">{{ str_repeat('●', $m['props']['strength']) }}{{ str_repeat('○', 3 - $m['props']['strength']) }} {{ __('site.materials.strength_levels.'.$m['props']['strength']) }}@if($m['props']['flexible']), {{ __('site.materials.flexible') }}@endif</dd>
                     <dt class="text-muted">{{ __('site.materials.outdoor') }}</dt><dd class="font-semibold">{{ __('compare.outdoor.'.$m['props']['outdoor']) }}</dd>
                     <dt class="text-muted">{{ __('site.materials.food') }}</dt><dd class="font-semibold">{{ __('compare.food.'.$m['props']['food']) }}</dd>
+                    {{-- a closed farm names no price, not even one against plain plastic (PricesShown, docs/AL.md §23.9) --}}
+                    @if(\App\Support\PricesShown::forVisitor())
                     <dt class="text-muted">{{ __('site.materials.price') }}</dt>
                     <dd class="font-semibold">{{ $m['props']['price'] <= 1.001 ? __('site.materials.price_same') : __('site.materials.price_more', ['n' => (int) round(($m['props']['price'] - 1) * 100)]) }}</dd>
+                    @endif
                 </dl>
             </article>
         @endforeach
     </div>
 
+    {{-- what the farm prints from now and the comparison for one's own model (the calculator): not while a closed farm hides the
+         print and the calculation from a visitor who is not an admin (PricesShown, docs/AL.md §23.9) --}}
+    @if(\App\Support\PricesShown::forVisitor())
     <section class="card mt-6 p-5">
         <h2 class="text-lg font-bold text-ink">{{ __('site.materials.now_title') }}</h2>
         <p class="mt-1 text-slate-700">{{ $loaded->isNotEmpty() ? __('site.materials.now_text') : __('site.materials.now_none') }}</p>
@@ -41,5 +47,6 @@
         <p class="mt-4 text-sm text-muted">{{ __('site.materials.compare_hint') }}</p>
         <a href="{{ route('home') }}" class="btn-primary mt-3 text-sm">{{ __('site.materials.cta') }}</a>
     </section>
+    @endif
 </div>
 @endsection

@@ -1,0 +1,42 @@
+{
+    "price.tier": [
+        "do :size :price",
+        "up to :size :price",
+        "hasta :size :price"
+    ],
+    "price.tier.and": [
+        " a ",
+        " and ",
+        " y "
+    ],
+    "price.tier.size": [
+        "do :size",
+        "up to :size",
+        "hasta :size"
+    ],
+    "blog.prices.size.statue": [
+        "Velikost (nejdelší strana)",
+        "Size (longest side)",
+        "Tamaño (lado más largo)"
+    ],
+    "blog.prices.size.trophy": [
+        "Výška figury",
+        "Height of the figure",
+        "Altura de la figura"
+    ],
+    "blog.prices.price": [
+        "Cena za kus",
+        "Price per piece",
+        "Precio por pieza"
+    ],
+    "blog.prices.note.statue": [
+        "Včetně modelu na míru, bez dopravy.",
+        "The custom model included, delivery not included.",
+        "Con el modelo a medida incluido, sin envío."
+    ],
+    "blog.prices.note.trophy": [
+        "Jeden kus i každý kus série, bez dopravy.",
+        "One piece and every piece of a series, delivery not included.",
+        "Una pieza y cada pieza de una serie, sin envío."
+    ]
+}

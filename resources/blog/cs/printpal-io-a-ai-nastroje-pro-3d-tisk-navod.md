@@ -5,7 +5,7 @@ seo_title: "PrintPal.io a další AI nástroje pro 3D modely: návod 2026"
 seo_description: "PrintPal.io, Meshy, Sloyd, Luma Genie a generátory kódu pro OpenSCAD: co který umí, pro co se hodí a jak hotové STL nechat vytisknout s cenou předem."
 cover: blog/20260529_103838_b25cfca0.webp
 published_at:
-updated_at: 2026-10-18 20:00:00
+updated_at: 2026-12-08 12:00:00
 ---
 Vlastní 3D model dřív znamenal stáhnout hotový z Printables, nebo se naučit Blender. Dnes je tu třetí cesta: AI nástroje, kterým zadáte popis, fotku nebo adresu a za pár minut máte STL k tisku. Kvalita nedosahuje práce zkušeného modeláře, ale na figurku, dárek nebo dekoraci obvykle stačí. Tady je pět nástrojů, pro co se který hodí a jak se z modelu stane výtisk.
 
@@ -68,9 +68,9 @@ Podrobně to popisuje článek [Jak připravit STL soubor pro 3D tisk](/blog/jak
 Máte dvě možnosti:
 
 - **Vytisknout doma.** Nahrajte soubor do svého sliceru, nastavte materiál a tiskněte.
-- **Nechat vytisknout u nás.** Nahrajte STL na [hlavní stránku](/) a hned uvidíte dobu tisku, spotřebu materiálu a cenu. Vyberete barvu z cívek, které jsou právě v tiskárnách, zaplatíte a tiskneme na naší farmě. Výtisk pošleme Zásilkovnou, na výdejní místo v Česku za 99 Kč.
+- **Nechat vytisknout u nás.** Nahrajte STL na [hlavní stránku](/) a hned uvidíte dobu tisku, spotřebu materiálu a cenu. Vyberete barvu z cívek, které jsou právě v tiskárnách, zaplatíte a tiskneme na naší farmě. Výtisk pošleme Zásilkovnou, na výdejní místo v Česku za {cz_point}.
 
-Busta 80 mm z PLA+ stojí 99 Kč, stojánek na telefon 120 Kč. Další ceny jsou v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
+Stojánek na telefon z PLA+ stojí 120 Kč. Bustu nebo sošku přímo z fotky u nás vytvoříte i s modelem za pevnou cenu od {statue_from}. Další ceny jsou v článku [Kolik stojí 3D tisk na zakázku](/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026).
 
 ## Závěr
 

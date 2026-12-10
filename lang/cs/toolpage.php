@@ -16,6 +16,8 @@ return [
     'history' => 'Zpět a vpřed',
     'undo' => 'Zpět',
     'redo' => 'Vpřed',
+    // under the main button while it names a price ("Objednat za 690 Kč"): the cheapest parcel at home (Shipping::cheapestHome)
+    'shipping_from' => '+ doprava od :price',
     'restore' => 'Obnovit poslední nastavení',
     // a tool that starts from a photo shows a printed piece of it until there is a model (tools/page.blade.php)
     'sample' => 'Ukázka hotového výtisku',

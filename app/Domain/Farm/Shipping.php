@@ -61,6 +61,27 @@ final class Shipping
         return array_values(array_intersect([self::POINT, self::HOME, self::LETTER, self::PICKUP, self::INDIVIDUAL], (array) $this->settings->get('delivery_modes'))) ?: [self::POINT, self::HOME];
     }
 
+    /**
+     * The cheapest parcel the farm offers at home (Czechia, the zone of LETTER_COUNTRY) in this currency, the lightest band: what a
+     * tool page adds under its price ("+ doprava od 99 Kč", Roman 8 Dec 2026), so the order page brings no surprise. Only the parcel
+     * kinds that are switched on (delivery_modes); a letter is left out (only a few flat pieces fit one) and so is a pickup.
+     * Null when no parcel is offered at home.
+     */
+    public function cheapestHome(string $currency): ?Money
+    {
+        $zone = $this->zoneOf(self::LETTER_COUNTRY);
+        $first = (array) (config('farm.shipping.bands')[0] ?? []);
+        $best = null;
+        foreach (self::KINDS as $mode => $kind) {
+            $base = config("farm.shipping.zones.{$zone}.{$kind}.{$currency}");
+            if (in_array($mode, $this->modes(), true) && is_numeric($base)) {
+                $best = min($best ?? INF, (float) $base + (float) ($first[$currency] ?? 0));
+            }
+        }
+
+        return $best === null ? null : new Money($best, $currency);
+    }
+
     /** A giant statue heavier than its parcels may be (config farm.giant.parcel_max_kg). */
     public static function parcelTooHeavy(FarmOrder $order): bool
     {

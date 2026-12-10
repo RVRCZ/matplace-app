@@ -1,7 +1,7 @@
 {{-- The trophy (/tools/trophy, docs/AX.md): a figure on a base with a name, alone or as a series with names. The page of the bust (tools/figure.blade.php) and of
      the giant statue (tools/giant.blade.php) in one: the window in the viewer offers our ready-made figures first and, smaller, three more ways (a photo, a model file of
      the visitor's own, a description), then asks for the lettering; the tiles are the lettering, the style, the size and the base; under them the names of a series and the price (one piece = the fixed
-     price of its size, from two the computed price with the discount against the fixed ones). resources/js/calc/trophy.ts drives it. --}}
+     price of its figure's height, from two pieces × that same band: TrophySeriesPrice, docs/AX.md §19). resources/js/calc/trophy.ts drives it. --}}
 @php
     $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
         'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
@@ -223,7 +223,8 @@
 
 {{-- the price right under the tiles: one piece is the fixed price of its size, a series pieces × the price of one piece by the height of the
      figure (docs/AX.md §19); one trophy may go to its order in gold, silver or bronze with the colours already chosen --}}
-<div id="trophy-price" class="card mt-3 p-4">
+{{-- a closed farm names no price to a visitor who is not an admin (PricesShown, docs/AL.md §23.9): the card stays for the script, never shown --}}
+<div id="trophy-price" class="card mt-3 p-4 @if(\App\Support\PricesShown::hidden()) !hidden @endif">
     <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>

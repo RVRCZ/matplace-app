@@ -23,7 +23,9 @@ class ExitAnswersController extends Controller
         $window = array_key_exists((string) $request->query('window'), self::WINDOWS) ? (string) $request->query('window') : '30d';
         $since = now()->subDays(self::WINDOWS[$window]);
 
-        $answers = ExitAnswer::with(['order:id,number,token', 'user:id,email'])->where('created_at', '>=', $since)->orderByDesc('id')->limit(500)->get();
+        // a question of the order page closed without an answer is no reason: counted apart, not listed (ExitAnswer::CLOSED)
+        $answers = ExitAnswer::with(['order:id,number,token', 'user:id,email'])->where('created_at', '>=', $since)->where('reason', '!=', ExitAnswer::CLOSED)->orderByDesc('id')->limit(500)->get();
+        $question = ExitAnswer::where('created_at', '>=', $since)->where('trigger', ExitAnswer::TRIGGER_QUESTION);
         $steps = fn (string $step) => Event::where('type', StepController::TYPE)->where('created_at', '>=', $since)
             ->whereNull('meta->staff')->whereNull('meta->bot')->where('meta->step', $step)->count();
 
@@ -40,6 +42,8 @@ class ExitAnswersController extends Controller
             'tally' => $tally,
             'asked' => $steps('exit_seen'),
             'skipped' => $steps('exit_skip'),
+            // "Proč zatím neobjednáváte?" under the price of an order (8 Dec 2026): shown, answered, closed without an answer
+            'oq' => ['shown' => $steps('oq_seen'), 'answered' => (clone $question)->where('reason', '!=', ExitAnswer::CLOSED)->count(), 'closed' => (clone $question)->where('reason', ExitAnswer::CLOSED)->count()],
             'window' => $window,
         ]);
     }

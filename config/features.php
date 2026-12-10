@@ -16,4 +16,8 @@ return [
     // "Why are you leaving?": the question shown once to a visitor about to leave a tool's page or an unpaid order
     // (resources/views/partials/exit_survey.blade.php, Roman 29 Nov 2026). Off = the window is not on the pages.
     'exit_survey' => (bool) env('FEATURE_EXIT_SURVEY', true),
+    // "Proč zatím neobjednáváte?" (Roman, 8 Dec 2026): a small bar under the price of an unpaid order, 25 s after the price is shown, one tap,
+    // once per order (resources/views/partials/order_question.blade.php, resources/js/calc/order_question.ts). It replaces the window
+    // above on the order page and has its own switch: exit_survey stays off on prod (13 shown, 0 answers), this one is on by default.
+    'order_question' => (bool) env('FEATURE_ORDER_QUESTION', true),
 ];

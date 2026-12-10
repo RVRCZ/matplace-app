@@ -48,6 +48,16 @@ class ExitController extends Controller
         }
 
         $order = isset($data['order']) ? FarmOrder::where('token', $data['order'])->value('id') : null;
+        // the order page's question (partials/order_question) is answered once per order: a second answer (another tab, another
+        // device) is not kept, the first one's ref comes back
+        $question = ($data['trigger'] ?? null) === ExitAnswer::TRIGGER_QUESTION;
+        if ($question && $order && ($first = ExitAnswer::where('farm_order_id', $order)->where('trigger', ExitAnswer::TRIGGER_QUESTION)->first())) {
+            return response()->json(['ref' => $first->ref]);
+        }
+        // "closed without an answer" only exists for that question
+        if ($data['reason'] === ExitAnswer::CLOSED && ! $question) {
+            return response()->json(['message' => 'closed is an answer of the order question only'], 422);
+        }
         $answer = ExitAnswer::create([
             'ref' => Str::random(24),
             'anonymous_session_id' => $session,
@@ -61,7 +71,10 @@ class ExitController extends Controller
             'text' => $text !== '' ? $text : null,
             'locale' => Locales::current(),
         ]);
-        Track::event(self::TYPE, $answer, array_filter(['tool' => $data['page'], 'step' => $data['step'] ?? null, 'code' => $data['reason'], 'order' => $order]));
+        // a question closed without an answer says nothing about why: no line in the admin's stream
+        if ($data['reason'] !== ExitAnswer::CLOSED) {
+            Track::event(self::TYPE, $answer, array_filter(['tool' => $data['page'], 'step' => $data['step'] ?? null, 'code' => $data['reason'], 'order' => $order]));
+        }
 
         return response()->json(['ref' => $answer->ref]);
     }

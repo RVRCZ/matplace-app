@@ -39,6 +39,23 @@ final class ToolSeo
             }
         }
 
+        // the prices and limits a text names (":statue_tiers", ":guest") come from the settings the tools use (SiteNumbers), never typed in
+        $texts = is_array($texts) ? SiteNumbers::fill($texts, $locale) : $texts;
+
+        // a closed farm (PricesShown, docs/AL.md §23.9): no price and no promise of the print with us in the texts under
+        // the tool, the download instead; the title, the H1 and the heading stay, the meta description loses only a price
+        if (is_array($texts) && ClosedText::hidden()) {
+            foreach (['description', 'howto_description'] as $field) {
+                if (isset($texts[$field]) && is_string($texts[$field])) {
+                    $texts[$field] = ClosedText::prices($texts[$field], $locale);
+                }
+            }
+            $texts['intro'] = ClosedText::paragraphs((array) ($texts['intro'] ?? []), $locale);
+            $texts['steps'] = ClosedText::steps((array) ($texts['steps'] ?? []), $locale);
+            $texts['faq'] = ClosedText::faq((array) ($texts['faq'] ?? []), $locale);
+            $texts['examples'] = array_map(fn ($c) => is_string($c) ? ClosedText::text($c, $locale) : $c, (array) ($texts['examples'] ?? []));
+        }
+
         return is_array($texts) && ! empty($texts['h1']) ? $texts + ['intro' => [], 'steps' => [], 'faq' => [], 'examples' => []] : null;
     }
 
