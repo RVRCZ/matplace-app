@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Generation\PhotoPrep;
 use App\Engines\Ai\FakeAssistant;
 use App\Engines\Generator\FakeGenerator;
 use App\Jobs\GenerateModel;
@@ -91,24 +92,45 @@ class PhotoWishTest extends TestCase
         $this->assertSame('model', $req->description['stage']);
         $this->assertArrayNotHasKey('image_tasks', $req->description);
 
-        // without a wish the sides go as they are, as before; the wish cost three pictures of 5 credits on top of the model
+        // without a wish every side is cleaned too, with the cleaning's own words (Roman, 8 Dec 2026: the sides went as they
+        // were sent and a room became part of the figure): the same three pictures of 5 credits
         FakeGenerator::$restyled = [];
-        $this->pet(['image_left' => UploadedFile::fake()->image('left.jpg', 800, 600), 'image_back' => UploadedFile::fake()->image('back.jpg', 800, 600)])->assertCreated();
-        $this->assertSame([], FakeGenerator::$restyled);
-        $this->assertSame(15, (int) $req->cost_cents - (int) GenerationRequest::latest('id')->firstOrFail()->cost_cents);
+        $this->pet(['image_left' => UploadedFile::fake()->image('left.jpg', 800, 600), 'image_back' => UploadedFile::fake()->image('back.jpg', 800, 600)])
+            ->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame(array_fill(0, 3, GenerateModel::CLEAN_PROMPT), FakeGenerator::$restyled);
+        $this->assertSame((int) $req->cost_cents, (int) GenerationRequest::latest('id')->firstOrFail()->cost_cents);
     }
 
-    public function test_sides_that_cannot_be_redrawn_leave_the_photos_as_they_were(): void
+    public function test_sides_that_cannot_be_cleaned_make_no_model_of_the_photos_as_they_were(): void
     {
         FakeAssistant::$answers['wish'] = ['ok' => true, 'instruction' => 'Ears up.', 'reason' => ''];
         FakeGenerator::$imageFails = true;
+        FakeGenerator::$models = 0;
         try {
-            $this->pet(['wish' => 'uši nahoru', 'image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated()->assertJsonPath('generation.status', 'done');
+            $this->pet(['wish' => 'uši nahoru', 'image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated()->assertJsonPath('generation.status', 'failed');
+            $req = GenerationRequest::latest('id')->firstOrFail();
+            $this->assertSame(PhotoPrep::NOT_PREPARED, $req->error);
+            $this->assertStringContainsString('fake_image_failed', $req->description['clean_failed']);
+            $this->assertSame(0, FakeGenerator::$models);
+        } finally {
+            FakeGenerator::$imageFails = false;
+        }
+    }
+
+    public function test_a_side_that_cannot_be_cleaned_is_left_out_and_the_rest_is_used(): void
+    {
+        // the left side (the second picture asked for) fails, the front is cleaned: the model is made of the clean front
+        // alone, never of the left side as it was sent
+        FakeGenerator::$imageFailsAt = [1];
+        try {
+            $this->pet(['image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated()->assertJsonPath('generation.status', 'done');
             $req = GenerationRequest::latest('id')->firstOrFail();
             $this->assertSame('model', $req->description['stage']);
             $this->assertStringContainsString('fake_image_failed', $req->description['clean_failed']);
+            $this->assertNotNull($req->result_model_file_id);
+            $this->assertSame([], Storage::disk('local')->allFiles('photos'));
         } finally {
-            FakeGenerator::$imageFails = false;
+            FakeGenerator::$imageFailsAt = [];
         }
     }
 
@@ -147,25 +169,19 @@ class PhotoWishTest extends TestCase
         }
     }
 
-    public function test_a_cleaning_refused_when_sent_still_makes_the_model_of_the_photo(): void
+    public function test_a_cleaning_refused_when_sent_makes_no_model_of_the_photo_as_it_was(): void
     {
+        // 27 Nov 2026 the photo as it was went on (Sára's generation had failed whole on the refusal); Roman, 8 Dec 2026: never
+        // that, the other cleaner is asked (PhotoPrepTest), and without one the customer is told why
         FakeAssistant::$answers['wish'] = ['ok' => true, 'instruction' => 'The belly plain and smooth.', 'reason' => ''];
         FakeGenerator::$imageRefused = true;
         try {
-            // one photo (27 Nov 2026: Sára's generation failed whole on this)
-            $this->pet(['wish' => 'je to fena'])->assertCreated()->assertJsonPath('generation.status', 'done');
-            $req = GenerationRequest::latest('id')->firstOrFail();
-            $this->assertSame('model', $req->description['stage']);
-            $this->assertStringContainsString('content policy', $req->description['clean_failed']);
-
-            // several sides: every one refused, the photos go as they are
-            $this->pet(['wish' => 'je to fena', 'image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated()->assertJsonPath('generation.status', 'done');
-            $req = GenerationRequest::latest('id')->firstOrFail();
-            $this->assertSame('model', $req->description['stage']);
-            $this->assertStringContainsString('content policy', $req->description['clean_failed']);
-
-            // a cartoon is nothing without its picture: that one still fails
-            $this->pet(['style' => 'cartoon'])->assertCreated()->assertJsonPath('generation.status', 'failed');
+            foreach ([['wish' => 'je to fena'], ['wish' => 'je to fena', 'image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)], ['style' => 'cartoon']] as $more) {
+                $this->pet($more)->assertCreated()->assertJsonPath('generation.status', 'failed');
+                $req = GenerationRequest::latest('id')->firstOrFail();
+                $this->assertSame(PhotoPrep::NOT_PREPARED, $req->error);
+                $this->assertStringContainsString('content policy', $req->description['clean_failed']);
+            }
         } finally {
             FakeGenerator::$imageRefused = false;
         }

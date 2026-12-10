@@ -146,10 +146,9 @@ class GenerateModel implements ShouldQueue
             // a pet has its look; a bust or a figure only says "lowpoly" (the faceted one), nothing else is stored
             $style = $kind === 'pet' ? ($req->description['style'] ?? 'realistic') : (in_array($kind, ['bust', 'figure'], true) ? ($req->description['style'] ?? null) : null);
             $restyler = $this->restyler($generator);
-            // the cartoon is drawn of whatever was sent; a realistic pet or a bust is cleaned only when one photo is all there is
-            // (the redrawn picture replaces the photos, and the other sides say more than a clean front)
-            // the customer's wish (docs/AU.md §9), read by WishReader into one English instruction: it is why every photo is
-            // redrawn, the several sides too (each with the same words; the sides keep the shape the generator needs)
+            // the cartoon is drawn of the front photo; a realistic pet, a bust or a figure is cleaned, every side with the same
+            // words (the sides keep the shape the generator needs). The customer's wish (docs/AU.md §9), read by WishReader into
+            // one English instruction, is added to those words
             $wish = trim((string) ($req->description['wish_en'] ?? ''));
             $photos = $req->type === 'image' ? count($req->photoPaths()) : 0;
             $clean = fn () => match (true) {
@@ -158,22 +157,34 @@ class GenerateModel implements ShouldQueue
                 ! empty($req->description['with_person']) => self::CLEAN_PET_OWNER_PROMPT,
                 default => self::CLEAN_PROMPT,
             };
+            // every photo of a pet, a bust or a figure is cleaned, the further sides too (Roman, 8 Dec 2026: the sides went as
+            // they were sent, and a room with its owner in it became part of the figure, requests 486 and 374)
             $redraw = match (true) {
                 $style === 'cartoon' => self::CARTOON_PROMPT,
-                in_array($kind, ['pet', 'bust', 'figure'], true) && $photos >= 1 && ($photos === 1 || $wish !== '') && $this->cleansPhoto($generator) => $clean(),
+                in_array($kind, ['pet', 'bust', 'figure'], true) && $photos >= 1 && $this->cleansPhoto($generator) => $clean(),
                 default => null,
             };
             if ($redraw !== null && $wish !== '') {
                 $redraw .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';
             }
-            $sides = $redraw !== null && $wish !== '' && $photos > 1 && $style !== 'cartoon';
+            $sides = $redraw !== null && $photos > 1 && $style !== 'cartoon';
+            if (($req->description['stage'] ?? null) === 'reclean') {
+                // the photo that could not be cleaned a minute ago (self::cleanOrStop): once more, then the customer is told
+                if (! $this->recleanNow($req, $redraw)) {
+                    app(PhotoPrep::class)->notPrepared($req, (string) ($req->description['prep']['clean_error'] ?? $req->description['clean_failed'] ?? 'not cleaned'));
+                    $this->forgetPhoto($req);
+
+                    return;
+                }
+            }
             // the photo of a pet or of a whole figure before and after the generator (PhotoPrep, docs/X.md §10; AI_PHOTO_PREP)
             $prep = $req->type === 'image' && PhotoPrep::applies($kind);
             if ($prep && PhotoPrep::cleaner() === 'gemini' && $redraw !== null && $style !== 'cartoon' && ! $sides && ! $req->external_id
                 && empty($req->description['stage']) && empty($req->description['prep']['clean'])) {
                 // the clean picture: the subject(s) alone and whole on white. Not drawn (a refusal, a timeout): the request says so
                 // and goes on below exactly as before (the generator's own cleaning, then the photo as it is)
-                app(PhotoPrep::class)->clean($req, $wish);
+                // the pet with its owner keeps the owner also when nobody counted the subjects (the count failed, no question asked)
+                app(PhotoPrep::class)->clean($req, $wish, self::ownWords($req) ? $redraw : null);
                 $req->refresh();
             }
             if ($sides && ! $req->external_id && $restyler && empty($req->description['stage'])) {
@@ -187,14 +198,18 @@ class GenerateModel implements ShouldQueue
                         if (self::busyGenerator($e) && $tasks === []) {
                             throw $e;
                         }
-                        $refused[$view] = mb_substr($e->getMessage(), 0, 200);   // that side stays as it was sent
+                        $refused[$view] = mb_substr($e->getMessage(), 0, 200);   // that side is left out (sidesDrawn)
                     }
                 }
                 $req->update(['external_id' => 'sides', 'engine' => 'tripo-image', 'status' => 'running', 'cost_cents' => 5 * count($tasks),
                     'description' => ['stage' => 'images', 'image_tasks' => $tasks, 'image_failed' => $refused] + $req->description]);
             }
             if (($req->description['stage'] ?? null) === 'images' && $restyler) {
-                if (! $this->sidesDrawn($req, $restyler, (string) $redraw)) {
+                $drawn = $this->sidesDrawn($req, $restyler, (string) $redraw);
+                if ($drawn === null) {
+                    return;
+                }
+                if (! $drawn) {
                     $this->waitOrGiveUp($req);
 
                     return;
@@ -208,21 +223,28 @@ class GenerateModel implements ShouldQueue
                     $req->update(['external_id' => $handle->externalId, 'engine' => $handle->engine, 'status' => 'running',
                         'cost_cents' => (int) ($handle->meta['credits'] ?? 5), 'description' => ['stage' => 'image'] + $req->description]);
                 } catch (\Throwable $e) {
-                    // refused right away (Tripo "violation of content policy" on a clean photo of a dog, 27 Nov 2026): like a
-                    // cleaning that fails later, a pet alone or a bust is made of the photo as it is; busy = asked again below
-                    if (self::busyGenerator($e) || $style === 'cartoon' || ! empty($req->description['with_person'])) {
+                    // refused right away (Tripo "violation of content policy" on a clean photo of a dog, 27 Nov 2026): the
+                    // picture is asked of the other cleaner, then the customer is told (self::cleanOrStop); busy = asked again below
+                    if (self::busyGenerator($e)) {
                         throw $e;
                     }
-                    Log::warning('Photo cleaning refused, the model is made of the photo as it is', ['id' => $req->id, 'error' => $e->getMessage()]);
-                    $req->update(['external_id' => null, 'progress' => 30, 'description' => ['stage' => 'model', 'clean_failed' => mb_substr($e->getMessage(), 0, 200)] + $req->description]);
+                    Log::warning('Photo cleaning refused by the generator', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                    if (! $this->cleanOrStop($req, $e->getMessage(), $redraw)) {
+                        return;
+                    }
+                }
+            }
+            if ($redraw !== null && ! $restyler && empty($req->description['stage']) && ! $req->external_id) {
+                // nothing here cleans the photo (a generator without an image model, no Tripo key): never the photo as it was sent
+                if (! $this->cleanOrStop($req, 'no image model to clean the photo with', $redraw)) {
+                    return;
                 }
             }
             if (($req->description['stage'] ?? null) === 'image' && $restyler) {
                 $drawn = $restyler->pollImage(new GenerationHandle((string) $req->engine, (string) $req->external_id));
-                // a cleaning the image model refuses or fails must not cost the customer the figure (a portrait failed twice
-                // with tripo_image_failed, 15 Nov 2026): a bust or a pet alone is then made of the photo as it is, the way
-                // it was before the cleaning existed. A cartoon and a pet with its owner are nothing without the picture
-                $cleaningOnly = $style !== 'cartoon' && empty($req->description['with_person']);
+                // a cleaning the image model refuses or fails is asked of the other cleaner, now and once more a minute later;
+                // then the customer is told to try again (self::cleanOrStop). Never a model of the photo as it was sent: it
+                // made the monsters of 24 Nov – 7 Dec 2026 (Roman, 8 Dec 2026)
                 // failed only because Tripo was busy (28 Nov 2026, a female dog: "You have exceeded the limit of generation",
                 // the model was made of the photo as it was and the wish was lost): the picture is asked for again
                 if ($drawn->state === GenerationStatus::FAILED && self::busyText((string) $drawn->error)
@@ -234,15 +256,11 @@ class GenerateModel implements ShouldQueue
 
                     return;
                 }
-                if ($drawn->state === GenerationStatus::FAILED && ! $cleaningOnly) {
-                    $req->update(['status' => 'failed', 'error' => $drawn->error]);
-                    $this->forgetPhoto($req);
-
-                    return;
-                }
                 if ($drawn->state === GenerationStatus::FAILED) {
-                    Log::warning('Photo cleaning failed, the model is made of the photo as it is', ['id' => $req->id, 'error' => $drawn->error]);
-                    $req->update(['external_id' => null, 'progress' => 30, 'description' => ['stage' => 'model', 'clean_failed' => (string) $drawn->error] + $req->description]);
+                    Log::warning('Photo cleaning failed at the generator', ['id' => $req->id, 'error' => $drawn->error]);
+                    if (! $this->cleanOrStop($req, (string) $drawn->error, $redraw)) {
+                        return;
+                    }
                 } elseif ($drawn->state !== GenerationStatus::DONE) {
                     // the picture is the first third of the way
                     $req->update(['progress' => max((int) $req->progress, min(30, (int) round($drawn->progress * 0.3)))]);
@@ -458,11 +476,69 @@ class GenerateModel implements ShouldQueue
     }
 
     /**
-     * The sides redrawn one by one with the customer's wish (docs/AU.md §9). True when every side has its answer: the drawn
-     * ones then take the place of the photos (the front, or the first drawn side when the front failed, is the main
-     * picture); when none could be drawn, the model is made of the photos as they were. False while some are still drawn.
+     * The photo was not cleaned by the generator's own image model (refused, failed, still busy after its retries). Never a
+     * model of the photo as it was sent (Roman, 8 Dec 2026): the clean picture is asked of PhotoPrep now (unless that failed
+     * a moment ago), else once more a minute later (stage `reclean`); when that fails too, the request stops with
+     * PhotoPrep::NOT_PREPARED and the page tells the customer to try again in a few minutes.
+     *
+     * @return bool true = a clean picture is there and the model is made of it; false = the run waits or is over (return)
      */
-    private function sidesDrawn(GenerationRequest $req, ImageRestyler $restyler, string $redraw): bool
+    private function cleanOrStop(GenerationRequest $req, string $why, ?string $redraw): bool
+    {
+        $gemini = PhotoPrep::enabled() && PhotoPrep::cleaner() === 'gemini' && $req->image_path;
+        if ($gemini && (($req->description['prep']['clean'] ?? null) !== 'failed') && $this->recleanNow($req, $redraw)) {
+            return true;
+        }
+        $d = (array) $req->refresh()->description;
+        if ($gemini && empty($d['reclean']) && $this->attempts() < $this->tries - 12) {
+            $req->update(['external_id' => null, 'status' => 'running',
+                'description' => ['stage' => 'reclean', 'reclean' => 1, 'clean_failed' => mb_substr($why, 0, 200)] + $d]);
+            $this->release(max(0, (int) config('ai.photo_prep.reclean_wait', 60)));
+
+            return false;
+        }
+        app(PhotoPrep::class)->notPrepared($req, $why);
+        $this->forgetPhoto($req);
+
+        return false;
+    }
+
+    /**
+     * The clean picture of PhotoPrep, in the words the generator's image model was asked with (a bust, a cartoon, the pet
+     * with its owner), else in PhotoPrep's own (a realistic pet or figure: they know who is to stay). True when it is there.
+     */
+    private function recleanNow(GenerationRequest $req, ?string $redraw): bool
+    {
+        $d = (array) $req->description;
+        $ok = app(PhotoPrep::class)->clean($req, trim((string) ($d['wish_en'] ?? '')), self::ownWords($req) ? $redraw : null,
+            ($d['kind'] ?? null) !== 'bust' && ($d['style'] ?? null) !== 'cartoon');
+        $req->refresh();
+        if ($ok) {
+            // the image model's task is over: the model is made of the clean picture
+            $req->update(['external_id' => null, 'description' => array_diff_key((array) $req->description, array_flip(['reclean']))]);
+        }
+
+        return $ok;
+    }
+
+    /**
+     * Whether PhotoPrep cleans in this job's words instead of its own: a bust, a cartoon, and the pet with its owner when the
+     * page did not answer "everybody" (PhotoPrep::instruction would keep the animal alone and drop the owner the customer chose).
+     */
+    private static function ownWords(GenerationRequest $req): bool
+    {
+        $d = (array) $req->description;
+
+        return ($d['kind'] ?? null) === 'bust' || ($d['style'] ?? null) === 'cartoon' || (! empty($d['with_person']) && ($d['subjects'] ?? '') !== 'all');
+    }
+
+    /**
+     * The sides redrawn one by one with the same words (docs/AU.md §9). True when every side has its answer: the drawn ones
+     * then take the place of the photos (the front, or the first drawn side when the front failed, is the main picture); a
+     * side not drawn is left out. When none could be drawn: self::cleanOrStop, and null (the run waits or is over). False
+     * while some are still drawn.
+     */
+    private function sidesDrawn(GenerationRequest $req, ImageRestyler $restyler, string $redraw): ?bool
     {
         $d = (array) $req->description;
         $done = (array) ($d['image_done'] ?? []);
@@ -515,10 +591,10 @@ class GenerateModel implements ShouldQueue
         }
         $rest = array_diff_key((array) $req->description, array_flip(['stage', 'image_tasks', 'image_done', 'image_failed', 'image_retries']));
         if ($done === []) {
-            Log::warning('No side could be redrawn with the wish, the model is made of the photos as they are', ['id' => $req->id, 'failed' => $failed]);
-            $req->update(['external_id' => null, 'progress' => 30, 'description' => ['stage' => 'model', 'clean_failed' => implode('; ', $failed)] + $rest]);
+            Log::warning('No side could be cleaned by the generator', ['id' => $req->id, 'failed' => $failed]);
+            $req->update(['external_id' => null, 'description' => $rest]);
 
-            return true;
+            return $this->cleanOrStop($req, implode('; ', $failed) ?: 'no side cleaned', $redraw) ? true : null;
         }
         $front = $done['front'] ?? reset($done);
         $views = array_intersect_key($done, array_flip(['left', 'back', 'right']));

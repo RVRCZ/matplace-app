@@ -28,6 +28,8 @@ export interface FileInfo {
     glb_clip?: number[][] | null;
     /** the steps of a pet base under paws that stood higher, [x0, y0, x1, y1, top] in the STL's mm: part of the base */
     glb_risers?: number[][] | null;
+    /** the raised name below the base's top: its triangles [from, to) on stl_url and the colour it prints in (ModelPainter::nameOf) */
+    glb_name?: { hex: string; runs: number[][] } | null;
     kind?: string;
     hints?: { supports?: boolean; infill?: number; quality?: string; vase?: boolean };
     generation?: { token: string; refinable: boolean; design?: boolean; scad?: boolean; pedestal?: ({ type: string; name: string; dedication: string; sink?: number; tidy?: boolean; cut_controls?: boolean; cut_shift?: number; pitch?: number } & FigureLook) | null; pet?: ({ style: string; type: string; name: string; dedication: string; thinnest_mm: number | null; safe_mm: number; with_person?: boolean } & FigureLook) | null } | null;

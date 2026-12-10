@@ -13,6 +13,14 @@ use Illuminate\Support\Facades\Http;
  */
 final class VisionDescriber
 {
+    /**
+     * Said to every check of a pet photo: a cat lying on its back with its legs in the air came out a twisted lump on its
+     * plinth (request 373, 25 Nov 2026). Roman, 8 Dec 2026: such a photo is refused with the reason, an animal lying on its
+     * belly or curled up is fine.
+     */
+    private const POSE = ' Also set ok=false with the reason "pose" when the animal lies on its back or on its side with the belly up and the legs in the air; '
+        .'an animal lying on its belly, lying on its side with the legs on the ground, curled up, sitting or standing is fine and is NOT a reason to refuse.';
+
     public function __construct(private readonly array $config) {}
 
     public function available(): bool
@@ -50,7 +58,7 @@ final class VisionDescriber
                 .'"no_animal" when no animal is the subject; "several" when there is more than one animal; '
                 .'"cropped" when the frame cuts off the legs or most of the body, only the head is shown, or a person holding the animal hides most of its body. '
                 .'People in the picture are fine and are NOT a reason to refuse: an owner standing behind or beside the animal, legs, hands, somebody holding the leash. '
-                .'A collar, a leash, a toy, grass or furniture are fine too. One whole animal, sitting, standing or lying, is ok.';
+                .'A collar, a leash, a toy, grass or furniture are fine too. One whole animal, sitting, standing or lying, is ok.'.self::POSE;
         }
         if ($want === 'pet_owner' && $view === 'front') {
             // a figurine of ONE animal TOGETHER WITH ONE person (the choice "pet with its owner", 15 Nov 2026): both have to be
@@ -61,7 +69,7 @@ final class VisionDescriber
                 .'"several" when there is more than one animal; "several_people" when there is more than one person; '
                 .'"cropped" when the frame cuts off the person (the legs, the feet or the head) or the animal (the legs or most of the body), or the person or the animal is mostly hidden, or the person holds the animal in their arms or on their lap (its legs would hang in the air: Roman, 15 Nov 2026). '
                 .'A person in the background, far behind the two, does not count as a second person only when they are clearly a passer-by; when in doubt about a second person use "several_people". '
-                .'A collar, a leash, a toy, grass or furniture are fine. One whole animal and one whole person, each on the ground, sitting or standing, is ok.';
+                .'A collar, a leash, a toy, grass or furniture are fine. One whole animal and one whole person, each on the ground, sitting or standing, is ok.'.self::POSE;
         }
         if ($want === 'pet_any' && $view === 'front') {
             // the page asks who is to be on the statuette and the photo is drawn clean with that answer (PhotoPrep, docs/X.md §10):
@@ -71,7 +79,18 @@ final class VisionDescriber
                 .'"no_animal" when no animal is in the picture; '
                 .'"cropped" when only the head of the animal is shown, or most of its body is outside the frame or hidden. '
                 .'Several animals, one or more people, somebody holding the animal, furniture, a room full of things, a collar, a leash and toys are fine and are NOT a reason to refuse; '
-                .'do NOT use "no clear single subject" for this photo.';
+                .'do NOT use "no clear single subject" for this photo.'.self::POSE;
+        }
+        if ($want === 'bust' && $view === 'front') {
+            // a bust is one person's head and shoulders: a bust was made of a photo of two dogs lying on a blanket (request 382,
+            // 26 Nov 2026) and came out a flat slab of heads. Roman, 8 Dec 2026: refuse such a photo and say plainly why.
+            // Other people around the one in front are no reason: the cleaning keeps the main person (GenerateModel::CLEAN_BUST_PROMPT)
+            $system .= ' This photo is for a BUST: the head and shoulders of one person. Besides the content rules, set ok=false with exactly one of these words as the reason: '
+                .'"no_person" when no real person is the subject: an animal, a toy, a figurine, an object, a drawing or a landscape; '
+                .'"cropped" when the frame cuts off a part of the head (the top of the head, the chin or a side of the face) or the person is so far away that the face is tiny; '
+                .'"face_hidden" when the face cannot be seen: the person is turned away or seen from behind, or most of the face is covered by a hand, a face mask over the nose and mouth, a scarf or another thing. '
+                .'Glasses, sunglasses, a hat, a beard, a smile, a photo from the side and other people in the background are fine and are NOT a reason to refuse. '
+                .'One person seen from the front or from the side, with the whole head visible, is ok.';
         }
         if ($want === 'figure_any' && $view === 'front') {
             $system .= ' This photo is for a figurine of the WHOLE subject, or of all the people and animals of the photo together. '

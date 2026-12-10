@@ -591,6 +591,8 @@ export function bootFigure(stage: Stage): void {
         // a failed model leaves the address: a reload starts from the form (kept), not from the failure
         // a model that did not come out like the photo, twice: said plainly, with what to do (docs/X.md §10)
         if (g && g.status === 'failed' && g.error === 'photo_unfit') { step('unfit'); address(null); clear('front'); mark('front', true); refuse({ ...refusalOf(0, { code: 'unfit' }), text: say('figure.unfit', 'figure.failed') }); return; }
+        // the photo could not be cleaned, so no model was made of it (PhotoPrep::NOT_PREPARED): why, and to try again in a few minutes; the photo stays
+        if (g && g.status === 'failed' && g.error === 'photo_not_prepared') { address(null); refuse(refusalOf(0, { code: 'not_prepared' })); return; }
         if (!g || g.status === 'failed' || !g.file) { address(null); refuse({ ...refusalOf(0, { code: 'failed' }), text: say('figure.failed', 'figure.failed') }); return; }
         await present(g.file, note ? `${note} ${t('figure.done')}` : t('figure.done'));
     };

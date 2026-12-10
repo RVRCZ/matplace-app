@@ -31,6 +31,9 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     /** A test of a cleaning refused at once, when it is sent (Tripo "violation of content policy", 27 Nov 2026). */
     public static bool $imageRefused = false;
 
+    /** A test of one side that cannot be cleaned: the pictures asked for in these places (0 = the first restyle) end failed. */
+    public static array $imageFailsAt = [];
+
     /** How many next pictures fail after they were taken, Tripo being busy (28 Nov 2026: a female dog's wish was lost so). */
     public static int $imageBusy = 0;
 
@@ -71,12 +74,12 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
             throw new \App\Engines\Exceptions\GenerationException('Tripo task failed: The input is rejected due to violation of content policy');
         }
 
-        return new GenerationHandle('fake', 'fake-image-'.Str::random(8), ['credits' => 5]);
+        return new GenerationHandle('fake', (in_array(count(self::$restyled) - 1, self::$imageFailsAt, true) ? 'fake-image-fail-' : 'fake-image-').Str::random(8), ['credits' => 5]);
     }
 
     public function pollImage(GenerationHandle $handle): GenerationStatus
     {
-        if (self::$imageFails) {
+        if (self::$imageFails || str_starts_with($handle->externalId, 'fake-image-fail-')) {
             return new GenerationStatus(GenerationStatus::FAILED, error: 'fake_image_failed');
         }
         if (self::$imageBusy > 0) {

@@ -110,6 +110,13 @@ return [
         'timeout' => (int) env('AI_PHOTO_PREP_TIMEOUT', 75),
         // new generations after a model that failed the comparison: one, never more (each costs the credits of a model)
         'retries' => 1,
+        // a comparison nobody answered (Gemini 503 "high demand", request 501, 7 Dec 2026: the cat came out a monster and
+        // was offered unchecked) is asked again so many times, this many seconds apart, before the model goes on without it
+        'check_tries' => (int) env('AI_PHOTO_PREP_CHECK_TRIES', 3),
+        'check_wait' => (int) env('AI_PHOTO_PREP_CHECK_WAIT', 20),
+        // a photo that could not be cleaned is cleaned once more after this many seconds; then the customer is told to try
+        // again later (Roman, 8 Dec 2026: never a model of the photo as it was sent)
+        'reclean_wait' => (int) env('AI_PHOTO_PREP_RECLEAN_WAIT', 60),
     ],
     'daily_limits' => [
         'describe' => (int) env('AI_LIMIT_DESCRIBE', 20),   // photo identifications per visitor per day

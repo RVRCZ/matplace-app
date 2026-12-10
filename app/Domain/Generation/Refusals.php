@@ -24,32 +24,34 @@ final class Refusals
     public const PAGES = ['bust', 'figure', 'pet', 'pet_owner', 'trophy', 'trophy_pet', 'giant', 'part', 'home'];
 
     /** The photo check's own words (VisionDescriber::moderate). */
-    public const CHECK_WORDS = ['cropped', 'no_animal', 'no_person', 'several', 'several_people'];
+    public const CHECK_WORDS = ['cropped', 'no_animal', 'no_person', 'several', 'several_people', 'face_hidden', 'pose'];
 
     /** …and what a free sentence of the check is sorted into (self::photoCode). */
     public const PHOTO = [...self::CHECK_WORDS, 'unclear', 'content', 'unknown'];
 
     /** What the check can answer where: each of these has the page's own sentence. */
     public const ON_PAGE = [
-        'bust' => ['unclear', 'content', 'unknown'],
+        'bust' => ['no_person', 'cropped', 'face_hidden', 'unclear', 'content', 'unknown'],
         'figure' => ['cropped', 'unclear', 'content', 'unknown'],
-        'pet' => ['no_animal', 'several', 'cropped', 'unclear', 'content', 'unknown'],
-        'pet_owner' => ['no_animal', 'no_person', 'several', 'several_people', 'cropped', 'unclear', 'content', 'unknown'],
+        'pet' => ['no_animal', 'several', 'cropped', 'pose', 'unclear', 'content', 'unknown'],
+        'pet_owner' => ['no_animal', 'no_person', 'several', 'several_people', 'cropped', 'pose', 'unclear', 'content', 'unknown'],
         'trophy' => ['cropped', 'unclear', 'content', 'unknown'],
-        'trophy_pet' => ['no_animal', 'several', 'cropped', 'unclear', 'content', 'unknown'],
+        'trophy_pet' => ['no_animal', 'several', 'cropped', 'pose', 'unclear', 'content', 'unknown'],
         'giant' => ['cropped', 'unclear', 'content', 'unknown'],
         'part' => ['unclear', 'content', 'unknown'],
         'home' => [],
     ];
 
     /** Every other reason a model is not started or not made; a page may have its own sentence, `refusal.any.*` has them all. */
-    public const OTHER = ['wish', 'unfit', 'failed', 'limit', 'global_limit', 'credit', 'throttled', 'consent', 'too_big', 'not_image', 'prompt', 'wish_long', 'name_long', 'validation', 'unavailable', 'network'];
+    public const OTHER = ['wish', 'unfit', 'not_prepared', 'failed', 'limit', 'global_limit', 'credit', 'throttled', 'consent', 'too_big', 'not_image', 'prompt', 'wish_long', 'name_long', 'validation', 'unavailable', 'network'];
 
     /** The title over the sentence, by what kind of trouble it is. */
     public const TITLES = [
         'photo' => self::PHOTO,
         'wish' => ['wish', 'wish_long'],
         'unfit' => ['unfit'],
+        // the photo could not be cleaned before the model (PhotoPrep::NOT_PREPARED): nothing was made, try again in a few minutes
+        'prepare' => ['not_prepared'],
         'limit' => ['limit', 'global_limit', 'credit', 'throttled'],
         'input' => ['consent', 'too_big', 'not_image', 'prompt', 'name_long', 'validation'],
         'failed' => ['failed', 'unavailable', 'network'],
@@ -118,7 +120,7 @@ final class Refusals
             return 'content';
         }
         // the check's own word with something added ("several animals", "cropped at the waist")
-        foreach (['several_people', 'no_animal', 'no_person', 'several', 'cropped'] as $word) {
+        foreach (['several_people', 'no_animal', 'no_person', 'face_hidden', 'several', 'cropped', 'pose'] as $word) {
             if (str_starts_with($code, $word.'_')) {
                 return $word;
             }

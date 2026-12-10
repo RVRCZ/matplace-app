@@ -436,8 +436,10 @@ export function bootGiant(stage: Stage): void {
         drop.querySelectorAll<HTMLElement>('[data-desktop-only]').forEach((el) => el.classList.toggle('hidden', touch));
         syncConsent(); update();
 
+        let failedWith: string | null = null;   // the error of the generation `follow` last saw fail (photo_not_prepared: the photo could not be cleaned)
         const follow = async (first: Generation): Promise<Generation | null> => {
             let g: Generation | null = first;
+            failedWith = null;
             while (g && g.status !== 'done' && g.status !== 'failed') {
                 const now: Generation = g;
                 showWork(t('giant.photo.working'), Math.max(5, Math.round(now.progress ?? 0)));
@@ -445,6 +447,7 @@ export function bootGiant(stage: Stage): void {
                 const res: { ok: boolean; body: { generation: Generation } } | null = await get<{ generation: Generation }>(`${cfg.show}/${now.token}`).catch(() => null);
                 g = res?.ok ? res.body.generation : null;
             }
+            failedWith = g?.status === 'failed' ? (g.error ?? null) : null;
             return g && g.status === 'done' && g.file ? g : null;
         };
         go.addEventListener('click', async () => {
@@ -470,7 +473,7 @@ export function bootGiant(stage: Stage): void {
                 const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
                 if (!res.ok || !b?.generation) { refuse(res.status, b); return; }
                 const done = await follow(b.generation);
-                if (!done?.file) { refuse(0, { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); return; }
+                if (!done?.file) { refuse(0, failedWith === 'photo_not_prepared' ? { code: 'not_prepared' } : { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); return; }
                 // the figure is drawn under the dots, which fade only when it stands on the stage
                 if (!(await useSource(done.file))) { failWork(t('giant.upload.failed')); return; }
                 dots?.say(t('giant.photo.done'), 100);
