@@ -538,7 +538,7 @@ export class Stage {
             const shown = this.viewer.shownGeometry() ?? geom;
             void loadColoredModel(file.glb_url)
                 .then((color) => {
-                    if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [] } : null)) { console.debug('colored preview not applied (another model shown, or it did not fit)'); return; }
+                    if (!this.viewer.showColored(color, shown, file.glb_matrix && file.glb_matrix.length === 16 ? { matrix: file.glb_matrix, baseTopZ: Number(file.glb_base_top_z) || 0, clip: file.glb_clip ?? [], risers: file.glb_risers ?? [], name: file.glb_name ?? null } : null)) { console.debug('colored preview not applied (another model shown, or it did not fit)'); return; }
                     // the print's video opens with this design in its colours (Roman, 28 Nov 2026); raw.glb is gone after a few days
                     if (file.shot_url) void this.sendShot(file.shot_url, shown);
                 })

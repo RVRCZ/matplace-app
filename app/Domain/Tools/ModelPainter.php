@@ -273,6 +273,9 @@ final class ModelPainter
         }
         // a name only where there is one, and only when the farm has a machine with three spools: else it goes with the figure
         $named = ($counts[2] ?? 0) > 0 && self::maxColors() >= 3 && count($palette) >= 3;
+        // where the raised name is and the colour it prints in, for the coloured preview at once (Roman, 10 Dec 2026: the pet's
+        // name on the front of its plinth stayed graphite like the base until the page was opened again)
+        $nameRuns = ($counts[2] ?? 0) > 0 ? self::runsOf($states, "\x02") : [];
         if (! $named) {
             $states = str_replace("\x02", "\x00", $states);
             $palette = array_slice($palette, 0, 2);
@@ -287,9 +290,69 @@ final class ModelPainter
             'storage_path' => $dir.'/original.3mf', 'origin' => self::KIND, 'origin_ref' => $src->uuid, 'status' => ModelFile::STATUS_UPLOADED,
             'tool_params' => ['paint' => ['v' => self::VERSION, 'triangles' => $triangles, 'palette' => $palette, 'heights' => [], 'source' => $src->uuid, 'added' => 0, 'auto' => true]],
         ]);
-        $src->forceFill(['tool_params' => ['auto_paint' => $uuid] + (array) $src->tool_params])->save();
+        $name = $nameRuns !== [] && count($nameRuns) <= self::NAME_RUNS_MAX ? ['hex' => $palette[$named ? 2 : 0], 'runs' => $nameRuns] : null;
+        $src->forceFill(['tool_params' => array_filter(['auto_paint' => $uuid, 'auto_name' => $name]) + (array) $src->tool_params])->save();
 
         return $file;
+    }
+
+    /** More runs than this are no raised name but a scattered part (nothing is sent: the name stays as the base). */
+    public const NAME_RUNS_MAX = 2000;
+
+    /**
+     * The triangles of one part as runs [from, to) in the order of the STL (`$states`: a byte per triangle).
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    public static function runsOf(string $states, string $byte): array
+    {
+        $runs = [];
+        $n = strlen($states);
+        for ($at = strpos($states, $byte); $at !== false && $at < $n; $at = strpos($states, $byte, $end)) {
+            $end = $at + strspn($states, $byte, $at);
+            $runs[] = [$at, $end];
+            if ($end >= $n) {
+                break;
+            }
+        }
+
+        return $runs;
+    }
+
+    /**
+     * The raised name of a generated model in the colour it prints in (auto()), for the coloured preview: the viewer draws the
+     * base in graphite and the name would be lost in it. Null for a model without a name or made before 10 Dec 2026.
+     *
+     * @return array{hex: string, runs: list<array{0: int, 1: int}>}|null
+     */
+    public static function nameOf(ModelFile $f): ?array
+    {
+        $params = is_array($f->tool_params) ? $f->tool_params : [];
+        if (! array_key_exists('auto_name', $params) && is_string($params['auto_paint'] ?? null)) {
+            // a model made before the name was kept: read once from its painted twin (its parts, a byte a triangle in the
+            // order of this STL) and kept; false = looked, nothing to draw
+            $params['auto_name'] = self::nameFromTwin($params['auto_paint']) ?? false;
+            $f->forceFill(['tool_params' => $params])->saveQuietly();
+        }
+        $n = $params['auto_name'] ?? null;
+
+        return is_array($n) && is_string($n['hex'] ?? null) && is_array($n['runs'] ?? null) && $n['runs'] !== [] ? $n : null;
+    }
+
+    /** @return array{hex: string, runs: list<array{0: int, 1: int}>}|null */
+    private static function nameFromTwin(string $uuid): ?array
+    {
+        $twin = ModelFile::where('uuid', $uuid)->first();
+        $palette = $twin ? array_values((array) ($twin->tool_params['paint']['palette'] ?? [])) : [];
+        $disk = Storage::disk(ModelFile::DISK);
+        $path = 'files/'.$uuid.'/paint/states.bin';
+        // a name is kept in its own state only when it prints in a third colour; else it went with the figure (auto())
+        if (count($palette) < 3 || ! is_string($palette[2]) || ! $disk->exists($path)) {
+            return null;
+        }
+        $runs = self::runsOf((string) $disk->get($path), "\x02");
+
+        return $runs !== [] && count($runs) <= self::NAME_RUNS_MAX ? ['hex' => strtolower($palette[2]), 'runs' => $runs] : null;
     }
 
     /**

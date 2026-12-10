@@ -286,6 +286,14 @@ export class Viewer {
                 this.baseMesh = base;
                 const steps = risers.length ? Viewer.riserFaces(geom, risers, lid) : null;
                 if (steps) base.add(new Mesh(steps, new MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.85, metalness: 0, side: DoubleSide })));
+                // the raised name in the colour it prints in (ModelPainter::nameOf), drawn over the graphite: on a pet's plinth it
+                // stands on the front face, below the base's top, and was lost in the graphite (Roman, 10 Dec 2026)
+                const name = holder.userData.name as { hex: string; runs: number[][] } | null | undefined;
+                const letters = name ? Viewer.trianglesOf(geom, name.runs) : null;
+                if (letters && name) {
+                    base.add(new Mesh(letters, new MeshStandardMaterial({ color: new Color(name.hex), roughness: 0.55, metalness: 0.15, side: DoubleSide,
+                        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+                }
             }
             holder.userData.fit = holder.matrix.clone();
             holder.userData.lid = lid;
@@ -461,6 +469,37 @@ export class Viewer {
 
     /** The triangles of the printable file above `lid` that no colour covers (all three corners away from `covered`), or null. */
     /** Is the point inside one of the steps of a pet base ([x0, y0, x1, y1, top], mm), with a little room? */
+    /**
+     * The triangles of runs [from, to) of a geometry as one geometry of their own (the raised name of a generated model). The
+     * runs count the triangles of the STL as it was sent; welding keeps their order. Null when a run lies outside the
+     * geometry (another file, a light copy): then nothing is drawn rather than the wrong triangles.
+     */
+    private static trianglesOf(geom: BufferGeometry, runs: number[][]): BufferGeometry | null {
+        const pos = geom.attributes.position;
+        const index = geom.index;
+        const count = index ? index.count / 3 : pos.count / 3;
+        let total = 0;
+        for (const [from, to] of runs) {
+            if (!(from >= 0 && to > from && to <= count)) return null;
+            total += to - from;
+        }
+        if (total === 0) return null;
+        const out = new Float32Array(total * 9);
+        let o = 0;
+        for (const [from, to] of runs) {
+            for (let t = from; t < to; t++) {
+                for (let c = 0; c < 3; c++) {
+                    const k = index ? index.getX(t * 3 + c) : t * 3 + c;
+                    out[o++] = pos.getX(k); out[o++] = pos.getY(k); out[o++] = pos.getZ(k);
+                }
+            }
+        }
+        const g = new BufferGeometry();
+        g.setAttribute('position', new Float32BufferAttribute(out, 3));
+        g.computeVertexNormals();
+        return g;
+    }
+
     private static inRiser(risers: number[][], x: number, y: number, z: number): boolean {
         return risers.some(([x0, y0, x1, y1, top]) => x >= x0 - 0.3 && x <= x1 + 0.3 && y >= y0 - 0.3 && y <= y1 + 0.3 && z <= top + 0.05);
     }
