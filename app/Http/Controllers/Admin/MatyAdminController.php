@@ -8,6 +8,7 @@ use App\Domain\Maty\MatyNumbers;
 use App\Domain\Maty\MatyTalks;
 use App\Http\Controllers\Controller;
 use App\Models\MatyDigest;
+use App\Models\MatyMessage;
 use App\Models\MatyTalk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,18 +30,27 @@ class MatyAdminController extends Controller
         $since = now()->subDays(self::WINDOWS[$window]);
         $staff = $request->boolean('staff');
 
+        $list = MatyTalk::with(['order:id,number,token', 'user:id,email'])->where('created_at', '>=', $since)->when(! $staff, fn ($q) => $q->where('staff', false))
+            ->orderByDesc('id')->paginate(50)->withQueryString();
+        // what each listed talk told us (the signals of its answers) and how it began, so the list says which one to open
+        $ids = collect($list->items())->pluck('id');
+        $signals = MatyMessage::whereIn('maty_talk_id', $ids)->whereNotNull('signal_kind')->where('signal_kind', '!=', 'none')->get(['maty_talk_id', 'signal_kind'])
+            ->groupBy('maty_talk_id')->map(fn ($rows) => $rows->pluck('signal_kind')->unique()->values()->all());
+        $first = MatyMessage::whereIn('maty_talk_id', $ids)->where('role', MatyMessage::ROLE_USER)->orderBy('id')->get(['maty_talk_id', 'text'])->unique('maty_talk_id')->pluck('text', 'maty_talk_id');
+
         return view('admin.farm.maty', [
             'window' => $window,
             'staff' => $staff,
             'n' => $numbers->compute($since),
-            'talks' => MatyTalk::with(['order:id,number,token', 'user:id,email'])->where('created_at', '>=', $since)->when(! $staff, fn ($q) => $q->where('staff', false))
-                ->orderByDesc('id')->paginate(50)->withQueryString(),
+            'talks' => $list,
+            'signalsOf' => $signals,
+            'firstOf' => $first,
             'digests' => MatyDigest::orderByDesc('id')->limit(8)->get(),
             'on' => (bool) config('features.maty'),
             'recheckOn' => (bool) config('features.photo_recheck'),
             'budget' => (float) $settings->get('maty_daily_usd'),
             'spentToday' => $talks->spentToday(),
-            'models' => ['maty' => config('ai.claude.kind_models.'.Maty::KIND), 'photo' => config('ai.claude.kind_models.'.Maty::KIND_PHOTO), 'digest' => config('ai.claude.kind_models.'.Maty::KIND_DIGEST)],
+            'models' => ['maty' => config('ai.anthropic.kind_models.'.Maty::KIND), 'photo' => config('ai.anthropic.kind_models.'.Maty::KIND_PHOTO), 'digest' => config('ai.anthropic.kind_models.'.Maty::KIND_DIGEST)],
         ]);
     }
 

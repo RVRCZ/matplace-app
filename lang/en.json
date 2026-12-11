@@ -4179,5 +4179,10 @@
     "maty.act.recalc": "Show the button",
     "maty.act.skip": "Not now",
     "maty.consent.link.terms": "The full terms",
-    "maty.consent.skipped": "All right, no video."
+    "maty.consent.skipped": "All right, no video.",
+    "maty.guide.closed": "The figurine is ready. The farm takes no new orders right now, so it cannot be ordered yet. You can leave us a question and we will write back.",
+    "maty.guide.o_closed": "The farm is closed right now and printing would start only once it opens again. It is better to wait with the payment; you can leave us a question.",
+    "maty.guide.o_nocolor": "Unfortunately the colour cannot be chosen right now, no printer is ready at the moment; please try again later or leave us a question.",
+    "maty.guide.o_pay.hold": "Everything is filled in. :line You start the payment yourself with the button on the page, I only show it to you.",
+    "maty.consent.given.terms": "Thank you, your consent to the terms is recorded and ticked on the page too."
 }

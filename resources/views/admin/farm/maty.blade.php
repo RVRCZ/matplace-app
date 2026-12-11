@@ -7,9 +7,14 @@
     $share = fn (int $k, int $of) => $of > 0 ? round(100 * $k / $of).' %' : '–';
     $kc = fn (float $v) => number_format($v, 2, ',', ' ').' Kč';
     $guideNames = ['photo' => 'Začneme fotkou', 'create' => 'Fotka je tu', 'consent' => 'Souhlas s fotkou', 'wait' => 'Soška se vytváří', 'ready' => 'Tady je', 'price' => 'Cena a Objednat', 'failed' => 'Nevyšlo to', 'refused' => 'Odmítnutá fotka', 'limit' => 'Denní limit',
-        'o_wait' => 'Objednávka: počítá se cena', 'o_color' => 'Objednávka: barva', 'o_recalc' => 'Objednávka: přepočet ceny', 'o_delivery' => 'Objednávka: doprava', 'o_email' => 'Objednávka: e-mail', 'o_terms' => 'Objednávka: podmínky', 'o_video' => 'Objednávka: video', 'o_pay' => 'Objednávka: Zaplatit', 'o_failed' => 'Objednávka: příprava selhala', 'o_stall' => 'Objednávka: „co vám brání?“'];
+        'o_wait' => 'Objednávka: počítá se cena', 'o_color' => 'Objednávka: barva', 'o_recalc' => 'Objednávka: přepočet ceny', 'o_delivery' => 'Objednávka: doprava', 'o_email' => 'Objednávka: e-mail', 'o_terms' => 'Objednávka: podmínky', 'o_video' => 'Objednávka: video', 'o_pay' => 'Objednávka: Zaplatit', 'o_failed' => 'Objednávka: příprava selhala', 'o_stall' => 'Objednávka: „co vám brání?“',
+        'closed' => 'Soška hotová, farma zavřená', 'o_closed' => 'Objednávka: farma zavřená', 'o_nocolor' => 'Objednávka: barvu teď nelze vybrat'];
     $signalNames = ['stuck' => 'neví jak dál', 'missing' => 'chce, co nenabízíme', 'price' => 'cena', 'delivery' => 'doprava', 'trust' => 'důvěra', 'photo' => 'fotka', 'bug' => 'chyba na stránce', 'other' => 'jiné'];
     $kindNames = ['maty' => 'rozhovory', 'maty_photo' => 'druhé posouzení fotky', 'maty_digest' => 'týdenní přehled'];
+    $actionNames = ['pick_photo' => 'Vybrat fotku', 'create' => 'Vytvořit sošku', 'consent_photo' => 'Souhlas s fotkou (v rozhovoru)', 'set' => 'Nastavit hodnotu', 'order' => 'Objednat', 'recheck_photo' => 'Posoudit fotku znovu',
+        'focus_name' => 'Přidat jméno', 'focus_size' => 'Změnit velikost', 'leave_question' => 'Nechat dotaz', 'question_sent' => 'Dotaz odeslán', 'show' => 'Ukázat na stránce', 'keep_color' => 'Nechat barvu', 'ask' => 'Poradit s barvou',
+        'consent_terms' => 'Souhlas s podmínkami (v rozhovoru)', 'consent_video' => 'Souhlas s videem (v rozhovoru)', 'skip_video' => 'Video: teď ne', 'pay' => 'Ukázat Zaplatit', 'consent' => 'Ukázat souhlas'];
+    $digestState = fn ($d) => match ($d->status) { 'done' => count((array) $d->findings).' zjištění · '.$kc((float) $d->cost_czk), 'few' => 'málo rozhovorů, model se nevolal', default => 'nepovedlo se' };
 @endphp
 
 @section('content')
@@ -71,7 +76,7 @@
         @endif
         <h2 class="mt-4 text-sm font-semibold">Stisknutá tlačítka</h2>
         @if($n['actions'])
-            <ul class="mt-2 space-y-1 text-sm">@foreach($n['actions'] as $code => $count)<li class="flex justify-between gap-3"><span class="font-mono text-xs">{{ $code }}</span><strong>{{ $count }}</strong></li>@endforeach</ul>
+            <ul class="mt-2 space-y-1 text-sm">@foreach($n['actions'] as $code => $count)<li class="flex justify-between gap-3"><span>{{ $actionNames[$code] ?? $code }} <span class="font-mono text-xs text-slate-500">{{ $code }}</span></span><strong>{{ $count }}</strong></li>@endforeach</ul>
         @else
             <p class="mt-2 text-sm text-slate-500">Zatím žádné.</p>
         @endif
@@ -111,9 +116,9 @@
 <section class="mt-4 rounded-2xl border border-slate-200 bg-white p-4" data-maty-digests>
     <h2 class="text-sm font-semibold">Týdenní přehledy <span class="font-normal text-slate-500">· každé pondělí v 6:00, ručně <code>php artisan matplace:maty-digest --since=2026-12-01</code></span></h2>
     @forelse($digests as $d)
-        <details class="mt-2 rounded-xl border border-slate-200 p-3 text-sm" @if($loop->first) open @endif>
-            <summary class="cursor-pointer font-semibold">{{ $d->period_from?->format('j. n.') }} – {{ $d->period_to?->format('j. n. Y') }} · {{ $d->talks }} rozhovorů ·
-                @if($d->status === 'done'){{ count((array) $d->findings) }} zjištění · {{ $kc((float) $d->cost_czk) }}@elseif($d->status === 'few')málo rozhovorů, model se nevolal@else nepovedlo se @endif</summary>
+        {{-- the newest one that has tips is open; a week with too few talks or a failure only says so --}}
+        <details class="mt-2 rounded-xl border border-slate-200 p-3 text-sm" @if($d->id === ($digests->firstWhere('status', 'done')?->id ?? $digests->first()->id)) open @endif>
+            <summary class="cursor-pointer font-semibold">{{ $d->period_from?->format('j. n.') }} – {{ $d->period_to?->format('j. n. Y') }} · {{ $d->talks }} rozhovorů · {{ $digestState($d) }}</summary>
             @if($d->status === 'failed')<p class="mt-2 text-red-700">{{ $d->error }}</p>@endif
             @foreach((array) $d->findings as $f)
                 <div class="mt-3 border-t border-slate-100 pt-2">
@@ -136,7 +141,7 @@
     <h2 class="text-sm font-semibold">Rozhovory <span class="font-normal text-slate-500">· {{ $talks->total() }} v období, přepisy mažeme po 90 dnech</span></h2>
     <div class="mt-2 overflow-x-auto">
         <table class="w-full text-left text-sm" data-maty-talks>
-            <thead class="text-xs text-slate-500"><tr><th class="py-1 pr-3">Kdy</th><th class="px-2 py-1">Kde</th><th class="px-2 py-1">Jazyk</th><th class="px-2 py-1">Odkud</th><th class="px-2 py-1 text-right">Zpráv</th><th class="px-2 py-1 text-right">Cena</th><th class="px-2 py-1">Zakázka</th><th class="px-2 py-1"></th></tr></thead>
+            <thead class="text-xs text-slate-500"><tr><th class="py-1 pr-3">Kdy</th><th class="px-2 py-1">Kde</th><th class="px-2 py-1">Jazyk</th><th class="px-2 py-1">Odkud</th><th class="px-2 py-1 text-right">Zpráv</th><th class="px-2 py-1 text-right">Cena</th><th class="px-2 py-1">Zakázka</th><th class="px-2 py-1">První zpráva a signály</th><th class="px-2 py-1"></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse($talks as $t)
                     <tr class="{{ $t->staff ? 'text-slate-400' : '' }}">
@@ -147,10 +152,12 @@
                         <td class="px-2 py-1 text-right">{{ $t->messages }}</td>
                         <td class="px-2 py-1 text-right">{{ $kc((float) $t->cost_czk) }}</td>
                         <td class="px-2 py-1">@if($t->order)<a href="{{ route('admin.farm.orders.show', $t->order) }}" class="underline">{{ $t->order->number ?: 'rozpracovaná' }}</a>@else–@endif</td>
+                        <td class="max-w-xs px-2 py-1"><span class="line-clamp-1 [overflow-wrap:anywhere]">{{ \Illuminate\Support\Str::limit((string) ($firstOf[$t->id] ?? ''), 70) }}</span>
+                            @foreach((array) ($signalsOf[$t->id] ?? []) as $kind)<span class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900">{{ $signalNames[$kind] ?? $kind }}</span>@endforeach</td>
                         <td class="px-2 py-1 text-right"><a href="{{ route('admin.farm.maty.talk', $t) }}" class="font-semibold text-action-dark underline">přepis</a></td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="py-3 text-slate-500">V tomto období žádný rozhovor.</td></tr>
+                    <tr><td colspan="9" class="py-3 text-slate-500">V tomto období žádný rozhovor.</td></tr>
                 @endforelse
             </tbody>
         </table>

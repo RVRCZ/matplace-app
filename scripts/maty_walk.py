@@ -6,7 +6,7 @@ headless Chromium against a local server:
     cd public && FEATURE_MATY=true FEATURE_PHOTO_RECHECK=true ENGINE_ASSISTANT=fake QUEUE_CONNECTION=sync \
         php -d variables_order=EGPCS -S 127.0.0.1:8137 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
     python scripts/maty_walk.py --base=http://127.0.0.1:8137 --out=storage/app/scratch/walk --device=pc|iphone [--lang=cs|en|es]
-        [--photo=public/img/tools/pet-800.jpg] [--admin=email:password] [--part=a|b|load]
+        [--photo=public/img/tools/pet-800.jpg] [--admin=email:password] [--part=a|b|load|states|slice|admin] [--php=php]
 
 What it checks (each line printed as OK or NO; any NO ends with exit 1; a picture of every step goes to --out):
   part a  the bubble is there and lies over neither the photo button, "Vytvořit" nor the price; the sentence beside it comes
@@ -17,6 +17,8 @@ What it checks (each line printed as OK or NO; any NO ends with exit 1; a pictur
   part b  from the finished figurine to its order with the panel open, the guide colour → delivery → e-mail → terms, the
           consent's button ticks the real box, "Zaplatit" is only framed, the bar "Proč zatím neobjednáváte?" stays away
   load    the page loads with the bubble (the other languages)
+  states, slice, admin   scripts/maty_walk_more.py: a closed or paused farm and an order without colours, a slow or a
+          failed slice, the staff's pages with seeded talks (they change a local sqlite database through artisan tinker)
 
 What the walk cannot do against a local server and therefore plays itself, in the shape the server answers (the server's
 side of these is in tests/Feature/MatyTest.php and MatyPhotoRecheckTest.php): the refusal of a photo (no key for the photo
@@ -27,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -39,7 +42,9 @@ p.add_argument('--device', default='pc', choices=['pc', 'iphone'])
 p.add_argument('--lang', default='cs', choices=['cs', 'en', 'es'])
 p.add_argument('--photo', default='public/img/tools/pet-800.jpg')
 p.add_argument('--admin', default=None)
-p.add_argument('--part', default='a', choices=['a', 'b', 'load'])
+p.add_argument('--part', default='a', choices=['a', 'b', 'load', 'states', 'slice', 'admin'])
+p.add_argument('--php', default='php')
+p.add_argument('--expect', default='', choices=['', 'failed'])
 p.add_argument('--model-wait', type=int, default=240)
 args = p.parse_args()
 
@@ -94,6 +99,17 @@ def clear_of(page, what, sels):
     page.evaluate('window.scrollTo(0, 0)')
     page.wait_for_timeout(200)
     return say(not hits, what, ', '.join(hits))
+
+
+def db(code):
+    """One line of PHP on the local farm (php artisan tinker), for a state no click of a visitor makes. Only a local sqlite database."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = open(os.path.join(root, '.env'), encoding='utf-8').read()
+    if not (re.search(r'^DB_CONNECTION=sqlite\s*$', env, re.M) and re.search(r'^APP_ENV=local\s*$', env, re.M) and re.match(r'https?://(127\.0\.0\.1|localhost)[:/]', BASE + '/')):
+        sys.exit('this part changes the farm\'s settings: it runs only against a local sqlite database on 127.0.0.1')
+    run = subprocess.run([args.php, 'artisan', 'tinker', '--execute', code], cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=180,
+                         env={**os.environ, 'GEMINI_API_KEY': '', 'TRIPO_API_KEY': '', 'ANTHROPIC_API_KEY': ''})
+    return (run.stdout or '').strip()
 
 
 def last_line(page):
@@ -317,6 +333,15 @@ with sync_playwright() as pw:
             part_load(page)
         elif args.part == 'a':
             part_a(page, ctx)
+        elif args.part in ('states', 'slice', 'admin'):
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import maty_walk_more as more
+            if args.part == 'states':
+                more.part_states(page, browser, pw, args, say, shot, wait_line, open_pet, BASE, db)
+            elif args.part == 'slice':
+                more.part_slice(page, args, say, shot, wait_line, open_pet)
+            else:
+                more.part_admin(browser, pw, args, say, BASE, db)
         else:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script's folder out
             from maty_walk_order import part_b   # scripts/maty_walk_order.py (part B of the brief)

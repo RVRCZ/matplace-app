@@ -305,6 +305,11 @@
     @media (min-width: 40rem) { .maty-panel { left: auto; right: 0.75rem; width: 23rem; max-height: min(34rem, calc(100vh - 6rem - var(--action-bar-h, 0px))); } }
     /* the control a button of hers points at is under the panel: the panel stands on the other side (site/maty.ts point()) */
     @media (min-width: 40rem) { .maty-left .maty-panel { left: 0.75rem; right: auto; } }
+    /* a consent is asked and the page's own box has to be seen above the panel of a phone: the panel is lower for that step */
+    @media (max-width: 39.99rem) { .maty-asks .maty-panel { max-height: min(42vh, 30rem); } .maty-asks .maty-note { display: none; } }
+    /* a phone's order page pins the model to the top (farm.ts, data-pin); while she shows a control of the page under the open
+       panel the model runs with the page, or nothing of the page would be left between the two */
+    @media (max-width: 39.99rem) { html.maty-shows #farm-viewer-card > div { position: static !important; box-shadow: none !important; } }
     .maty-head { display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--color-line); padding: 0.5rem 0.75rem; }
     .maty-log { display: flex; min-height: 5rem; flex: 1 1 auto; flex-direction: column; gap: 0.5rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; }
     .maty-line { max-width: 90%; border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.375; overflow-wrap: anywhere; }

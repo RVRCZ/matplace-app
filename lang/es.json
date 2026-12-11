@@ -4179,5 +4179,10 @@
     "maty.act.recalc": "Mostrar el botón",
     "maty.act.skip": "Ahora no",
     "maty.consent.link.terms": "Las condiciones completas",
-    "maty.consent.skipped": "De acuerdo, sin vídeo."
+    "maty.consent.skipped": "De acuerdo, sin vídeo.",
+    "maty.guide.closed": "La figura está lista. La granja no acepta pedidos nuevos por ahora, así que todavía no se puede encargar. Puede dejarnos una pregunta y le escribimos.",
+    "maty.guide.o_closed": "La granja está cerrada por ahora y la impresión empezaría cuando vuelva a abrir. Es mejor esperar con el pago; puede dejarnos una pregunta.",
+    "maty.guide.o_nocolor": "Lamentablemente ahora no se puede elegir el color, ninguna impresora está lista en este momento; inténtelo más tarde o déjenos una pregunta.",
+    "maty.guide.o_pay.hold": "Todo está completo. :line El pago lo inicia usted con el botón de la página, yo solo se lo enseño.",
+    "maty.consent.given.terms": "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página."
 }

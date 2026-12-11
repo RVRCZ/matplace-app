@@ -6,8 +6,10 @@
 @if(\App\Domain\Maty\Maty::on(request()))
     @php
         $matyPage = ($page ?? 'pet') === 'order' ? 'order' : 'pet';
+        // closed or paused for this visitor (the order's page hands over the state of its order), with the page's own sentence
+        $matyFarm ??= \App\Domain\Maty\Maty::farm();
         $matyKeys = ['teaser', 'ai_note', 'typing', 'failed', 'too_long', 'done.set', 'act.pick_photo', 'act.pick_other', 'act.order', 'act.recheck', 'act.pay', 'act.question', 'act.name', 'act.size',
-            'guide.photo', 'guide.consent', 'guide.create', 'guide.wait', 'guide.ready', 'guide.price', 'guide.price.plain', 'guide.failed', 'guide.limit', 'consent.link', 'consent.given',
+            'guide.photo', 'guide.consent', 'guide.create', 'guide.wait', 'guide.ready', 'guide.price', 'guide.price.plain', 'guide.failed', 'guide.limit', 'guide.closed', 'consent.link', 'consent.given',
             'recheck.working', 'recheck.refused', 'question.lead', 'question.email', 'question.text', 'question.send', 'question.note', 'question.need_email', 'question.need_text', 'question.failed',
             ...($matyTexts ?? [])];
         $matyI18n = ['hello' => __($matyPage === 'order' ? 'maty.hello.order' : 'maty.hello'), 'too_long' => __('maty.too_long', ['n' => \App\Domain\Maty\MatyTalks::MAX_CHARS]), 'create' => __('pet.submit')];
@@ -50,6 +52,8 @@
             'max' => \App\Domain\Maty\MatyTalks::MAX_CHARS,
             'teaserMs' => 8000,
             'stallMs' => 25000,
+            'farm' => $matyFarm['state'],
+            'farmLine' => $matyFarm['line'],
             'i18n' => $matyI18n,
         ] + ($matyMore ?? [])) }};
     </script>

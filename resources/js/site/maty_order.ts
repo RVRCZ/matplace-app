@@ -59,6 +59,13 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
     const ways = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#farm-delivery .seg')].filter((b) => !b.classList.contains('hidden'));
 
     const status = (): string => bridge()?.status() ?? '';
+    // the farm is closed and this order would only wait (Maty::farm): she does not lead towards the payment
+    const closed = ui.cfg.farm === 'closed';
+    // paused (or closed): the page's own sentence about when the print starts, said before the way to the pay button
+    const hold = typeof ui.cfg.farmLine === 'string' ? ui.cfg.farmLine : '';
+    // the page offers no colour at all (no printer is ready; farm.ts says so where the colours would be): nothing to choose
+    const noColour = (): boolean => ['awaiting_choices', 'sliced'].includes(status()) && colours('statue').length === 0;
+    let emptySince = 0;
     const state = (): Record<string, unknown> => {
         const b = bridge();
         const st = status();
@@ -73,6 +80,7 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
             print_time: text('farm-time'),
             arrival: text('farm-tl-delivery'),
             colors: coloursState(),
+            colour_unavailable: noColour(),
             delivery: { chosen: ways().find((w) => w.classList.contains('seg-on'))?.dataset.value ?? null, offered: ways().map((w) => w.dataset.value), country: el<HTMLSelectElement>('farm-country')?.value || null },
             email_filled: !el('farm-email') || el<HTMLInputElement>('farm-email')!.checkValidity(),
             consent_terms: !!terms()?.checked,
@@ -89,6 +97,14 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         if (st === 'failed') return { name: 'o_failed', text: t('guide.o_failed'), actions: [act('leave_question', t('act.question'))] };
         if (st === 'uploaded') return { name: 'o_wait', text: t('guide.o_wait'), actions: [] };
         if (!['awaiting_choices', 'sliced'].includes(st)) return null;
+        const person = [act('leave_question', t('act.question'))];
+        if (closed) return { name: 'o_closed', text: t('guide.o_closed'), actions: person };
+        if (noColour()) {
+            // the page may still be drawing its colours: said only once they have stayed away for a while
+            emptySince ||= Date.now();
+            return Date.now() - emptySince < 2500 ? null : { name: 'o_nocolor', text: t('guide.o_nocolor'), actions: person };
+        }
+        emptySince = 0;
         const recalc: GuideStep = { name: 'o_recalc', text: t('guide.o_recalc'), actions: [act('show', t('act.recalc'), { what: 'recalc' })] };
         if (!b.priced()) return seen(el('farm-slice-start')) ? recalc : null;
         const miss = b.blocker();
@@ -96,7 +112,8 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         if (miss && !at) return null;                    // a price on its way: the step said last stays
         const pick: GuideStep = { name: 'o_color', text: t('guide.o_color.pick'), actions: [act('show', t('act.show_colors'), { what: 'colors' }), act('ask', t('act.ask_color'), { text: t('q.color') })] };
         if (at?.id === 'farm-reslice' || at?.id === 'farm-recolor') return recalc;
-        if (at?.id === 'farm-material') return pick;
+        // colours are chosen, but the page cannot print them together (its own sentence says what to change)
+        if (at?.id === 'farm-material') return miss?.text && colours('statue').some((c) => c.on) ? { name: 'o_color', text: miss.text, actions: [act('show', t('act.show_colors'), { what: 'colors' })] } : pick;
         // the colour the order came with: said once, with the way to another one
         if (!kept.colour) {
             const now = colours('statue').find((c) => c.on);
@@ -107,7 +124,7 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         if (at?.id === 'farm-terms') return { name: 'o_terms', text: t('guide.o_terms'), actions: [], consent: 'terms' };
         if (at) return { name: 'o_delivery', text: t('guide.o_delivery'), actions: [act('show', t('act.delivery'), { what: 'delivery' })] };
         if (video() && !video()!.checked && !kept.video) return { name: 'o_video', text: t('guide.o_video'), actions: [], consent: 'video' };
-        return { name: 'o_pay', text: t('guide.o_pay'), actions: [act('pay', t('act.pay'))] };
+        return { name: 'o_pay', text: hold ? t('guide.o_pay.hold', { line: hold }) : t('guide.o_pay'), actions: [act('pay', t('act.pay'))] };
     };
 
     const show = (what: string): boolean => {
@@ -170,6 +187,9 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         };
         const ask: ConsentAsk = {
             which, label, lead: t(which === 'terms' ? 'guide.o_terms' : 'guide.o_video'), given: () => box.checked, give,
+            // the page's own box: brought into view when the consent is asked and when it is given, so the tick is seen to land
+            at: () => box.closest('label') as HTMLElement | null ?? box,
+            said: which === 'terms' ? t('consent.given.terms') : undefined,
             link: which === 'terms' ? String(ui.cfg.termsUrl ?? ui.cfg.privacy) : ui.cfg.privacy,
             linkText: which === 'terms' ? t('consent.link.terms') : undefined,
         };

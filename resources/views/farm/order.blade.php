@@ -494,8 +494,10 @@
     {{-- Maty goes on with the talk of the figurine's page on the unpaid order of a pet figurine (docs/AN.md §30.3); never in the admin's view --}}
     @if(empty($state['admin']) && \App\Domain\Maty\MatyOrder::fits($order))
         @include('partials.maty', ['page' => 'order', 'order' => $order->token,
-            'matyTexts' => ['guide.o_wait', 'guide.o_color', 'guide.o_color.pick', 'guide.o_recalc', 'guide.o_delivery', 'guide.o_email', 'guide.o_terms', 'guide.o_video', 'guide.o_pay', 'guide.o_failed', 'guide.o_stall',
+            'matyTexts' => ['guide.o_wait', 'guide.o_color', 'guide.o_color.pick', 'guide.o_recalc', 'guide.o_delivery', 'guide.o_email', 'guide.o_terms', 'guide.o_video', 'guide.o_pay', 'guide.o_pay.hold', 'guide.o_failed', 'guide.o_stall',
+                'guide.o_closed', 'guide.o_nocolor', 'consent.given.terms',
                 'act.keep_color', 'act.show_colors', 'act.ask_color', 'q.color', 'act.delivery', 'act.email', 'act.recalc', 'act.skip', 'consent.link.terms', 'consent.skipped'],
+            'matyFarm' => \App\Domain\Maty\Maty::farm($order),
             'matyMore' => ['coat' => \App\Domain\Maty\MatyOrder::coat($order), 'termsUrl' => route('farm.terms')]])
     @endif
     {{-- the bar at the bottom of the window while the order waits for its payment, on a desktop and a phone alike

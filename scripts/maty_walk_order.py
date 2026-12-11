@@ -163,9 +163,19 @@ def part_b(page, ctx, args, say, shot, box, over, last_line, wait_line, open_pet
     say(button.count() == 1 and button.inner_text().replace('\n', ' ').strip() == wording, 'the consent\'s button carries the wording of the page\'s box', wording)
     say(not page.evaluate("() => document.getElementById('farm-terms').checked"), 'the box is not ticked before the tap')
     say(page.locator('#maty-log [data-maty-block="consent"] a').get_attribute('href').endswith('/terms') or 'podminky' in page.locator('#maty-log [data-maty-block="consent"] a').get_attribute('href'), 'the consent links to the whole terms', page.locator('#maty-log [data-maty-block="consent"] a').get_attribute('href'))
+    # the page's own box is in view beside the talk (above the panel on a phone), unticked before the tap and ticked after it
+    seen = """() => { const b = document.getElementById('farm-terms'); const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { inView: r.top >= 0 && r.bottom <= innerHeight, uncovered: !!at && (at === b || !!at.closest('label')?.contains(b)), checked: b.checked, top: Math.round(r.top), panelTop: Math.round(document.getElementById('maty-panel').getBoundingClientRect().top) }; }"""
+    page.wait_for_timeout(2800)    # the cursor is still in the e-mail's field: the page moves once the typing has stopped for 1.5 s
+    before = page.evaluate(seen)
+    say(before['inView'] and before['uncovered'] and not before['checked'], 'the page\'s box is seen beside the talk while the consent is asked', json.dumps(before))
     shot(page, 'order-terms')
     button.click()
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(1200)
+    after = page.evaluate(seen)
+    say(after['inView'] and after['uncovered'] and after['checked'], 'the tick is seen to land on the page\'s box', json.dumps(after))
+    say(last_line(page)['text'] == t['consent.given.terms'], 'the talk confirms the consent in words', last_line(page)['text'])
+    shot(page, 'order-terms-ticked')
     say(page.evaluate("() => document.getElementById('farm-terms').checked && document.getElementById('farm-terms').dataset.via === 'maty' && /^[a-f0-9]{8}$/.test(document.getElementById('farm-terms').dataset.version)"),
         'the tap ticks the page\'s own box and marks where the consent came from')
 

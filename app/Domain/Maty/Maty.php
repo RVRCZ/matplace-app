@@ -2,10 +2,14 @@
 
 namespace App\Domain\Maty;
 
+use App\Domain\Farm\FarmState;
 use App\Engines\Contracts\ImageRestyler;
 use App\Engines\Contracts\ModelGenerator;
 use App\Http\Controllers\Api\GenerationController;
+use App\Models\FarmOrder;
+use App\Support\PricesShown;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Maty, the assistant of the pet statue page and of its order (round 1, Roman 11 Dec 2026; docs/AN.md §30): the face of the
@@ -76,12 +80,43 @@ final class Maty
      *
      * @return list<array<string, mixed>>
      */
-    public static function system(string $locale, ?string $currency = null): array
+    public static function system(string $locale, ?string $currency = null, bool $closed = false): array
     {
         return [
             ['type' => 'text', 'text' => self::rules()],
-            ['type' => 'text', 'text' => app(MatyKnowledge::class)->text($locale, $currency), 'cache_control' => ['type' => 'ephemeral']],
+            ['type' => 'text', 'text' => app(MatyKnowledge::class)->text($locale, $currency, $closed), 'cache_control' => ['type' => 'ephemeral']],
         ];
+    }
+
+    /**
+     * What the farm's state means for this visitor (FarmState): `closed` = no order can be made and the pages show no
+     * prices (PricesShown), or his order waits for the farm to open; `paused` = orders are taken and paid, printing starts
+     * later. `line` is the page's own sentence about it. An admin, and an order the state does not hold back, see an open farm.
+     *
+     * @return array{state: string, line: ?string}
+     */
+    public static function farm(?FarmOrder $order = null, ?string $locale = null): array
+    {
+        $locale ??= app()->getLocale();
+        if ($order !== null) {
+            return FarmState::holds($order)
+                ? ['state' => FarmState::current(), 'line' => self::plain(FarmState::holdLine($locale))]
+                : ['state' => FarmState::OPEN, 'line' => null];
+        }
+        if (PricesShown::hidden()) {
+            return ['state' => FarmState::CLOSED, 'line' => self::plain((string) Lang::get('farm.state.closed.note', [], $locale))];
+        }
+
+        return FarmState::isPaused()
+            ? ['state' => FarmState::PAUSED, 'line' => self::plain(FarmState::pauseLine($locale))]
+            : ['state' => FarmState::OPEN, 'line' => null];
+    }
+
+    private static function plain(?string $text): ?string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', strip_tags((string) $text))));
+
+        return $text === '' ? null : $text;
     }
 
     /** Who Maty is, how she speaks, what she may and may not do, how she answers. */
@@ -116,6 +151,11 @@ WHAT YOU TALK ABOUT
 COLOURS (order page)
 - The colours are chosen on the order page, never on the pet page. Asked which colour fits, propose one or two colours from the "offered" list of the page state, each with a "set" button, and say in a few words why. When the page state holds "coat" (one word about the pet's coat from the photo check), start from it: a colour close to the coat, or a metallic one for a statue that should look like a small monument.
 - Always add that the preview on the page shows the colour only approximately. Never name a colour that is not in the offered list.
+
+THE FARM'S STATE AND A COLOUR THAT CANNOT BE CHOSEN
+- When the page state holds "farm": "closed", the farm takes no orders right now. Say so in one sentence in the words of "farm_line", name no price, no delivery price and no time, do not offer "order" or "pay", and offer "leave_question". The statue can still be made and looked at.
+- When it holds "farm": "paused", orders are taken and paid as usual, but printing starts later: whenever the talk is about time, ordering or paying, say what "farm_line" says. Never promise a date beyond it.
+- When the order page state holds "colour_unavailable": true, no colour can be chosen right now because no printer is ready. Say that plainly, do not ask for a colour, do not offer "set" or "pay", and offer "leave_question".
 
 THE PAGE STATE
 Every message of the visitor comes with a JSON block "page state" written by the page's script (not by the visitor): which page it is, whether a photo is chosen, the code of the last refusal of the photo, whether the statue is ready, the chosen values, the price the page shows, the consents given; on the order page the state of the order, the colours chosen and offered, the delivery and its price, the total. Read it before you answer: do not ask for what it already says, and do not offer a step that is already done.

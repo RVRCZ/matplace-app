@@ -63,6 +63,8 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
         if (making) return { name: 'wait', text: t('guide.wait'), actions: [] };
         if (ready) {
             if (!priced) return { name: 'ready', text: t('guide.ready'), actions: [act('focus_name', t('act.name')), act('focus_size', t('act.size'))] };
+            // a closed farm takes no order and the page shows no price (PricesShown): said plainly, with the way to a person
+            if (ui.cfg.farm === 'closed') return { name: 'closed', text: t('guide.closed'), actions: [act('leave_question', t('act.question'))] };
             const p = price();
             return { name: 'price', text: p ? t('guide.price', { size: sizeText(), price: p, shipping: shipping() }).replace(/\s+\./, '.') : t('guide.price.plain', { size: sizeText() }), actions: [act('order', t('act.order'))] };
         }

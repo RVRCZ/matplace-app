@@ -2278,6 +2278,9 @@ by herself (one exception: a refused photo).
   model with the same rules as `VisionDescriber`; it never fails open. Event `photo_recheck` (passed/refused, both codes).
 - Colours are not chosen on the pet page. The photo check returns one more word, the coat (`VisionDescriber::COATS`),
   kept with the figurine and used for the colour advice on the order page.
+- A closed farm (`PricesShown::hidden()`: no prices and no order button on the page): once the figurine is ready the
+  guide says one fixed sentence (`closed`: the farm takes no new orders now) with "Nechat dotaz pro Matplace" instead of
+  the price and the way to the order.
 
 ### 30.3 The order page
 
@@ -2292,7 +2295,24 @@ by herself (one exception: a refused photo).
   request then sends `terms_via`/`terms_version`, stored as `farm_orders.terms_via` and `terms_wording` beside the
   usual `terms_version`, `terms_accepted_at`, `terms_ip` (`OrderFlow::termsVia`, both for credit and card).
 - The bar "Proč zatím neobjednáváte?" (`order_question.ts`) waits while the panel is open.
-- After 25 s on one step with nothing done she asks once what holds the customer back; the answer is kept as a signal.
+- After 25 s on one step with nothing done she asks once what holds the customer back; the answer is kept as a signal
+  (`stuck`) and shows in the admin's detail of the talk. Not on the two steps below, where she has already said why
+  nothing can be done.
+- No colour to choose (`o_nocolor`): the order waits for its choices and the page offers no colour of the statue (no
+  machine run by the agent with loaded slots; the page says "Teď není žádná tiskárna připravená"). One fixed sentence
+  that the colour cannot be chosen now, with "Nechat dotaz pro Matplace"; no question for a colour, no stall question.
+  The page's list is empty for a moment while it is drawn, so the step is said only after 2.5 s of an empty list.
+- The farm's state (`Maty::farm($order)`, from `FarmState::holds`): **closed** = `o_closed`, one fixed sentence (the
+  print would start only after the farm opens, better wait with the payment) with "Nechat dotaz", and nothing that
+  leads to "Zaplatit" (the page itself still lets an old order be paid; it then waits). **Paused** = the guide leads
+  on as usual and the last step says the page's own sentence of the pause before "Zaplatit" (`guide.o_pay.hold`).
+- The consent seen on the page: when the consent is asked the page's own box is brought into view and framed (once
+  the customer has stopped typing into a field of the page for 1.5 s, or left it); on a phone the panel is lower for
+  that step (`.maty-asks`). After the tap the box with its new tick stays in view, the talk says "Děkuji, souhlas s
+  podmínkami je zaznamenaný a zaškrtnutý i na stránce." and the guide keeps quiet for 2.6 s before the next step.
+- A phone's order page pins the model to the top of the window (`data-pin`, farm.ts). With the panel over the lower
+  half nothing of the page would show, so while Maty shows a control the model runs with the page
+  (`html.maty-shows`, app.css); a colour she sets and a closed panel give the pin back.
 
 ### 30.4 The talk and the model
 
@@ -2302,6 +2322,10 @@ by herself (one exception: a refused photo).
   are only ever user content.
 - The answer is JSON of a fixed shape (structured outputs): `say`, `actions` (at most two), `signal`. Every button is
   held against the page state by `MatyActions`; its label is always the site's own.
+- The farm's state is the server's, never the page's word: `MatyTalks::reply` writes `farm` and `farm_line` into the
+  state it hands to the model. With the farm closed the knowledge block carries no prices and no delivery prices
+  (`MatyKnowledge::text(..., closed: true)`), the rules say so, and `MatyActions` drops `order` and `pay`; `pay` is
+  dropped too when the page reports `colour_unavailable`.
 - `ClaudeAssistant::send`: model, effort, timeout and speed per kind (`config/ai.php`), `max_tokens` 8000, no thinking
   or sampling parameters, no forced tool choice, `fallbacks: "default"` with its beta header, `stop_reason` read before
   the content. A failure, a timeout or a refusal gives the fixed sentence and "Nechat dotaz pro Matplace".
@@ -2313,6 +2337,9 @@ by herself (one exception: a refused photo).
 - `/admin/farm/maty`: shown, opened, talks, messages; how far the visitors who talked got (photo, figurine, order,
   payment); second looks; the guide's steps and pressed buttons; signals; spend by day and by talk; the day's limit;
   the digests; the list of talks and one talk with everything said, offered, pressed and noted.
+- The list of talks shows the visitor's first message and the kinds of signals; a talk's detail shows under each
+  message the guide's step, a refused photo's code, the farm's state and "barvu nešlo vybrat", with the whole page
+  state folded; the newest finished digest is open.
 - Events `maty_seen`, `maty_open`, `maty_msg`, `maty_action`, `maty_guide`, `photo_recheck`; their block in
   `/admin/stats/campaigns` (`CampaignFunnel::MATY`). The staff and browsers driven by a script see Maty and are not
   counted; their talks are flagged `staff`.
@@ -2339,10 +2366,22 @@ by herself (one exception: a refused photo).
 
 ### 30.8 The browser walk
 
-`scripts/maty_walk.py --part=a|b|load --device=pc|iphone --lang=cs|en|es` (Playwright, the venv named in the script's
-head). It needs the local server with `FEATURE_MATY=true FEATURE_PHOTO_RECHECK=true ENGINE_ASSISTANT=fake`, the fake
-generator and slicer, and a queue worker on `interactive,default,ai`. A refused photo and a model's answer with a
-button are played in the server's shape, because the local server cannot produce them.
+`scripts/maty_walk.py --part=a|b|load|states|slice|admin --device=pc|iphone --lang=cs|en|es` (Playwright, the venv
+named in the script's head). It needs the local server with `FEATURE_MATY=true FEATURE_PHOTO_RECHECK=true
+ENGINE_ASSISTANT=fake`, the fake generator and slicer, and a queue worker on `interactive,default,ai`. A refused photo
+and a model's answer with a button are played in the server's shape, because the local server cannot produce them.
+- `states` (`scripts/maty_walk_more.py`): a closed farm on the figurine's page, an order whose page offers no colour
+  (31 s without a stall question), the stall question answered and found as a signal in the admin's detail, a closed
+  and a paused farm on the order. It changes the local farm's settings and slots through `php artisan tinker`
+  (`--php=`) and puts them back; it refuses anything but a local sqlite database on 127.0.0.1.
+- `slice`: an order that is not priced before its slice (`o_recalc`, `o_wait`, then on), with `--expect=failed` the
+  failed preparation (`o_failed`) and a question left. Server and worker run with `FARM_QUOTE_BEFORE_SLICE=false`, the
+  worker with `FAKE_SLICER_DELAY_MS=8000` or `FAKE_SLICER_FAIL=true`. Only `FakeSlicer` (the dev and test engine)
+  reads the two (`config('engines.fake_slicer')`); the real slicers never see them.
+- `admin`: `scripts/maty_walk_seed.php` (local sqlite only) writes four talks (a pet page talk, an order talk with a
+  signal, a staff talk, a talk with a refused photo), campaign visitors and three digests; the walk opens the overview,
+  the four details and the block on the campaigns' page, checks their content and that nothing runs out of the
+  window's width, and takes a picture of each. `--admin=email:password` signs in.
 Part B needs a local farm that offers colours: `FarmSeeder` alone loads none. A figurine painted by parts takes only a
 machine run by the agent that was seen lately (`last_seen_at`) with colours in enabled slots with grams left; without it
 the order page says no printer is ready and the guide cannot get past the colour. On a phone `#tool-go` is folded into

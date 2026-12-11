@@ -24,7 +24,11 @@ final class MatyKnowledge
 {
     public function __construct(private readonly StatuePrice $statues, private readonly Shipping $shipping, private readonly Palette $palette) {}
 
-    public function text(string $locale, ?string $currency = null): string
+    /**
+     * @param  bool  $closed  the farm is closed for this visitor (Maty::farm): the pages show no prices then, so the block
+     *                        holds none either – what is not in it cannot be said
+     */
+    public function text(string $locale, ?string $currency = null, bool $closed = false): string
     {
         $currency ??= Currency::current();
         $say = fn (string $key, array $replace = []): string => self::plain((string) Lang::get($key, $replace, $locale));
@@ -33,44 +37,52 @@ final class MatyKnowledge
         $out = ['KNOWLEDGE (made by the site from its own settings; the only source of prices, delivery and times)',
             'Language of the page: '.$locale.'. Currency of this visitor: '.$currency.'. Write every amount exactly as it stands here.'];
 
-        // ── sizes and prices ──
-        $tiers = $this->statues->tiers();
-        $out[] = '';
-        $out[] = 'PET STATUE: SIZES AND PRICES';
-        $out[] = 'The size is the longest side of the print, the base included. The price is for one statue made to order, the making of it from the photo included; delivery is added on the order page.';
-        foreach ($tiers as [$mm, $price]) {
-            $out[] = '- up to '.self::plain(SiteNumbers::cm($mm, $locale)).' ('.(int) round($mm).' mm): '.$money($price);
-        }
-        if (! $tiers) {
-            $out[] = '- no fixed prices are set right now: the order page shows the price once it is calculated.';
-        }
-        $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm. A size between two rows costs the price of the next larger row. A statue larger than '.Maty::SIZE_MAX.' mm cannot be ordered from this page.';
-        $out[] = 'The price the page shows for the chosen size is in the page state ("price"); on the order page the exact price, the delivery and the total are in the page state.';
+        if ($closed) {
+            $out[] = '';
+            $out[] = 'THE FARM IS CLOSED RIGHT NOW';
+            $out[] = $say('farm.state.closed.note');
+            $out[] = 'No order can be made and the pages show no prices: you know no price and no delivery price, so name none. A statue can still be made from a photo and looked at. For everything about ordering offer "leave_question".';
+            $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm.';
+        } else {
+            // ── sizes and prices ──
+            $tiers = $this->statues->tiers();
+            $out[] = '';
+            $out[] = 'PET STATUE: SIZES AND PRICES';
+            $out[] = 'The size is the longest side of the print, the base included. The price is for one statue made to order, the making of it from the photo included; delivery is added on the order page.';
+            foreach ($tiers as [$mm, $price]) {
+                $out[] = '- up to '.self::plain(SiteNumbers::cm($mm, $locale)).' ('.(int) round($mm).' mm): '.$money($price);
+            }
+            if (! $tiers) {
+                $out[] = '- no fixed prices are set right now: the order page shows the price once it is calculated.';
+            }
+            $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm. A size between two rows costs the price of the next larger row. A statue larger than '.Maty::SIZE_MAX.' mm cannot be ordered from this page.';
+            $out[] = 'The price the page shows for the chosen size is in the page state ("price"); on the order page the exact price, the delivery and the total are in the page state.';
 
-        // ── delivery ──
-        $out[] = '';
-        $out[] = 'DELIVERY (by the carrier Packeta / Zásilkovna; prices for a parcel of a statue from this page, the exact price is shown on the order page)';
-        $modes = $this->shipping->modes();
-        $band = (array) (config('farm.shipping.bands')[0] ?? []);
-        foreach ((array) config('farm.shipping.zones', []) as $zone) {
-            $parts = [];
-            foreach (Shipping::KINDS as $mode => $kind) {
-                $base = $zone[$kind][$currency] ?? null;
-                if (in_array($mode, $modes, true) && is_numeric($base)) {
-                    $parts[] = ($kind === 'point' ? 'to a pick-up point or box' : 'to the door').' '.self::plain((new Money((float) $base + (float) ($band[$currency] ?? 0), $currency))->format($locale));
+            // ── delivery ──
+            $out[] = '';
+            $out[] = 'DELIVERY (by the carrier Packeta / Zásilkovna; prices for a parcel of a statue from this page, the exact price is shown on the order page)';
+            $modes = $this->shipping->modes();
+            $band = (array) (config('farm.shipping.bands')[0] ?? []);
+            foreach ((array) config('farm.shipping.zones', []) as $zone) {
+                $parts = [];
+                foreach (Shipping::KINDS as $mode => $kind) {
+                    $base = $zone[$kind][$currency] ?? null;
+                    if (in_array($mode, $modes, true) && is_numeric($base)) {
+                        $parts[] = ($kind === 'point' ? 'to a pick-up point or box' : 'to the door').' '.self::plain((new Money((float) $base + (float) ($band[$currency] ?? 0), $currency))->format($locale));
+                    }
+                }
+                if ($parts) {
+                    $out[] = '- '.implode(', ', (array) $zone['countries']).': '.implode('; ', $parts);
                 }
             }
-            if ($parts) {
-                $out[] = '- '.implode(', ', (array) $zone['countries']).': '.implode('; ', $parts);
+            foreach ((array) config('farm.shipping.only', []) as $country => $kind) {
+                $out[] = '- '.$country.' has only delivery '.($kind === 'point' ? 'to a pick-up point' : 'to the door').'.';
             }
+            if (in_array(Shipping::PICKUP, $modes, true)) {
+                $out[] = '- Collection in person is offered too (free); the order page says where.';
+            }
+            $out[] = 'Countries not listed: we do not deliver there from this page.';
         }
-        foreach ((array) config('farm.shipping.only', []) as $country => $kind) {
-            $out[] = '- '.$country.' has only delivery '.($kind === 'point' ? 'to a pick-up point' : 'to the door').'.';
-        }
-        if (in_array(Shipping::PICKUP, $modes, true)) {
-            $out[] = '- Collection in person is offered too (free); the order page says where.';
-        }
-        $out[] = 'Countries not listed: we do not deliver there from this page.';
 
         // ── times ──
         $out[] = '';

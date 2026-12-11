@@ -16,7 +16,8 @@ final class MatyState
 {
     /** The guide's steps (maty.ts): the fixed bubble the visitor saw last. */
     public const GUIDE = ['photo', 'create', 'consent', 'wait', 'ready', 'price', 'failed', 'refused', 'limit',
-        'o_wait', 'o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_failed', 'o_stall', 'o_recalc'];
+        'o_wait', 'o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_failed', 'o_stall', 'o_recalc',
+        'closed', 'o_closed', 'o_nocolor'];
 
     /**
      * @param  array<string, mixed>  $in
@@ -59,6 +60,8 @@ final class MatyState
                 'print_time' => self::text($in['print_time'] ?? null, 60),
                 'arrival' => self::text($in['arrival'] ?? null, 160),
                 'colors' => self::colors($in['colors'] ?? null),
+                // the page offers no colour at all right now (no printer ready): nothing to choose, nothing to pay
+                'colour_unavailable' => $bool('colour_unavailable') ?: null,
                 'delivery' => self::delivery($in['delivery'] ?? null),
                 'email_filled' => $bool('email_filled'),
                 'consent_terms' => $bool('consent_terms'),

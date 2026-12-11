@@ -23,26 +23,33 @@
     @foreach($lines as $line)
         @if($line->role === 'user')
             <div class="ml-auto max-w-[85%] rounded-2xl bg-slate-800 px-3 py-2 text-sm text-white">
-                <p class="whitespace-pre-wrap">{{ $line->text }}</p>
-                <p class="mt-1 text-[11px] text-slate-300">{{ $line->created_at?->timezone('Europe/Prague')->format('H:i:s') }}@if($line->state) · stav stránky: <span class="break-all font-mono">{{ json_encode($line->state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</span>@endif</p>
+                <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ $line->text }}</p>
+                <p class="mt-1 text-[11px] text-slate-300">{{ $line->created_at?->timezone('Europe/Prague')->format('H:i:s') }}@if(! empty($line->state['guide'])) · krok průvodce: {{ $line->state['guide'] }}@endif
+                    @if(! empty($line->state['last_refusal'])) · fotka odmítnuta: {{ $line->state['last_refusal'] }}@endif
+                    @if(! empty($line->state['farm'])) · farma: {{ $line->state['farm'] }}@endif
+                    @if(! empty($line->state['colour_unavailable'])) · barvu nešlo vybrat @endif</p>
+                @if($line->state)
+                    <details class="mt-1 text-[11px] text-slate-300"><summary class="cursor-pointer">stav stránky, se kterým zpráva přišla</summary>
+                        <p class="mt-1 break-all font-mono">{{ json_encode($line->state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</p></details>
+                @endif
             </div>
         @elseif($line->role === 'maty')
             <div class="max-w-[85%] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm">
-                <p class="whitespace-pre-wrap">{{ $line->text }}</p>
+                <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ $line->text }}</p>
                 @if(! empty($line->actions['shown']))
                     <p class="mt-1 flex flex-wrap gap-1">@foreach((array) $line->actions['shown'] as $a)<span class="rounded-full border border-slate-300 px-2 py-0.5 text-xs">{{ $a['label'] ?? '' }} <span class="font-mono text-slate-500">{{ $a['type'] ?? '' }}{{ ! empty($a['params']) ? ' '.json_encode($a['params'], JSON_UNESCAPED_UNICODE) : '' }}</span></span>@endforeach</p>
                 @endif
                 @if(count((array) ($line->actions['proposed'] ?? [])) > count((array) ($line->actions['shown'] ?? [])))
-                    <p class="mt-1 text-xs text-slate-500">Model navrhl i tlačítka, která web nepustil: <span class="font-mono">{{ json_encode($line->actions['proposed'], JSON_UNESCAPED_UNICODE) }}</span></p>
+                    <p class="mt-1 text-xs text-slate-500">Model navrhl i tlačítka, která web nepustil: <span class="break-all font-mono">{{ json_encode($line->actions['proposed'], JSON_UNESCAPED_UNICODE) }}</span></p>
                 @endif
                 @if($line->signal_kind && $line->signal_kind !== 'none')
-                    <p class="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">Signál: {{ $signalNames[$line->signal_kind] ?? $line->signal_kind }}@if($line->signal_note) · {{ $line->signal_note }}@endif</p>
+                    <p class="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900 [overflow-wrap:anywhere]" data-maty-signal="{{ $line->signal_kind }}">Signál: {{ $signalNames[$line->signal_kind] ?? $line->signal_kind }}@if($line->signal_note) · {{ $line->signal_note }}@endif</p>
                 @endif
                 <p class="mt-1 text-[11px] text-slate-500">{{ $line->created_at?->timezone('Europe/Prague')->format('H:i:s') }}
                     @if($line->fixed) · pevná věta (model neodpověděl nebo limit)@else · {{ $line->model }} · {{ $line->tokens_in }} / {{ $line->tokens_out }} tokenů, z mezipaměti {{ (int) $line->tokens_cached }} · {{ $line->ms }} ms @endif</p>
             </div>
         @else
-            <p class="text-center text-xs text-slate-500">stisknuto: <span class="font-mono">{{ $line->text }}</span>@if($line->actions) <span class="font-mono">{{ json_encode($line->actions, JSON_UNESCAPED_UNICODE) }}</span>@endif · {{ $line->created_at?->timezone('Europe/Prague')->format('H:i:s') }}</p>
+            <p class="text-center text-xs text-slate-500 [overflow-wrap:anywhere]">stisknuto: <span class="font-mono">{{ $line->text }}</span>@if($line->actions) <span class="font-mono">{{ json_encode($line->actions, JSON_UNESCAPED_UNICODE) }}</span>@endif · {{ $line->created_at?->timezone('Europe/Prague')->format('H:i:s') }}</p>
         @endif
     @endforeach
     @if($lines->isEmpty())<p class="text-sm text-slate-500">Rozhovor nemá žádný řádek.</p>@endif

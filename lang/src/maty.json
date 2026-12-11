@@ -418,5 +418,30 @@
         "Dobře, video nebude.",
         "All right, no video.",
         "De acuerdo, sin vídeo."
+    ],
+    "maty.guide.closed": [
+        "Soška je hotová. Farma teď nové zakázky nepřijímá, objednat ji proto zatím nejde. Můžete nám nechat dotaz a ozveme se.",
+        "The figurine is ready. The farm takes no new orders right now, so it cannot be ordered yet. You can leave us a question and we will write back.",
+        "La figura está lista. La granja no acepta pedidos nuevos por ahora, así que todavía no se puede encargar. Puede dejarnos una pregunta y le escribimos."
+    ],
+    "maty.guide.o_closed": [
+        "Farma je teď zavřená a tisk by začal až po jejím otevření. S platbou proto raději počkejte; můžete nám nechat dotaz.",
+        "The farm is closed right now and printing would start only once it opens again. It is better to wait with the payment; you can leave us a question.",
+        "La granja está cerrada por ahora y la impresión empezaría cuando vuelva a abrir. Es mejor esperar con el pago; puede dejarnos una pregunta."
+    ],
+    "maty.guide.o_nocolor": [
+        "Barvu teď bohužel vybrat nejde, žádná tiskárna není právě připravená; zkuste to prosím později, nebo nám nechte dotaz.",
+        "Unfortunately the colour cannot be chosen right now, no printer is ready at the moment; please try again later or leave us a question.",
+        "Lamentablemente ahora no se puede elegir el color, ninguna impresora está lista en este momento; inténtelo más tarde o déjenos una pregunta."
+    ],
+    "maty.guide.o_pay.hold": [
+        "Všechno je vyplněné. :line Platbu spustíte sami tlačítkem na stránce, já vám ho jen ukážu.",
+        "Everything is filled in. :line You start the payment yourself with the button on the page, I only show it to you.",
+        "Todo está completo. :line El pago lo inicia usted con el botón de la página, yo solo se lo enseño."
+    ],
+    "maty.consent.given.terms": [
+        "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce.",
+        "Thank you, your consent to the terms is recorded and ticked on the page too.",
+        "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página."
     ]
 }

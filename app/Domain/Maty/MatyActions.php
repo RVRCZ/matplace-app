@@ -2,6 +2,7 @@
 
 namespace App\Domain\Maty;
 
+use App\Domain\Farm\FarmState;
 use App\Domain\Generation\PedestalChanger;
 use App\Models\MatyTalk;
 use App\Support\SiteNumbers;
@@ -87,11 +88,13 @@ final class MatyActions
                 // a photo is chosen and nothing is being made right now
                 return ! empty($state['has_photo']) && empty($state['making']) ? [] : null;
             case 'order':
-                return ! empty($state['statue_ready']) && empty($state['making']) ? [] : null;
+                // a closed farm takes no order (Maty::farm): the button would lead nowhere
+                return ! empty($state['statue_ready']) && empty($state['making']) && ($state['farm'] ?? null) !== FarmState::CLOSED ? [] : null;
             case 'recheck_photo':
                 return ! empty($state['recheck']) && config('features.photo_recheck') ? [] : null;
             case 'pay':
-                return ! empty($state['can_pay']) ? [] : null;
+                // never towards the payment while the farm is closed for this order or no colour can be chosen
+                return ! empty($state['can_pay']) && ($state['farm'] ?? null) !== FarmState::CLOSED && empty($state['colour_unavailable']) ? [] : null;
             case 'consent':
                 $which = $in['which'] ?? null;
 

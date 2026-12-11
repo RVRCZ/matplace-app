@@ -323,4 +323,50 @@ class MatyTest extends TestCase
             $this->assertStringContainsString('name="pedestal" value="'.$base.'"', $html);
         }
     }
+
+    public function test_a_closed_farm_is_said_and_leads_neither_to_a_price_nor_to_an_order(): void
+    {
+        config(['farm.open' => false, 'farm.state' => 'closed']);
+        $this->visitor();
+        // the page's script is told (the settings are printed as JSON inside a script string: its quotes are written \u0022)
+        $q = '\u0022';
+        $page = (string) $this->get(route('tools.pet'), ['User-Agent' => self::PHONE])->assertOk()->getContent();
+        $this->assertStringContainsString($q.'farm'.$q.':'.$q.'closed'.$q, $page);
+        $this->assertStringContainsString('guide.closed', $page);
+        foreach (['cs', 'en', 'es'] as $l) {
+            foreach (['maty.guide.closed', 'maty.guide.o_closed', 'maty.guide.o_nocolor', 'maty.guide.o_pay.hold', 'maty.consent.given.terms'] as $key) {
+                $this->assertNotSame($key, __($key, [], $l));
+            }
+        }
+
+        // what she knows holds no amount at all while the farm is closed: what is not there cannot be said
+        $this->assertMatchesRegularExpression('/\d\s?Kč/u', app(MatyKnowledge::class)->text('cs', 'CZK'));
+        $closed = app(MatyKnowledge::class)->text('cs', 'CZK', true);
+        $this->assertDoesNotMatchRegularExpression('/\d\s?Kč/u', $closed);
+        $this->assertStringContainsString(__('farm.state.closed.note', [], 'cs'), $closed);
+
+        // the model is told, and a button towards the order is dropped whatever it proposes
+        $this->answers('Farma teď zakázky nepřijímá.', [['type' => 'order', 'label' => '', 'params' => []], ['type' => 'leave_question', 'label' => '', 'params' => []]]);
+        $got = $this->postJson('/api/maty/message', ['text' => 'Chci ji objednat', 'page' => 'pet', 'state' => ['statue_ready' => true] + self::STATE])->assertOk()->json();
+        $this->assertSame(['leave_question'], array_column($got['actions'], 'type'));
+        $asked = end(FakeAssistant::$talks);
+        $this->assertSame(Maty::system('cs', 'CZK', true), $asked['system']);
+        $state = MatyMessage::where('role', MatyMessage::ROLE_USER)->latest('id')->firstOrFail()->state;
+        $this->assertSame('closed', $state['farm']);
+        $this->assertSame(__('farm.state.closed.note', [], 'cs'), $state['farm_line']);
+
+        // a pause: orders go on, the sentence of the pause rides along
+        config(['farm.open' => true, 'farm.state' => 'paused']);
+        $this->answers('Objednat můžete, tisk začne později.', [['type' => 'order', 'label' => '', 'params' => []]]);
+        $got = $this->postJson('/api/maty/message', ['text' => 'A teď?', 'page' => 'pet', 'talk' => $got['talk'], 'state' => ['statue_ready' => true] + self::STATE])->assertOk()->json();
+        $this->assertSame(['order'], array_column($got['actions'], 'type'));
+        $state = MatyMessage::where('role', MatyMessage::ROLE_USER)->latest('id')->firstOrFail()->state;
+        $this->assertSame('paused', $state['farm']);
+        $this->assertSame(Maty::system('cs', 'CZK'), end(FakeAssistant::$talks)['system']);
+
+        // an open farm says nothing about itself
+        config(['farm.state' => 'open']);
+        $this->assertStringNotContainsString($q.'farm'.$q.':'.$q.'closed'.$q, (string) $this->get(route('tools.pet'), ['User-Agent' => self::PHONE])->getContent());
+        $this->assertSame(['state' => 'open', 'line' => null], Maty::farm());
+    }
 }

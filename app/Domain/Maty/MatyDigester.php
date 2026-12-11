@@ -55,7 +55,7 @@ final class MatyDigester
             $digest->fill(['status' => MatyDigest::STATUS_FAILED, 'error' => mb_substr($e->getMessage(), 0, 1000)]);
         }
         $digest->fill([
-            'model' => (string) config('ai.claude.kind_models.'.Maty::KIND_DIGEST),
+            'model' => (string) config('ai.anthropic.kind_models.'.Maty::KIND_DIGEST),
             'cost_czk' => (float) AiCall::where('kind', Maty::KIND_DIGEST)->where('id', '>', $before)->sum('cost_czk'),
         ])->save();
         $address = (string) $this->settings->get('admin_email');

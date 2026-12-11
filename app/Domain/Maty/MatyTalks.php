@@ -3,6 +3,7 @@
 namespace App\Domain\Maty;
 
 use App\Domain\Farm\FarmSettings;
+use App\Domain\Farm\FarmState;
 use App\Engines\Ai\Assistant;
 use App\Models\AiCall;
 use App\Models\MatyMessage;
@@ -48,6 +49,12 @@ final class MatyTalks
     {
         $locale = app()->getLocale();
         $state = MatyState::clean($state, $page) + ['lang' => $locale, 'signed_in' => $request->user() !== null];
+        // the farm's state is the server's own word, never the page's: closed or paused, with the page's sentence about it
+        $farm = Maty::farm($page === MatyTalk::PAGE_ORDER ? $request->attributes->get('maty_order') : null, $locale);
+        if ($farm['state'] !== FarmState::OPEN) {
+            $state += array_filter(['farm' => $farm['state'], 'farm_line' => $farm['line']]);
+        }
+        $closed = $farm['state'] === FarmState::CLOSED;
         $text = trim(mb_scrub($text, 'UTF-8'));
         $talk = $this->find($request, $token);
 
@@ -77,7 +84,7 @@ final class MatyTalks
             $fixed = 'maty.limit.budget';
         } else {
             try {
-                $got = $this->assistant->converse(Maty::KIND, Maty::system($locale, Currency::current()), $this->messages($talk, $asked, $state), Maty::schema(), [
+                $got = $this->assistant->converse(Maty::KIND, Maty::system($locale, Currency::current(), $closed), $this->messages($talk, $asked, $state), Maty::schema(), [
                     'subject_type' => 'maty_talk', 'subject_id' => $talk->id, 'user_id' => $talk->user_id, 'session_id' => $talk->anonymous_session_id,
                 ]);
             } catch (\Throwable $e) {

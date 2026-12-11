@@ -95,6 +95,11 @@ class MatyAdminTest extends TestCase
         // our own talks only when asked for
         $this->get(route('admin.farm.maty', ['staff' => 1]))->assertOk()->assertSee(route('admin.farm.maty.talk', $staff), false);
         $page->assertSee('Maty</a>', false);
+        // the models' names come from the settings (they were empty once: a wrong key), and no directive is left in the text
+        $this->assertNotEmpty(config('ai.anthropic.kind_models.maty'));
+        $page->assertSee((string) config('ai.anthropic.kind_models.maty'))->assertDontSee('@else')->assertDontSee('@endif');
+        // the list says what a talk began with and which signals it holds
+        $page->assertSee('První zpráva a signály');
 
         $this->get(route('admin.farm.maty.talk', $talk))->assertOk()->assertSeeInOrder(['Kolik to stojí?', 'Soška 10 cm stojí 690 Kč.', 'Signál: cena', 'asks about the price with delivery', 'z mezipaměti 800']);
     }

@@ -7,6 +7,7 @@ use App\Engines\Contracts\Slicer;
 use App\Engines\DTO\Dimensions;
 use App\Engines\DTO\SliceParams;
 use App\Engines\DTO\SliceResult;
+use App\Engines\Exceptions\SlicerException;
 use App\Engines\Mesh\StlFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -31,6 +32,14 @@ final class FakeSlicer implements Slicer
 
     public function slice(string $meshPath, SliceParams $params): SliceResult
     {
+        // a browser walk may ask the stand-in to be slow or to fail, to see what a page says meanwhile and afterwards
+        // (FAKE_SLICER_DELAY_MS, FAKE_SLICER_FAIL; scripts/maty_walk.py --part=slice). The real slicer knows neither.
+        if (($wait = (int) config('engines.fake_slicer.delay_ms')) > 0) {
+            usleep(min($wait, 60000) * 1000);
+        }
+        if (config('engines.fake_slicer.fail')) {
+            throw new SlicerException('Slice failed (no gcode): the fake slicer was told to fail (FAKE_SLICER_FAIL).');
+        }
         $stats = StlFile::stats($meshPath);
         $est = $this->rough->estimate(
             volumeMm3: $stats->volumeMm3,

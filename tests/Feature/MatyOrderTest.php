@@ -6,8 +6,10 @@ use App\Domain\Farm\OrderFlow;
 use App\Domain\Maty\Maty;
 use App\Domain\Maty\MatyOrder;
 use App\Engines\Ai\FakeAssistant;
+use App\Models\Event;
 use App\Models\FarmOrder;
 use App\Models\GenerationRequest;
+use App\Models\MatyMessage;
 use App\Models\MatyTalk;
 use App\Models\ModelFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -183,5 +185,47 @@ class MatyOrderTest extends TestCase
         foreach (['o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_recalc', 'o_stall'] as $step) {
             $this->actingAs($order->user)->postJson('/api/maty/event', ['name' => 'guide', 'code' => $step, 'page' => 'order', 'order' => $order->token])->assertNoContent();
         }
+    }
+
+    public function test_nothing_leads_to_the_payment_where_no_colour_can_be_chosen_or_the_farm_is_closed(): void
+    {
+        $order = $this->order();
+        $pay = [['type' => 'pay', 'label' => '', 'params' => []], ['type' => 'leave_question', 'label' => '', 'params' => []]];
+        $types = fn (array $state): array => array_column($this->say($order, 'Mohu zaplatit?', $state)->assertOk()->json('actions'), 'type');
+        $this->answers('Ano.', $pay);
+        $this->assertSame(['pay', 'leave_question'], $types(['can_pay' => true]));
+
+        // the page offers no colour (no printer is ready): neither a colour nor the payment, only the way to a person
+        $this->answers('Barvu teď vybrat nejde.', [['type' => 'set', 'label' => '', 'params' => ['color' => 's12']], ...$pay]);
+        $this->assertSame(['leave_question'], $types(['can_pay' => true, 'colour_unavailable' => true, 'colors' => []]));
+        $this->assertTrue(MatyMessage::where('role', MatyMessage::ROLE_USER)->latest('id')->firstOrFail()->state['colour_unavailable']);
+
+        // a pause: the order can be paid and waits; the page's script gets the sentence of the pause for the last step
+        config(['farm.open' => true, 'farm.state' => 'paused']);
+        $this->assertSame('paused', Maty::farm($order)['state']);
+        $this->answers('Ano, tisk začne později.', $pay);
+        $this->assertSame(['pay', 'leave_question'], $types(['can_pay' => true]));
+        $q = '\u0022';
+        $page = (string) $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()->getContent();
+        $this->assertStringContainsString($q.'farm'.$q.':'.$q.'paused'.$q, $page);
+        $this->assertStringContainsString('guide.o_pay.hold', $page);
+
+        // a closed farm: this order would only wait, so she never leads to the pay button
+        config(['farm.open' => false, 'farm.state' => 'closed']);
+        $this->answers('Farma je zavřená.', $pay);
+        $this->assertSame(['leave_question'], $types(['can_pay' => true]));
+        $state = MatyMessage::where('role', MatyMessage::ROLE_USER)->latest('id')->firstOrFail()->state;
+        $this->assertSame('closed', $state['farm']);
+        $this->assertSame(__('farm.state.closed.held', [], 'cs'), $state['farm_line']);
+        $page = (string) $this->actingAs($order->user)->get(route('farm.orders.show', $order))->assertOk()->getContent();
+        $this->assertStringContainsString($q.'farm'.$q.':'.$q.'closed'.$q, $page);
+        $this->assertStringContainsString('guide.o_closed', $page);
+        $this->assertStringContainsString('guide.o_nocolor', $page);
+
+        // the new steps are steps the page may report
+        foreach (['o_closed', 'o_nocolor'] as $step) {
+            $this->actingAs($order->user)->postJson('/api/maty/event', ['name' => 'guide', 'code' => $step, 'page' => 'order', 'order' => $order->token])->assertNoContent();
+        }
+        $this->assertSame(1, Event::where('type', 'maty_guide')->where('meta->step', 'o_nocolor')->count());
     }
 }

@@ -5,6 +5,8 @@
  */
 return [
     'slicer' => env('ENGINE_SLICER', 'orca'),        // orca | fake
+    // only the fake slicer reads these (a browser walk of a slow or a failed slice); the real one never does
+    'fake_slicer' => ['delay_ms' => (int) env('FAKE_SLICER_DELAY_MS', 0), 'fail' => (bool) env('FAKE_SLICER_FAIL', false)],
     'project_exporter' => env('ENGINE_PROJECT_EXPORTER', env('ENGINE_SLICER', 'orca')), // orca | fake
     'repair' => env('ENGINE_REPAIR', 'trimesh'),     // trimesh | null
     'generator' => env('ENGINE_GENERATOR', 'null'),  // null | tripo | meshy (written from its documentation, not tried yet: docs/Y.md §11) | fake

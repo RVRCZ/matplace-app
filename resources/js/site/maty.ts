@@ -20,6 +20,10 @@ export interface MatyAction { type: string; label: string; params?: Record<strin
 export interface GuideStep { name: string; text: string; actions: MatyAction[]; consent?: string }
 export interface ConsentAsk {
     which: string; lead: string; label: string; link: string; linkText?: string; given: () => boolean; give: (version: string) => void;
+    /** the page's own box of this consent: shown beside the talk while the consent is asked and after it is given */
+    at?: () => HTMLElement | null;
+    /** the line that confirms the consent, when it is not the common one */
+    said?: string;
     /** a voluntary consent: the second button, which leaves the box as it is */
     skip?: { label: string; said: string; done: () => void };
 }
@@ -92,6 +96,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     let busy = false;
     let stalled = false;                 // the next message answers Maty's own question about what stopped the visitor
     let lastSaid = '';
+    let hush = 0;                        // until then the guide says no next step (a consent just given is being shown on the page)
 
     const event = (name: string, code?: string, more: Record<string, string> = {}): void => {
         if (robot()) return;
@@ -101,7 +106,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
 
     // ---- the lines ------------------------------------------------------------------------------------------------
     const scrollDown = (): void => { log.scrollTop = log.scrollHeight; };
-    const dropButtons = (): void => log.querySelectorAll('[data-maty-acts], [data-maty-block]').forEach((el) => el.remove());
+    const dropButtons = (): void => { log.querySelectorAll('[data-maty-acts], [data-maty-block]').forEach((el) => el.remove()); root.classList.remove('maty-asks'); };
     const row = (who: 'm' | 'u', text: string): HTMLElement => {
         const el = document.createElement('div');
         el.className = who === 'm' ? 'maty-line maty-line-m' : 'maty-line maty-line-u';
@@ -195,6 +200,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     };
     const closePanel = (): void => {
         panel.hidden = true;
+        document.documentElement.classList.remove('maty-shows');
         bubble.hidden = false;
         bubble.setAttribute('aria-expanded', 'false');
         kept.open = false;
@@ -210,6 +216,9 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         // the free part of the window: above the open panel on a phone (where the panel lies over the page's width)
         const pr = panel.getBoundingClientRect();
         const covers = isOpen() && pr.width > window.innerWidth * 0.8;
+        // a phone's order page pins the model to the top of the window; with the panel over the lower half nothing of the
+        // page would be left to see, so the model runs with the page while she shows a control (.maty-shows, app.css)
+        document.documentElement.classList.toggle('maty-shows', covers);
         const free = covers ? Math.max(120, pr.top) : window.innerHeight;
         const top = window.scrollY + r.top - Math.max(8, (free - r.height) / 2);
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -253,7 +262,17 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
             ask.give(version);
             event('action', `consent_${which}`, { version });
             box.remove();
-            say(t('consent.given'));
+            say(ask.said ?? t('consent.given'));
+            // the box with its new tick stays in view beside the talk: the guide keeps quiet for a moment (the page's own
+            // watcher would otherwise say the next step at once and scroll the tick away), the panel stays small meanwhile
+            if (ask.at) {
+                hush = Date.now() + 2600;
+                root.classList.add('maty-asks');
+                point(ask.at());
+                window.setTimeout(() => { hush = 0; root.classList.remove('maty-asks'); if (then) then(); else guide(); }, 2600);
+                return;
+            }
+            root.classList.remove('maty-asks');
             if (then) then(); else guide();
         });
         box.append(b);
@@ -263,7 +282,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
             no.className = 'btn-secondary maty-act';
             no.dataset.matySkip = which;
             no.textContent = ask.skip.label;
-            no.addEventListener('click', () => { ask.skip!.done(); event('action', `skip_${which}`); box.remove(); say(ask.skip!.said); guide(); });
+            no.addEventListener('click', () => { ask.skip!.done(); event('action', `skip_${which}`); box.remove(); root.classList.remove('maty-asks'); say(ask.skip!.said); guide(); });
             box.append(no);
         }
         box.append(a);
@@ -271,6 +290,25 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         kept.lines.push({ w: 'm', t: ask.lead });
         save();
         scrollDown();
+        // the page's box is shown beside the talk, so the visitor sees what the button will tick; on a phone the panel makes
+        // room for it (.maty-asks). Not while he is typing into a field of the page: the page must not move under his hands
+        if (ask.at) {
+            root.classList.add('maty-asks');
+            const field = (): HTMLElement | null => (document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea, select') && !panel.contains(document.activeElement) ? document.activeElement : null);
+            const show = (): void => { if (box.isConnected) point(ask.at!()); };
+            const typed = field();
+            if (!typed) window.setTimeout(show, 60);
+            else {
+                // he stopped typing for a moment, or left the field for something that is not another field of the page
+                let timer = 0;
+                const off = (): void => { window.clearTimeout(timer); typed.removeEventListener('input', wait); typed.removeEventListener('blur', left); };
+                const wait = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { off(); show(); }, 1500); };
+                const left = (): void => { off(); window.setTimeout(() => { if (!field()) show(); }, 50); };
+                typed.addEventListener('input', wait);
+                typed.addEventListener('blur', left);
+                wait();
+            }
+        }
     };
 
     // ---- a question left for a person -----------------------------------------------------------------------------
@@ -324,6 +362,8 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         if (a.type === 'consent') { askConsent(String(a.params?.which ?? 'photo')); return; }
         // a ready question of the guide: sent as the visitor's own message
         if (a.type === 'ask') { void send(String(a.params?.text ?? a.label)); return; }
+        // a colour she sets is seen on the model: the phone's page may pin it again
+        if (a.type === 'set') document.documentElement.classList.remove('maty-shows');
         const done = driver?.act(a) ?? false;
         if (done && a.type === 'set') say(t('done.set'));
     };
@@ -358,7 +398,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
 
     // ---- the guide ------------------------------------------------------------------------------------------------
     const guide = (): void => {
-        if (!kept.opened || !driver) return;
+        if (!kept.opened || !driver || Date.now() < hush) return;
         const s = driver.step();
         if (!s || s.name === kept.guide) return;
         if (s.consent) {
