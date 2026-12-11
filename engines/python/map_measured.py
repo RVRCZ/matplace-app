@@ -95,6 +95,10 @@ SHED_H = (2.1, 6.0)      # m over the ground: a shed or a cottage found by its m
 SHED_AREA = (6.0, 80.0)  # m2 of such a find
 SHED_LONG = 3.5          # it is no longer than this many times its width (a hedge or a wall is)
 SHED_ROUGH = 0.35        # m: its top lies this close to a plane (a tree's crown does not)
+FOOTBRIDGE_UP = 1.0      # m over the water: a footbridge found by its measured height (params.detail.spans)
+FOOTBRIDGE_LONG = 8.0    # m: the shortest such find
+PIPE_RISE = 0.6          # mm: a pipeline stands this much over the ground and over the level top of its span
+SPAN_MOST = 12.0         # mm: no span is lifted more than this over the measured ground
 UNDER_CROWN = 0.6        # a house with more of its footprint than this under tree crowns in the photograph was not measured
 UNDER_HOUSE = 4.0        # m: the height such a house is given (a cottage: nothing better is known)
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
@@ -1072,6 +1076,7 @@ def build(params, dst):
                 d2.polygon(pts, fill=255 if r == 0 else 0)
                 wc += 1
     water = np.array(im) > 0
+    pond = water.copy()                                  # the water areas alone (rivers and ponds), without the streams
     if fine:
         # a stream is a line of the map without a width: 2.5 m, and never thinner than a road of the model; a stream led
         # under the ground in a pipe is not drawn
@@ -1081,12 +1086,62 @@ def build(params, dst):
         mk, c = lines(layers.get("streams"), 2.0)
     water |= mk
     info["water_areas"], info["streams"] = wc, c
+    # pipelines above the ground and bridges of the topographic map, footbridges found by their measured height
+    # (params.detail.spans; the owner, 11 Dec 2026: "co lávky, plynovody a mosty"): a pipeline is a grey line of its own
+    # (paved ground's colour) a little over the ground, a bridge is where the map draws one or where a line crosses water
+    pipe = np.zeros((N, N), bool)
+    over = np.zeros((N, N), bool)
+    if fine and detail.get("spans"):
+        pipe, info["pipelines"] = lines(layers.get("pipes"), 1.0, LINE)
+        over, info["bridges"] = lines(layers.get("bridges"), 9.0, LINE)
+        # a footbridge no path leads over: over a water area (a stream is too narrow to tell), FOOTBRIDGE_UP m and more
+        # above the water, not green, a straight strip at least FOOTBRIDGE_LONG m long, three times longer than wide and
+        # no wider than 6 m, with a smooth top, that reaches land at both ends. It is drawn as a footpath from end to end
+        known = ndimage.binary_dilation(roads | paths | rail | pipe | over, iterations=max(1, int(round(2.0 / M))))
+        fl_, _n = ndimage.label(pond & (above >= FOOTBRIDGE_UP) & ~crown & ~known & ~B, np.ones((3, 3), int))
+        fim = Image.new("L", (N, N), 0)
+        fd = ImageDraw.Draw(fim)
+        info["footbridges_found"] = 0
+        reach_ = max(2, int(round(3.0 / M)))
+        for i, sl in enumerate(ndimage.find_objects(fl_), 1):
+            big = tuple(slice(max(0, a_.start - reach_), min(N, a_.stop + reach_)) for a_ in sl)
+            b = fl_[big] == i
+            rr, cc_ = np.nonzero(b)
+            if len(rr) < 8:
+                continue
+            pts = np.column_stack((cc_ * M, rr * M))
+            try:
+                _a, _ang, w1, w2, _mx, _my = minrect(pts)
+            except Exception:  # noqa: BLE001 - a sliver
+                continue
+            long_, wide_ = max(w1, w2) + M, min(w1, w2) + M
+            if long_ < FOOTBRIDGE_LONG or wide_ > 6.0 or long_ < 3 * wide_:
+                continue
+            z = surf[big][b].astype(np.float64)
+            A_ = np.column_stack((pts, np.ones(len(pts))))
+            if float(np.std(z - A_ @ np.linalg.lstsq(A_, z, rcond=None)[0])) > 0.4:
+                continue
+            c0_ = pts.mean(0)
+            ax = np.linalg.svd(pts - c0_, full_matrices=False)[2][0]
+            t_ = (pts - c0_) @ ax
+            lr, lc = np.nonzero(ndimage.binary_dilation(b, iterations=reach_) & ~pond[big])
+            tl = (np.column_stack((lc * M, lr * M)) - c0_) @ ax
+            if not ((tl < t_.min() + 1.0).any() and (tl > t_.max() - 1.0).any()):
+                continue                                  # it does not lead from bank to bank
+            e0, e1 = c0_ + ax * (t_.min() - 2.0), c0_ + ax * (t_.max() + 2.0)
+            fd.line([(e0[0] / M + big[1].start, e0[1] / M + big[0].start), (e1[0] / M + big[1].start, e1[1] / M + big[0].start)], fill=255,
+                    width=max(1, int(round(max(1.5, (THIN + cell0) / scale) / M))))
+            info["footbridges_found"] += 1
+        paths |= np.array(fim) > 0
+    wet = water.copy()
     # where two cross: a railway runs on, a road is a bridge over water, a footpath a footbridge
     rail &= ~B
     roads &= ~B & ~rail
     paths &= ~B & ~roads & ~rail
-    water &= ~B & ~roads & ~rail & ~paths
-    ways = roads | paths | rail                          # everything a tree or a colour of the ground keeps off
+    pipe &= ~B & ~roads & ~rail & ~paths
+    water &= ~B & ~roads & ~rail & ~paths & ~pipe
+    carried = ((roads | paths | rail) & (wet | over)) | (pipe & wet)        # what is carried over: its top runs level from bank to bank
+    ways = roads | paths | rail | pipe                   # everything a tree or a colour of the ground keeps off
     # the ground's colour: grass, field or paved, from the land-use map and the photograph (ground_classes)
     land = {k_: polygons_mask(v_, px, N) for k_, v_ in (layers.get("land") or {}).items()}
     built = foot | mono_foot
@@ -1191,12 +1246,49 @@ def build(params, dst):
     else:
         cR = no_pinch(ndimage.binary_closing(cR, two) & ~cB)
         cW = no_pinch(cW & ~cB & ~cR)
+    # a pipeline's cells: paved ground's colour, never water, a tree or a step of the land
+    cPipe = no_pinch(ndimage.binary_opening(ndimage.binary_closing(pipe[np.ix_(ci, ci)], two) & ~cB & ~cR & ~cRl & ~cPt, two))
+    if cPipe.any():
+        cW = no_pinch(cW & ~cPipe)
     cL = cR | cPt | cRl                                   # the cells of every line that is not water
     # trees keep one cell away from houses, roads and water: a tree's wall never stands in a house's wall or on a bank
     # (two walls in one place leave edges with four faces once the file's corners are welded: the farm reads it as open)
     cM = mono_foot[np.ix_(ci, ci)]
-    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cL | cW | cM, np.ones((3, 3), bool))
+    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cL | cW | cM | cPipe, np.ones((3, 3), bool))
     cT = no_pinch(ndimage.binary_opening(cT, two))
+    cGap = cGap | cPipe
+    # what is carried over water or where the map draws a bridge: the measured ground dips to the water there (a bridge is
+    # no ground), so the top is laid level, on a line from the bank at one end to the bank at the other; a pipeline
+    # stands PIPE_RISE over that. On corners the lowest of the four cells, so the sides fall inside the span's own cells
+    lift = np.zeros((m, m))
+    cSpan = carried[np.ix_(ci, ci)] & (cL | cPipe)
+    spans_said = 0
+    if cSpan.any():
+        zc = (Zg[:-1, :-1] + Zg[:-1, 1:] + Zg[1:, :-1] + Zg[1:, 1:]) / 4
+        ls_, _n = ndimage.label(cSpan, np.ones((3, 3), int))
+        reach_ = max(4, int(round(3.0 / CELL)))
+        for k_, sl in enumerate(ndimage.find_objects(ls_), 1):
+            big = tuple(slice(max(0, a_.start - reach_), min(m, a_.stop + reach_)) for a_ in sl)
+            comp = ls_[big] == k_
+            bank = ndimage.binary_dilation(comp, iterations=reach_) & (cL | cPipe)[big] & ~cSpan[big]
+            if bank.sum() < 4:
+                continue
+            rr, cc_ = np.nonzero(comp | bank)
+            c0_ = np.array([cc_.mean(), rr.mean()])
+            ax = np.linalg.svd(np.column_stack((cc_, rr)) - c0_, full_matrices=False)[2][0]
+            tc = (np.column_stack(np.nonzero(comp)[::-1]) - c0_) @ ax
+            tb = (np.column_stack(np.nonzero(bank)[::-1]) - c0_) @ ax
+            zb = zc[big][bank]
+            if (tb < tc.min()).sum() >= 2 and (tb > tc.max()).sum() >= 2:
+                deck = np.polyval(np.polyfit(tb, zb, 1), tc)
+            else:
+                deck = np.full(len(tc), float(np.median(zb)))       # one bank on the plate: level with it
+            lift[big][comp] = np.clip(deck - zc[big][comp], 0.0, SPAN_MOST)
+            spans_said += 1
+    lift[cPipe] += PIPE_RISE
+    if lift.any():
+        lp_ = np.pad(lift, 1, mode="edge")
+        Zg = Zg + np.minimum(np.minimum(lp_[:-1, :-1], lp_[:-1, 1:]), np.minimum(lp_[1:, :-1], lp_[1:, 1:]))
     # the ground's classes on cells: a field and paving are patches at least two cells wide, the rest is grass
     gC = ground_k[np.ix_(ci, ci)]
     free = ~(cB | cL | cW | cT)

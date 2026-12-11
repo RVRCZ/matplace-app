@@ -59,7 +59,9 @@ final class MapCuzk implements MapProvider
     /** the layers only the detail asks for (footpaths, railways, sidings); one that does not answer is left out, never a reason to fail a map */
     public const DETAIL = ['path_82' => ['ZABAGED_POLOHOPIS', 82], 'rail_75' => ['ZABAGED_POLOHOPIS', 75], 'rail_76' => ['ZABAGED_POLOHOPIS', 76],
         // the cadastre's lots with their kind (5 = a garden): where the gardens are and where their fences run
-        'lots' => ['RUIAN', 5]];
+        'lots' => ['RUIAN', 5],
+        // pipelines above the ground (89, with their medium) and bridges (73)
+        'pipes' => ['ZABAGED_POLOHOPIS', 89], 'bridges' => ['ZABAGED_POLOHOPIS', 73]];
 
     /**
      * The attributes the detail keeps with a layer's features: the kind of a track (026 kept, 025 not kept), of a stream
@@ -184,7 +186,7 @@ final class MapCuzk implements MapProvider
                 'streams' => $layers['streams'], 'water' => $layers['water'], 'land' => $land,
             ] + ($detail ? [
                 'paths' => $layers['path_82'], 'rail' => ['75' => $layers['rail_75'], '76' => $layers['rail_76']],
-                'lots' => $layers['lots'],
+                'lots' => $layers['lots'], 'pipes' => $layers['pipes'], 'bridges' => $layers['bridges'],
                 // the kinds of land the builder can tell apart by height (params.detail.land): each a list of files
                 'landuse' => array_map(fn (array $names) => array_values(array_filter(array_map(fn (string $n) => $layers[$n], $names))), ['field' => ['land_138'], 'meadow' => ['land_139'], 'orchard' => ['land_135'], 'garden' => ['land_135']]),
             ] : []),

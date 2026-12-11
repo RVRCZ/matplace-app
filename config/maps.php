@@ -29,6 +29,9 @@ return [
         // sheds and cottages no register knows are found by their measured height (2.1 to 6 m, 6 to 80 m2, not green in
         // the photograph, a compact rectangle with a smooth top) and built as houses; false = registered buildings only
         'sheds' => (bool) env('MAP_MEASURED_SHEDS', true),
+        // pipelines above the ground and bridges of the topographic map, footbridges found by their measured height; what
+        // is carried over water lies level from bank to bank. false = a line over water follows the measured ground
+        'spans' => (bool) env('MAP_MEASURED_SPANS', true),
         // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
         // not named stays plain (woods). The owner, 10 Dec 2026: a field lies lowest, a meadow, a garden and an orchard are
         // one level of grass; a garden is told by its fence, an orchard by its trees

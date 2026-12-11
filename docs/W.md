@@ -988,7 +988,13 @@ mimo korunu (`roofs.part_under_trees`). Kůlny a chatky, které nejsou v RÚIAN 
 `detail.sheds`, 11. 12.): co stojí 2,1 až 6 m nad zemí, není na snímku zelené, leží mimo známé domy (1 m) a silnice
 (7 m pás), je kompaktní obdélník 6 až 80 m² nejvýš 3,5× delší než širší, má hladký vršek (rovina do 0,35 m) a neleží
 v díře lesa, se postaví jako dům (`roofs.found`). Pro spojování parcel zahrad se takový nález jako dům nepočítá.
-Může jím být i karavan nebo jiný předmět, který stál na místě při laserovém měření. Sad poznáme podle
+Může jím být i karavan nebo jiný předmět, který stál na místě při laserovém měření. Potrubí, mosty a lávky (`maps.measured.spans`, `MAP_MEASURED_SPANS`, výchozí zapnuto, `detail.spans`, 11. 12.):
+nadzemní potrubí ZABAGED (vrstva 89, `layers.pipes`) je šedá čára v barvě zpevněné plochy, 0,6 mm nad zemí; most je
+tam, kde ho kreslí ZABAGED (vrstva 73, `layers.bridges`), nebo kde silnice, cesta, kolej či potrubí kříží vodu. Co
+vede přes vodu nebo po mostě, neleží na změřeném terénu (ten klesá k hladině), ale rovně od břehu k břehu (přímka
+proložená výškami obou předmostí, nejvýš 12 mm nad terén). Lávka bez pěšiny se najde z měřených výšek: nad vodní
+plochou aspoň 1 m nad hladinou, nezelená, rovný pás od 8 m, třikrát delší než širší, do 6 m šířky, hladký, od břehu
+k břehu; kreslí se jako pěšina (`notes.lines.pipelines/bridges/footbridges_found`). Sad poznáme podle
 změřených stromů. Úroveň dostane jen plocha široká aspoň 3 buňky a
 velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda si nechávají zem, jak byla změřena (plocha
 k nim klesne během jedné buňky), takže se jejich tvar nemění.
