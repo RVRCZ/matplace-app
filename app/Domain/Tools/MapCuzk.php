@@ -57,14 +57,16 @@ final class MapCuzk implements MapProvider
     ];
 
     /** the layers only the detail asks for (footpaths, railways, sidings); one that does not answer is left out, never a reason to fail a map */
-    public const DETAIL = ['path_82' => ['ZABAGED_POLOHOPIS', 82], 'rail_75' => ['ZABAGED_POLOHOPIS', 75], 'rail_76' => ['ZABAGED_POLOHOPIS', 76]];
+    public const DETAIL = ['path_82' => ['ZABAGED_POLOHOPIS', 82], 'rail_75' => ['ZABAGED_POLOHOPIS', 75], 'rail_76' => ['ZABAGED_POLOHOPIS', 76],
+        // the cadastre's lots with their kind (5 = a garden): where the gardens are and where their fences run
+        'lots' => ['RUIAN', 5]];
 
     /**
      * The attributes the detail keeps with a layer's features: the kind of a track (026 kept, 025 not kept), of a stream
      * (004 under the ground), of an orchard or garden (ZA garden), the number of a railway's tracks. Such a layer is kept
      * in a file of its own name (`<layer>.a.json`), so an answer stored without attributes is never taken for one with them.
      */
-    public const FIELDS = ['road_83' => 'typcesty_k', 'streams' => 'typtoku_k', 'land_135' => 'typ_pudy_k', 'rail_75' => 'pocetkolej', 'rail_76' => 'pocetkolej'];
+    public const FIELDS = ['road_83' => 'typcesty_k', 'streams' => 'typtoku_k', 'land_135' => 'typ_pudy_k', 'lots' => 'druhpozemkukod', 'rail_75' => 'pocetkolej', 'rail_76' => 'pocetkolej'];
 
     /**
      * The land-use layers by what they say of the ground: arable land (138), grass, kept greenery, gardens and woods
@@ -182,6 +184,7 @@ final class MapCuzk implements MapProvider
                 'streams' => $layers['streams'], 'water' => $layers['water'], 'land' => $land,
             ] + ($detail ? [
                 'paths' => $layers['path_82'], 'rail' => ['75' => $layers['rail_75'], '76' => $layers['rail_76']],
+                'lots' => $layers['lots'],
                 // the kinds of land the builder can tell apart by height (params.detail.land): each a list of files
                 'landuse' => array_map(fn (array $names) => array_values(array_filter(array_map(fn (string $n) => $layers[$n], $names))), ['field' => ['land_138'], 'meadow' => ['land_139'], 'orchard' => ['land_135'], 'garden' => ['land_135']]),
             ] : []),

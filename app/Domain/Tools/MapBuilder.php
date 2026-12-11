@@ -339,7 +339,7 @@ final class MapBuilder
         $step = (float) config('maps.measured.land_step', 0);
         $detail = array_filter([
             'lines' => (bool) config('maps.measured.detail', true),
-            'land' => $step > 0 ? ['step' => $step, 'levels' => (array) config('maps.measured.land_levels', ['field' => 0, 'meadow' => 1, 'orchard' => 2])] : null,
+            'land' => $step > 0 ? ['step' => $step, 'levels' => (array) config('maps.measured.land_levels', ['field' => 0, 'meadow' => 1, 'orchard' => 1, 'garden' => 1]), 'fence' => (float) config('maps.measured.land_fence', 0.6), 'furrow' => (float) config('maps.measured.land_furrow', 0.2)] : null,
             'tools' => (int) config('maps.measured.tools', 0),
         ]);
 

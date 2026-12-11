@@ -538,6 +538,11 @@ class MapMeasuredTest extends TestCase
             $base.'82/*' => $layer([$line([-74, 40], [74, 52])]),
             $base.'83/*' => $layer([$line([-74, -20], [74, -8], ['typcesty_k' => '025']), $line([-74, 12], [74, 20], ['typcesty_k' => '026'])]),
             $base.'75/*' => $layer([$line([-62, -74], [-58, 74], ['pocetkolej' => 1])]),
+            // the cadastre's lots: a garden north of the footpath, and a lot of another kind (no garden, no fence)
+            'ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/5/*' => $layer([
+                ['type' => 'Feature', 'properties' => ['objectid' => 1, 'druhpozemkukod' => 5], 'geometry' => ['type' => 'Polygon', 'coordinates' => [[$at(-40, 54), $at(40, 54), $at(40, 72), $at(-40, 72), $at(-40, 54)]]]],
+                ['type' => 'Feature', 'properties' => ['objectid' => 2, 'druhpozemkukod' => 14], 'geometry' => ['type' => 'Polygon', 'coordinates' => [[$at(44, 54), $at(70, 54), $at(70, 72), $at(44, 72), $at(44, 54)]]]],
+            ]),
             $base.'139/*' => $layer([['type' => 'Feature', 'properties' => ['objectid' => 1], 'geometry' => ['type' => 'Polygon', 'coordinates' => [[$at(-40, 0), $at(74, 0), $at(74, 35), $at(-40, 35), $at(-40, 0)]]]]]),
         ]);
     }
@@ -622,7 +627,14 @@ class MapMeasuredTest extends TestCase
         $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
         $notes = $file->tool_params['notes'];
         $land = $notes['detail']['land'];
-        $this->assertSame([0.4, ['field' => 0, 'meadow' => 1, 'orchard' => 2]], [(float) $land['step_mm'], $land['levels']]);
+        // the owner's rule: a field lowest, a meadow, an orchard and a garden one level of grass, a garden inside its fence
+        $this->assertSame([0.4, ['field' => 0, 'meadow' => 1, 'orchard' => 1, 'garden' => 1]], [(float) $land['step_mm'], $land['levels']]);
+        $this->assertGreaterThan(0.02, $land['share']['garden'], 'the garden lot of the cadastre lies on the level of the grass');
+        $this->assertSame([0.6, 'cadastre'], [(float) $land['fence']['rise_mm'], $land['fence']['by']]);
+        $this->assertGreaterThan(0.005, $land['fence']['share'], 'a fence stands round the garden');
+        $this->assertLessThan($land['share']['garden'], $land['fence']['share'], 'only the one garden lot is fenced');
+        $this->assertSame([0.2, 1.8], [(float) $land['furrow']['rise_mm'], (float) $land['furrow']['apart_mm']]);
+        $this->assertGreaterThan(0.02, $land['furrow']['share'], 'the field of the test is furrowed');
         $this->assertGreaterThan(0.03, $land['share']['meadow'], 'the meadow of the test stands a step above the ground');
         $this->assertNotContains('field', array_column($notes['groups'], 'part'));
         $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);

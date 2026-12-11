@@ -19,7 +19,7 @@ params.json:
    "detail": {"lines": true,                      the topographic map in detail (docs/W.md section 15): streams, roads by
                                                   class and railways at widths a nozzle prints, tracks and footpaths a part
                                                   of their own; reads layers.paths, layers.rail {"75", "76"} and attributes
-              "land": {"step": 0.2, "levels": {"field": 0, "meadow": 1, "orchard": 2}},   kinds of land as steps of height
+              "land": {"step": 0.2, "levels": {"field": 0, "meadow": 1, "orchard": 1, "garden": 1}, "fence": 0.6, "furrow": 0.2},   kinds of land as steps of height
                                                   (layers.landuse {kind: [paths]}), all in the ground's colour
               "tools": 8}}                        parts of the colour file share the filaments of such a printer
 
@@ -88,6 +88,9 @@ PATH_DEPTH = 0.2         # mm: a track or a footpath lies one layer under the gr
 RAIL_RISE = 0.4          # mm: a railway's bed stands two layers above the ground
 RAIL_DASH = 1.8          # mm: a railway is drawn in pieces this long with gaps as long (the map sign of a railway): the gaps are
                          # paved ground, so a railway is told from a road by its shape, in one colour and in the roads' filament
+FENCE_WIDE = 0.8         # mm: a garden's fence at its foot, at least three cells (params.detail.land.fence is its height)
+HOUSE_LEAST = 16.0       # m2: a building this large is a house (a cottage too): a garden lot with none goes to the garden next to it
+FURROW = 1.8             # mm: from one furrow of a field to the next (params.detail.land.furrow is its height)
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
 # parts that take another part's filament when the printer has fewer tools than the design has colours, in this order
 # (the first pair whose both parts are there is joined, until the count fits): [part, the part whose filament it takes]
@@ -1134,15 +1137,28 @@ def build(params, dst):
     # keep the ground as it was measured (the land falls to them within one cell)
     lvl = np.zeros((m, m), np.int8)
     land_said = {}
+    fence, fence_rise = np.zeros((m, m), bool), 0.0
+    furrow, furrow_rise = np.zeros((m, m), bool), 0.0
     if land_step > 0:
         gC = np.where(gC == 1, 0, gC)
         garden = lambda a: str(a.get("typ_pudy_k") or "") == "ZA"
         want = {str(k_): int(v_) for k_, v_ in (land_opt.get("levels") or {"field": 0, "meadow": 1, "orchard": 2}).items()}
         raw = np.zeros((N, N), np.int8)
+        kind_c = {}
+        # the cadastre's lots (layers.lots, kept with their kind): a lot of the kind "garden" (5) is a garden too, the map
+        # alone leaves the gardens of newer houses unnamed and they would lie as low as the field behind them
+        lots = [p_ for p_ in [layers.get("lots")] if p_ and os.path.exists(p_)]
+        lot = lambda a: str(a.get("druhpozemkukod") or "") in ("5", "5.0")
+        yard = lambda a: str(a.get("druhpozemkukod") or "") in ("13", "13.0")
         for kind in sorted(want, key=lambda k_: want[k_]):
             mk = polygons_mask((layers.get("landuse") or {}).get(kind), px, N, (lambda a: not garden(a)) if kind == "orchard" else garden if kind == "garden" else None)
-            if mk is not None and want[kind] > 0:
-                raw[mk] = want[kind]
+            if kind == "garden" and lots:
+                mk2 = polygons_mask(lots, px, N, lot)
+                mk = mk2 if mk is None else mk | mk2
+            if mk is not None:
+                kind_c[kind] = mk[np.ix_(ci, ci)]
+                if want[kind] > 0:
+                    raw[mk] = want[kind]
         rawc = raw[np.ix_(ci, ci)]
         least_cells = max(9, int(LAND_LEAST / (CELL * CELL)))
         for L_ in range(1, int(rawc.max()) + 1):
@@ -1153,10 +1169,102 @@ def build(params, dst):
                 big[0] = False
                 lvl += big[lb_]
         lvl[cB | cL | cW | cM | cGap] = 0
-        land_said = {"step_mm": land_step, "levels": want, "share": {k_: round(float(((lvl == v_) & free).sum()) / max(1, int(free.sum())), 3) for k_, v_ in want.items() if v_ > 0}}
+        land_said = {"step_mm": land_step, "levels": want, "share": {k_: round(float((kind_c[k_] & (lvl == v_) & free).sum()) / max(1, int(free.sum())), 3) if k_ in kind_c else 0 for k_, v_ in want.items() if v_ > 0}}
+        # a garden is told from a meadow by its fence (the owner, 10 Dec 2026: "louka má trávu jako zahrada, ale zahrady mají
+        # ploty"): a low ridge in the ground's colour round every garden, FENCE_WIDE wide at its foot (at least three
+        # cells), open where a road, a path or water runs through it (a gate) and clear of houses. A garden is a lot of
+        # the cadastre, and lots that are one garden are joined (the owner, 11 Dec: "některé zahrady mají spojené pozemky,
+        # takže plot není s hranicí pozemku"): the cadastre does not say who owns a lot, so a garden lot with no house on
+        # it or at it (a building of HOUSE_LEAST m2) goes to the garden lot it shares the longest border with, one with
+        # a house first. Where the cadastre did not answer the fence runs round the map's gardens
+        fence_rise = float(land_opt.get("fence") or 0.0)
+        src = [(p_, lot) for p_ in lots] or [(p_, garden) for p_ in ((layers.get("landuse") or {}).get("garden") or []) if p_ and os.path.exists(p_)]
+        if fence_rise > 0 and src:
+            from PIL import Image, ImageDraw
+            wide = max(3, int(np.ceil(FENCE_WIDE / CELL - 0.2)))
+            im = Image.new("I", (m, m), 0)
+            dr = ImageDraw.Draw(im)
+            n_lots = 0
+            # the garden lots first, then (cadastre only) the built lots: a house's lot "zastavěná plocha a nádvoří" (13)
+            # is the yard of the garden it lies in
+            for path, keep in src + [(p_, yard) for p_ in lots]:
+                if keep is yard:
+                    n_gardens = n_lots
+                for kind, rings in features(path, keep):
+                    pts = [(u_ * m / N, v_ * m / N) for u_, v_ in (px(a_, b_) for a_, b_ in rings[0])] if kind == "poly" and rings else []
+                    if len(pts) >= 3:
+                        n_lots += 1
+                        dr.polygon(pts, fill=n_lots)
+            if not lots:
+                n_gardens = n_lots
+            gid = np.array(im).astype(np.int32)
+            joined = 0
+            if lots and n_lots > 1:
+                cell_m = CELL / to_x
+                # a house belongs to the one lot most of it stands on
+                has = np.zeros(n_lots + 1, bool)
+                hl, hn = ndimage.label(cB)
+                for h_, sl in enumerate(ndimage.find_objects(hl), 1):
+                    on = gid[sl][hl[sl] == h_]
+                    if on.size * cell_m * cell_m >= HOUSE_LEAST and (on > 0).any():
+                        has[np.bincount(on[on > 0]).argmax()] = True
+                # the borders two lots share, counted in cells (lots a cell apart still share it: the grid may split them)
+                share = {}
+                for a_, b_ in ((gid[:, :-1], gid[:, 1:]), (gid[:-1, :], gid[1:, :]), (gid[:, :-2], gid[:, 2:]), (gid[:-2, :], gid[2:, :])):
+                    ok = (a_ > 0) & (b_ > 0) & (a_ != b_)
+                    for x_, y_ in zip(a_[ok].tolist(), b_[ok].tolist()):
+                        share[(x_, y_)] = share[(y_, x_)] = share.get((x_, y_), 0) + 1
+                top = list(range(n_lots + 1))
+
+                def root(k_):
+                    while top[k_] != k_:
+                        k_ = top[k_]
+                    return k_
+                # a built lot goes to the garden it shares the longest border with and brings its house; one with no
+                # garden at it is no garden (no fence round it)
+                for k_ in range(n_gardens + 1, n_lots + 1):
+                    near = sorted(((c_, o_) for (a_, o_), c_ in share.items() if a_ == k_ and o_ <= n_gardens), reverse=True)
+                    top[k_] = near[0][1] if near else 0
+                    if near and has[k_]:
+                        has[near[0][1]] = True
+                for k_ in range(1, n_gardens + 1):
+                    if has[k_]:
+                        continue
+                    near = sorted(((has[o_], c_, o_) for (a_, o_), c_ in share.items() if a_ == k_ and o_ <= n_gardens and c_ >= 2 * wide), reverse=True)
+                    if near and root(near[0][2]) != k_:
+                        top[k_] = root(near[0][2])
+                        joined += 1
+                gid = np.array([root(k_) for k_ in range(n_lots + 1)], np.int32)[gid]
+            sz = wide + 1
+            ring = ndimage.maximum_filter(gid, size=sz) != ndimage.minimum_filter(gid, size=sz)
+            ring &= ~ndimage.binary_dilation(cB | cL | cW | cM | cGap, np.ones((3, 3), bool))
+            ring = ndimage.binary_opening(ring, np.ones((3, 3), bool))
+            lb_, n_ = ndimage.label(ring, np.ones((3, 3), int))
+            if n_:
+                big = np.bincount(lb_.ravel()) >= 3 * wide * wide            # a piece shorter than three widths is no fence
+                big[0] = False
+                fence = big[lb_]
+            land_said["fence"] = {"rise_mm": fence_rise, "wide_mm": round(wide * CELL, 2), "by": "cadastre" if lots else "map", "lots": n_gardens, "joined": joined,
+                                  "share": round(float(fence.sum()) / max(1, int(free.sum())), 3)}
+        # a field is told by its furrows (the owner, 11 Dec 2026): ridges one FURROW apart, three cells wide at the foot,
+        # along the longer side of the field, on the plain ground of the field only and two cells short of its edge
+        furrow_rise = float(land_opt.get("furrow") or 0.0)
+        if furrow_rise > 0 and kind_c.get("field") is not None:
+            fc = ndimage.binary_erosion(kind_c["field"] & (lvl == 0) & free & ~cM & ~cGap & ~ndimage.binary_dilation(fence), iterations=2)
+            lb_, n_ = ndimage.label(fc)
+            step = max(6, int(round(FURROW / CELL)))
+            rows_, cols_ = np.indices((m, m))
+            for k_, sl in enumerate(ndimage.find_objects(lb_), 1):
+                along = (sl[1].stop - sl[1].start) >= (sl[0].stop - sl[0].start)        # wider than tall: furrows run east to west
+                furrow[sl] |= (lb_[sl] == k_) & (((rows_ if along else cols_)[sl] % step) < 3)
+            furrow = ndimage.binary_opening(furrow, np.ones((3, 3), bool))
+            land_said["furrow"] = {"rise_mm": furrow_rise, "apart_mm": round(step * CELL, 2), "share": round(float(furrow.sum()) / max(1, int(free.sum())), 3)}
     lp = np.pad(lvl, 1, mode="edge")
     Zl = land_step * np.minimum(np.minimum(lp[:-1, :-1], lp[:-1, 1:]), np.minimum(lp[1:, :-1], lp[1:, 1:]))      # on corners: the lowest of the four cells
-    ZG = Zg + Zl                                          # the ground as it is drawn: measured, and stepped by the kind of land
+    for cells_, rise_ in ((fence, fence_rise), (furrow, furrow_rise)):
+        fp = np.pad(cells_, 1, mode="edge")
+        Zl = Zl + rise_ * (fp[:-1, :-1] & fp[:-1, 1:] & fp[1:, :-1] & fp[1:, 1:])
+    ZG = Zg + Zl                                          # the ground as it is drawn: measured, stepped by the kind of land, fenced
     cF = no_pinch(ndimage.binary_opening((gC == 1) & free, two))
     cP = no_pinch(ndimage.binary_opening(((gC == 2) | cGap) & free & ~cF, two))
     # the roofs' classes on cells, and the corners where two colours meet (no square of a roof may run across them)

@@ -27,8 +27,14 @@ return [
         // 0.4 = two); 0 = off (a field keeps its own colour). All of it prints in the ground's colour
         'land_step' => (float) env('MAP_LAND_STEP', 0),
         // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
-        // not named stays plain (gardens and woods; "garden" => 1 lifts the blocks of a village between its streets)
-        'land_levels' => ['field' => 0, 'meadow' => 1, 'orchard' => 2],
+        // not named stays plain (woods). The owner, 10 Dec 2026: a field lies lowest, a meadow, a garden and an orchard are
+        // one level of grass; a garden is told by its fence, an orchard by its trees
+        'land_levels' => ['field' => 0, 'meadow' => 1, 'orchard' => 1, 'garden' => 1],
+        // mm a garden's fence stands above its grass (a ridge 1.2 mm wide along the garden's outline, in the ground's
+        // colour); 0 = no fence. Drawn only with land_step on
+        'land_fence' => (float) env('MAP_LAND_FENCE', 0.6),
+        // mm the furrows of a field stand above it (ridges 1.8 mm apart along the field's longer side); 0 = a plain field
+        'land_furrow' => (float) env('MAP_LAND_FURROW', 0.2),
         // tools of the printer the colour project is written for: parts with the closest colours share a filament until
         // they fit (map_measured.py SHARE); 0 = a filament for every part
         'tools' => (int) env('MAP_TOOLS', 0),

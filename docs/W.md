@@ -971,8 +971,19 @@ trojúhelníků jako vzorek z 5. 12.).
 
 `detail.land` (výchozí vypnuto, `MAP_LAND_STEP` = 0,2 nebo 0,4 mm): druhy pozemků se liší výškou, ne barvou.
 Každý druh leží o `step × úroveň` nad obyčejnou zemí, vše v barvě země (pole pak není vlastní barva, ubude jeden
-nástroj). Úrovně `maps.measured.land_levels`: pole 0, louka (139) 1, sad (135 mimo zahrady) 2; zahrady a les
-zůstávají rovné (`garden => 1` zvedne bloky zahrad mezi ulicemi). Úroveň dostane jen plocha široká aspoň 3 buňky a
+nástroj). Úrovně `maps.measured.land_levels` (pravidlo majitele z 10. 12. 2026): pole 0, louka (139), sad (135 mimo
+zahrady) a zahrada 1, tedy jedna úroveň trávy; les zůstává rovný. Zahrada je zahrada ZABAGED (135, `ZA`) a k tomu
+parcela katastru druhu „zahrada" (RÚIAN vrstva 5, `druhpozemkukod` 5, soubor `lots.a.json`, `layers.lots`): ZABAGED
+zahrady u novějších domů nemá a ty by ležely stejně nízko jako pole za nimi. Zahradu od louky odliší plot
+(`maps.measured.land_fence`, `MAP_LAND_FENCE`, výchozí 0,6 mm, 0 = bez plotu): hřeben v barvě země kolem každé
+zahrady, u paty 0,8 mm a aspoň 3 buňky, přerušený u silnice, cesty a vody, mimo domy; kus kratší než tři šířky se
+nekreslí. Parcely, které jsou jedna zahrada, se spojují (11. 12.): katastr vlastníka neříká, proto dům (budova od 16 m², i chata) patří parcele, na které z větší části stojí, parcela „zastavěná plocha a
+nádvoří" (13) patří zahradě, se kterou má nejdelší hranici, a parcela zahrady bez domu připadne sousední zahradě
+s nejdelší společnou hranicí, přednostně té, která dům má; plot pak stojí jen mezi spojenými celky (`notes.detail.land.fence.lots/joined`). Když katastr
+neodpoví, plot jde po obrysu zahrad ZABAGED. Pole poznáme podle brázd (`maps.measured.land_furrow`,
+`MAP_LAND_FURROW`, výchozí 0,2 mm, 0 = hladké pole): hřebínky po 1,8 mm, u paty 3 buňky, podél delší strany pole,
+dvě buňky od jeho okraje. Sad poznáme podle
+změřených stromů. Úroveň dostane jen plocha široká aspoň 3 buňky a
 velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda si nechávají zem, jak byla změřena (plocha
 k nim klesne během jedné buňky), takže se jejich tvar nemění.
 
