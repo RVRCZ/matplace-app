@@ -26,6 +26,9 @@ return [
         // the kinds of land told apart by height instead of colour: mm between two neighbouring levels (0.2 = one layer,
         // 0.4 = two); 0 = off (a field keeps its own colour). All of it prints in the ground's colour
         'land_step' => (float) env('MAP_LAND_STEP', 0),
+        // sheds and cottages no register knows are found by their measured height (2.1 to 6 m, 6 to 80 m2, not green in
+        // the photograph, a compact rectangle with a smooth top) and built as houses; false = registered buildings only
+        'sheds' => (bool) env('MAP_MEASURED_SHEDS', true),
         // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
         // not named stays plain (woods). The owner, 10 Dec 2026: a field lies lowest, a meadow, a garden and an orchard are
         // one level of grass; a garden is told by its fence, an orchard by its trees

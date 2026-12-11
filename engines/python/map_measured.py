@@ -91,6 +91,10 @@ RAIL_DASH = 1.8          # mm: a railway is drawn in pieces this long with gaps 
 FENCE_WIDE = 0.8         # mm: a garden's fence at its foot, at least three cells (params.detail.land.fence is its height)
 HOUSE_LEAST = 16.0       # m2: a building this large is a house (a cottage too): a garden lot with none goes to the garden next to it
 FURROW = 1.8             # mm: from one furrow of a field to the next (params.detail.land.furrow is its height)
+SHED_H = (2.1, 6.0)      # m over the ground: a shed or a cottage found by its measured height (params.detail.sheds)
+SHED_AREA = (6.0, 80.0)  # m2 of such a find
+SHED_LONG = 3.5          # it is no longer than this many times its width (a hedge or a wall is)
+SHED_ROUGH = 0.35        # m: its top lies this close to a plane (a tree's crown does not)
 UNDER_CROWN = 0.6        # a house with more of its footprint than this under tree crowns in the photograph was not measured
 UNDER_HOUSE = 4.0        # m: the height such a house is given (a cottage: nothing better is known)
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
@@ -700,7 +704,56 @@ def build(params, dst):
     # na snímku zakryto stromy a budovy dostaly výšku stromů")
     o3 = ndimage.gaussian_filter(np.asarray(Image.fromarray(orto).convert("RGB").resize((N, N), Image.BILINEAR), dtype=np.float32), (1.0 * q, 1.0 * q, 0)) / 255.0
     crown = ((2 * o3[..., 1] - o3[..., 0] - o3[..., 2]) / (o3.sum(2) + 1e-6) > 0.035) & (o3.max(2) > 0.07)
+    # sheds and cottages no register knows (params.detail.sheds; the owner, 11 Dec 2026: "doplň ty kůlny a chatky z měřených
+    # výšek"): what stands SHED_H metres over the ground, is not green in the photograph, lies clear of the known houses
+    # and of the roads (a lorry is no shed), is a compact rectangle of SHED_AREA m2 no longer than SHED_LONG times its
+    # width, has a smooth top (a plane fits it within SHED_ROUGH m: a tree does not) and does not lie in a hole of a wood.
+    # It becomes a house like the others: a roof is fitted to it and coloured by the photograph
+    found = np.zeros(lab.shape, bool)
+    if detail.get("sheds"):
+        hgt = ndimage.median_filter(surf, 3) - ground
+        off = Image.new("L", (N, N), 0)
+        od = ImageDraw.Draw(off)
+        for path in (layers.get("roads") or {}).values():
+            for kind, lines_ in features(path):
+                for ln in lines_ if kind == "line" else []:
+                    if len(ln) >= 2:
+                        od.line([px(a_, b_) for a_, b_ in ln], fill=255, width=max(2, int(round(7.0 / M))))
+        off = (np.array(off) > 0) | ndimage.binary_dilation(lab > 0, iterations=max(1, int(round(1.0 / M))))
+        k_ = max(2, int(round(1.5 / M)))
+        cand = ndimage.binary_opening((hgt >= SHED_H[0]) & (hgt <= SHED_H[1]) & ~crown & ~off, np.ones((k_, k_), bool))
+        ls_, _n = ndimage.label(cand)
+        nb = int(lab.max())
+        ring_ = max(2, int(round(2.0 / M)))
+        for i, sl in enumerate(ndimage.find_objects(ls_), 1):
+            b = ls_[sl] == i
+            area = float(b.sum()) * M * M
+            if not SHED_AREA[0] <= area <= SHED_AREA[1]:
+                continue
+            rr, cc_ = np.nonzero(b)
+            pts = np.column_stack((cc_ * M, rr * M))
+            try:
+                _a, _ang, w1, w2, _mx, _my = minrect(pts)
+            except Exception:  # noqa: BLE001 - a sliver: no shed
+                continue
+            w1, w2 = w1 + M, w2 + M
+            if area < 0.7 * w1 * w2 or max(w1, w2) > SHED_LONG * min(w1, w2):
+                continue
+            z = surf[sl][b].astype(np.float64)
+            A_ = np.column_stack((pts, np.ones(len(pts))))
+            if float(np.std(z - A_ @ np.linalg.lstsq(A_, z, rcond=None)[0])) > SHED_ROUGH:
+                continue
+            big = tuple(slice(max(0, a_.start - ring_), min(N, a_.stop + ring_)) for a_ in sl)
+            bb = ls_[big] == i
+            round_ = ndimage.binary_dilation(bb, iterations=ring_) & ~bb
+            if round_.any() and (hgt[big][round_] > float(np.median(hgt[sl][b])) + 1.0).mean() > 0.5:
+                continue
+            nb += 1
+            lab[sl][b] = nb
+            found[sl][b] = True
     count = {"flat": 0, "saddle": 0, "hipped": 0, "nothing": 0}
+    if detail.get("sheds"):
+        count["found"] = int(ndimage.label(found)[1])
     sm = ndimage.gaussian_filter(surf, 3 * q)
     gy_, gx_ = np.gradient(sm, M)
     slope_m = np.hypot(gx_, gy_)
@@ -1220,8 +1273,11 @@ def build(params, dst):
                 # a house belongs to the one lot most of it stands on
                 has = np.zeros(n_lots + 1, bool)
                 hl, hn = ndimage.label(cB)
+                found_c = found[np.ix_(ci, ci)]
                 for h_, sl in enumerate(ndimage.find_objects(hl), 1):
                     on = gid[sl][hl[sl] == h_]
+                    if found_c[sl][hl[sl] == h_].mean() > 0.5:
+                        continue                                  # a shed found by its height is nobody's house
                     if on.size * cell_m * cell_m >= HOUSE_LEAST and (on > 0).any():
                         has[np.bincount(on[on > 0]).argmax()] = True
                 # the borders two lots share, counted in cells (lots a cell apart still share it: the grid may split them)

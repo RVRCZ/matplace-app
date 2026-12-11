@@ -984,7 +984,11 @@ neodpoví, plot jde po obrysu zahrad ZABAGED. Pole poznáme podle brázd (`maps.
 `MAP_LAND_FURROW`, výchozí 0,2 mm, 0 = hladké pole): hřebínky po 1,8 mm, u paty 3 buňky, podél delší strany pole,
 dvě buňky od jeho okraje. Dům pod stromy (11. 12.): kde je na snímku přes 60 % půdorysu zelená koruna, dům nebyl změřen (DMP je koruna) a
 dostane prostou výšku 4 m (`roofs.under_trees`); kde je zelená jen část (přes 15 %), střecha se prokládá jen body
-mimo korunu (`roofs.part_under_trees`). Sad poznáme podle
+mimo korunu (`roofs.part_under_trees`). Kůlny a chatky, které nejsou v RÚIAN ani v ZABAGED (`maps.measured.sheds`, `MAP_MEASURED_SHEDS`, výchozí zapnuto,
+`detail.sheds`, 11. 12.): co stojí 2,1 až 6 m nad zemí, není na snímku zelené, leží mimo známé domy (1 m) a silnice
+(7 m pás), je kompaktní obdélník 6 až 80 m² nejvýš 3,5× delší než širší, má hladký vršek (rovina do 0,35 m) a neleží
+v díře lesa, se postaví jako dům (`roofs.found`). Pro spojování parcel zahrad se takový nález jako dům nepočítá.
+Může jím být i karavan nebo jiný předmět, který stál na místě při laserovém měření. Sad poznáme podle
 změřených stromů. Úroveň dostane jen plocha široká aspoň 3 buňky a
 velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda si nechávají zem, jak byla změřena (plocha
 k nim klesne během jedné buňky), takže se jejich tvar nemění.
