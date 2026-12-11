@@ -231,4 +231,6 @@
 {{-- a closed farm: no bar, the download in the card is the way on (the phone shows it there) --}}
 @elseif(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" sub="tool-go-shipping" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" sub="tool-go-shipping" class="action-bar-solo lg:hidden" />@endif
 @include('partials.exit_survey', ['page' => $tool])
+{{-- Maty, the guide of the pet figurine (docs/AN.md §30): only on its page, only with the switch on (the partial decides) --}}
+@if($tool === 'pet')@include('partials.maty', ['page' => 'pet'])@endif
 @endsection

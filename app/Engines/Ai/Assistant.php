@@ -25,4 +25,19 @@ interface Assistant
      * @throws EngineException
      */
     public function ask(string $kind, string $system, string $user, array $schema, array $images = [], array $context = []): array;
+
+    /**
+     * One turn of a talk (Maty, docs/AN.md §30): the whole history goes with every call and the answer has the shape of the schema.
+     * `system` is a list of content blocks, so the part that never changes inside a talk can carry `cache_control` and be read from
+     * the cache from the second message on; what a visitor typed is only ever the content of a `user` message.
+     *
+     * @param  list<array<string, mixed>>  $system  content blocks: [['type' => 'text', 'text' => …, 'cache_control' => ['type' => 'ephemeral']], …]
+     * @param  list<array{role: string, content: string|list<array<string, mixed>>}>  $messages  user and assistant turns, the last one is the user's
+     * @param  array<string, mixed>  $schema  JSON schema of the answer (an object)
+     * @param  array{subject_type?: string, subject_id?: int, user_id?: int, session_id?: int}  $context  who to book the call on
+     * @return array{answer: array<string, mixed>, usage: array<string, int>, model: string, ms: int} the answer with what the call used
+     *
+     * @throws EngineException
+     */
+    public function converse(string $kind, array $system, array $messages, array $schema, array $context = []): array;
 }

@@ -296,6 +296,9 @@ return [
         // ── the home page's router (TODO #78, docs/AN.md §22; Roman's numbers, changed at /admin/farm/settings) ──
         'christmas_deadline' => '2026-12-15',   // the last day an order still arrives before Christmas (YYYY-MM-DD); empty = the page says nothing about Christmas
         'intake_reply_hours' => 24,             // within how many hours a person answers a request the router could not decide
+        // Maty (docs/AN.md §30): what her talks, second looks at photos and digests may cost a day, in USD; above it only her fixed
+        // texts and "leave a question" are left until midnight (changed at /admin/farm/maty)
+        'maty_daily_usd' => 5.0,
 
         // ── product switches (the admin's value wins over .env; see App\Providers\AppServiceProvider) ──
         'marketplace' => (bool) env('FEATURE_MARKETPLACE', false),   // printers' marketplace: price lists, inquiries, quotes

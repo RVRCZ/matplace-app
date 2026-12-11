@@ -42,8 +42,11 @@ export function bootFigure(stage: Stage): void {
     // who leaves meanwhile is seen, with the time they stayed.
     const told = new Set<string>();
     let waiting = 0;
+    // …and what the page itself hears of it (the document event `mp:figure`): Maty's guide follows the steps by it (site/maty_pet.ts)
+    const tell = (name: string, more: Record<string, unknown> = {}): void => { document.dispatchEvent(new CustomEvent('mp:figure', { detail: { step: name, ...more } })); };
     const step = (name: string, ms?: number): void => {
         exitStage(name);
+        tell(name);
         if (told.has(name) || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         const body = new URLSearchParams({ tool: form.dataset.kind || 'figure', step: name });
@@ -441,6 +444,7 @@ export function bootFigure(stage: Stage): void {
     // and above the panel's button, brought into view. The photo, the wish and the choices stay for another try.
     const refuse = (r: Refusal): HTMLElement => {
         idle('');
+        tell('refusal', { code: r.code });
         clearRefusals();
         // no model on the stage yet: the photo dialog comes back to the viewer once the dots have gone, and the box is its first line
         const inDrop = !!drop && made === null;
@@ -557,12 +561,13 @@ export function bootFigure(stage: Stage): void {
         shownAt = Date.now();
         stage.revealResult();
         lookAgain();
+        tell('ready');
     };
 
     /** Waits for a generation to end and shows its model. */
     const follow = async (first: Generation, note = ''): Promise<void> => {
         let g: Generation | null = first;
-        if (g && g.status !== 'done' && g.status !== 'failed') notifyBox(g.token);
+        if (g && g.status !== 'done' && g.status !== 'failed') { notifyBox(g.token); tell('working'); }
         // the generator's coloured model is there before the printable file is: shown alone, the dots go (Roman, 23 Nov 2026)
         let early = false;
         let over = false;
@@ -726,6 +731,10 @@ export function bootFigure(stage: Stage): void {
         inputs.forEach((i) => mark(i.dataset.view ?? '', false));
         // the photos go as 2 000 px at most (a phone's 8 to 12 MB would be slow and over the limit); what is still too big is said now
         const data = new FormData(form);
+        // a second opinion on a refused photo (the ticket came with the refusal), and a consent that was given in Maty's talk
+        // with the version of its wording (site/maty_pet.ts): both ride on this one request
+        if (form.dataset.recheck) { data.set('recheck', form.dataset.recheck); delete form.dataset.recheck; }
+        if (form.dataset.consentVia) { data.set('consent_via', form.dataset.consentVia); data.set('consent_version', form.dataset.consentVersion ?? ''); }
         for (const input of inputs) {
             const f = input.files?.[0];
             if (!f) continue;
@@ -736,6 +745,7 @@ export function bootFigure(stage: Stage): void {
         stage.error(null);
         sentWith = snapshot();
         working(t('figure.generating'));
+        tell('sent');
         // on a phone the panel is under the viewer: the page goes up to where the model is being made
         stage.revealStage();
         try {
@@ -768,7 +778,9 @@ export function bootFigure(stage: Stage): void {
             // another way (a bust of a face photo, "just the pet")
             if (!res.ok || !body?.generation) {
                 if (body?.error === 'photo_rejected') { step('rejected'); mark('front', true); } else if (res.status !== 422) step('error');
-                refuse(refusalOf(res.status, body));
+                const said = refusalOf(res.status, body);
+                refuse(said);
+                if (body?.error === 'photo_rejected') tell('refused', { code: said.code, text: said.text, ticket: body.recheck ?? null, rechecked: body.rechecked === true });
                 return;
             }
             // refused sides were left out: the model is made from the rest, and the visitor is told which ones

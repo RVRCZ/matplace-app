@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Domain\Maty;
+
+use App\Domain\Farm\Palette;
+use App\Domain\Farm\Shipping;
+use App\Domain\Farm\StatuePrice;
+use App\Domain\Generation\Refusals;
+use App\Http\Controllers\Api\GenerationController;
+use App\Support\Currency;
+use App\Support\Money;
+use App\Support\SiteNumbers;
+use Illuminate\Support\Facades\Lang;
+
+/**
+ * What Maty knows about the pet statue: one block of text made on the server from the same settings and texts the page and
+ * the order read (StatuePrice, Shipping, FarmSettings, SiteNumbers, the page's own sentences), so she can never name another
+ * price, limit or time than the page does. No number is written here by hand.
+ *
+ * The block is a part of the cached system prompt: for one language and one currency it has to come out byte for byte the
+ * same on every message of a talk. So nothing of the clock, nothing random, every list in a fixed order.
+ */
+final class MatyKnowledge
+{
+    public function __construct(private readonly StatuePrice $statues, private readonly Shipping $shipping, private readonly Palette $palette) {}
+
+    public function text(string $locale, ?string $currency = null): string
+    {
+        $currency ??= Currency::current();
+        $say = fn (string $key, array $replace = []): string => self::plain((string) Lang::get($key, $replace, $locale));
+        $money = fn (float $czk): string => self::plain(Money::price($czk, $currency)->format($locale));
+
+        $out = ['KNOWLEDGE (made by the site from its own settings; the only source of prices, delivery and times)',
+            'Language of the page: '.$locale.'. Currency of this visitor: '.$currency.'. Write every amount exactly as it stands here.'];
+
+        // ── sizes and prices ──
+        $tiers = $this->statues->tiers();
+        $out[] = '';
+        $out[] = 'PET STATUE: SIZES AND PRICES';
+        $out[] = 'The size is the longest side of the print, the base included. The price is for one statue made to order, the making of it from the photo included; delivery is added on the order page.';
+        foreach ($tiers as [$mm, $price]) {
+            $out[] = '- up to '.self::plain(SiteNumbers::cm($mm, $locale)).' ('.(int) round($mm).' mm): '.$money($price);
+        }
+        if (! $tiers) {
+            $out[] = '- no fixed prices are set right now: the order page shows the price once it is calculated.';
+        }
+        $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm. A size between two rows costs the price of the next larger row. A statue larger than '.Maty::SIZE_MAX.' mm cannot be ordered from this page.';
+        $out[] = 'The price the page shows for the chosen size is in the page state ("price"); on the order page the exact price, the delivery and the total are in the page state.';
+
+        // ── delivery ──
+        $out[] = '';
+        $out[] = 'DELIVERY (by the carrier Packeta / Zásilkovna; prices for a parcel of a statue from this page, the exact price is shown on the order page)';
+        $modes = $this->shipping->modes();
+        $band = (array) (config('farm.shipping.bands')[0] ?? []);
+        foreach ((array) config('farm.shipping.zones', []) as $zone) {
+            $parts = [];
+            foreach (Shipping::KINDS as $mode => $kind) {
+                $base = $zone[$kind][$currency] ?? null;
+                if (in_array($mode, $modes, true) && is_numeric($base)) {
+                    $parts[] = ($kind === 'point' ? 'to a pick-up point or box' : 'to the door').' '.self::plain((new Money((float) $base + (float) ($band[$currency] ?? 0), $currency))->format($locale));
+                }
+            }
+            if ($parts) {
+                $out[] = '- '.implode(', ', (array) $zone['countries']).': '.implode('; ', $parts);
+            }
+        }
+        foreach ((array) config('farm.shipping.only', []) as $country => $kind) {
+            $out[] = '- '.$country.' has only delivery '.($kind === 'point' ? 'to a pick-up point' : 'to the door').'.';
+        }
+        if (in_array(Shipping::PICKUP, $modes, true)) {
+            $out[] = '- Collection in person is offered too (free); the order page says where.';
+        }
+        $out[] = 'Countries not listed: we do not deliver there from this page.';
+
+        // ── times ──
+        $out[] = '';
+        $out[] = 'HOW LONG IT TAKES (never promise a date)';
+        $out[] = '- Making the statue from the photo: '.$say('pet.wait');
+        $out[] = '- Printing: the order page shows the print time of this statue once its price is calculated. Printing starts when a printer is free.';
+        $out[] = '- Dispatch: '.$say('farm.order.tl.dispatch');
+        $out[] = '- Delivery: '.$say('farm.order.tl.parcel');
+        $out[] = '- '.$say('farm.order.tl.estimate');
+
+        // ── the photo ──
+        $out[] = '';
+        $out[] = 'WHICH PHOTO WORKS';
+        foreach (['body', 'angle', 'pose', 'wall', 'alone'] as $step) {
+            $out[] = '- '.$say('pet.howto.'.$step);
+        }
+        $out[] = '- '.$say('pet.howto.note');
+        $out[] = 'One photo is enough; photos from the left, the back and the right can be added and make the likeness better. The largest photo is '.GenerationController::PHOTO_MB.' MB.';
+        $out[] = 'WHY A PHOTO IS REFUSED (the code of the last refusal is in the page state; the page has already shown the visitor this sentence)';
+        foreach (Refusals::ON_PAGE['pet'] as $code) {
+            $out[] = '- '.$code.': '.self::plain((string) Lang::get(Refusals::key('pet', $code), [], $locale));
+        }
+        $out[] = 'A refused photo is deleted at once.';
+
+        // ── limits ──
+        $out[] = '';
+        $out[] = 'LIMITS';
+        $out[] = '- Statues made from a photo are free: '.(int) config('ai.daily_limits.generate_guest').' a day without an account, '.(int) config('ai.daily_limits.generate_user').' a day with an account (the account is free). Only the print is paid.';
+
+        // ── what can be changed ──
+        $out[] = '';
+        $out[] = 'WHAT CAN BE CHANGED';
+        $out[] = '- Before the statue is made: the size, the look ('.implode(', ', array_map(fn ($s) => $s.' = '.$say('pet.style.'.$s), Maty::petStyles())).'), the base ('.implode(', ', array_map(fn ($b) => $b.' = '.$say('pet.base.'.$b), Maty::BASES)).'), the name on the base (at most '.Maty::NAME_MAX.' characters) and the side the name stands on.';
+        $out[] = '- After it is made, without making it again: the size, the base, the name, the second line under the name (only on the base "plaque"), the height of the base and the side of the name. Another look or another photo makes a new statue and counts into the daily limit.';
+        $out[] = '- '.$say('pet.base.hint');
+        $out[] = '- The colours of the statue, of the base and of the name are chosen on the order page, from the filaments loaded on the printers. The preview only approximates a colour.';
+        $colors = collect($this->palette->all())->filter(fn ($c) => ! empty($c['loaded']) || ! $this->palette->fromFarm())->sortBy('code')->pluck('name')->map(fn ($n) => self::plain((string) $n))->unique()->take(40)->values()->all();
+        if ($colors) {
+            $out[] = '- Colours on the printers now: '.implode(', ', $colors).'. The order page offers the exact list.';
+        }
+
+        // ── the order ──
+        $out[] = '';
+        $out[] = 'THE ORDER AND THE PAYMENT';
+        $out[] = '- The steps on the order page: the colours, the delivery, the e-mail, the terms, then the payment. No account is needed; the confirmation with a link to the order comes by e-mail.';
+        $out[] = '- '.$say('farm.credit.lead');
+        $out[] = '- The consent to a video of the print is voluntary and changes nothing about the order.';
+        $out[] = '- Where an order or a parcel is: the link in the confirmation e-mail shows it. You cannot look orders up.';
+
+        return implode("\n", $out);
+    }
+
+    /** A text of the page as plain words: no tags, no non-breaking spaces (they would be copied into the answers as odd bytes). */
+    private static function plain(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', strip_tags($text))));
+    }
+}

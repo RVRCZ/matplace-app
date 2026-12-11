@@ -21,6 +21,11 @@ final class AiUsage
         try {
             $in = (int) ($usage['input_tokens'] ?? 0) + (int) ($usage['cache_read_input_tokens'] ?? 0) + (int) ($usage['cache_creation_input_tokens'] ?? 0);
             $out = (int) ($usage['output_tokens'] ?? 0);
+            // a prompt read from the cache is billed at a fraction of the input price and writing it costs a quarter more (Maty's
+            // system block, docs/AN.md §30.4). The price is counted from that; `tokens_in` stays everything the model read. A tenth
+            // is the dearest reading among the models in use (Opus 5.5 reads for a twentieth), so the sum never comes out too low.
+            $read = (int) ($usage['cache_read_input_tokens'] ?? 0);
+            $billed = (int) ($usage['input_tokens'] ?? 0) + (int) ceil($read * 0.1) + (int) ceil((int) ($usage['cache_creation_input_tokens'] ?? 0) * 1.25);
             $request = app()->bound('request') ? request() : null;
 
             return AiCall::create([
@@ -28,13 +33,13 @@ final class AiUsage
                 'engine' => mb_substr($engine, 0, 60),
                 'tokens_in' => $in,
                 'tokens_out' => $out,
-                'cost_czk' => self::cost($engine, $in, $out),
+                'cost_czk' => self::cost($engine, $billed, $out),
                 'user_id' => $context['user_id'] ?? $request?->user()?->id,
                 'session_id' => $context['session_id'] ?? $request?->attributes->get('anon_session')?->id,
                 'subject_type' => $context['subject_type'] ?? null,
                 'subject_id' => $context['subject_id'] ?? null,
                 'duration_ms' => max(0, $durationMs),
-            ]);
+            ] + ($read > 0 ? ['tokens_cached' => $read] : []));
         } catch (\Throwable $e) {
             Log::warning('AI usage was not recorded', ['kind' => $kind, 'error' => $e->getMessage()]);
 

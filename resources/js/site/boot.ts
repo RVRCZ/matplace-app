@@ -27,4 +27,8 @@ export function bootSite(): void {
     bootIntake();        // the home page's router: a photo, a file or words → a tool, a person or the calculator (docs/AN.md §22)
     bootClipRecorders(); // admin: clips recorded in the browser for a print's videos (docs/AL.md §13.9, §13.10)
     bootVideoStudio();   // admin: the video studio's media list, saved as it changes (docs/AL.md §13.10)
+    // Maty, the guide of the pet figurine and of its order (docs/AN.md §30): her script comes only to a page that printed her
+    if ((window as unknown as { MP_MATY?: { page: string } }).MP_MATY) {
+        void Promise.all([import('./maty'), import('./maty_pet'), import('./maty_order')]).then(([m, pet, order]) => m.bootMaty((ui) => (ui.cfg.page === 'pet' ? pet.petDriver(ui) : order.orderDriver(ui))));
+    }
 }

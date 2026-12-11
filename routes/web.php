@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\GenerationController;
 use App\Http\Controllers\Api\GiantController;
 use App\Http\Controllers\Api\InquiryController as ApiInquiryController;
 use App\Http\Controllers\Api\MapApiController;
+use App\Http\Controllers\Api\MatyController;
 use App\Http\Controllers\Api\ModelFileController;
 use App\Http\Controllers\Api\ModelPreviewController;
 use App\Http\Controllers\Api\PaintApiController;
@@ -491,6 +492,11 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::post('step', StepController::class)->middleware('throttle:60,1,step')->name('step');
     // the answer of a visitor asked why they leave (resources/js/calc/exit_survey.ts)
     Route::post('exit', ExitController::class)->middleware('throttle:12,1,exit')->name('exit');
+    // Maty, the guide of the pet figurine and of its order (docs/AN.md §30): a message with the state of the page → her sentence and
+    // buttons; what was shown and pressed; a question left for a person. 404 while the switch is off (MatyController)
+    Route::post('maty/message', [MatyController::class, 'message'])->middleware('throttle:maty')->name('maty.message');
+    Route::post('maty/event', [MatyController::class, 'event'])->middleware('throttle:90,1,maty-event')->name('maty.event');
+    Route::post('maty/question', [MatyController::class, 'question'])->middleware('throttle:10,60,maty-question')->name('maty.question');
     // the page's script says a result was shared (the share sheet or a copied link): a visit that costs nothing (docs/AN.md §12)
     Route::post('shared', ShareController::class)->middleware('throttle:30,1,shared')->name('shared');
     Route::post('search', [SearchController::class, 'text'])->middleware('throttle:60,1,search')->name('search');

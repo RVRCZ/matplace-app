@@ -11,6 +11,7 @@ use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
 use App\Domain\Farm\Palette;
 use App\Domain\Mail\Outbox;
+use App\Domain\Maty\MatyTalks;
 use App\Domain\Tools\ToolVisibility;
 use App\Events\AccountErasing;
 use App\Models\Event as Visit;
@@ -136,6 +137,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(max(1, (int) config('home.intake.limits.per_hour', 5)))->by('intake-ip:'.$r->ip()),
             // a robot that waits out the hour still meets the day (config/home.php, docs/AN.md §23.2)
             Limit::perDay(max(1, (int) config('home.intake.limits.per_day', 20)))->by('intake-day:'.$r->ip()),
+        ]);
+        // Maty's messages (docs/AN.md §30): the talks themselves are counted by MatyTalks (20 messages a talk, 3 talks a day, answered
+        // with a sentence); this is the wall behind them for a script that ignores the page
+        RateLimiter::for('maty', fn (Request $r) => $r->user()?->isAdmin() ? Limit::none() : [
+            Limit::perMinute(12)->by('maty-m:'.($r->attributes->get('anon_session')?->id ?? $r->ip())),
+            Limit::perDay(MatyTalks::MAX_TALKS * MatyTalks::MAX_MESSAGES + 20)->by('maty-d:'.($r->attributes->get('anon_session')?->id ?? $r->ip())),
+            Limit::perDay(400)->by('maty-ip:'.$r->ip()),
         ]);
         // registrations from one address (IPv6 by its /64): 3 an hour, 5 a day. Only a registration that made an account
         // counts (a typo in the password is no registration); over the limit the form says so, as a page (docs/AH.md §10)

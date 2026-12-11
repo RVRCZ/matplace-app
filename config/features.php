@@ -20,4 +20,10 @@ return [
     // once per order (resources/views/partials/order_question.blade.php, resources/js/calc/order_question.ts). It replaces the window
     // above on the order page and has its own switch: exit_survey stays off on prod (13 shown, 0 answers), this one is on by default.
     'order_question' => (bool) env('FEATURE_ORDER_QUESTION', true),
+    // Maty, the assistant of the pet statue page and of its order (docs/AN.md §30, round 1, Roman 11 Dec 2026): a bubble, a panel with a
+    // guide and a talk with the model. Off = nothing on the pages and /api/maty/* answers 404; a signed-in admin may try it with ?maty=1.
+    'maty' => (bool) env('FEATURE_MATY', false),
+    // "There is an animal on the photo, try again": a refused pet photo is looked at once more by a stronger model (docs/AN.md §30.5).
+    // A switch of its own, so it can be on without Maty.
+    'photo_recheck' => (bool) env('FEATURE_PHOTO_RECHECK', false),
 ];

@@ -30,10 +30,20 @@ return [
             'designer' => env('ANTHROPIC_DESIGNER_MODEL', 'claude-sonnet-5-5'),
             // demands seen in groups (docs/AY.md): reading a post, the router's own question for it, the words of a reply
             'demand_read' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5'), 'demand_route' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5'),
-            'demand_reply' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5')],
+            'demand_reply' => env('ANTHROPIC_DEMAND_MODEL', 'claude-sonnet-5-5'),
+            // Maty (docs/AN.md §30): the talk on the pet statue page and its order, the second opinion on a refused photo (the same
+            // model unless it is given its own), the weekly digest of the talks (run from the schedule, nobody waits for it)
+            'maty' => env('ANTHROPIC_MATY_MODEL', 'claude-opus-5-5'), 'maty_photo' => env('ANTHROPIC_MATY_PHOTO_MODEL', env('ANTHROPIC_MATY_MODEL', 'claude-opus-5-5')),
+            'maty_digest' => env('ANTHROPIC_MATY_DIGEST_MODEL', 'claude-fable-5-2')],
+        // a kind that does not run at assistant_effort: Opus 5.5 cannot switch thinking off, effort is its only control and has to be sent
+        'kind_efforts' => ['maty' => env('ANTHROPIC_MATY_EFFORT', 'medium'), 'maty_photo' => env('ANTHROPIC_MATY_PHOTO_EFFORT', 'medium'), 'maty_digest' => env('ANTHROPIC_MATY_DIGEST_EFFORT', 'high')],
+        // "fast" = the fast mode of Opus 5.5 for Maty's talk (twice the price, docs/AN.md §30.9); anything else = standard speed
+        'kind_speeds' => ['maty' => env('ANTHROPIC_MATY_SPEED')],
         'kind_timeouts' => ['intake' => (int) env('ANTHROPIC_INTAKE_TIMEOUT', 20), 'designer' => (int) env('ANTHROPIC_DESIGNER_TIMEOUT', 90),
             // three calls of one queued job (MakeDemandOffer) must end inside the queue's retry_after (90 s by default)
-            'demand_read' => 25, 'demand_route' => 25, 'demand_reply' => 25],
+            'demand_read' => 25, 'demand_route' => 25, 'demand_reply' => 25,
+            // a visitor waits for Maty's answer and for the second look at a photo; the digest runs from the schedule
+            'maty' => (int) env('ANTHROPIC_MATY_TIMEOUT', 25), 'maty_photo' => (int) env('ANTHROPIC_MATY_PHOTO_TIMEOUT', 40), 'maty_digest' => (int) env('ANTHROPIC_MATY_DIGEST_TIMEOUT', 600)],
     ],
 
     /*

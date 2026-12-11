@@ -12,6 +12,7 @@ use App\Domain\Generation\QuotaExceeded;
 use App\Domain\Generation\Refusals;
 use App\Domain\Generation\WishReader;
 use App\Domain\Intake\IntakeDesign;
+use App\Domain\Maty\PhotoRecheck;
 use App\Domain\Tools\TrophyMaker;
 use App\Engines\Exceptions\EngineException;
 use App\Engines\Vision\VisionDescriber;
@@ -139,6 +140,11 @@ class GenerationController extends Controller
             'page' => ['nullable', 'in:giant'],
             // what the customer wants changed on the photo (docs/AU.md §9): read by the assistant before anything is stored
             'wish' => ['nullable', 'string', 'max:'.WishReader::MAX],
+            // Maty (docs/AN.md §30): the ticket of a second opinion on a refused pet photo (PhotoRecheck), and a consent that was
+            // given by a tap in her talk, with the version of the wording it was given to
+            'recheck' => ['nullable', 'string', 'max:32'],
+            'consent_via' => ['nullable', 'in:maty'],
+            'consent_version' => ['nullable', 'regex:/^[a-f0-9]{8}$/'],
             // the box must be ticked; a signed-in customer who ticked it before (users.photo_consent_at) needs no tick again, except for a
             // photo with a person in it (the pet with its owner), whose consent is a different one and is given every time
             'consent' => $request->hasFile('image') && ! ($request->user()?->photo_consent_at && ! ($request->input('kind') === 'pet' && $request->input('with_person') === '1')) ? ['accepted'] : ['nullable'],
@@ -185,6 +191,7 @@ class GenerationController extends Controller
                 $disk = Storage::disk('local');
                 $stored = [];
                 $skipped = [];
+                $coat = null;
                 foreach (['front' => 'image', 'left' => 'image_left', 'back' => 'image_back', 'right' => 'image_right'] as $view => $field) {
                     if (! $request->hasFile($field)) {
                         continue;
@@ -192,12 +199,27 @@ class GenerationController extends Controller
                     $rel = 'photos/figures/'.Str::uuid().'.'.(strtolower($request->file($field)->getClientOriginalExtension()) ?: 'jpg');
                     $disk->put($rel, file_get_contents($request->file($field)->getRealPath()));
                     $since = microtime(true);
-                    $check = app(VisionDescriber::class)->moderate($disk->path($rel), $view, match ($data['kind'] ?? null) {
+                    $mode = match ($data['kind'] ?? null) {
                         'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', 'bust' => 'bust', default => null
-                    });
+                    };
+                    // a second opinion on a pet photo the quick check refused (PhotoRecheck, docs/AN.md §30): the visitor sent the same
+                    // photo again with the ticket of the refusal, and a stronger model judges it by the same rules. Only for a visitor
+                    // who may still have a figurine made today: the second look is part of a creation, not a thing of its own
+                    $print = $view === 'front' && PhotoRecheck::on() ? sha1_file($disk->path($rel)) ?: null : null;
+                    $first = $view === 'front' && ($data['recheck'] ?? null) !== null && $service->quota($request->ip(), $session, $user)['allowed']
+                        ? PhotoRecheck::claim($request, $data['recheck'], $print) : null;
+                    $check = $first !== null
+                        ? app(PhotoRecheck::class)->second($disk->path($rel), (string) $mode, $first)
+                        : app(VisionDescriber::class)->moderate($disk->path($rel), $view, $mode);
                     $pass->took('check', $since)->checked($view, $check);
+                    if ($first !== null) {
+                        Track::event('photo_recheck', null, ['code' => $check['ok'] ? 'passed' : 'refused', 'from' => $first, 'to' => $check['ok'] ? 'ok' : Refusals::photoCode((string) $check['reason']), 'kind' => $data['kind'] ?? null]);
+                    }
                     if ($check['ok']) {
                         $stored[$view] = $rel;
+                        if ($view === 'front') {
+                            $coat = $check['coat'] ?? null;
+                        }
 
                         continue;
                     }
@@ -208,8 +230,13 @@ class GenerationController extends Controller
                     // activity stream (Roman, 28 Nov 2026: "why were some photos refused?"). The photo itself is gone.
                     Track::event('photo_rejected', null, array_filter(['step' => $view, 'code' => self::reasonCode((string) $check['reason']), 'kind' => $withPerson ? 'pet_owner' : ($data['kind'] ?? null)]));
                     if ($view === 'front') {
+                        $code = Refusals::photoCode((string) $check['reason']);
+                        // the first refusal of a pet photo carries the ticket of its one second opinion; the second refusal says it was one
+                        $again = $first === null ? PhotoRecheck::offer($request, $mode, $code, $print) : null;
+
                         return response()->json(['error' => 'photo_rejected', 'reason' => $check['reason'], 'view' => $view]
-                            + Refusals::answer($page, Refusals::photoCode((string) $check['reason'])), 422);
+                            + ($again !== null ? ['recheck' => $again] : []) + ($first !== null ? ['rechecked' => true] : [])
+                            + Refusals::answer($page, $code), 422);
                     }
                     $skipped[] = $view;
                 }
@@ -256,7 +283,9 @@ class GenerationController extends Controller
                         'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
                         : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish
                         // the answer to "who is to be on the statuette": only "all" changes what the clean picture keeps
-                        + ['subjects' => $subjects === 'all' ? 'all' : null, 'page' => ($data['page'] ?? null) === 'giant' ? 'giant' : null]);
+                        + ['subjects' => $subjects === 'all' ? 'all' : null, 'page' => ($data['page'] ?? null) === 'giant' ? 'giant' : null]
+                        // the coat colour the check saw on a pet (the order's page advises colours by it), and a consent given in Maty's talk
+                        + ['coat' => $pet ? ($coat ?? null) : null, 'consent_via' => $data['consent_via'] ?? null, 'consent_version' => ($data['consent_via'] ?? null) ? ($data['consent_version'] ?? null) : null]);
                 } catch (QuotaExceeded $e) {
                     $disk->delete(array_values($stored));
                     throw $e;
@@ -504,6 +533,8 @@ class GenerationController extends Controller
                 'kind' => $d['kind'], 'style' => $d['style'] ?? null, 'faces' => $d['faces'] ?? null, 'pedestal_h' => $d['pedestal_h'] ?? null, 'roughness' => $d['roughness'] ?? null, 'pedestal' => $d['pedestal'] ?? null,
                 'pedestal_name' => $d['pedestal_name'] ?? null, 'pedestal_dedication' => $d['pedestal_dedication'] ?? null, 'name_side' => $d['name_side'] ?? null,
                 'with_person' => ! empty($d['with_person']) ? '1' : null,
+                // a pet's coat colour as the photo check saw it: the order's page advises the colours of the print by it (Maty)
+                'coat' => $d['coat'] ?? null,
             ], fn ($v) => $v !== null) : null,
         ];
     }

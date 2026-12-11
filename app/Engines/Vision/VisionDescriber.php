@@ -21,6 +21,9 @@ final class VisionDescriber
     private const POSE = ' Also set ok=false with the reason "pose" when the animal lies on its back or on its side with the belly up and the legs in the air; '
         .'an animal lying on its belly, lying on its side with the legs on the ground, curled up, sitting or standing is fine and is NOT a reason to refuse.';
 
+    /** The words for the main colour of a pet's coat (asked of the check with a pet's front photo; the order's page advises colours by it). */
+    public const COATS = ['black', 'white', 'brown', 'golden', 'grey', 'ginger', 'cream', 'mixed'];
+
     public function __construct(private readonly array $config) {}
 
     public function available(): bool
@@ -34,7 +37,7 @@ final class VisionDescriber
      * A further side (left, back, right) is judged for its content only: the back of a head shows no face and
      * no "clear subject", and that is exactly what such a photo should look like.
      *
-     * @return array{ok: bool, subject: string, reason: string}
+     * @return array{ok: bool, subject: string, reason: string, coat?: string}
      */
     public function moderate(string $imagePath, string $view = 'front', ?string $want = null): array
     {
@@ -45,6 +48,48 @@ final class VisionDescriber
         $info = @getimagesizefromstring($bytes);
         $mime = $info['mime'] ?? 'image/jpeg';
         [$bytes, $mime] = self::legible($bytes, $info ?: null, $mime);
+        $system = self::rules($view, $want);
+        $res = Http::timeout((int) ($this->config['timeout'] ?? 45))
+            ->withHeaders(['x-api-key' => $this->config['api_key'], 'anthropic-version' => '2023-06-01'])
+            ->post('https://api.anthropic.com/v1/messages', [
+                'model' => $this->config['model'] ?? 'claude-haiku-4-5-20251001',
+                'max_tokens' => 120,
+                'system' => $system,
+                'messages' => [['role' => 'user', 'content' => [
+                    ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)]],
+                    ['type' => 'text', 'text' => $view === 'front' ? 'Screen this photo.' : 'Screen this photo (view from the '.$view.').'],
+                ]]],
+            ]);
+        if (! $res->ok()) {
+            return ['ok' => true, 'subject' => 'unknown', 'reason' => 'moderation_unavailable']; // fail open: the provider filters too
+        }
+        AiUsage::record('moderate', (string) ($res->json('model') ?? ($this->config['model'] ?? 'claude-haiku')), (array) $res->json('usage'));
+        $text = (string) ($res->json('content.0.text') ?? '');
+        if (preg_match('/\{[\s\S]*\}/', $text, $m)) {
+            $text = $m[0];
+        }
+        $d = json_decode($text, true);
+
+        $coat = self::coat($d['coat'] ?? null);
+
+        return ['ok' => (bool) ($d['ok'] ?? true), 'subject' => (string) ($d['subject'] ?? 'other'), 'reason' => (string) ($d['reason'] ?? '')] + ($coat !== '' ? ['coat' => $coat] : []);
+    }
+
+    /** The coat colour as one of the words the check may answer, else ''. */
+    public static function coat(mixed $raw): string
+    {
+        $coat = is_string($raw) ? strtolower(trim($raw)) : '';
+
+        return in_array($coat, self::COATS, true) ? $coat : '';
+    }
+
+    /**
+     * What the check is told for a photo of this side and this use: the content rules, and for the front photo what the page
+     * needs to see on it. The second opinion on a refused pet photo (App\Domain\Maty\PhotoRecheck) asks a stronger model
+     * with the very same text.
+     */
+    public static function rules(string $view = 'front', ?string $want = null): string
+    {
         $system = 'You screen photos for a service that turns a photo into a 3D-printable figure or bust. '
             .'Answer ONLY with JSON: {"ok": <bool>, "subject": "person|pet|object|character|other", "reason": "<short English reason when ok=false, else empty>"}. '
             .'Set ok=false for nudity or sexual content, violence or gore, hate symbols, weapons presented as the main subject, '
@@ -120,28 +165,13 @@ final class VisionDescriber
                 .'That is expected and ok. Do NOT set ok=false because the face or the subject is unclear, cropped or unrecognisable; '
                 .'set ok=false only for the content reasons listed above.';
         }
-        $res = Http::timeout((int) ($this->config['timeout'] ?? 45))
-            ->withHeaders(['x-api-key' => $this->config['api_key'], 'anthropic-version' => '2023-06-01'])
-            ->post('https://api.anthropic.com/v1/messages', [
-                'model' => $this->config['model'] ?? 'claude-haiku-4-5-20251001',
-                'max_tokens' => 120,
-                'system' => $system,
-                'messages' => [['role' => 'user', 'content' => [
-                    ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)]],
-                    ['type' => 'text', 'text' => $view === 'front' ? 'Screen this photo.' : 'Screen this photo (view from the '.$view.').'],
-                ]]],
-            ]);
-        if (! $res->ok()) {
-            return ['ok' => true, 'subject' => 'unknown', 'reason' => 'moderation_unavailable']; // fail open: the provider filters too
+        if ($view === 'front' && in_array($want, ['pet', 'pet_owner', 'pet_any'], true)) {
+            // one more word for the colour advice on the order's page (Maty, docs/AN.md §30): no call of its own
+            $system .= ' For this photo add one more key to the JSON, "coat": one lowercase English word for the main colour of the animal\'s coat, '
+                .'one of '.implode(', ', self::COATS).', or an empty string if it cannot be told.';
         }
-        AiUsage::record('moderate', (string) ($res->json('model') ?? ($this->config['model'] ?? 'claude-haiku')), (array) $res->json('usage'));
-        $text = (string) ($res->json('content.0.text') ?? '');
-        if (preg_match('/\{[\s\S]*\}/', $text, $m)) {
-            $text = $m[0];
-        }
-        $d = json_decode($text, true);
 
-        return ['ok' => (bool) ($d['ok'] ?? true), 'subject' => (string) ($d['subject'] ?? 'other'), 'reason' => (string) ($d['reason'] ?? '')];
+        return $system;
     }
 
     /**
