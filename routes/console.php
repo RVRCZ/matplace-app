@@ -32,3 +32,6 @@ Schedule::command('searchconsole:inspect')->weeklyOn(1, '06:30')->timezone('Euro
 Schedule::command('matplace:stats-report')->weeklyOn(1, '07:00')->timezone('Europe/Prague');
 // who carries parcels where changes rarely; a failed download keeps last week's list
 Schedule::command('matplace:packeta-carriers')->weeklyOn(1, '04:20');
+// Maty (docs/AN.md §30.6): the week of her talks read for the staff, and the talks older than 90 days deleted
+Schedule::command('matplace:maty-digest')->weeklyOn(1, '06:00')->timezone('Europe/Prague')->withoutOverlapping();
+Schedule::command('matplace:maty-prune')->dailyAt('04:10');

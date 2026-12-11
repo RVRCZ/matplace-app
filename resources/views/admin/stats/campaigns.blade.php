@@ -55,6 +55,13 @@
         'o_pay' => ['Odeslal platbu', 'Stiskl „Zaplatit“ se vším vyplněným.'],
         'o_left' => ['Odešel bez platby', 'Zavřel nebo opustil stránku nezaplacené zakázky.'],
     ];
+    $maty = [
+        'maty_seen' => ['Maty ukázána', 'Bublina poradkyně Maty byla na stránce sošky mazlíčka nebo její objednávky.'],
+        'maty_open' => ['Otevřel Maty', 'Otevřel její panel (klepnutím, z věty u bubliny, nebo se otevřel po odmítnuté fotce).'],
+        'maty_msg' => ['Napsal jí', 'Poslal Maty aspoň jednu zprávu.'],
+        'maty_action' => ['Stiskl její tlačítko', 'Stiskl tlačítko pod její větou (průvodce, odpověď, souhlas, dotaz).'],
+        'photo_recheck' => ['Druhé posouzení fotky', 'Nechal odmítnutou fotku posoudit podruhé.'],
+    ];
     $pct = fn (int $k, int $n) => $n > 0 ? str_replace('.', ',', (string) round(100 * $k / $n)).' %' : '–';
     $sourceName = ['facebook' => 'Facebook', 'google' => 'Google', 'seznam' => 'Seznam', 'tiktok' => 'TikTok', 'instagram' => 'Instagram'];
 @endphp
@@ -227,6 +234,32 @@
                         <td class="whitespace-nowrap px-3 py-2">{{ $sourceName[$row['source']] ?? $row['source'] }}@if($row['content'] !== '') <span class="text-slate-500">· {{ $row['content'] }}</span>@endif</td>
                         <td class="px-2 py-2 text-right">{{ $row['steps']['to_print'] }}</td>
                         @foreach(array_keys($order) as $key)<td class="px-2 py-2 text-right" data-order="{{ $key }}">{{ $row['order'][$key] }}</td>@endforeach
+                        <td class="px-2 py-2 text-right">{{ $row['steps']['paid'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="mt-6 font-bold">Maty, poradkyně</h2>
+    <p class="mt-1 text-xs text-slate-500">Kolik návštěvníků z reklamy Maty vidělo, otevřelo a použilo. Zapisuje se od zapnutí FEATURE_MATY; podrobnosti a rozhovory jsou v <a href="{{ route('admin.farm.maty') }}" class="underline">Farma → Maty</a>.</p>
+    <div class="mt-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <table class="w-full text-left text-sm" data-campaign-maty>
+            <thead class="bg-slate-50 text-xs text-slate-500">
+                <tr>
+                    <th class="px-3 py-2">Kanál a reklama</th>
+                    <th class="px-2 py-2 text-right" title="Prohlížeč stránku opravdu ukázal.">Stránka zobrazena</th>
+                    @foreach($maty as [$label, $hint])<th class="px-2 py-2 text-right align-bottom" title="{{ $hint }}">{{ $label }}</th>@endforeach
+                    <th class="px-2 py-2 text-right" title="Banka platbu potvrdila.">Zaplatil</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                @foreach(array_merge($stats['rows'], [['source' => 'Celkem', 'content' => ''] + $stats['total']]) as $row)
+                    @continue(! $loop->last && $row['maty']['maty_seen'] === 0)
+                    <tr class="{{ $loop->last ? 'bg-slate-50 font-semibold' : '' }}">
+                        <td class="whitespace-nowrap px-3 py-2">{{ $sourceName[$row['source']] ?? $row['source'] }}@if($row['content'] !== '') <span class="text-slate-500">· {{ $row['content'] }}</span>@endif</td>
+                        <td class="px-2 py-2 text-right">{{ $row['steps']['page'] }}</td>
+                        @foreach(array_keys($maty) as $key)<td class="px-2 py-2 text-right" data-maty="{{ $key }}">{{ $row['maty'][$key] }}</td>@endforeach
                         <td class="px-2 py-2 text-right">{{ $row['steps']['paid'] }}</td>
                     </tr>
                 @endforeach

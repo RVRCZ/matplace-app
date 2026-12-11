@@ -75,6 +75,15 @@ final class CampaignFunnel
         'o_left' => ['step:o_left'],
     ];
 
+    /** Maty, the guide of the pet figurine (docs/AN.md §30): shown, opened, written to, a button of hers pressed, a refused photo looked at again. */
+    public const MATY = [
+        'maty_seen' => ['maty_seen'],
+        'maty_open' => ['maty_open'],
+        'maty_msg' => ['maty_msg'],
+        'maty_action' => ['maty_action'],
+        'photo_recheck' => ['photo_recheck'],
+    ];
+
     /** The picture-upload window of the image tools (imgwindow.ts, 21 Nov 2026): shown, a file chosen, photographed, closed, the number of pieces changed. */
     public const WINDOW = [
         'img_seen' => ['step:img_seen'],
@@ -99,7 +108,7 @@ final class CampaignFunnel
         $campaign = $campaign !== null && isset($campaigns[$campaign]) ? $campaign : array_key_first($campaigns);
 
         $empty = ['steps' => array_fill_keys(array_keys(self::STEPS), 0), 'stops' => array_fill_keys(array_keys(self::STOPS), 0), 'order' => array_fill_keys(array_keys(self::ORDER), 0),
-            'window' => array_fill_keys(array_keys(self::WINDOW), 0), 'before' => array_fill_keys(array_keys(self::BEFORE), 0), 'after' => array_fill_keys(array_keys(self::AFTER), 0), 'waits' => []];
+            'window' => array_fill_keys(array_keys(self::WINDOW), 0), 'before' => array_fill_keys(array_keys(self::BEFORE), 0), 'after' => array_fill_keys(array_keys(self::AFTER), 0), 'maty' => array_fill_keys(array_keys(self::MATY), 0), 'waits' => []];
         $rows = [];
         $total = $empty;
         foreach ($sessions as $s) {
@@ -168,7 +177,7 @@ final class CampaignFunnel
                 $row['stops'][$stop]++;
             }
         }
-        foreach (['order' => self::ORDER, 'window' => self::WINDOW, 'before' => self::BEFORE, 'after' => self::AFTER] as $group => $steps) {
+        foreach (['order' => self::ORDER, 'window' => self::WINDOW, 'before' => self::BEFORE, 'after' => self::AFTER, 'maty' => self::MATY] as $group => $steps) {
             foreach ($steps as $step => $passes) {
                 if (array_intersect_key(array_flip($passes), $marks)) {
                     $row[$group][$step]++;

@@ -7,6 +7,7 @@
             <a href="{{ route('admin.farm.activity') }}" class="chip {{ request()->routeIs('admin.farm.activity') ? 'chip-on' : '' }}">Aktivita na webu</a>
             {{-- the answers of visitors asked why they leave (App\Http\Controllers\Admin\ExitAnswersController) --}}
             <a href="{{ route('admin.farm.exits') }}" class="chip {{ request()->routeIs('admin.farm.exits') ? 'chip-on' : '' }}">Proč odcházejí</a>
+            <a href="{{ route('admin.farm.maty') }}" class="chip {{ request()->routeIs('admin.farm.maty*') ? 'chip-on' : '' }}">Maty</a>
             {{-- the texts of every attempt at a model, the refused ones too (App\Http\Controllers\Admin\GenerationPassesController) --}}
             <a href="{{ route('admin.farm.passes') }}" class="chip {{ request()->routeIs('admin.farm.passes') ? 'chip-on' : '' }}">Průchody nástroji</a>
             {{-- inquiries for a giant statue (App\Domain\Tools\GiantInquiries): the count of new ones in the chip --}}

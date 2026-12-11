@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\GenerationPassesController;
 use App\Http\Controllers\Admin\GiantInquiryController;
 use App\Http\Controllers\Admin\HealthController as AdminHealthController;
 use App\Http\Controllers\Admin\IntakeController as AdminIntakeController;
+use App\Http\Controllers\Admin\MatyAdminController;
 use App\Http\Controllers\Admin\MetaController as AdminMetaController;
 use App\Http\Controllers\Admin\MonumentsController;
 use App\Http\Controllers\Admin\SalesAdminController;
@@ -623,6 +624,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     // what happened on the web, newest first (Roman 28 Nov 2026, App\Domain\Stats\ActivityStream)
     Route::get('/activity', ActivityController::class)->name('activity');
     Route::get('/exits', ExitAnswersController::class)->name('exits');
+    // Maty, the guide of the pet figurine: her numbers, talks, digests and the day's limit (docs/AN.md §30.5)
+    Route::get('/maty', [MatyAdminController::class, 'index'])->name('maty');
+    Route::post('/maty/budget', [MatyAdminController::class, 'budget'])->name('maty.budget');
+    Route::get('/maty/{talk}', [MatyAdminController::class, 'show'])->name('maty.talk');
     // the texts of every pass through the model tools (App\Domain\Generation\PassLog, docs/X.md §11)
     Route::get('/passes', GenerationPassesController::class)->name('passes');
     // inquiries for a giant statue above the inquiry line and the offer sent by one button (App\Domain\Tools\GiantInquiries)
