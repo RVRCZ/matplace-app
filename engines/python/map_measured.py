@@ -91,6 +91,8 @@ RAIL_DASH = 1.8          # mm: a railway is drawn in pieces this long with gaps 
 FENCE_WIDE = 0.8         # mm: a garden's fence at its foot, at least three cells (params.detail.land.fence is its height)
 HOUSE_LEAST = 16.0       # m2: a building this large is a house (a cottage too): a garden lot with none goes to the garden next to it
 FURROW = 1.8             # mm: from one furrow of a field to the next (params.detail.land.furrow is its height)
+UNDER_CROWN = 0.6        # a house with more of its footprint than this under tree crowns in the photograph was not measured
+UNDER_HOUSE = 4.0        # m: the height such a house is given (a cottage: nothing better is known)
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
 # parts that take another part's filament when the printer has fewer tools than the design has colours, in this order
 # (the first pair whose both parts are there is joined, until the count fits): [part, the part whose filament it takes]
@@ -693,6 +695,11 @@ def build(params, dst):
     grey = ndimage.gaussian_filter(np.asarray(Image.fromarray(orto).convert("L").resize((N, N), Image.BILINEAR), dtype=np.float32), 1.5 * q)
     roof = np.full(surf.shape, np.nan, np.float32)
     gbm = np.zeros(surf.shape, np.float32)
+    # the crowns of trees in the photograph (green by its colour, as ground_classes reads it): a house under a tree was
+    # measured as the tree, so its roof is not fitted to those points (the owner, 11 Dec 2026: "pár budov z katastru je
+    # na snímku zakryto stromy a budovy dostaly výšku stromů")
+    o3 = ndimage.gaussian_filter(np.asarray(Image.fromarray(orto).convert("RGB").resize((N, N), Image.BILINEAR), dtype=np.float32), (1.0 * q, 1.0 * q, 0)) / 255.0
+    crown = ((2 * o3[..., 1] - o3[..., 0] - o3[..., 2]) / (o3.sum(2) + 1e-6) > 0.035) & (o3.max(2) > 0.07)
     count = {"flat": 0, "saddle": 0, "hipped": 0, "nothing": 0}
     sm = ndimage.gaussian_filter(surf, 3 * q)
     gy_, gx_ = np.gradient(sm, M)
@@ -818,15 +825,24 @@ def build(params, dst):
         if len(real) < max(8 * q * q, 0.2 * b.sum()):
             count["nothing"] += 1
             continue
+        green = crown[sl][b]
+        if green.mean() > UNDER_CROWN:
+            # hidden under the trees: nothing of it was measured. A plain house UNDER_HOUSE high, and no tree through it
+            roof[sl][b] = g + UNDER_HOUSE
+            count["under_trees"] = count.get("under_trees", 0) + 1
+            continue
         if tall_src is None:
             seam_roof = ndimage.median_filter(surf, qp(5, 3) | 1) if seam_roof is None else seam_roof
             tall_src = np.maximum(seam_roof, ndimage.grey_opening(surf, size=(2, 2)))
+        shaded = green.mean() > 0.15 and (~green & (h - g > 2.0)).sum() >= max(8 * q * q, 0.2 * b.sum())
         core, body = tower_cores(sl, b, g, real)
         o = roof[sl]
-        skip = None
+        skip = green if shaded else None
+        if shaded:
+            count["part_under_trees"] = count.get("part_under_trees", 0) + 1
         if core is not None:
             # the roof is fitted to the house without its towers and their feet (2 m round them)
-            skip = (ndimage.binary_dilation(core, iterations=qp(8)) & b)[b]
+            skip = (ndimage.binary_dilation(core, iterations=qp(8)) & b)[b] | (green if shaded else False)
         vals, kind, by_photo = fit(sl, b, g, skip)
         o[b] = vals
         count[kind] += 1
@@ -1686,7 +1702,7 @@ def build(params, dst):
     step = 10 ** max(0, int(math.floor(math.log10(1000 / scale))) - 1)
     notes = {
         "type": "place", "method": "measured", "scale": "1 : %s" % format(int(round(1000 / scale / step) * step), ",").replace(",", " "),
-        "buildings": count["flat"] + count["saddle"] + count["hipped"] + count.get("as_measured", 0), "roofs": count, "trees": ntrees, "lines": info,
+        "buildings": count["flat"] + count["saddle"] + count["hipped"] + count.get("as_measured", 0) + count.get("under_trees", 0), "roofs": count, "trees": ntrees, "lines": info,
         "relief_m": round(float(ground.max() - ground.min()), 1), "exaggeration": EX, "cell_mm": round(CELL, 3), "grid": m, "raster_m": M,
         "monuments": placed, "groups": groups, "parts": [g["part"] for g in groups], "colors": {k_: v.lower() for k_, v in COLOURS.items()},
         "light": {"cell_by_cell": int(full), "saved": saved}, "design": {"triangles": int(design_tris), "bytes": os.path.getsize(design) if design_tris else 0, "parts": design_parts_n, "level": level},

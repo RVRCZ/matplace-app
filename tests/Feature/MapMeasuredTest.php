@@ -501,7 +501,9 @@ class MapMeasuredTest extends TestCase
         $tower = $notes['towers'][0];
         $this->assertGreaterThan(25.0, $tower['top_m']);
         $this->assertGreaterThan($tower['body_m'] + 20, $tower['top_m']);
-        $this->assertGreaterThanOrEqual(1, $notes['towers_passed_over']['leaves'], 'the crown over the roof is a tree: '.json_encode([$notes['towers_passed_over'], $notes['towers']]));
+        // the house under the trees was not measured at all (11 Dec 2026): it is a plain house and the crown over it is no
+        // tower; a crown over a house the photograph shows is passed over as leaves
+        $this->assertGreaterThanOrEqual(1, $notes['towers_passed_over']['leaves'] + ($notes['roofs']['under_trees'] ?? 0), 'the crown over the roof is a tree: '.json_encode([$notes['towers_passed_over'], $notes['roofs'], $notes['towers']]));
         // it stands at its full height (houses keep their own: 1 : 830 is 1.2 mm a metre), in one closed printable solid
         $this->assertGreaterThan($tower['top_m'] * 1.2, (float) $info['bbox']['z']);
         $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);

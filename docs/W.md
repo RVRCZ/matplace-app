@@ -982,7 +982,9 @@ nádvoří" (13) patří zahradě, se kterou má nejdelší hranici, a parcela z
 s nejdelší společnou hranicí, přednostně té, která dům má; plot pak stojí jen mezi spojenými celky (`notes.detail.land.fence.lots/joined`). Když katastr
 neodpoví, plot jde po obrysu zahrad ZABAGED. Pole poznáme podle brázd (`maps.measured.land_furrow`,
 `MAP_LAND_FURROW`, výchozí 0,2 mm, 0 = hladké pole): hřebínky po 1,8 mm, u paty 3 buňky, podél delší strany pole,
-dvě buňky od jeho okraje. Sad poznáme podle
+dvě buňky od jeho okraje. Dům pod stromy (11. 12.): kde je na snímku přes 60 % půdorysu zelená koruna, dům nebyl změřen (DMP je koruna) a
+dostane prostou výšku 4 m (`roofs.under_trees`); kde je zelená jen část (přes 15 %), střecha se prokládá jen body
+mimo korunu (`roofs.part_under_trees`). Sad poznáme podle
 změřených stromů. Úroveň dostane jen plocha široká aspoň 3 buňky a
 velká aspoň 30 mm²; strom stojí na ní, dům, silnice, cesta, kolej a voda si nechávají zem, jak byla změřena (plocha
 k nim klesne během jedné buňky), takže se jejich tvar nemění.
