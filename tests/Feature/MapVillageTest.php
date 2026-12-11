@@ -458,5 +458,13 @@ class MapVillageTest extends TestCase
         $this->actingAs($this->user)->postJson('/api/tools/map/'.$file->uuid.'/tiles/quote')->assertStatus(404);
         $this->actingAs($this->user)->postJson('/api/tools/map/'.$file->uuid.'/tiles/order')->assertStatus(404);
         $this->assertSame(0, FarmOrder::count());
+
+        // the admin keeps the choice of the three extents on the page while the switch is off (11 Dec 2026)
+        $admin = User::factory()->create();
+        $admin->setRole(User::ROLE_ADMIN, true);
+        $html = $this->actingAs($admin)->get('/tools/map')->assertOk()->getContent();
+        foreach (['window', 'village', 'rect'] as $area) {
+            $this->assertStringContainsString('data-choice="area" value="'.$area.'"', $html);
+        }
     }
 }

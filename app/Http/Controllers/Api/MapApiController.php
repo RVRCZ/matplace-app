@@ -245,7 +245,7 @@ class MapApiController extends Controller
      */
     public function tilesQuote(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
     {
-        abort_unless(MapVillage::offered(), 404);
+        abort_unless(MapVillage::offered() || (bool) $request->user()?->isAdmin(), 404);      // switched off: the admin still prices and orders (a trial print)
         $this->measured($modelFile);
         abort_unless(MapVillage::tilesOf($modelFile), 404);
         $material = $request->validate(['material' => ['nullable', 'string', 'max:40']])['material'] ?? null;
@@ -260,7 +260,7 @@ class MapApiController extends Controller
      */
     public function tilesOrder(Request $request, ModelFile $modelFile, MapVillage $village): JsonResponse
     {
-        abort_unless(MapVillage::offered(), 404);
+        abort_unless(MapVillage::offered() || (bool) $request->user()?->isAdmin(), 404);      // switched off: the admin still prices and orders (a trial print)
         $this->measured($modelFile);
         $tiles = MapVillage::tilesOf($modelFile);
         abort_unless($tiles, 404);
