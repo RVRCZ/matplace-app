@@ -73,6 +73,20 @@ final class OrderFlow
     public function __construct(private readonly Wallet $wallet, private readonly FarmSettings $settings, private readonly OrderService $orders, private readonly Shipping $shipping, private readonly ShippingCarrier $carrier) {}
 
     /**
+     * The terms were agreed by the button in Maty's talk instead of a tick on the page (docs/AN.md §30.3): kept beside the
+     * version, the time and the address the payment already stores, with the version of the wording the button carried.
+     *
+     * @param  array<string, mixed>  $choices  the validated request of the payment, or the context of a card payment
+     */
+    public static function termsVia(FarmOrder $order, array $choices): void
+    {
+        if (($choices['terms_via'] ?? null) === 'maty') {
+            $wording = is_string($choices['terms_version'] ?? null) && preg_match('/^[a-f0-9]{8}$/', $choices['terms_version']) ? $choices['terms_version'] : null;
+            $order->forceFill(['terms_via' => 'maty', 'terms_wording' => $wording])->save();
+        }
+    }
+
+    /**
      * Pay from credit and send to the queue. Delivery is chosen here, before the payment, because it changes the price.
      *
      * @param  array<string,mixed>|null  $address  where it goes: name, phone, country and either street/city/zip or point{id, name, country, carrier_id}
@@ -322,6 +336,7 @@ final class OrderFlow
             if (! empty($context['video_consent'])) {
                 app(FarmVideos::class)->setConsent($order->refresh(), true);
             }
+            self::termsVia($order, $context);
             $result = 'paid';
             // the bank confirmed the money and the order is paid: the conversion of our statistics (docs/AJ.md)
             Track::paidByCard($order->refresh());

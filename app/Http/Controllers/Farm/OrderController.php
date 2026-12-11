@@ -1045,6 +1045,9 @@ class OrderController extends Controller
             'address.point.carrier_id' => ['nullable', 'string', 'max:40'],
             'address.point.country' => ['nullable', 'string', 'size:2'],
             'video_consent' => ['nullable', 'boolean'],
+            // the terms agreed by the button in Maty's talk: where, and the version of the wording (docs/AN.md §30.3)
+            'terms_via' => ['nullable', 'in:maty'],
+            'terms_version' => ['nullable', 'regex:/^[a-f0-9]{8}$/'],
         ];
     }
 
@@ -1060,6 +1063,7 @@ class OrderController extends Controller
         if ($request->boolean('video_consent')) {
             $videos->setConsent($order, true);
         }
+        OrderFlow::termsVia($order, $data);
         $order->refresh();
         Track::event('order_paid', $order->designer_model_id ? $order->designerModel : $order->modelFile, array_filter(['order' => $order->id, 'value' => (float) $order->price_total, 'currency' => (string) $order->currency, 'kind' => 'credit', 'tool' => $order->modelFile?->origin === 'tool' ? $order->modelFile->kind() : null, 'event_id' => 'order-'.$order->id]));
         app(SocialPublisher::class)->conversion('order_paid', 'order-'.$order->id, $request, (string) $order->user?->email, ['value' => (float) $order->price_total, 'currency' => (string) $order->currency]);

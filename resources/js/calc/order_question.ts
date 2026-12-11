@@ -43,8 +43,18 @@ export function orderQuestionStop(): void {
     if (el && !el.hidden && !el.dataset.answered) el.hidden = true;
 }
 
+/** Maty's panel is open (resources/js/site/maty.ts): she goes through the order with the customer, the bar does not ask beside her. */
+const matyOpen = (): boolean => { const p = document.getElementById('maty-panel'); return !!p && !p.hidden; };
+document.addEventListener('mp:maty', (e) => {
+    const el = box();
+    if (!el || el.dataset.answered) return;
+    if ((e as CustomEvent<{ open: boolean }>).detail?.open) { if (!el.hidden) { el.hidden = true; el.dataset.matyHid = '1'; } } else if (el.dataset.matyHid && !stopped) { delete el.dataset.matyHid; el.hidden = false; }
+});
+
 function open(el: HTMLElement): void {
     if (stopped || done(el)) return;
+    // while Maty's panel is open the bar waits; it is tried again later, and comes when she is closed
+    if (matyOpen()) { timer = window.setTimeout(() => open(el), 5000); return; }
     const opened = Date.now();
     let ref: string | null = null;
     let reason = '';

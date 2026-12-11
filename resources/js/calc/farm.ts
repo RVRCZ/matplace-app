@@ -637,6 +637,8 @@ export function bootFarmOrder(): void {
         const bad = $('farm-pay')?.querySelector<HTMLInputElement>(':invalid');
         return bad ? { el: bad, text: bad.id === 'farm-email' ? tr('farm.order.bar.email') : bad.id === 'farm-terms' ? tr('farm.order.bar.terms') : bad.validationMessage } : null;
     };
+    // Maty (resources/js/site/maty_order.ts) reads what the order waits for; she never changes anything through this
+    (window as unknown as { MP_ORDER_GUIDE?: unknown }).MP_ORDER_GUIDE = { status: (): string => state.status, priced: (): boolean => priced(), blocker: (): { el: HTMLElement | null; text: string } | null => payBlocker() };
     // what keeps the order from being paid, said under the pay button and in the bar at the bottom ('' = nothing);
     // `hinting` = the words came from a press of the button and follow the choices until nothing is missing
     let hinting = false;
@@ -1925,6 +1927,8 @@ export function bootFarmOrder(): void {
         const r = await post(btn.dataset.need || cfg.guest ? cfg.routes.checkout : cfg.routes.pay, {
             slot: resolved().slot, change_slots: changes, part_slots: resolved().part_slots, delivery, terms: ($('farm-terms') as HTMLInputElement).checked, expected_total: total(),
             video_consent: ($('farm-video-consent') as HTMLInputElement | null)?.checked ?? false,
+            // the terms agreed by the button in Maty's talk (maty_order.ts): where, and the version of the wording agreed to
+            ...($('farm-terms')?.dataset.via === 'maty' && ($('farm-terms') as HTMLInputElement).checked ? { terms_via: 'maty', terms_version: $('farm-terms')!.dataset.version ?? null } : {}),
             note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, address: kind() ? address : contact,
             // a guest: the e-mail the account is made for when the bank confirms the payment
             ...(cfg.guest ? { email: ($('farm-email') as HTMLInputElement | null)?.value.trim() ?? '' } : {}),

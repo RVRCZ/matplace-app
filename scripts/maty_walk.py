@@ -318,6 +318,7 @@ with sync_playwright() as pw:
         elif args.part == 'a':
             part_a(page, ctx)
         else:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script's folder out
             from maty_walk_order import part_b   # scripts/maty_walk_order.py (part B of the brief)
             part_b(page, ctx, args, say, shot, box, over, last_line, wait_line, open_pet, BASE, PREFIX)
     except Exception as e:  # a step that never came: said, with a picture of where the page stood
