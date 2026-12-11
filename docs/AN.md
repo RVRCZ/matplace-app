@@ -2239,3 +2239,121 @@ objednávky ani pořadí kroků se nemění, všechna `id` zůstávají.
 - Série trofejí: krok barvy nemá (zlatá/černá/zlatá je daná); co by potřeboval, je v závěrečné zprávě větve.
 - Velká socha: řez na díly běží na pozadí a stránka o něm mluví v panelu („připravuji…“ na tlačítku), model je přitom
   vidět. Tečky tam nejsou.
+
+## 30. Maty, the guide of the pet figurine (branch `feature/maty`, 11 Dec 2026)
+
+Brief: `docs/prompts/maty-kolo1.md`. Maty is a bubble with a face on `/tools/pet-figurine` and on the page of the unpaid
+order of a pet figurine. She leads the visitor step by step with fixed sentences, answers what he writes (a model), and
+offers buttons that press the page's own controls. She never pays, never gives a consent for the visitor, never opens
+by herself (one exception: a refused photo).
+
+### 30.1 Switches and where the code is
+
+- `FEATURE_MATY` (default off): off = nothing on the pages and `POST /api/maty/*` answers 404. A signed-in admin sees
+  her with `?maty=1` (kept in the session, `Maty::on`). `FEATURE_PHOTO_RECHECK` (default off): the second look at a
+  refused photo.
+- PHP: `app/Domain/Maty/` (`Maty` rules and schema, `MatyKnowledge` the block of facts, `MatyState` the page state,
+  `MatyActions` the buttons, `MatyTalks` a talk, `MatyOrder` which orders have her, `PhotoRecheck`, `MatyNumbers`,
+  `MatyDigester`, `MatyCases`), `Api\MatyController`, `Admin\MatyAdminController`, models `MatyTalk`, `MatyMessage`,
+  `MatyDigest`.
+- Page: `resources/views/partials/maty.blade.php` (prints nothing with the switch off), `resources/js/site/maty.ts`
+  (the talk itself), `maty_pet.ts` and `maty_order.ts` (what each page is and can do), styles `.maty*` in `app.css`.
+  The scripts are a chunk of their own, loaded only when `window.MP_MATY` is on the page.
+
+### 30.2 The pet page
+
+- The bubble stands at the bottom right, above the phone's bar. `maty.ts place()` lifts it off any control the page's
+  driver names (`guards()`: the photo button, "Vytvořit", the price, the order button), on every scroll and resize.
+- After 8 s without an action one fixed sentence shows beside it, once a visit.
+- The guide (`driver.step()`): one fixed sentence with one or two buttons for the step the page is at (photo → create →
+  wait → ready → price; failed; limit). It starts once the panel was opened; a step the visitor did himself is not
+  said again. `figure.ts` tells the steps of the page by the document event `mp:figure`. Each step is counted
+  (`maty_guide`).
+- The consent to the photo: "Vytvořit" in the talk first shows a button with the exact wording of the page's box and a
+  link to the whole text. Only the visitor's tap ticks the real box; the request then carries `consent_via=maty` and
+  the version of the wording (eight hex digits), kept in the figurine's description.
+- A refused photo opens the panel with the refusal's fixed text and two buttons: another photo, or the second look.
+- The second look (`PhotoRecheck`, kind `maty_photo`): only for `no_animal`, `cropped`, `pose`, `unclear`, `several`,
+  never `content`; one per photo, three a day per visitor, only while the visitor still has a creation left; a stronger
+  model with the same rules as `VisionDescriber`; it never fails open. Event `photo_recheck` (passed/refused, both codes).
+- Colours are not chosen on the pet page. The photo check returns one more word, the coat (`VisionDescriber::COATS`),
+  kept with the figurine and used for the colour advice on the order page.
+
+### 30.3 The order page
+
+- Only an unpaid order of a pet figurine, seen by its customer (`MatyOrder::fits`, `MatyOrder::of`), never in the
+  admin's view. The talk of the pet page goes on (sessionStorage), the panel stays open when it was open.
+- What the order waits for is not guessed: `farm.ts` exposes its own check as `window.MP_ORDER_GUIDE` (`status`,
+  `priced`, `blocker` = the very `payBlocker()` of the pay button), read-only.
+- The guide: the colour (said once: keep it, or ask for advice) → the delivery → the e-mail (a guest) → the terms → the
+  video (voluntary, asked once, with "Teď ne") → "Zaplatit". While the price is counted one sentence; a failed
+  preparation → the fixed text and "Nechat dotaz". "Zaplatit" in the talk only frames the page's button.
+- The consents: the button carries the wording of the page's box; the tap ticks it and marks it (`data-via`), the pay
+  request then sends `terms_via`/`terms_version`, stored as `farm_orders.terms_via` and `terms_wording` beside the
+  usual `terms_version`, `terms_accepted_at`, `terms_ip` (`OrderFlow::termsVia`, both for credit and card).
+- The bar "Proč zatím neobjednáváte?" (`order_question.ts`) waits while the panel is open.
+- After 25 s on one step with nothing done she asks once what holds the customer back; the answer is kept as a signal.
+
+### 30.4 The talk and the model
+
+- One request a message, no tools, no loop: `Assistant::converse` (kind `maty`). The system prompt is the rules plus the
+  knowledge block generated from the settings (`StatuePrice`, shipping, texts of the page), with `cache_control` on it;
+  it is byte-stable for one language and currency. The state of the page rides on the last message; the visitor's words
+  are only ever user content.
+- The answer is JSON of a fixed shape (structured outputs): `say`, `actions` (at most two), `signal`. Every button is
+  held against the page state by `MatyActions`; its label is always the site's own.
+- `ClaudeAssistant::send`: model, effort, timeout and speed per kind (`config/ai.php`), `max_tokens` 8000, no thinking
+  or sampling parameters, no forced tool choice, `fallbacks: "default"` with its beta header, `stop_reason` read before
+  the content. A failure, a timeout or a refusal gives the fixed sentence and "Nechat dotaz pro Matplace".
+- Cost: `AiUsage` books cache reads at a tenth and cache writes at 1.25×; `ai_calls.tokens_cached` and
+  `maty_messages.tokens_cached` show whether the cache is read from the second message on.
+
+### 30.5 For the staff
+
+- `/admin/farm/maty`: shown, opened, talks, messages; how far the visitors who talked got (photo, figurine, order,
+  payment); second looks; the guide's steps and pressed buttons; signals; spend by day and by talk; the day's limit;
+  the digests; the list of talks and one talk with everything said, offered, pressed and noted.
+- Events `maty_seen`, `maty_open`, `maty_msg`, `maty_action`, `maty_guide`, `photo_recheck`; their block in
+  `/admin/stats/campaigns` (`CampaignFunnel::MATY`). The staff and browsers driven by a script see Maty and are not
+  counted; their talks are flagged `staff`.
+
+### 30.6 Limits, the weekly digest, the deletion
+
+- 500 characters a message, 20 messages a talk, 3 talks a day per visitor (`throttle:maty` is a wall behind them), a
+  day's spend limit in USD (`maty_daily_usd`, default 5, kinds `maty` + `maty_photo`). Past a limit only fixed texts
+  and "Nechat dotaz".
+- `matplace:maty-digest` (Monday 6:00, or `--since=YYYY-MM-DD`, `--no-mail`): kind `maty_digest`, effort high. Findings
+  `{title, evidence, proposal, affects, size}` sorted by `affects`, and what Maty did not know or said wrongly. Kept in
+  `maty_digests`, shown in the admin, mailed to `admin_email`. Under ten talks no model is called. E-mail addresses and
+  long numbers are blanked before the talks are read; the staff's talks are never read.
+- `matplace:maty-prune` (daily): talks older than 90 days go with their lines. The privacy text says the same.
+
+### 30.7 Tests and the golden cases
+
+- `tests/fixtures/maty/cases.json`: 58 cases in cs, en, es. `MatyCases::check` holds an answer to its case: amounts
+  only from the knowledge or the page state, the price of the row and the delivery of the country as the settings have
+  them, buttons the page has, the expected button, nothing promised, at most three sentences.
+- `matplace:maty-cases [--only=] [--locale=]` asks the live model (by hand; it needs the key) and reports whether the
+  prompt cache was read. The suite runs the checker and the file on `FakeAssistant`.
+- PHP: `MatyTest`, `MatyPhotoRecheckTest`, `MatyOrderTest`, `MatyAdminTest`, `MatyCasesTest`.
+
+### 30.8 The browser walk
+
+`scripts/maty_walk.py --part=a|b|load --device=pc|iphone --lang=cs|en|es` (Playwright, the venv named in the script's
+head). It needs the local server with `FEATURE_MATY=true FEATURE_PHOTO_RECHECK=true ENGINE_ASSISTANT=fake`, the fake
+generator and slicer, and a queue worker on `interactive,default,ai`. A refused photo and a model's answer with a
+button are played in the server's shape, because the local server cannot produce them.
+Part B needs a local farm that offers colours: `FarmSeeder` alone loads none. A figurine painted by parts takes only a
+machine run by the agent that was seen lately (`last_seen_at`) with colours in enabled slots with grams left; without it
+the order page says no printer is ready and the guide cannot get past the colour. On a phone `#tool-go` is folded into
+the bottom bar, so the walk waits for it as enabled, not as visible.
+
+### 30.9 Deploy
+
+- Migrations: `maty_talks`, `maty_messages`, `maty_digests`, `ai_calls.tokens_cached`, `farm_orders.terms_via` and
+  `terms_wording`.
+- `.env`: `FEATURE_MATY`, `FEATURE_PHOTO_RECHECK`; optional `ANTHROPIC_MATY_MODEL` (`claude-opus-5-5`),
+  `ANTHROPIC_MATY_EFFORT` (`medium`), `ANTHROPIC_MATY_TIMEOUT` (25), `ANTHROPIC_MATY_SPEED` (`fast` = the fast mode, twice
+  the price), `ANTHROPIC_MATY_PHOTO_MODEL`, `ANTHROPIC_MATY_DIGEST_MODEL` (`claude-fable-5-2`). `ENGINE_ASSISTANT` must
+  not be `fake`.
+- Setting `maty_daily_usd` at `/admin/farm/maty`. The scheduler runs the digest and the deletion.
