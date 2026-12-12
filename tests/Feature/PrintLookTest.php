@@ -104,6 +104,13 @@ class PrintLookTest extends TestCase
             $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $c['hex']);
             $this->assertGreaterThan(8, Palette::distance($c['hex'], '#1b1b1d'), 'the base keeps its colour: black is no dot');
         }
+        // the page asks without a model: the same dots, black left out, and one dot per shade
+        $this->assertSame($offered, ModelPainter::figureColours());
+        foreach ($offered as $i => $c) {
+            foreach (array_slice($offered, $i + 1) as $d) {
+                $this->assertGreaterThanOrEqual(6, Palette::distance($c['hex'], $d['hex']), 'two dots of one shade: '.$c['name'].' / '.$d['name']);
+            }
+        }
         // a colour nobody offered is refused, the model keeps its twin
         $this->postJson('/api/files/'.$src->uuid.'/print-colour', ['color' => 999999])->assertStatus(422)->assertJsonPath('error', 'colour_unavailable');
         $this->assertSame($twin->uuid, $src->refresh()->tool_params['auto_paint']);

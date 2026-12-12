@@ -405,10 +405,16 @@ final class ModelPainter
     public static function figureColours(?string $baseHex = null): array
     {
         $orders = app(OrderService::class);
+        // the page asks before a model is there: the base of every statuette made here is the palettes' black
+        $baseHex ??= (string) (config('engines.paint.auto_palette')[1] ?? '#1b1b1d');
         $out = [];
         foreach ($orders->offeredColors() as $r) {
             $hex = strtolower((string) $r['color']->hex);
-            if (! preg_match('/^#[0-9a-f]{6}$/', $hex) || $r['color']->isPatterned() || ($baseHex !== null && Palette::distance($hex, $baseHex) < 8)) {
+            if (! preg_match('/^#[0-9a-f]{6}$/', $hex) || $r['color']->isPatterned() || Palette::distance($hex, $baseHex) < 8) {
+                continue;
+            }
+            // one dot per shade: the same red of three makers' spools was three dots (the live page, 12 Dec 2026: 45 dots)
+            if (collect($out)->contains(fn (array $o) => Palette::distance($o['hex'], $hex) < 6)) {
                 continue;
             }
             if (! $orders->firstsAcross($r['slot'])->contains(fn ($s) => $s->printer->colorLimit() >= 2)) {
