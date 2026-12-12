@@ -7,6 +7,7 @@ use App\Engines\Contracts\ModelGenerator;
 use App\Engines\DTO\GenerationHandle;
 use App\Engines\DTO\GenerationOptions;
 use App\Engines\DTO\GenerationStatus;
+use App\Engines\Exceptions\GenerationException;
 use App\Engines\Mesh\StlFile;
 use Illuminate\Support\Str;
 
@@ -40,6 +41,12 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     /** How many next tasks are refused as "too many at once" (Tripo's limit of tasks running together). */
     public static int $busy = 0;
 
+    /** Tripo's own rule (11 Dec 2026): one picture is drawn at a time, a second one asked meanwhile is refused as busy. */
+    public static bool $imageOneAtOnce = false;
+
+    /** @var array<string, true> picture tasks asked for and not looked at yet */
+    public static array $imageOpen = [];
+
     public function name(): string
     {
         return 'fake';
@@ -59,9 +66,10 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     {
         if (self::$busy > 0) {
             self::$busy--;
-            throw new \App\Engines\Exceptions\GenerationException('Tripo task failed: You have exceeded the limit of generation');
+            throw new GenerationException('Tripo task failed: You have exceeded the limit of generation');
         }
         self::$models++;
+
         // "credits" as the real engine counts them, so a test can tell which quality was asked for
         return new GenerationHandle('fake', 'fake-'.Str::random(8), $options->geometryQuality ? ['credits' => $options->geometryQuality === 'detailed' ? 40 : 20] : []);
     }
@@ -69,16 +77,23 @@ final class FakeGenerator implements ImageRestyler, ModelGenerator
     /** The photo "redrawn": a new little picture, so a test can tell the model was made of it and not of the photo. */
     public function restyle(string $imagePath, string $prompt): GenerationHandle
     {
+        if (self::$imageOneAtOnce && self::$imageOpen !== []) {
+            throw new GenerationException('Tripo task failed: You have exceeded the limit of generation');
+        }
         self::$restyled[] = $prompt;
         if (self::$imageRefused) {
-            throw new \App\Engines\Exceptions\GenerationException('Tripo task failed: The input is rejected due to violation of content policy');
+            throw new GenerationException('Tripo task failed: The input is rejected due to violation of content policy');
         }
 
-        return new GenerationHandle('fake', (in_array(count(self::$restyled) - 1, self::$imageFailsAt, true) ? 'fake-image-fail-' : 'fake-image-').Str::random(8), ['credits' => 5]);
+        $id = (in_array(count(self::$restyled) - 1, self::$imageFailsAt, true) ? 'fake-image-fail-' : 'fake-image-').Str::random(8);
+        self::$imageOpen[$id] = true;
+
+        return new GenerationHandle('fake', $id, ['credits' => 5]);
     }
 
     public function pollImage(GenerationHandle $handle): GenerationStatus
     {
+        unset(self::$imageOpen[$handle->externalId]);
         if (self::$imageFails || str_starts_with($handle->externalId, 'fake-image-fail-')) {
             return new GenerationStatus(GenerationStatus::FAILED, error: 'fake_image_failed');
         }

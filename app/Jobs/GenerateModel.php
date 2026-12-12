@@ -188,21 +188,11 @@ class GenerateModel implements ShouldQueue
                 $req->refresh();
             }
             if ($sides && ! $req->external_id && $restyler && empty($req->description['stage'])) {
-                // every side redrawn with the same words, all at once; the model waits for all of them
-                $tasks = [];
-                $refused = [];
-                foreach ($req->photoPaths() as $view => $rel) {
-                    try {
-                        $tasks[$view] = $restyler->restyle(Storage::disk('local')->path((string) $rel), $redraw)->externalId;
-                    } catch (\Throwable $e) {
-                        if (self::busyGenerator($e) && $tasks === []) {
-                            throw $e;
-                        }
-                        $refused[$view] = mb_substr($e->getMessage(), 0, 200);   // that side is left out (sidesDrawn)
-                    }
-                }
-                $req->update(['external_id' => 'sides', 'engine' => 'tripo-image', 'status' => 'running', 'cost_cents' => 5 * count($tasks),
-                    'description' => ['stage' => 'images', 'image_tasks' => $tasks, 'image_failed' => $refused] + $req->description]);
+                // every side redrawn with the same words, one after another (self::sidesDrawn starts them): Tripo draws one
+                // picture at a time and refused the further sides sent at once, so the model was made of the front alone
+                // (11 Dec 2026, requests 531-534); the model waits for all of them
+                $req->update(['external_id' => 'sides', 'engine' => 'tripo-image', 'status' => 'running', 'cost_cents' => 5 * $photos,
+                    'description' => ['stage' => 'images', 'image_tasks' => [], 'image_wait' => array_keys($req->photoPaths()), 'image_failed' => []] + $req->description]);
             }
             if (($req->description['stage'] ?? null) === 'images' && $restyler) {
                 $drawn = $this->sidesDrawn($req, $restyler, (string) $redraw);
@@ -448,6 +438,9 @@ class GenerateModel implements ShouldQueue
     /** How many times a picture Tripo failed only for being busy is asked for again before the model is made without it. */
     public const CLEAN_RETRIES = 6;
 
+    /** How many looks (5 s apart) a further side waits for a generator busy with somebody else's picture before it is left out. */
+    public const SIDE_WAITS = 24;
+
     /** The same as busyGenerator for the error of a task that failed later (pollImage gives the words, not the exception). */
     private static function busyText(string $error): bool
     {
@@ -545,51 +538,76 @@ class GenerateModel implements ShouldQueue
         $failed = (array) ($d['image_failed'] ?? []);
         $tasks = (array) ($d['image_tasks'] ?? []);
         $retries = (array) ($d['image_retries'] ?? []);
+        $wait = array_values((array) ($d['image_wait'] ?? []));
+        $waits = (int) ($d['image_waits'] ?? 0);
         $photos = $req->photoPaths();
-        $progress = [];
-        foreach ($tasks as $view => $id) {
-            if (isset($done[$view]) || isset($failed[$view])) {
-                continue;
-            }
-            $drawn = $restyler->pollImage(new GenerationHandle('tripo-image', (string) $id));
-            if ($drawn->state === GenerationStatus::DONE && is_file((string) $drawn->previewPath)) {
-                $rel = 'photos/figures/'.Str::uuid().'.png';
-                Storage::disk('local')->put($rel, (string) file_get_contents((string) $drawn->previewPath));
-                @unlink((string) $drawn->previewPath);
-                $done[$view] = $rel;
-            } elseif ($drawn->state === GenerationStatus::FAILED) {
-                // four sides at once meet Tripo's limit easily: a side failed only for that is drawn again
-                $again = null;
-                if (self::busyText((string) $drawn->error) && (int) ($retries[$view] ?? 0) < self::CLEAN_RETRIES && $redraw !== '' && isset($photos[$view])
-                    && $this->attempts() < $this->tries - 12) {
-                    try {
-                        $again = $restyler->restyle(Storage::disk('local')->path((string) $photos[$view]), $redraw)->externalId;
-                    } catch (\Throwable) {
-                        $again = null;   // still busy: asked again on the next look
+        while (true) {
+            $progress = [];
+            foreach ($tasks as $view => $id) {
+                if (isset($done[$view]) || isset($failed[$view])) {
+                    continue;
+                }
+                $drawn = $restyler->pollImage(new GenerationHandle('tripo-image', (string) $id));
+                if ($drawn->state === GenerationStatus::DONE && is_file((string) $drawn->previewPath)) {
+                    $rel = 'photos/figures/'.Str::uuid().'.png';
+                    Storage::disk('local')->put($rel, (string) file_get_contents((string) $drawn->previewPath));
+                    @unlink((string) $drawn->previewPath);
+                    $done[$view] = $rel;
+                } elseif ($drawn->state === GenerationStatus::FAILED) {
+                    // four sides at once meet Tripo's limit easily: a side failed only for that is drawn again
+                    $again = null;
+                    if (self::busyText((string) $drawn->error) && (int) ($retries[$view] ?? 0) < self::CLEAN_RETRIES && $redraw !== '' && isset($photos[$view])
+                        && $this->attempts() < $this->tries - 12) {
+                        try {
+                            $again = $restyler->restyle(Storage::disk('local')->path((string) $photos[$view]), $redraw)->externalId;
+                        } catch (\Throwable) {
+                            $again = null;   // still busy: asked again on the next look
+                            $retries[$view] = (int) ($retries[$view] ?? 0) + 1;
+                            $progress[] = 0;
+
+                            continue;
+                        }
+                    }
+                    if ($again !== null) {
+                        $tasks[$view] = $again;
                         $retries[$view] = (int) ($retries[$view] ?? 0) + 1;
                         $progress[] = 0;
-
-                        continue;
+                    } else {
+                        $failed[$view] = (string) $drawn->error;
                     }
-                }
-                if ($again !== null) {
-                    $tasks[$view] = $again;
-                    $retries[$view] = (int) ($retries[$view] ?? 0) + 1;
-                    $progress[] = 0;
                 } else {
-                    $failed[$view] = (string) $drawn->error;
+                    $progress[] = (int) $drawn->progress;
                 }
-            } else {
-                $progress[] = (int) $drawn->progress;
+            }
+            // nothing is being drawn: the next side is asked for, and looked at right away. A generator that is still busy
+            // (another visitor's picture) is asked again on the next look, SIDE_WAITS times, then that side is left out
+            if ($progress !== [] || $wait === []) {
+                break;
+            }
+            $view = (string) array_shift($wait);
+            if ($redraw === '' || ! isset($photos[$view])) {
+                continue;
+            }
+            try {
+                $tasks[$view] = $restyler->restyle(Storage::disk('local')->path((string) $photos[$view]), $redraw)->externalId;
+                $waits = 0;
+            } catch (\Throwable $e) {
+                if (self::busyGenerator($e) && $waits < self::SIDE_WAITS && $this->attempts() < $this->tries - 12) {
+                    $waits++;
+                    array_unshift($wait, $view);
+                    $progress[] = 0;
+                    break;
+                }
+                $failed[$view] = mb_substr($e->getMessage(), 0, 200);   // refused for itself, or busy for too long: that side is left out
             }
         }
-        $req->update(['description' => ['image_tasks' => $tasks, 'image_retries' => $retries, 'image_done' => $done, 'image_failed' => $failed] + $d]);
+        $req->update(['description' => ['image_tasks' => $tasks, 'image_wait' => $wait, 'image_waits' => $waits, 'image_retries' => $retries, 'image_done' => $done, 'image_failed' => $failed] + $d]);
         if ($progress !== []) {
             $req->update(['progress' => max((int) $req->progress, min(30, (int) round(min($progress) * 0.3)))]);
 
             return false;
         }
-        $rest = array_diff_key((array) $req->description, array_flip(['stage', 'image_tasks', 'image_done', 'image_failed', 'image_retries']));
+        $rest = array_diff_key((array) $req->description, array_flip(['stage', 'image_tasks', 'image_wait', 'image_waits', 'image_done', 'image_failed', 'image_retries']));
         if ($done === []) {
             Log::warning('No side could be cleaned by the generator', ['id' => $req->id, 'failed' => $failed]);
             $req->update(['external_id' => null, 'description' => $rest]);
