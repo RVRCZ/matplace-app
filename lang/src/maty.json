@@ -488,5 +488,60 @@
         "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce.",
         "Thank you, your consent to the terms is recorded and ticked on the page too.",
         "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página."
+    ],
+    "maty.show.name": [
+        "Ukázat pole se jménem",
+        "Show the name field",
+        "Mostrar el campo del nombre"
+    ],
+    "maty.show.second_line": [
+        "Ukázat druhý řádek pod jménem",
+        "Show the second line",
+        "Mostrar la segunda línea"
+    ],
+    "maty.show.size": [
+        "Ukázat velikost",
+        "Show the size",
+        "Mostrar el tamaño"
+    ],
+    "maty.show.wish": [
+        "Ukázat pole pro úpravy",
+        "Show the field for changes",
+        "Mostrar el campo de cambios"
+    ],
+    "maty.show.look": [
+        "Ukázat, jak ji vytiskneme",
+        "Show how we print it",
+        "Mostrar cómo la imprimimos"
+    ],
+    "maty.show.colors": [
+        "Ukázat barvy",
+        "Show the colours",
+        "Mostrar los colores"
+    ],
+    "maty.show.delivery": [
+        "Ukázat dopravu",
+        "Show the delivery",
+        "Mostrar la entrega"
+    ],
+    "maty.show.email": [
+        "Ukázat pole pro e-mail",
+        "Show the e-mail field",
+        "Mostrar el campo del correo"
+    ],
+    "maty.show.code": [
+        "Ukázat pole pro slevový kód",
+        "Show the discount code field",
+        "Mostrar el campo del código"
+    ],
+    "maty.show.terms": [
+        "Ukázat obchodní podmínky",
+        "Show the terms",
+        "Mostrar las condiciones"
+    ],
+    "maty.show.video": [
+        "Ukázat souhlas s videem",
+        "Show the video consent",
+        "Mostrar el consentimiento del vídeo"
     ]
 }

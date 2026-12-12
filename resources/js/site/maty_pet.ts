@@ -44,6 +44,13 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
     const shipping = (): string => { const s = el('tool-go-shipping'); return s && !s.hidden ? (s.textContent ?? '').trim() : ''; };
     const sizeText = (): string => `${(Number(size?.value ?? 0) / 10).toLocaleString(ui.cfg.locale)} cm`;
 
+    const shown = (): Record<string, HTMLElement | null> => ({
+        name: nameInput(),
+        second_line: form.querySelector<HTMLInputElement>('input[name="pedestal_dedication"]'),
+        size,
+        wish: form.querySelector<HTMLTextAreaElement>('textarea[name="wish"]'),
+        look: el('figure-look'),
+    });
     const state = (): Record<string, unknown> => ({
         has_photo: hasPhoto(),
         last_refusal: refusal?.code ?? null,
@@ -56,6 +63,8 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
         values: { size_mm: Number(size?.value ?? 0) || null, style: checked('style'), base: checked('pedestal'), name: nameInput()?.value ?? '', name_side: form.querySelector<HTMLSelectElement>('select[name="name_side"]')?.value ?? null },
         price: price(),
         delivery_from: shipping(),
+        // the controls a "show" button may bring into view, of those on the page right now (MatyActions::SHOW)
+        controls: Object.entries(shown()).filter(([, e]) => seen(e)).map(([name]) => name),
     });
 
     const step = (): GuideStep | null => {
@@ -127,6 +136,14 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
                 return true;
             case 'order': { const go = el<HTMLButtonElement>('tool-go'); ui.point(orderButton()); if (!go || go.disabled) return false; go.click(); return true; }
             case 'set': return set(p);
+            case 'show': {
+                // only brought into view and framed: the visitor writes or chooses there himself
+                const at = shown()[String(p.what ?? '')] ?? null;
+                if (!seen(at)) return false;
+                ui.point(at);
+                if (at.matches('input, textarea')) at.focus({ preventScroll: true });
+                return true;
+            }
             case 'focus_name': { const n = nameInput(); ui.point(n); n?.focus({ preventScroll: true }); soonPrice(); return !!n; }
             case 'focus_size': { ui.point(size); size?.focus({ preventScroll: true }); soonPrice(); return !!size; }
             default: return false;

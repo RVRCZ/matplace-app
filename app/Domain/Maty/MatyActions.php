@@ -19,11 +19,22 @@ use Illuminate\Support\Facades\Lang;
  */
 final class MatyActions
 {
-    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'to_statue', 'leave_question'];
+    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'to_statue', 'show', 'leave_question'];
 
     public const ON_PAGE = [
-        MatyTalk::PAGE_PET => ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'leave_question'],
-        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'to_statue', 'leave_question'],
+        MatyTalk::PAGE_PET => ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'show', 'leave_question'],
+        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'to_statue', 'show', 'leave_question'],
+    ];
+
+    /**
+     * The controls of a page a "show" button may bring into view (it only scrolls to the control and frames it; the visitor
+     * fills or ticks it himself). A walk as a customer on 12 Dec 2026: asked how to take back the consent to the video she said
+     * "the button will take you there" and had no such button; asked for the second line under the name she offered a report of
+     * an error of the page. A control is offered only while the page's script says it is on the page (`controls` of the state).
+     */
+    public const SHOW = [
+        MatyTalk::PAGE_PET => ['name', 'second_line', 'size', 'wish', 'look'],
+        MatyTalk::PAGE_ORDER => ['colors', 'delivery', 'email', 'code', 'terms', 'video'],
     ];
 
     public const MAX = 2;
@@ -56,8 +67,10 @@ final class MatyActions
                 continue;
             }
             // the consent is the visitor's own tap: "create" before it is the button with the wording of the box
+            // (what the tap was for goes with it: once the consent is given the page makes the statue, with the wish if there
+            // was one. 12 Dec 2026: after the consent nothing was made and the talk had no button left)
             if ($type === 'create' && empty($state['consent_photo'])) {
-                [$type, $params] = ['consent', ['which' => 'photo']];
+                [$type, $params] = ['consent', ['which' => 'photo', 'then' => 'create'] + $params];
             }
             $key = $type.'|'.json_encode($params);
             $out[$key] ??= ['type' => $type, 'label' => self::label($type, $params, $state, $locale), 'params' => $params];
@@ -112,6 +125,10 @@ final class MatyActions
 
                 // a consent already given is not asked for again
                 return in_array($which, self::CONSENTS[$page] ?? [], true) && empty($state['consent_'.$which]) ? ['which' => $which] : null;
+            case 'show':
+                $what = $in['what'] ?? null;
+
+                return in_array($what, self::SHOW[$page] ?? [], true) && in_array($what, (array) ($state['controls'] ?? []), true) ? ['what' => $what] : null;
             case 'set':
                 $out = $page === MatyTalk::PAGE_PET ? self::petValues($in) : self::orderValues($in, $state);
 
@@ -192,6 +209,8 @@ final class MatyActions
                 return $say('maty.act.question');
             case 'to_statue':
                 return $say('maty.act.to_statue');
+            case 'show':
+                return $say('maty.show.'.$params['what']);
             case 'consent':
                 // the wording of the box itself, never shortened (maty.ts reads the real box's text when it is on the page)
                 return $say(['photo' => 'pet.consent', 'terms' => 'farm.order.terms', 'video' => 'youtube.consent.label'][$params['which']] ?? 'pet.consent');

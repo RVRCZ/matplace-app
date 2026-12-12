@@ -4203,5 +4203,16 @@
     "pet.howto.ground": "Las patas deben verse enteras. La nieve, la hierba alta, una manta o una cama mullida las tapan y la figura sale sin ellas. Lo mejor es un suelo plano y duro.",
     "pet.stumps": "Algunas patas han salido sin la zarpa porque en la foto no se ven bien. Ocurre con fotos tomadas desde arriba y cuando la nieve, la hierba o una manta tapan las patas. Pruebe con una foto de lado, a la altura del animal y sobre suelo plano.",
     "pet.stumps.short": "Algunas patas salieron sin garras. Ayudará una foto de lado, sobre suelo plano.",
-    "maty.guide.o_color.both": "Imprimiremos la figura en :color y la base en :base. La vista previa de la página muestra los colores solo de forma aproximada. ¿Quiere otros?"
+    "maty.guide.o_color.both": "Imprimiremos la figura en :color y la base en :base. La vista previa de la página muestra los colores solo de forma aproximada. ¿Quiere otros?",
+    "maty.show.name": "Mostrar el campo del nombre",
+    "maty.show.second_line": "Mostrar la segunda línea",
+    "maty.show.size": "Mostrar el tamaño",
+    "maty.show.wish": "Mostrar el campo de cambios",
+    "maty.show.look": "Mostrar cómo la imprimimos",
+    "maty.show.colors": "Mostrar los colores",
+    "maty.show.delivery": "Mostrar la entrega",
+    "maty.show.email": "Mostrar el campo del correo",
+    "maty.show.code": "Mostrar el campo del código",
+    "maty.show.terms": "Mostrar las condiciones",
+    "maty.show.video": "Mostrar el consentimiento del vídeo"
 }

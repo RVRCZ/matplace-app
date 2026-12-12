@@ -47,6 +47,7 @@ final class MatyState
                 ], fn ($v) => $v !== null && $v !== ''),
                 'price' => self::text($in['price'] ?? null, 60),
                 'delivery_from' => self::text($in['delivery_from'] ?? null, 60),
+                'controls' => self::controls($in['controls'] ?? null, $page),
             ];
         } else {
             $out += [
@@ -68,6 +69,7 @@ final class MatyState
                 'consent_terms' => $bool('consent_terms'),
                 'consent_video' => $bool('consent_video'),
                 'coat' => self::code($in['coat'] ?? null),
+                'controls' => self::controls($in['controls'] ?? null, $page),
             ];
         }
 
@@ -112,6 +114,16 @@ final class MatyState
             'country' => is_string($in['country'] ?? null) && preg_match('/^[A-Z]{2}$/', $in['country']) ? $in['country'] : null,
             // what the delivery still waits for (maty_order.ts): the way, the pickup point, a line of the address
             'needs' => in_array($in['needs'] ?? null, ['way', 'point', 'address'], true) ? $in['needs'] : null], fn ($v) => $v !== null && $v !== []);
+    }
+
+    /**
+     * The controls the page has on it right now, of those a "show" button may bring into view (MatyActions::SHOW).
+     *
+     * @return list<string>
+     */
+    private static function controls(mixed $in, string $page): array
+    {
+        return array_values(array_intersect(MatyActions::SHOW[$page] ?? [], is_array($in) ? array_filter($in, 'is_string') : []));
     }
 
     /** A code of the page: letters, digits, an underscore, a dash. */

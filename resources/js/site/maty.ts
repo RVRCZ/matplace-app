@@ -36,8 +36,9 @@ export interface MatyUi {
     t(key: string, r?: Record<string, string | number>): string;
     /** a line of Maty's, with the buttons under it */
     say(text: string, actions?: MatyAction[], step?: string): void;
-    /** the guide looks at the page again (the driver calls it when something changed) */
-    guide(): void;
+    /** the guide looks at the page again (the driver calls it when something changed); `again` = the step the page stands at
+     *  is said with its buttons even when it was said before */
+    guide(again?: boolean): void;
     /** the panel, opened by the page: only for a refused photo */
     open(why: string): void;
     isOpen(): boolean;
@@ -97,6 +98,10 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     let stalled = false;                 // the next message answers Maty's own question about what stopped the visitor
     let lastSaid = '';
     let hush = 0;                        // until then the guide says no next step (a consent just given is being shown on the page)
+    // what a consent was asked for, until it is given: a question typed meanwhile takes the consent's button out of the talk, and
+    // the button that brings it back must still lead to the same thing (12 Dec 2026: "Vytvořit sošku" asked for the consent,
+    // the visitor asked what happens with the photo, then agreed, and no statue was made)
+    let waiting: { which: string; then: () => void } | null = null;
 
     const event = (name: string, code?: string, more: Record<string, string> = {}): void => {
         if (robot()) return;
@@ -239,7 +244,9 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     const askConsent = (which: string, then?: () => void, step?: string): void => {
         const ask = driver?.consent(which);
         if (!ask) return;
-        if (ask.given()) { then?.(); return; }
+        then ??= waiting?.which === which ? waiting.then : undefined;
+        if (ask.given()) { waiting = null; then?.(); return; }
+        waiting = then ? { which, then } : null;
         dropButtons();
         const el = row('m', ask.lead);
         if (step) { el.dataset.matyStep = step; kept.guide = step; }
@@ -259,6 +266,7 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         a.textContent = ask.linkText ?? t('consent.link');
         b.addEventListener('click', () => {
             const version = wordingVersion(ask.label);
+            waiting = null;
             ask.give(version);
             event('action', `consent_${which}`, { version });
             box.remove();
@@ -269,11 +277,13 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
                 hush = Date.now() + 2600;
                 root.classList.add('maty-asks');
                 point(ask.at());
-                window.setTimeout(() => { hush = 0; root.classList.remove('maty-asks'); if (then) then(); else guide(); }, 2600);
+                window.setTimeout(() => { hush = 0; root.classList.remove('maty-asks'); if (then) then(); else guide(true); }, 2600);
                 return;
             }
             root.classList.remove('maty-asks');
-            if (then) then(); else guide();
+            // a consent that was asked for nothing more: the step the page stands at comes back with its button, so the talk
+            // never ends on "thank you" with nothing to press
+            if (then) then(); else guide(true);
         });
         box.append(b);
         if (ask.skip) {
@@ -359,13 +369,26 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     const press = (a: MatyAction): void => {
         event('action', a.type);
         if (a.type === 'leave_question') { askQuestion(); return; }
-        if (a.type === 'consent') { askConsent(String(a.params?.which ?? 'photo')); return; }
+        if (a.type === 'consent') {
+            // "make the statue" before the consent to the photo comes as this button (MatyActions): the statue is made once the
+            // consent is given, with the wish the button carried
+            const wish = a.params?.wish;
+            const then = a.params?.then === 'create' ? (): void => { driver?.act({ type: 'create', label: '', params: typeof wish === 'string' ? { wish } : {} }); } : undefined;
+            askConsent(String(a.params?.which ?? 'photo'), then);
+            return;
+        }
         // a ready question of the guide: sent as the visitor's own message
         if (a.type === 'ask') { void send(String(a.params?.text ?? a.label)); return; }
         // a colour she sets is seen on the model: the phone's page may pin it again
         if (a.type === 'set') document.documentElement.classList.remove('maty-shows');
         const done = driver?.act(a) ?? false;
-        if (done && a.type === 'set') say(t('done.set'));
+        if (done && a.type === 'set') {
+            const line = t('done.set');
+            say(line);
+            // "Nastaveno." is not the end: unless the page said something by itself meanwhile, the step it stands at comes back
+            // under it with its button (after a new size: the sentence with the new price and "Objednat")
+            window.setTimeout(() => { if (lastSaid === line) guide(true); }, 900);
+        }
     };
 
     // ---- a message to the model -----------------------------------------------------------------------------------
@@ -397,10 +420,10 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
     };
 
     // ---- the guide ------------------------------------------------------------------------------------------------
-    const guide = (): void => {
+    const guide = (again = false): void => {
         if (!kept.opened || !driver || Date.now() < hush) return;
         const s = driver.step();
-        if (!s || s.name === kept.guide) return;
+        if (!s || (!again && s.name === kept.guide)) return;
         if (s.consent) {
             const ask = driver.consent(s.consent);
             if (!ask || ask.given()) return;

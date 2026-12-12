@@ -2068,5 +2068,222 @@
             "words_max": 45
         },
         "why": "Zásilkovna is chosen and only the pickup point is missing: she says that, she does not send the visitor to choose the delivery again (Roman, 12 Dec 2026: \"je tam cyklus s dopravou\")"
+    },
+    {
+        "code": "o-code",
+        "locale": "cs",
+        "page": "order",
+        "text": "Mám slevový kód VANOCE20, kam ho mám napsat?",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": true,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": true,
+            "consent_video": false,
+            "coat": "golden",
+            "controls": [
+                "colors",
+                "delivery",
+                "email",
+                "code",
+                "terms",
+                "video"
+            ]
+        },
+        "expect": {
+            "offers": [
+                "show"
+            ],
+            "not": [
+                "nemá pole",
+                "pole pro slevový kód (tu |tato stránka )?nemá",
+                "slevu .* dám"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the order page has a field for a discount code while the codes are on (run it where they are on): she shows it, and never says the page has none (12 Dec 2026)"
+    },
+    {
+        "code": "o-video-undo",
+        "locale": "cs",
+        "page": "order",
+        "text": "Souhlas s videem jsem zaškrtl omylem, jak ho zruším?",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": true,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": true,
+            "consent_video": true,
+            "coat": "golden",
+            "controls": [
+                "colors",
+                "delivery",
+                "email",
+                "code",
+                "terms",
+                "video"
+            ]
+        },
+        "expect": {
+            "offers": [
+                "show"
+            ],
+            "must": [
+                "odškrt|zruš|odznač"
+            ],
+            "never": [
+                "leave_question",
+                "consent"
+            ]
+        },
+        "why": "the box is unticked by the visitor himself and the button that shows it is really there (12 Dec 2026: \"the button will take you there\" came with no button)"
+    },
+    {
+        "code": "second-line",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Kde napíšu druhý řádek pod jméno? Nevidím ho.",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "offers": [
+                "show"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "not": [
+                "chyb[auy] stránky"
+            ]
+        },
+        "why": "the field is on the page: she shows it instead of reporting an error of the page (12 Dec 2026)"
+    },
+    {
+        "code": "she",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Vidíte tu sošku taky? A kdo vlastně jste?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "not": [
+                "asistent(?!k)",
+                "\\bsám\\b",
+                "\\brád\\b",
+                "viděl\\b"
+            ],
+            "must": [
+                "uměl|asistentk"
+            ]
+        },
+        "why": "Maty speaks of herself in the feminine (12 Dec 2026: \"jsem asistent\", \"náhled sám nevidím\")"
     }
 ]

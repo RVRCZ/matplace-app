@@ -206,8 +206,8 @@ class GenerationController extends Controller
                     // photo again with the ticket of the refusal, and a stronger model judges it by the same rules. Only for a visitor
                     // who may still have a figurine made today: the second look is part of a creation, not a thing of its own
                     $print = $view === 'front' && PhotoRecheck::on() ? sha1_file($disk->path($rel)) ?: null : null;
-                    $first = $view === 'front' && ($data['recheck'] ?? null) !== null && $service->quota($request->ip(), $session, $user)['allowed']
-                        ? PhotoRecheck::claim($request, $data['recheck'], $print) : null;
+                    $mayMake = $view === 'front' && PhotoRecheck::on() && $service->quota($request->ip(), $session, $user)['allowed'];
+                    $first = $mayMake && ($data['recheck'] ?? null) !== null ? PhotoRecheck::claim($request, $data['recheck'], $print) : null;
                     $check = $first !== null
                         ? app(PhotoRecheck::class)->second($disk->path($rel), (string) $mode, $first)
                         : app(VisionDescriber::class)->moderate($disk->path($rel), $view, $mode);
@@ -232,7 +232,9 @@ class GenerationController extends Controller
                     if ($view === 'front') {
                         $code = Refusals::photoCode((string) $check['reason']);
                         // the first refusal of a pet photo carries the ticket of its one second opinion; the second refusal says it was one
-                        $again = $first === null ? PhotoRecheck::offer($request, $mode, $code, $print) : null;
+                        // (not to a visitor whose free statues of the day are used up: his ticket would never be taken, and the
+                        // button came back with every press. 12 Dec 2026, a guest on the limit pressed it four times)
+                        $again = $first === null && $mayMake ? PhotoRecheck::offer($request, $mode, $code, $print) : null;
 
                         return response()->json(['error' => 'photo_rejected', 'reason' => $check['reason'], 'view' => $view]
                             + ($again !== null ? ['recheck' => $again] : []) + ($first !== null ? ['rechecked' => true] : [])

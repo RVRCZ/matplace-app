@@ -4205,5 +4205,16 @@
     "pet.howto.ground": "Tlapky musí být vidět celé. Ve sněhu, vysoké trávě, v dece nebo v pelíšku je fotka schová a soška vyjde bez nich. Nejlíp na rovné tvrdé zemi.",
     "pet.stumps": "Některé nohy vyšly bez tlapek, protože na fotce nejsou dobře vidět. Stává se to u fotky shora a když tlapky zakrývá sníh, tráva nebo deka. Zkuste fotku z boku, z výšky zvířete, na rovné zemi.",
     "pet.stumps.short": "Některé nohy vyšly bez tlapek. Pomůže fotka z boku, na rovné zemi.",
-    "maty.guide.o_color.both": "Sošku vytiskneme v barvě :color, podstavec v barvě :base. Náhled na stránce barvy jen přibližuje. Chcete jiné?"
+    "maty.guide.o_color.both": "Sošku vytiskneme v barvě :color, podstavec v barvě :base. Náhled na stránce barvy jen přibližuje. Chcete jiné?",
+    "maty.show.name": "Ukázat pole se jménem",
+    "maty.show.second_line": "Ukázat druhý řádek pod jménem",
+    "maty.show.size": "Ukázat velikost",
+    "maty.show.wish": "Ukázat pole pro úpravy",
+    "maty.show.look": "Ukázat, jak ji vytiskneme",
+    "maty.show.colors": "Ukázat barvy",
+    "maty.show.delivery": "Ukázat dopravu",
+    "maty.show.email": "Ukázat pole pro e-mail",
+    "maty.show.code": "Ukázat pole pro slevový kód",
+    "maty.show.terms": "Ukázat obchodní podmínky",
+    "maty.show.video": "Ukázat souhlas s videem"
 }

@@ -106,6 +106,9 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
             consent_terms: !!terms()?.checked,
             consent_video: !!video()?.checked,
             coat: typeof ui.cfg.coat === 'string' ? ui.cfg.coat : null,
+            // the controls a "show" button may bring into view, of those on the page right now (MatyActions::SHOW)
+            controls: Object.entries({ colors: el('farm-material'), delivery: el('farm-delivery'), email: el('farm-email'), code: el('farm-promo-code'), terms: terms(), video: video() })
+                .filter(([, e]) => seen(e)).map(([name]) => name),
         };
     };
 
@@ -170,7 +173,11 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
             if (choose) window.setTimeout(() => choose.click(), 350);
             return true;
         }
+        const box = (b: HTMLInputElement | null): HTMLElement | null => (b?.closest('label') as HTMLElement | null) ?? b;
         const target = what === 'colors' ? el('farm-material')
+            : what === 'code' ? el('farm-promo-code')
+            : what === 'terms' ? box(terms())
+            : what === 'video' ? box(video())
             : what === 'email' ? el('farm-email')
                 : what === 'recalc' ? [el('farm-reslice'), el('farm-recolor'), el('farm-slice-start')].find(seen) ?? null
                     : what === 'delivery' ? (b?.blocker()?.el && !['farm-email', 'farm-terms', 'farm-material'].includes(b.blocker()!.el!.id) ? b.blocker()!.el : el('farm-delivery'))

@@ -150,4 +150,15 @@ class MatyPhotoRecheckTest extends TestCase
         $this->send([], UploadedFile::fake()->image('c.jpg', 610, 610))->assertCreated();
         $this->assertArrayNotHasKey('coat', GenerationRequest::latest('id')->first()->description);
     }
+
+    public function test_a_visitor_on_the_daily_limit_gets_no_ticket(): void
+    {
+        // the second look is a part of making a statue: a visitor who may make none today would press its button for nothing,
+        // and get it back with every press (a guest on the limit, 12 Dec 2026)
+        $this->quick(false, 'pose');
+        config(['ai.daily_limits.generate_guest' => 0]);
+        $this->send()->assertStatus(422)->assertJsonPath('code', 'pose')->assertJsonMissingPath('recheck');
+        config(['ai.daily_limits.generate_guest' => 20]);
+        $this->assertNotNull($this->send()->assertStatus(422)->json('recheck'));
+    }
 }

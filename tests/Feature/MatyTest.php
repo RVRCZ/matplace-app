@@ -7,6 +7,7 @@ use App\Domain\Farm\StatuePrice;
 use App\Domain\Maty\Maty;
 use App\Domain\Maty\MatyActions;
 use App\Domain\Maty\MatyKnowledge;
+use App\Domain\Maty\MatyState;
 use App\Domain\Maty\MatyTalks;
 use App\Domain\Maty\PhotoRecheck;
 use App\Engines\Ai\FakeAssistant;
@@ -187,6 +188,14 @@ class MatyTest extends TestCase
         $after = app(MatyKnowledge::class)->text('cs', 'CZK');
         $this->assertNotSame($before, $after);
         $this->assertStringContainsString('1 234', $after);
+        // the discount code (12 Dec 2026: she told a customer the order page has no field for one, and it has): what she knows
+        // follows the switch of the codes
+        app(FarmSettings::class)->set('promo_codes_enabled', false);
+        $this->assertStringContainsString('the order page has no field for one', app(MatyKnowledge::class)->text('cs', 'CZK'));
+        app(FarmSettings::class)->set('promo_codes_enabled', true);
+        $on = app(MatyKnowledge::class)->text('cs', 'CZK');
+        $this->assertStringContainsString('the order page has a field for it ("Máte slevový kód?") with the button "Použít"', $on);
+        $this->assertStringContainsString('Druhý řádek (menším písmem)', $on);
     }
 
     public function test_a_button_of_the_model_is_checked_before_it_is_shown(): void
@@ -212,7 +221,34 @@ class MatyTest extends TestCase
         // "create" without the consent is the consent's button: the consent is the visitor's own tap
         $this->answers('Vytvořím ji.', [['type' => 'create', 'label' => 'x', 'params' => []]]);
         $this->postJson('/api/maty/message', ['text' => 'Vytvořte ji', 'page' => 'pet', 'talk' => $talk, 'state' => ['consent_photo' => false] + self::STATE])->assertOk()
-            ->assertJsonPath('actions.0.type', 'consent')->assertJsonPath('actions.0.params.which', 'photo');
+            ->assertJsonPath('actions.0.type', 'consent')->assertJsonPath('actions.0.params.which', 'photo')
+            // …and what the tap was for goes with it: once the consent is given the page makes the statue (12 Dec 2026: nothing was made)
+            ->assertJsonPath('actions.0.params.then', 'create');
+        $this->answers('Vytvořím ji.', [['type' => 'create', 'label' => 'x', 'params' => ['wish' => 'ocas dolů']]]);
+        $this->postJson('/api/maty/message', ['text' => 'Vytvořte ji', 'page' => 'pet', 'talk' => $talk, 'state' => ['consent_photo' => false] + self::STATE])->assertOk()
+            ->assertJsonPath('actions.0.params', ['which' => 'photo', 'then' => 'create', 'wish' => 'ocas dolů']);
+        // a consent the model asks for by itself carries nothing more
+        $this->assertSame(['which' => 'photo'], MatyActions::clean([['type' => 'consent', 'label' => 'x', 'params' => ['which' => 'photo', 'then' => 'create']]], ['page' => 'pet'], 'cs')[0]['params']);
+        // "show" brings a control of the page into view (a walk as a customer, 12 Dec 2026: "the button will take you there" had
+        // no button): only a control of that page, and only while the page's script says it is there
+        $show = fn (string $what, array $state) => MatyActions::clean([['type' => 'show', 'label' => 'x', 'params' => ['what' => $what]]], $state, 'cs');
+        $this->assertSame([['type' => 'show', 'label' => 'Ukázat druhý řádek pod jménem', 'params' => ['what' => 'second_line']]], $show('second_line', ['page' => 'pet', 'controls' => ['name', 'second_line']]));
+        $this->assertSame([], $show('second_line', ['page' => 'pet', 'controls' => ['name']]));
+        $this->assertSame([], $show('code', ['page' => 'pet', 'controls' => ['code']]));
+        $this->assertSame('Ukázat pole pro slevový kód', $show('code', ['page' => 'order', 'controls' => ['code', 'video']])[0]['label']);
+        $this->assertSame('Ukázat souhlas s videem', $show('video', ['page' => 'order', 'controls' => ['code', 'video']])[0]['label']);
+        $this->assertSame([], $show('pay_button', ['page' => 'order', 'controls' => ['pay_button']]));
+        // the state keeps only the controls of its page, whatever the browser sends
+        $this->assertSame(['name', 'size'], MatyState::clean(['controls' => ['size', 'code', 'name', 7, '<b>']], 'pet')['controls']);
+        foreach (['cs', 'en', 'es'] as $lang) {
+            foreach (MatyActions::SHOW as $list) {
+                foreach ($list as $what) {
+                    $this->assertNotSame('maty.show.'.$what, trans('maty.show.'.$what, [], $lang), $lang.' '.$what);
+                }
+            }
+        }
+        $this->assertStringContainsString('only when that very button is among the actions', Maty::rules());
+        $this->assertStringContainsString('every word about yourself is feminine', Maty::rules());
         // …and no "create" at all without a photo
         $this->postJson('/api/maty/message', ['text' => 'Vytvořte ji', 'page' => 'pet', 'talk' => $talk, 'state' => ['has_photo' => false] + self::STATE])->assertOk()->assertJsonPath('actions', []);
         // a statue that came out wrong (Roman, 12 Dec 2026): it is made again, with the visitor's wish written on the button; a wish too

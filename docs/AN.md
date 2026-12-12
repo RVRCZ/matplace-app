@@ -2340,6 +2340,26 @@ by herself (one exception: a refused photo).
 
 **The colour named is the figure's, and the stall question ends no step (Roman, 12 Dec 2026, on a brass statue on a black base).** She said "sošku vytiskneme v barvě černá": the colour rows of a painted statue were read by their place, and the first row is the colour printed first, the base as often as the figure. The rows are now read by their own labels (`partWords` in `MP_MATY`, the three words of `farm.order.auto_part`, matched with the row's `aria-label`); by their place only where no row carries such a label. With a base of another colour the step names both (`maty.guide.o_color.both`, the names without the material). The stall question ("Zdá se, že jste se tu zastavili…") used to take the step's buttons away, so after 25 s the guide stood at the colour with nothing to press and never came to the terms and the payment: `ui.stall` now puts the buttons of the step it stands at under the question, or asks that step's consent again. The ready questions under the talk are the page's own: on the order "Jaká barva se hodí?", the price, the arrival; the one about the photo stays on the statue's page.
 
+**A walk as a customer (12 Dec 2026, signed out, phone width, live; 29 questions).** What it found and what was changed:
+- *After the consent to the photo nothing was made.* "Vytvořit sošku" asks for the consent with the making as its continuation; a
+  question typed meanwhile takes the consent's button out of the talk, and the model's own `consent` button brought it back
+  without the continuation. `maty.ts` now keeps what a consent was asked for until it is given (`waiting`), `MatyActions` sends
+  `then: create` (and the wish) with the consent button a "create" turns into, and a consent asked for nothing more is followed
+  by the step the page stands at, said again with its button (`guide(true)`).
+- *"Nastaveno." ended the talk with no button.* After a `set` the step the page stands at comes back under it (after a new size:
+  the sentence with the new price and "Objednat"), unless the page said something by itself meanwhile.
+- *"The button will take you there" with no button*, and *"this page has no field for a discount code"* (it has). New button
+  type `show` (`MatyActions::SHOW`): it brings one control of the page into view and frames it, the visitor fills or ticks it
+  himself. Pet page: `name`, `second_line`, `size`, `wish`, `look`; order page: `colors`, `delivery`, `email`, `code`, `terms`,
+  `video`. Only controls the page's script lists in `controls` of the state. The rules say that a button is spoken of only when
+  it is attached to the same answer. `MatyKnowledge` says whether the order page has the field for a discount code (the switch
+  of the codes, `Coupons::enabled`) and where the second line under the name is.
+- *The second look came back with every press for a guest on the day's limit.* `GenerationController` took the ticket only
+  from a visitor who may still make a statue, but gave a new one to everybody; now both ask the same question.
+- *"Jsem asistent", "sám nevidím".* The rules say Maty speaks of herself in the feminine.
+- Four golden cases (`o-code`, `o-video-undo`, `second-line`, `she`); `o-code` holds only where the codes are switched on.
+- Not a fault: the question "what holds you back" came after a real pause of more than a minute, not while typing.
+
 **What the order page cannot change (Roman, 12 Dec 2026).** A visitor on the order page who wrote "chci tam to jméno" got five sentences about going back. The name, the base, the size, the look and the statue itself are changed only on the statue's page: the rules now ask for one short sentence and the button `to_statue` ("Zpět k sošce"), which `maty_order.ts` sends to `MatyOrder::statueUrl` (the statue's own link, `?generation=…`); the button exists only when the page knows that address (page state `statue_page`). The length rule says about forty words and "when a button does the step, do not describe the way in words as well". Golden cases `o-name-forgot`, `o-bigger-en`, `o-ear` with `words_max` (a new check of `MatyCases`).
 
 ### 30.5 For the staff

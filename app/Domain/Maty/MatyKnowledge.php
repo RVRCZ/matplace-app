@@ -2,6 +2,7 @@
 
 namespace App\Domain\Maty;
 
+use App\Domain\Affiliate\Coupons;
 use App\Domain\Farm\Palette;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
@@ -116,6 +117,7 @@ final class MatyKnowledge
         // ── what can be changed ──
         $out[] = '';
         $out[] = 'WHAT CAN BE CHANGED';
+        $out[] = '- The second line under the name is the field "'.$say('pet.dedication').'" of this page, right under the choice of the side the name stands on; it is shown only with the base "'.$say('pet.base.plaque').'". The visitor writes it himself; no "set" fills it.';
         $out[] = '- Before the statue is made: the size, the look ('.implode(', ', array_map(fn ($s) => $s.' = '.$say('pet.style.'.$s), Maty::petStyles())).'), the base ('.implode(', ', array_map(fn ($b) => $b.' = '.$say('pet.base.'.$b), Maty::BASES)).'), the name on the base (at most '.Maty::NAME_MAX.' characters) and the side the name stands on.';
         $out[] = '- After it is made, without making it again: the size, the base, the name, the second line under the name (only on the base "plaque"), the height of the base and the side of the name. Another look or another photo makes a new statue and counts into the daily limit.';
         $out[] = '- When the statue came out wrong: the field "'.$say('figure.wish').'" on this page takes what should be different from the photo ('.$say('pet.wish.ph').'), and the statue is made again by it; making it again from the same photo gives a slightly different statue; a photo on which the part is clearly seen helps most. Each of these makes a new statue and counts into the daily limit. Nobody repairs a statue by hand.';
@@ -134,7 +136,11 @@ final class MatyKnowledge
         $out[] = 'THE ORDER AND THE PAYMENT';
         $out[] = '- The steps on the order page: the colours, the delivery, the e-mail, the terms, then the payment. No account is needed; the confirmation with a link to the order comes by e-mail.';
         $out[] = '- '.$say('farm.credit.lead');
-        $out[] = '- The consent to a video of the print is voluntary and changes nothing about the order.';
+        $out[] = '- The consent to a video of the print is voluntary and changes nothing about the order. It is a box on the order page next to the terms; until the order is paid the visitor can untick it himself.';
+        // the discount code (docs/AT.md): the field is on the order page only while the codes are switched on
+        $out[] = app(Coupons::class)->enabled()
+            ? '- A discount code: the order page has a field for it ("'.$say('farm.promo.placeholder').'") with the button "'.$say('farm.promo.apply').'", right above the box of the terms. '.$say('farm.promo.not_delivery').' The page itself says whether a code holds; you cannot check one or give one.'
+            : '- Discount codes are not taken right now: the order page has no field for one.';
         $out[] = '- Where an order or a parcel is: the link in the confirmation e-mail shows it. You cannot look orders up.';
 
         return implode("\n", $out);
