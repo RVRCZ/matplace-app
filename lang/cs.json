@@ -4189,5 +4189,10 @@
     "maty.consent.given.terms": "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce.",
     "maty.act.again": "Vytvořit sošku znovu",
     "maty.act.again.wish": "Vytvořit znovu: :wish",
-    "maty.act.again.wished": "Vytvořit znovu s tímto přáním"
+    "maty.act.again.wished": "Vytvořit znovu s tímto přáním",
+    "maty.act.to_statue": "Zpět k sošce",
+    "maty.guide.o_point": "Doprava je zvolená, chybí jen výdejní místo. Vyberte, kde si sošku vyzvednete.",
+    "maty.guide.o_address": "Ještě doplňte údaje pro doručení. Ukážu vám řádek, který chybí.",
+    "maty.act.point": "Vybrat výdejní místo",
+    "maty.act.address": "Ukázat, co chybí"
 }

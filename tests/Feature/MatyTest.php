@@ -225,6 +225,10 @@ class MatyTest extends TestCase
         $this->answers('Zkuste to znovu.', [['type' => 'create', 'label' => 'x', 'params' => ['wish' => str_repeat('levé ucho vztyčené jako pravé a ocas dolů ', 2)]]]);
         $this->postJson('/api/maty/message', ['text' => 'leve ucho ma spatne', 'page' => 'pet', 'talk' => $talk, 'state' => $ready])->assertOk()->assertJsonPath('actions.0.label', 'Vytvořit znovu s tímto přáním');
         $this->assertStringContainsString('Nobody at Matplace repairs a statue by hand', Maty::rules());
+        // on the order's page what only the statue's page changes gets the way back, when the page knows it (Roman, 12 Dec 2026)
+        $this->assertSame('Zpět k sošce', MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'order', 'statue_page' => true], 'cs')[0]['label']);
+        $this->assertSame([], MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'order'], 'cs'));
+        $this->assertSame([], MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'pet', 'statue_page' => true], 'cs'));
         $this->assertContains('result', Maty::SIGNALS);
         // what the model proposed is kept beside what passed
         $kept = MatyMessage::where('role', MatyMessage::ROLE_MATY)->oldest('id')->first();

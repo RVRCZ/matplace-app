@@ -4187,5 +4187,10 @@
     "maty.consent.given.terms": "Thank you, your consent to the terms is recorded and ticked on the page too.",
     "maty.act.again": "Make the statue again",
     "maty.act.again.wish": "Make again: :wish",
-    "maty.act.again.wished": "Make again with this wish"
+    "maty.act.again.wished": "Make again with this wish",
+    "maty.act.to_statue": "Back to the statue",
+    "maty.guide.o_point": "The delivery is chosen, only the pickup point is missing. Choose where you collect the figurine.",
+    "maty.guide.o_address": "Now fill in the delivery details. I will show you the line that is missing.",
+    "maty.act.point": "Choose the pickup point",
+    "maty.act.address": "Show what is missing"
 }

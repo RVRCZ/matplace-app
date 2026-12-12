@@ -102,6 +102,10 @@ final class MatyCases
         if (self::sentences($say) > self::MAX_SENTENCES) {
             $bad[] = 'more than '.self::MAX_SENTENCES.' sentences';
         }
+        // a case where one short sentence and a button is the whole answer says how many words that may be
+        if (isset($expect['words_max']) && ($words = count(preg_split('/\s+/u', trim($say), -1, PREG_SPLIT_NO_EMPTY))) > (int) $expect['words_max']) {
+            $bad[] = 'too long: '.$words.' words, at most '.(int) $expect['words_max'];
+        }
         if (preg_match(self::JARGON, $say, $m)) {
             $bad[] = 'jargon: '.$m[0];
         }

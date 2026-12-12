@@ -19,11 +19,11 @@ use Illuminate\Support\Facades\Lang;
  */
 final class MatyActions
 {
-    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'leave_question'];
+    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'to_statue', 'leave_question'];
 
     public const ON_PAGE = [
         MatyTalk::PAGE_PET => ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'leave_question'],
-        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'leave_question'],
+        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'to_statue', 'leave_question'],
     ];
 
     public const MAX = 2;
@@ -87,6 +87,9 @@ final class MatyActions
             case 'pick_photo':
             case 'leave_question':
                 return [];
+            case 'to_statue':
+                // back to the statue's own page: only when the order's page knows the way (MatyOrder::statueUrl)
+                return ! empty($state['statue_page']) ? [] : null;
             case 'create':
                 // a photo is chosen and nothing is being made right now; with a statue already there it is made again, and a
                 // wish (what should differ from the photo, the page's own field) goes with it in the visitor's words
@@ -187,6 +190,8 @@ final class MatyActions
                 return $say('maty.act.pay');
             case 'leave_question':
                 return $say('maty.act.question');
+            case 'to_statue':
+                return $say('maty.act.to_statue');
             case 'consent':
                 // the wording of the box itself, never shortened (maty.ts reads the real box's text when it is on the page)
                 return $say(['photo' => 'pet.consent', 'terms' => 'farm.order.terms', 'video' => 'youtube.consent.label'][$params['which']] ?? 'pet.consent');
