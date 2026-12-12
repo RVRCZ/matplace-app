@@ -134,6 +134,39 @@ class PhotoWishTest extends TestCase
         }
     }
 
+    public function test_the_sides_are_drawn_one_after_another_because_tripo_draws_one_picture_at_a_time(): void
+    {
+        // 11 Dec 2026 (requests 531-534): three photos sent at once, Tripo drew the front and refused the two sides with
+        // "exceeded the limit of generation"; the sides were left out and the model was made of the front alone
+        FakeGenerator::$imageOneAtOnce = true;
+        FakeGenerator::$imageOpen = [];
+        try {
+            $this->pet(['image_left' => UploadedFile::fake()->image('left.jpg', 800, 600), 'image_back' => UploadedFile::fake()->image('back.jpg', 800, 600)])
+                ->assertCreated()->assertJsonPath('generation.status', 'done');
+            $req = GenerationRequest::latest('id')->firstOrFail();
+            $this->assertCount(3, FakeGenerator::$restyled, 'front, left and back, none refused');
+            $this->assertArrayNotHasKey('clean_failed', $req->description);
+            $this->assertArrayNotHasKey('image_wait', $req->description);
+
+            // somebody else's picture is being drawn: the request waits for its turn, no side is left out
+            FakeGenerator::$restyled = [];
+            FakeGenerator::$imageOpen = ['somebody-else' => true];
+            $this->pet(['image_left' => UploadedFile::fake()->image('left.jpg', 800, 600)])->assertCreated();
+            $req = GenerationRequest::latest('id')->firstOrFail();
+            $this->assertSame(['running', 'images', ['front', 'left'], 1], [$req->status, $req->description['stage'], $req->description['image_wait'], $req->description['image_waits']]);
+            $this->assertSame([], FakeGenerator::$restyled);
+            FakeGenerator::$imageOpen = [];
+            dispatch_sync(new GenerateModel($req->id));
+            $req->refresh();
+            $this->assertSame('done', $req->status);
+            $this->assertCount(2, FakeGenerator::$restyled);
+            $this->assertArrayNotHasKey('clean_failed', $req->description);
+        } finally {
+            FakeGenerator::$imageOneAtOnce = false;
+            FakeGenerator::$imageOpen = [];
+        }
+    }
+
     public function test_a_picture_failed_only_for_a_busy_tripo_is_drawn_again_and_the_wish_kept(): void
     {
         // 28 Nov 2026: Sára the female dog came out male, Tripo failed the redrawn photo with "exceeded the limit of generation"
