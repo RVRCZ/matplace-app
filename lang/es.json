@@ -4187,5 +4187,12 @@
     "maty.consent.given.terms": "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página.",
     "maty.act.again": "Crear la figura de nuevo",
     "maty.act.again.wish": "Crear de nuevo: :wish",
-    "maty.act.again.wished": "Crear de nuevo con este deseo"
+    "maty.act.again.wished": "Crear de nuevo con este deseo",
+    "look.print.group": "Vista previa de la figura",
+    "look.print.photo": "Colores de la foto",
+    "look.print.print": "Como la imprimimos",
+    "look.print.colours": "Color de la figura",
+    "look.print.note": "Imprimimos en plástico de color, no en los colores de la foto. Elija el color de la figura con un punto; aún podrá cambiarlo en el pedido.",
+    "look.print.note.plain": "Imprimimos en plástico de color, no en los colores de la foto.",
+    "look.print.unavailable": "Este color no está ahora en ninguna impresora. Elija otro, por favor."
 }

@@ -17,6 +17,7 @@
 @endpush
 
 @section('viewer-empty'){{ __('figure.step.model') }}@endsection
+@section('viewer-look')@include('tools._print_look', ['tool' => 'figure'])@endsection
 
 @section('viewer-drop')@include('tools._figure_drop', ['consent' => __('figure.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('figure.submit'),
     'name' => __('figure.pedestal.name'), 'namePlaceholder' => __('figure.pedestal.name_ph')])@endsection

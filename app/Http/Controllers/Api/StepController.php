@@ -31,7 +31,10 @@ class StepController extends Controller
         // "why are you leaving?" shown, closed without an answer (exit_survey.ts, 29 Nov 2026)
         'exit_seen', 'exit_skip',
         // "Proč zatím neobjednáváte?" shown under the price of an unpaid order (order_question.ts, 8 Dec 2026)
-        'oq_seen'];
+        'oq_seen',
+        // under a statuette's preview: the photo's colours, the print's, a colour dot (`what` = c<colour id>); on the order page
+        // a part's colour and "in one colour" (print_look.ts, farm.ts, 12 Dec 2026)
+        'look_photo', 'look_print', 'look_color', 'o_part_color', 'o_by_parts'];
 
     public function __invoke(Request $request): Response
     {

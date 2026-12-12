@@ -4189,5 +4189,12 @@
     "maty.consent.given.terms": "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce.",
     "maty.act.again": "Vytvořit sošku znovu",
     "maty.act.again.wish": "Vytvořit znovu: :wish",
-    "maty.act.again.wished": "Vytvořit znovu s tímto přáním"
+    "maty.act.again.wished": "Vytvořit znovu s tímto přáním",
+    "look.print.group": "Náhled sošky",
+    "look.print.photo": "Barvy z fotky",
+    "look.print.print": "Jak ji vytiskneme",
+    "look.print.colours": "Barva sošky",
+    "look.print.note": "Tiskneme z barevného plastu, ne v barvách fotky. Barvu sošky si vyberte kolečkem, na objednávce ji můžete ještě změnit.",
+    "look.print.note.plain": "Tiskneme z barevného plastu, ne v barvách fotky.",
+    "look.print.unavailable": "Tahle barva teď není na tiskárně. Vyberte prosím jinou."
 }

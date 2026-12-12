@@ -127,6 +127,8 @@ export class Viewer {
             this.mesh.geometry.dispose();
         }
         this.colored = false;
+        this.overStl = false;
+        this.lidPlane = null;
         this.clipSync = null;
         if (this.baseMesh) {
             (this.baseMesh.material as Material).dispose();
@@ -269,14 +271,15 @@ export class Viewer {
                 const painted = Viewer.paintCut(flats, shells, mesh, sides);
                 const face = new MeshStandardMaterial({ color: painted ? 0xffffff : (firstMat ? Viewer.capColor(firstMat) : 0x8a8f96), vertexColors: painted,
                     roughness: 0.9, metalness: 0, side: DoubleSide, clippingPlanes: hasBase ? [world.colour[own.length - 1]] : [] });
-                mesh.add(new Mesh(flats, face));
+                const cut = new Mesh(flats, face); cut.name = 'look-colour';
+                mesh.add(cut);
             }
             // … and what the printable file has where the colours have nothing (a paw the server moved onto the body, Roman
             // 24 Nov 2026: the leg ended in the air) is drawn in the model's colour; the cut faces of a bust are drawn above
             if (covered && !sides.length) {
                 const bare = Viewer.uncovered(geom, covered, lid, risers);
                 const firstMat = shells[0] ? (Array.isArray(shells[0].material) ? shells[0].material[0] : shells[0].material) : null;
-                if (bare) mesh.add(new Mesh(bare, new MeshStandardMaterial({ color: firstMat ? Viewer.capColor(firstMat) : 0x8a8f96, roughness: 0.9, metalness: 0, side: DoubleSide })));
+                if (bare) { const b = new Mesh(bare, new MeshStandardMaterial({ color: firstMat ? Viewer.capColor(firstMat) : 0x8a8f96, roughness: 0.9, metalness: 0, side: DoubleSide })); b.name = 'look-colour'; mesh.add(b); }
             }
             // the planes in `world` follow the mesh in clipSync(); `own` / keepBelow are the truth in the file's own millimetres
             if (hasBase) {
@@ -285,14 +288,17 @@ export class Viewer {
                 mesh.add(base);
                 this.baseMesh = base;
                 const steps = risers.length ? Viewer.riserFaces(geom, risers, lid) : null;
-                if (steps) base.add(new Mesh(steps, new MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.85, metalness: 0, side: DoubleSide })));
+                // (the offset: in the print look the figure's own colour is drawn on the same faces, setPrintLook)
+                if (steps) { const st = new Mesh(steps, new MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.85, metalness: 0, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); st.name = 'look-base'; base.add(st); }
                 // the raised name in the colour it prints in (ModelPainter::nameOf), drawn over the graphite: on a pet's plinth it
                 // stands on the front face, below the base's top, and was lost in the graphite (Roman, 10 Dec 2026)
                 const name = holder.userData.name as { hex: string; runs: number[][] } | null | undefined;
                 const letters = name ? Viewer.trianglesOf(geom, name.runs) : null;
                 if (letters && name) {
-                    base.add(new Mesh(letters, new MeshStandardMaterial({ color: new Color(name.hex), roughness: 0.55, metalness: 0.15, side: DoubleSide,
-                        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+                    const l = new Mesh(letters, new MeshStandardMaterial({ color: new Color(name.hex), roughness: 0.55, metalness: 0.15, side: DoubleSide,
+                        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+                    l.name = 'look-name'; l.userData.hex = name.hex;
+                    base.add(l);
                 }
             }
             holder.userData.fit = holder.matrix.clone();
@@ -304,10 +310,61 @@ export class Viewer {
             };
             this.clipSync();
             this.renderer.localClippingEnabled = true;
+            this.lidPlane = hasBase ? world.colour[own.length - 1] : null;
         }
         mesh.material = Viewer.HIDDEN;
         this.colored = true;
         this.previewHolder = holder;
+        this.overStl = true;
+        if (this.printLook) this.setPrintLook(this.printLook);
+        return true;
+    }
+
+    /** The plane (in the world, kept by clipSync) above which the figure stands on its base; null without a base. */
+    private lidPlane: Plane | null = null;
+    private printLook: PrintLook | null = null;
+    /** the colours lie over the printable file itself (showColored), not over the box of a model still being made (showPreview) */
+    private overStl = false;
+    private printMaterial: MeshStandardMaterial | null = null;
+
+    /** True when a generator's coloured model is on show over the printable one: only then is there a look to switch. */
+    hasColours(): boolean {
+        return this.colored && this.overStl && !!this.previewHolder;
+    }
+
+    /**
+     * The coloured model as it will be printed (Roman, 12 Dec 2026: the page showed the photo's colours, the order a
+     * statuette in one filament): the generator's colours are put away and the printable file itself is drawn, the
+     * figure in `figure`, its base in `base`, the raised name in `name` (filament colours, CSS hex). Null brings the
+     * photo's colours back. Kept for a model whose colours are still loading. False when no coloured model is on show.
+     */
+    setPrintLook(look: PrintLook | null): boolean {
+        this.printLook = look;
+        const mesh = this.mesh;
+        const holder = this.previewHolder;
+        if (!mesh || !this.colored || !this.overStl || !holder) return false;
+        holder.visible = !look;
+        mesh.children.forEach((c) => { if (c.name === 'look-colour') c.visible = !look; });
+        if (look) {
+            const m = this.printMaterial ?? (this.printMaterial = new MeshStandardMaterial({ color: 0xffffff }));
+            const [roughness, metalness] = GLOSS[lookOf(look.figure, look.finish ?? null)] ?? GLOSS.solid;
+            m.color.set(look.figure); m.roughness = roughness; m.metalness = metalness;
+            // above the base alone: under its top the base's own colour is drawn on the very same faces
+            m.clippingPlanes = this.lidPlane ? [this.lidPlane] : [];
+            m.needsUpdate = true;
+            mesh.material = m;
+        } else {
+            mesh.material = Viewer.HIDDEN;
+        }
+        const base = this.baseMesh;
+        if (base) {
+            const tone = (o: Object3D, hex: string | null | undefined, plain: number | string): void => { ((o as Mesh).material as MeshStandardMaterial).color.set(look && hex ? hex : plain); };
+            tone(base, look?.base, 0x3a3d42);
+            base.children.forEach((c) => {
+                if (c.name === 'look-base') tone(c, look?.base, 0x3a3d42);
+                if (c.name === 'look-name') tone(c, look?.name ?? look?.figure, String(c.userData.hex ?? '#d4a531'));
+            });
+        }
         return true;
     }
     /** The triangles of `geom` that lie flat in one of `planes` (a face the server cut there), as a geometry of their own; null when none. */
@@ -1710,6 +1767,9 @@ function creaseNormals(geom: BufferGeometry, degrees: number): void {
 }
 
 /** One number per triangle (in the order of the file) and the colour each number stands for, as [r, g, b] 0..1. */
+/** The filament colours a coloured model is shown in instead of the photo's (Viewer.setPrintLook), CSS hex; `finish` of the figure's spool. */
+export interface PrintLook { figure: string; base?: string | null; name?: string | null; finish?: string | null }
+
 export interface FacePaint { flags: Uint8Array; color: (flag: number) => [number, number, number] }
 
 function paintByFaces(geom: BufferGeometry, paint: FacePaint): boolean {

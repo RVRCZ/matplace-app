@@ -28,6 +28,7 @@
 @endpush
 
 @section('viewer-empty'){{ __('pet.step.model') }}@endsection
+@section('viewer-look')@include('tools._print_look', ['tool' => 'pet'])@endsection
 
 @section('viewer-drop')@include('tools._figure_drop', ['consent' => __('pet.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('pet.submit'), 'name' => __('pet.name'), 'namePlaceholder' => __('pet.name_ph'), 'nameHint' => __('pet.name.first'),
     'owner' => ['label' => __('pet.owner.label'), 'alone' => __('pet.owner.alone'), 'with' => __('pet.owner.with'), 'consentOwner' => __('pet.consent.owner')]])@endsection

@@ -119,7 +119,10 @@ final class MatyKnowledge
         $out[] = '- After it is made, without making it again: the size, the base, the name, the second line under the name (only on the base "plaque"), the height of the base and the side of the name. Another look or another photo makes a new statue and counts into the daily limit.';
         $out[] = '- When the statue came out wrong: the field "'.$say('figure.wish').'" on this page takes what should be different from the photo ('.$say('pet.wish.ph').'), and the statue is made again by it; making it again from the same photo gives a slightly different statue; a photo on which the part is clearly seen helps most. Each of these makes a new statue and counts into the daily limit. Nobody repairs a statue by hand.';
         $out[] = '- '.$say('pet.base.hint');
-        $out[] = '- The colours of the statue, of the base and of the name are chosen on the order page, from the filaments loaded on the printers. The preview only approximates a colour.';
+        // the look under the preview (tools/_print_look.blade.php, print_look.ts; Roman 12 Dec 2026)
+        $out[] = '- The preview of the finished statue shows the colours of the photo. We do not print those colours: the statue is printed in coloured plastic, the figure in one colour, the base in another. Under the preview there are two buttons: "'.$say('look.print.photo').'" and "'.$say('look.print.print').'"; the second one shows the statue in the plastic colours it will be printed in.';
+        $out[] = '- Next to those buttons are colour dots: a click on a dot shows the figure in that plastic colour, and the order then starts with it. The dots are the colours loaded on the printers now. The base keeps its colour here.';
+        $out[] = '- The colours of the statue, of the base and of the name can still be changed on the order page, from the filaments loaded on the printers. The preview only approximates a colour.';
         $colors = collect($this->palette->all())->filter(fn ($c) => ! empty($c['loaded']) || ! $this->palette->fromFarm())->sortBy('code')->pluck('name')->map(fn ($n) => self::plain((string) $n))->unique()->take(40)->values()->all();
         if ($colors) {
             $out[] = '- Colours on the printers now: '.implode(', ', $colors).'. The order page offers the exact list.';

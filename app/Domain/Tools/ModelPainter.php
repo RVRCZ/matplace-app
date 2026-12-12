@@ -3,7 +3,9 @@
 namespace App\Domain\Tools;
 
 use App\Domain\Farm\ColorLimit;
+use App\Domain\Farm\OrderService;
 use App\Domain\Farm\Palette;
+use App\Domain\Farm\StatuePrice;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Exceptions\EngineException;
 use App\Engines\Mesh\StlFile;
@@ -264,7 +266,7 @@ final class ModelPainter
         // the faceted look is gold on black, like the bear on the owner's picture (docs/X.md): the report says it was made faceted
         $palette = array_values(array_map('strtolower', (array) config(isset($report['lowpoly_faces']) ? 'engines.paint.auto_palette_lowpoly' : 'engines.paint.auto_palette')));
         // a pet: copper on black (Roman 9 Dec 2026), whatever its style
-        if (app(\App\Domain\Farm\StatuePrice::class)->kindOf($src) === 'pet' && ($pet = (array) config('engines.paint.auto_palette_pet')) !== []) {
+        if (app(StatuePrice::class)->kindOf($src) === 'pet' && ($pet = (array) config('engines.paint.auto_palette_pet')) !== []) {
             $palette = array_values(array_map('strtolower', $pet));
         }
         // a trophy in the colour of its placing (TrophyColors, docs/AX.md §18): the figure and the lettering in it, the base as it was
@@ -375,6 +377,95 @@ final class ModelPainter
             return;
         }
         ProcessModelFile::dispatch($file->id);
+    }
+
+    /**
+     * The filament colours a generated model goes to print in (its twin's palette, auto()): the figure, the base and the
+     * raised name, for the page's "as we print it" look (Roman, 12 Dec 2026: the page showed the photo's colours, the
+     * order a statuette in one filament). Null for a model without a twin.
+     *
+     * @return array{figure: string, base: string, name: string|null}|null
+     */
+    public static function lookOf(ModelFile $f): ?array
+    {
+        $palette = array_values((array) (self::twinOf($f)?->tool_params['paint']['palette'] ?? []));
+        if (count($palette) < 2 || ! is_string($palette[0]) || ! is_string($palette[1])) {
+            return null;
+        }
+
+        return ['figure' => $palette[0], 'base' => $palette[1], 'name' => is_string($palette[2] ?? null) ? $palette[2] : null];
+    }
+
+    /**
+     * The colours the figure may be had in on its page: the spools offered now that a machine of two colours or more
+     * holds (the base keeps its own), without the base's colour itself.
+     *
+     * @return list<array{id: int, name: string, hex: string}>
+     */
+    public static function figureColours(?string $baseHex = null): array
+    {
+        $orders = app(OrderService::class);
+        $out = [];
+        foreach ($orders->offeredColors() as $r) {
+            $hex = strtolower((string) $r['color']->hex);
+            if (! preg_match('/^#[0-9a-f]{6}$/', $hex) || $r['color']->isPatterned() || ($baseHex !== null && Palette::distance($hex, $baseHex) < 8)) {
+                continue;
+            }
+            if (! $orders->firstsAcross($r['slot'])->contains(fn ($s) => $s->printer->colorLimit() >= 2)) {
+                continue;
+            }
+            $out[] = ['id' => (int) $r['color']->id, 'name' => (string) $r['color']->displayName(), 'hex' => $hex];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The same model with its figure in another filament colour (the page's colour dots): a new twin of the same parts
+     * with that colour first in its palette; a name that went with the figure goes with it again. The model then goes to
+     * print with this twin, and the order takes the spools nearest to its colours as it does for any painted file. The
+     * twin of that palette made before is taken again. Null when the model has no twin to take the parts from.
+     */
+    public function recolour(ModelFile $src, string $hex): ?ModelFile
+    {
+        $hex = strtolower($hex);
+        $twin = self::twinOf($src);
+        $paint = (array) ($twin?->tool_params['paint'] ?? []);
+        $old = array_values(array_map('strtolower', (array) ($paint['palette'] ?? [])));
+        $states = $twin ? 'files/'.$twin->uuid.'/paint/states.bin' : '';
+        if (! $twin || count($old) < 2 || ! preg_match('/^#[0-9a-f]{6}$/', $hex) || ! Storage::disk(ModelFile::DISK)->exists($states)) {
+            return null;
+        }
+        $palette = $old;
+        $palette[0] = $hex;
+        if (isset($old[2]) && $old[2] === $old[0]) {
+            $palette[2] = $hex;
+        }
+        if ($palette === $old) {
+            return $twin;
+        }
+        $file = ModelFile::where('origin', self::KIND)->where('origin_ref', $src->uuid)->where('status', '!=', ModelFile::STATUS_FAILED)->latest('id')->get()
+            ->first(fn (ModelFile $f) => ! empty($f->tool_params['paint']['auto']) && array_values(array_map('strtolower', (array) ($f->tool_params['paint']['palette'] ?? []))) === $palette
+                && Storage::disk(ModelFile::DISK)->exists('files/'.$f->uuid.'/paint/states.bin'));
+        if (! $file) {
+            $uuid = (string) Str::uuid();
+            Storage::disk(ModelFile::DISK)->put('files/'.$uuid.'/paint/states.bin', (string) Storage::disk(ModelFile::DISK)->get($states));
+            $file = ModelFile::create([
+                'uuid' => $uuid, 'owner_user_id' => $src->owner_user_id, 'anonymous_session_id' => $src->anonymous_session_id,
+                'original_name' => $twin->original_name, 'ext' => '3mf', 'mime' => 'model/3mf', 'size_bytes' => 0, 'sha256' => '',
+                'storage_path' => 'files/'.$uuid.'/original.3mf', 'origin' => self::KIND, 'origin_ref' => $src->uuid, 'status' => ModelFile::STATUS_UPLOADED,
+                'tool_params' => ['paint' => ['palette' => $palette] + array_diff_key($paint, ['report' => true])],
+            ]);
+            PaintModel::dispatch($file->id);
+        }
+        $params = (array) $src->tool_params;
+        $params['auto_paint'] = $file->uuid;
+        if (is_array($params['auto_name'] ?? null) && strtolower((string) ($params['auto_name']['hex'] ?? '')) === $old[0]) {
+            $params['auto_name']['hex'] = $hex;
+        }
+        $src->forceFill(['tool_params' => $params])->save();
+
+        return $file;
     }
 
     /** The painted twin a generated model goes to print with (auto()), unless it failed. Null when it has none. */
