@@ -86,6 +86,7 @@ PY;
         $this->assertStringContainsString("'stumps' => 'pet.stumps'", $page);
         $this->assertStringContainsString("['body', 'ground', 'angle'", $page);
         $this->assertStringContainsString("t('figure.stumps')", (string) file_get_contents(resource_path('js/calc/figure.ts')));
+        $this->assertStringContainsString('id="figure-stumps"', $page);
         $knows = (string) file_get_contents(app_path('Domain/Maty/MatyKnowledge.php'));
         $this->assertStringContainsString("'ground'", $knows);
         $this->assertStringContainsString("\$say('pet.stumps')", $knows);

@@ -488,7 +488,11 @@ export function bootFigure(stage: Stage): void {
         const warns: string[] = [];
         if (risky) warns.push(t(pet!.with_person && cfg.i18n['figure.thin.owner'] ? 'figure.thin.owner' : 'figure.thin', { mm: stage.nf.format(thin!) }));
         // legs that ended without a paw: the photo did not show them (snow, grass, a blanket), and another photo is the cure
-        if (pet !== null && (pet.stumps ?? 0) > 0 && cfg.i18n['figure.stumps']) { warns.push(t('figure.stumps')); step('stumps'); }
+        // (beside "the statue is done", where the visitor looks then; the style's warnings are a screen higher)
+        const noPaws = pet !== null && (pet.stumps ?? 0) > 0 && Boolean(cfg.i18n['figure.stumps']);
+        const pawLine = document.getElementById('figure-stumps');
+        if (pawLine) { pawLine.textContent = noPaws ? t('figure.stumps') : ''; pawLine.classList.toggle('hidden', !noPaws); }
+        if (noPaws) step('stumps');
         stage.warnings(warns.length ? { style: warns } : {});
         if (calmLine) {
             calmLine.textContent = pet !== null && thin !== null && !risky ? t('figure.thin.ok', { mm: stage.nf.format(thin) }) : '';
