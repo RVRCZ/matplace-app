@@ -3927,6 +3927,27 @@ Podle poznámky řídícího tiskárna zůstala **v pauze** na vrstvě 31 ze 105
   dalším zakázkám, dokud ji někdo neopraví ve filamentech tiskárny. Před **startem** agent pozici kontroluje
   (`slot_status`), ale u Kobry X jen podle čísla stavu `multiColorBox`; co hlásí u prázdné pozice, nikdo neověřil
   (`docs/AM.md` §10c), takže start z prázdné pozice dnes neodmítne.
+- **Odečítání z cívek po dotištění (oprava 12. 12. 2026, Roman: „špatně se odečítají barvy při vícebarevném tisku“).**
+  Do té doby se celý tisk odečetl z cívky první barvy (`$order->slot`) a ostatní cívky vícebarevného tisku se neodečetly
+  nikdy. Nově `OrderFlow::spoolUse()` rozdělí gramy mezi všechny cívky podle řezu (`part_plates[].grams`; u jedné
+  podložky se filament sdílený více díly počítá jednou) a přepočte je na skutečnou spotřebu, je-li známá. Tisk s výměnou
+  barvy po vrstvách (`colorSlots`) gramy na barvu nezná a odečítá dál z první cívky.
+- **Odečítá se po každé ukončené úloze, i nepovedené (12. 12. 2026, Roman: „odečítat podle reálné spotřeby, i když se
+  tisk nepovede, ale něco se vytiskne“).** Dřív brala z cívek jen dotištěná zakázka; tisk, který spadl v 80 %, nechal
+  cívku v systému plnou. Nově `OrderFlow::settleJob()` odečte každou úlohu ve chvíli, kdy skončí, a gramy si zapíše k ní
+  (`farm_print_jobs.spool_grams`, jednou na úlohu): dotištěná podložka číslem tiskárny (když je věrohodné, jinak řezem),
+  nedotištěná (selhání, zrušení, zastavení obsluhou) podle `AgentService::unfinishedGrams()`: číslo tiskárny, když sedí
+  k tomu, kam tisk došel (do dvojnásobku vytištěného podílu řezu + 20 g), jinak vytištěný podíl řezu (`progress`). Start,
+  který nikdy neběžel, nebere nic. Dotištěná zakázka pak v `onDone` odečte jen zbytek, který úlohy neodečetly (celou
+  spotřebu u zakázky tištěné bez agenta). Opakovaný tisk tedy odečte nepovedený pokus i ten povedený. U vícebarevné
+  podložky se nedotištěný tisk dělí mezi cívky poměrem řezu (která barva šla dřív, systém neví). Testy
+  `FarmSpoolSettleTest`, `FarmSpoolUseTest`.
+- **Hlášení Kobry X se nevěří, když je mimo:** agent `anycubic_lan` hlásí `filament_used` jako průběžný součet od
+  zapnutí tiskárny, ne spotřebu úlohy (soška 76 g F26-000254 = 1 535 g, další tisk 1 614 g; tak je to nejméně od
+  16. 11. 2026). `AgentService::plausible()` proto číslo tiskárny přijme jen do trojnásobku řezu (nebo řez + 50 g), jinak
+  vezme gramy z řezu, zakázku označí `stats_estimated` a zapíše varování do logu. Úloha si původní číslo nechává.
+  Oprava v agentovi (hlásit rozdíl) zůstává otevřená; zůstatky cívek na Kobře X jsou kvůli tomu v systému špatně a je
+  třeba je zapsat ručně.
 
 ### 25.7 Testy
 
