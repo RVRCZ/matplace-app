@@ -344,6 +344,11 @@
         "We will print the figurine in :color. The preview on the page shows the colour only approximately. Would you like another one?",
         "Imprimiremos la figura en :color. La vista previa de la página muestra el color solo de forma aproximada. ¿Quiere otro?"
     ],
+    "maty.guide.o_color.both": [
+        "Sošku vytiskneme v barvě :color, podstavec v barvě :base. Náhled na stránce barvy jen přibližuje. Chcete jiné?",
+        "We will print the figurine in :color and the base in :base. The preview on the page shows the colours only approximately. Would you like other ones?",
+        "Imprimiremos la figura en :color y la base en :base. La vista previa de la página muestra los colores solo de forma aproximada. ¿Quiere otros?"
+    ],
     "maty.guide.o_color.pick": [
         "Nejdřív vyberte barvu sošky. Náhled na stránce barvu jen přibližuje.",
         "First choose the colour of the figurine. The preview on the page shows the colour only approximately.",

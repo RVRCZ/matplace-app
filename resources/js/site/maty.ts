@@ -426,7 +426,15 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         askConsent,
         askQuestion,
         event,
-        stall: (text: string) => { stalled = true; say(text); },
+        // her question about what stopped the visitor is one line more, not the end of the step: the buttons of the step it stands
+        // at (or the consent that step asks) stay under it. Roman, 12 Dec 2026: after it the order page had no button left
+        // and the guide never came to the terms and the payment.
+        stall: (text: string) => {
+            stalled = true;
+            const s = driver?.step() ?? null;
+            say(text, s && !s.consent ? s.actions : []);
+            if (s?.consent && driver?.consent(s.consent)?.given() === false) askConsent(s.consent, undefined, s.name);
+        },
     };
     driver = makeDriver(ui);
     if (!driver) { root.hidden = true; return; }

@@ -11,7 +11,7 @@
 import type { ConsentAsk, GuideStep, MatyAction, MatyDriver, MatyUi } from './maty';
 
 interface Bridge { status(): string; priced(): boolean; blocker(): { el: HTMLElement | null; text: string } | null }
-interface Colour { code: string; name: string; on: boolean; el: HTMLButtonElement }
+interface Colour { code: string; name: string; short: string; on: boolean; el: HTMLButtonElement }
 
 const ROLES = ['statue', 'base', 'name'] as const;
 type Role = (typeof ROLES)[number];
@@ -40,12 +40,22 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
     // a figurine painted by its parts has a row for each part (the figure, the base, the name); otherwise one list of colours
     const colours = (role: Role): Colour[] => {
         const rows = [...document.querySelectorAll<HTMLButtonElement>('#farm-material button[data-row][data-colour]')];
+        // which row is the figure's is said by the row's own label ("Figura", "Podstavec", "Nápis": the page's words, handed over
+        // in `partWords`), not by its place: the first row is the colour printed first, and that is the base as often as the
+        // figure (Roman, 12 Dec 2026: "uvádí barvu jen podstavce" for a brass statue on a black base). Rows without those
+        // labels are read by their place as before.
+        const words = (ui.cfg.partWords ?? {}) as Partial<Record<Role, string>>;
+        const rowOf = (b: HTMLElement): string => b.closest('[role="radiogroup"]')?.getAttribute('aria-label') ?? '';
+        const labelled = rows.some((b) => Object.values(words).includes(rowOf(b)));
+        const mine = (b: HTMLButtonElement): boolean => (labelled ? rowOf(b) === words[role] : b.dataset.row === (role === 'statue' ? 'main' : role === 'base' ? '0' : '1'));
         const list = rows.length
-            ? rows.filter((b) => b.dataset.row === (role === 'statue' ? 'main' : role === 'base' ? '0' : '1')).map((b) => ({ b, code: `c${b.dataset.colour}` }))
+            ? rows.filter(mine).map((b) => ({ b, code: `c${b.dataset.colour}` }))
             : role === 'statue' ? [...document.querySelectorAll<HTMLButtonElement>('#farm-colors button[data-slot][role="radio"]')].map((b) => ({ b, code: `s${b.dataset.slot}` })) : [];
         return list.filter(({ b }) => !b.disabled && b.getAttribute('aria-disabled') !== 'true').map(({ b, code }) => ({
             code, el: b, on: b.getAttribute('aria-checked') === 'true',
             name: (b.getAttribute('aria-label') ?? b.title ?? b.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
+            // the colour's name without its material ("mosazná zlatá"), for a sentence that names two colours
+            short: ((b.title.includes(' · ') ? b.title.split(' · ')[0] : '') || (b.getAttribute('aria-label') ?? b.title ?? b.textContent ?? '')).replace(/\s+/g, ' ').trim().slice(0, 40),
         }));
     };
     const coloursState = (): Record<string, unknown> => {
@@ -137,7 +147,10 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         if (!kept.colour) {
             const now = colours('statue').find((c) => c.on);
             if (!now) return pick;
-            return { name: 'o_color', text: t('guide.o_color', { color: now.name }), actions: [act('keep_color', t('act.keep_color')), act('ask', t('act.ask_color'), { text: t('q.color') })] };
+            // a statue on a base of another colour: both are said, each by its name
+            const base = colours('base').find((c) => c.on);
+            const said = base && base.code !== now.code ? t('guide.o_color.both', { color: now.short, base: base.short }) : t('guide.o_color', { color: now.name });
+            return { name: 'o_color', text: said, actions: [act('keep_color', t('act.keep_color')), act('ask', t('act.ask_color'), { text: t('q.color') })] };
         }
         if (at?.id === 'farm-email') return { name: 'o_email', text: t('guide.o_email'), actions: [act('show', t('act.email'), { what: 'email' })] };
         if (at?.id === 'farm-terms') return { name: 'o_terms', text: t('guide.o_terms'), actions: [], consent: 'terms' };

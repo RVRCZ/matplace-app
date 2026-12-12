@@ -78,6 +78,12 @@ class MatyOrderTest extends TestCase
         $this->assertStringContainsString($q.'order'.$q.':'.$q.$pet->token.$q, $page);
         $this->assertStringContainsString($q.'coat'.$q.':'.$q.'golden'.$q, $page);
         $this->assertStringContainsString($q.'termsUrl'.$q, $page);
+        // the words the page labels a painted statue's colour rows with (Maty reads the figure's colour by them, not by the row's
+        // place), the sentence that names the figure's and the base's colour, and the order's own ready questions
+        $this->assertStringContainsString($q.'partWords'.$q.':{'.$q.'statue'.$q.':'.$q.'Figura'.$q.','.$q.'base'.$q.':'.$q.'Podstavec'.$q, $page);
+        $this->assertStringContainsString('guide.o_color.both', $page);
+        $this->assertStringContainsString('data-maty-quick>'.__('maty.q.color').'<', $page);
+        $this->assertStringNotContainsString('data-maty-quick>'.__('maty.q.photo').'<', $page);
         $this->assertStringContainsString('guide.o_delivery', $page);
         $this->assertStringContainsString('guide.o_point', $page);
         $this->assertStringContainsString('act.address', $page);

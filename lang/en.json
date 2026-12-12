@@ -4201,5 +4201,6 @@
     "maty.act.point": "Choose the pickup point",
     "maty.act.address": "Show what is missing",
     "pet.howto.ground": "The paws must show whole. Snow, tall grass, a blanket or a fluffy bed hides them and the statue comes out without them. Flat hard ground works best.",
-    "pet.stumps": "Some legs came out without paws because the photo does not show them well. It happens with a photo taken from above and when snow, grass or a blanket covers the paws. Try a photo from the side, at the animal's height, on flat ground."
+    "pet.stumps": "Some legs came out without paws because the photo does not show them well. It happens with a photo taken from above and when snow, grass or a blanket covers the paws. Try a photo from the side, at the animal's height, on flat ground.",
+    "maty.guide.o_color.both": "We will print the figurine in :color and the base in :base. The preview on the page shows the colours only approximately. Would you like other ones?"
 }

@@ -29,7 +29,8 @@
             </header>
             <div id="maty-log" class="maty-log" aria-live="polite"></div>
             <div id="maty-quick" class="maty-quick">
-                @foreach(['photo', 'price', 'when'] as $q)
+                {{-- the ready questions of the page it stands on: nobody asks about a photo on the order's page (Roman, 12 Dec 2026) --}}
+                @foreach($matyPage === 'order' ? ['color', 'price', 'when'] : ['photo', 'price', 'when'] as $q)
                     <button type="button" class="chip" data-maty-quick>{{ __('maty.q.'.$q) }}</button>
                 @endforeach
             </div>
