@@ -2900,6 +2900,13 @@ def main(argv):
                         ped_note["thinnest_mm"] = pet_kind.thinnest(m)
                 except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
                     ped_note["pet_error"] = str(e)[:120]
+                try:
+                    # legs that end without a paw (the photo hid them: snow, grass, a blanket): the page says so
+                    without = len(pet_kind.stumps(m))
+                    if without:
+                        ped_note["stumps"] = without
+                except Exception:  # noqa: BLE001 - a measurement more, never a reason to lose the figure
+                    pass
             guard_pits = extras.get("pits") == "fill" and m.is_watertight
             if guard_pits:
                 # small blind cavities (the finger holes of a bowling ball, docs/AX.md §16) are closed before the facets are made

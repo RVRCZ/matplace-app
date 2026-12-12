@@ -53,6 +53,10 @@ final class PhotoPrep
     private const COMPLETE = 'If the edge of the photo cuts off a part of a subject that stays (feet, legs, paws, a tail, an arm, the top of the head), '
         .'complete that part plausibly and in the same look, so that every subject is whole in the picture; change nothing of what the photo shows. ';
 
+    /** Paws and feet the ground hid (Roman, 12 Dec 2026: a dog in snow came out with two hind legs ending in stumps). */
+    private const GROUND = 'If snow, grass, sand, water, a blanket, a cushion or a fluffy bed hides the paws or the feet of a subject, draw them complete and natural '
+        .'at the end of their legs, standing on flat ground, so that no leg ends where the cover began. ';
+
     private const NOT_SUBJECTS = 'Faces and figures on photographs, posters or paintings on a wall and on a screen belong to the background, they are not subjects: remove them. ';
 
     private const SEAT = 'If a subject sits or lies on furniture, remove the furniture and leave only a plain low block of one light grey colour, without any detail, '
@@ -161,20 +165,20 @@ final class PhotoPrep
                 .'in the same poses and in the same places to each other as in the photo. '
                 .'Remove the whole background, the room, all furniture, every object on the ground, on the walls and in the hands, leashes, text and logos; '
                 .'where something covered a part of a person or of an animal, restore that part naturally with the same clothing and the same coat. '
-                .self::SEAT.self::COMPLETE.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
+                .self::SEAT.self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
             $kind === 'pet' => 'Photorealistic picture of exactly this same animal, unchanged: same breed, same coat pattern and colours, same pose, same proportions. '
                 .'If the photo holds more than one animal, take the one that is the main subject: the largest and the nearest to the middle. '
                 .'Show this one animal alone, complete from head to paws and tail. '
                 .'Remove every person, hand, leg, shoe, leash, all furniture, cushions, blankets, every other animal and object and the whole background; '
                 .'where something covered a part of the animal, restore that part naturally. '
-                .self::COMPLETE.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
+                .self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
             default => 'Photorealistic picture of exactly this same main subject, unchanged: if it is a person, '.$person.', and keep the pose; '
                 .'if it is an animal, '.$animal.'; if it is a toy or an object, keep its shape, proportions, colours and every detail precisely as they are. '
                 .'If the photo holds more than one, take the one that is the main subject: the largest and the nearest to the middle. '
                 .'Show this one subject alone and whole. '
                 .'Remove the whole background, every other person and animal, furniture and other things that do not belong to the subject, text and logos; '
                 .'where something covered a part of the subject, restore that part naturally. '
-                .self::SEAT.self::COMPLETE.self::NOT_SUBJECTS.self::FRAME,
+                .self::SEAT.self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME,
         };
         if ($wish !== '') {
             $words .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';

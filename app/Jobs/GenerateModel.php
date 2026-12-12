@@ -386,7 +386,7 @@ class GenerateModel implements ShouldQueue
             $normalized = $normalizer->report;
             // what was measured on a pet figurine stays with the request: the page warns about a thin leg or tail
             $measured = array_intersect_key($normalizer->report, array_flip(array_merge(
-                $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error'] : [],
+                $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error', 'stumps'] : [],
                 // the height of the base as made and the triangles of a faceted figure: the page's sliders start from them
                 in_array($kind, ['bust', 'figure', 'pet'], true) ? ['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability'] : [],
                 // how deep a whole figure's feet stand in its base and by what section they join it (mesh_tool.feet_seat)

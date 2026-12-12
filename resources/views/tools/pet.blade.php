@@ -9,7 +9,7 @@
         'need_photo' => 'figure.need_photo', 'need_consent' => 'figure.need_consent', 'agree_create' => 'figure.agree_create', 'limit.register' => 'figure.limit.register', 'remove' => 'figure.remove', 'back' => 'pet.back', 'gone' => 'pet.gone', 'thin' => 'pet.thin', 'thin.ok' => 'pet.thin.ok',
         'rebase.working' => 'pet.rebase.working', 'rebase.failed' => 'pet.rebase.failed', 'notify.sent' => 'figure.notify.sent', 'notify.failed' => 'figure.notify.failed',
         'rejected.no_animal' => 'pet.rejected.no_animal', 'rejected.person' => 'pet.rejected.person', 'rejected.several' => 'pet.rejected.several', 'rejected.cropped' => 'pet.rejected.cropped',
-        'rejected.owner.no_person' => 'pet.rejected.owner.no_person', 'rejected.owner.several_people' => 'pet.rejected.owner.several_people', 'rejected.owner.cropped' => 'pet.rejected.owner.cropped', 'thin.owner' => 'pet.thin.owner',
+        'rejected.owner.no_person' => 'pet.rejected.owner.no_person', 'rejected.owner.several_people' => 'pet.rejected.owner.several_people', 'rejected.owner.cropped' => 'pet.rejected.owner.cropped', 'thin.owner' => 'pet.thin.owner', 'stumps' => 'pet.stumps',
         'preparing' => 'figure.preparing', 'preparing.badge' => 'figure.preparing.badge', 'again' => 'figure.again', 'again.why' => 'figure.again.why', 'again.rebase' => 'figure.again.rebase', 'again.rebase.why' => 'figure.again.rebase.why'];
     $i18n = collect($say)->mapWithKeys(fn ($key, $as) => ['figure.'.$as => __($key, ['n' => ':n', 'm' => ':m', 'mm' => ':mm', 'view' => ':view'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]), 'photo.add' => __('photo.add'), 'photo.add.more' => __('photo.add.more'), 'figure.view.front' => __('figure.view.front')];
@@ -44,7 +44,7 @@
         <details class="rounded-lg border border-line p-3 text-sm" open>
             <summary class="cursor-pointer font-medium text-ink">{{ __('pet.howto') }}</summary>
             <ol class="mt-2 list-decimal space-y-1 pl-5 text-ink">
-                @foreach(['body', 'angle', 'pose', 'wall', 'alone'] as $step)
+                @foreach(['body', 'ground', 'angle', 'pose', 'wall', 'alone'] as $step)
                     <li>{{ __('pet.howto.'.$step) }}</li>
                 @endforeach
             </ol>

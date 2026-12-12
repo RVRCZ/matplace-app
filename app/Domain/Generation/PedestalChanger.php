@@ -168,6 +168,8 @@ final class PedestalChanger
             'with_person' => ! empty($req->description['with_person']),
             'thinnest_mm' => $thin !== null ? (float) $thin : null,
             'safe_mm' => self::PET_SAFE_MM,
+            // legs that came out without a paw (pet_kind.stumps): the figure is the same under every base, so the request's count holds
+            'stumps' => (int) ($req->description['stumps'] ?? 0),
         ] + $this->heightState($req, $f, true, $type) + $this->lookState($req, $f);
     }
 

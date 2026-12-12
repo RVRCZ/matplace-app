@@ -4201,5 +4201,7 @@
     "maty.guide.o_point": "Doprava je zvolená, chybí jen výdejní místo. Vyberte, kde si sošku vyzvednete.",
     "maty.guide.o_address": "Ještě doplňte údaje pro doručení. Ukážu vám řádek, který chybí.",
     "maty.act.point": "Vybrat výdejní místo",
-    "maty.act.address": "Ukázat, co chybí"
+    "maty.act.address": "Ukázat, co chybí",
+    "pet.howto.ground": "Tlapky musí být vidět celé. Ve sněhu, vysoké trávě, v dece nebo v pelíšku je fotka schová a soška vyjde bez nich. Nejlíp na rovné tvrdé zemi.",
+    "pet.stumps": "Některé nohy vyšly bez tlapek, protože je na fotce něco zakrývá (sníh, tráva, deka). Zkuste fotku, kde mazlíček stojí na rovné zemi a tlapky jsou vidět celé."
 }

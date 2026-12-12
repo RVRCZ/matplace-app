@@ -291,6 +291,61 @@ def raised_feet(m, z0, h, above):
     return sorted(feet, key=lambda f: f[0])
 
 
+def stumps(m):
+    """
+    The legs that end without a paw (Roman, 12 Dec 2026: a dog photographed in snow, its hind paws not on the photo; the
+    generator ended those legs where the snow began, two thin stumps beside two front paws, and the page said nothing).
+
+    A leg is a small island of the figure's cross-section a tenth of its height up (a body that sits or lies is one big
+    island, and then nothing is judged; so with fewer than three legs or more than four). A paw is wider than the leg above it; a stump is not: its
+    widest section near its own bottom is well under the leg's. A leg that ends high (a raised paw) is left alone, and so
+    is a figure none of whose legs has a paw (a bird on thin legs). Returns [[x, y]] of the stumps.
+    """
+    z0, h = float(m.bounds[0][2]), float(m.extents[2])
+    if h <= 0:
+        return []
+
+    def islands(z):
+        try:
+            sec = m.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+        except Exception:  # noqa: BLE001 - a section that cannot be cut says nothing
+            sec = None
+        out = []
+        for ring in (sec.discrete if sec is not None else []):
+            ring = np.asarray(ring)
+            x, y = ring[:, 0], ring[:, 1]
+            area = 0.5 * abs(float(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))))
+            if area > 0.0002 * h * h:
+                out.append((float(x.mean()), float(y.mean()), area))
+        return out
+
+    up = islands(z0 + 0.11 * h)
+    legs = [i for i in up if i[2] < 0.012 * h * h]
+    # an animal standing on three or four legs and nothing else: a body on the ground (it sits, it lies) is not judged
+    if len(legs) not in (3, 4) or len(legs) != len(up):
+        return []
+    v = m.vertices
+    reach = 0.09 * h
+    seen = []
+    for x, y, shaft in legs:
+        near = v[(np.hypot(v[:, 0] - x, v[:, 1] - y) <= reach) & (v[:, 2] <= z0 + 0.11 * h)]
+        if not len(near):
+            continue
+        bottom = float(near[:, 2].min())
+        if bottom > z0 + 0.04 * h:
+            continue                                                   # a raised paw: not judged
+        # the widest the leg gets in its lowest part: a paw points forward, so its island lies a little off the leg's
+        foot = 0.0
+        for up in (0.012, 0.02, 0.03, 0.045):
+            at = sorted((float(np.hypot(fx - x, fy - y)), a) for fx, fy, a in islands(bottom + up * h))
+            if at and at[0][0] <= 0.14 * h:
+                foot = max(foot, at[0][1])
+        seen.append((x, y, foot / shaft))
+    if not any(r >= 1.0 for _, _, r in seen):
+        return []
+    return [[round(x, 1), round(y, 1)] for x, y, r in seen if r < 0.6]
+
+
 def stand(m, kind, extras, target):
     """
     The base under the paws: one body with the figure. Returns (mesh, note).

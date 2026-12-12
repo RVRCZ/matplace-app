@@ -485,7 +485,11 @@ export function bootFigure(stage: Stage): void {
         const thin = pet?.thinnest_mm ?? null;
         const risky = pet !== null && thin !== null && thin < pet.safe_mm;
         // beside a person the thin place may be the leash or a hand, and the miniature is not there to be advised
-        stage.warnings(risky ? { style: [t(pet!.with_person && cfg.i18n['figure.thin.owner'] ? 'figure.thin.owner' : 'figure.thin', { mm: stage.nf.format(thin!) })] } : {});
+        const warns: string[] = [];
+        if (risky) warns.push(t(pet!.with_person && cfg.i18n['figure.thin.owner'] ? 'figure.thin.owner' : 'figure.thin', { mm: stage.nf.format(thin!) }));
+        // legs that ended without a paw: the photo did not show them (snow, grass, a blanket), and another photo is the cure
+        if (pet !== null && (pet.stumps ?? 0) > 0 && cfg.i18n['figure.stumps']) { warns.push(t('figure.stumps')); step('stumps'); }
+        stage.warnings(warns.length ? { style: warns } : {});
         if (calmLine) {
             calmLine.textContent = pet !== null && thin !== null && !risky ? t('figure.thin.ok', { mm: stage.nf.format(thin) }) : '';
             calmLine.classList.toggle('hidden', calmLine.textContent === '');

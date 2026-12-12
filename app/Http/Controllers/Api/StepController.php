@@ -34,7 +34,9 @@ class StepController extends Controller
         'oq_seen',
         // under a statuette's preview: the photo's colours, the print's, a colour dot (`what` = c<colour id>); on the order page
         // a part's colour and "in one colour" (print_look.ts, farm.ts, 12 Dec 2026)
-        'look_photo', 'look_print', 'look_color', 'o_part_color', 'o_by_parts'];
+        'look_photo', 'look_print', 'look_color', 'o_part_color', 'o_by_parts',
+        // the finished statuette was shown with the warning that some legs have no paws (pet_kind.stumps)
+        'stumps'];
 
     public function __invoke(Request $request): Response
     {
