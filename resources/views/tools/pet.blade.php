@@ -9,7 +9,7 @@
         'need_photo' => 'figure.need_photo', 'need_consent' => 'figure.need_consent', 'agree_create' => 'figure.agree_create', 'limit.register' => 'figure.limit.register', 'remove' => 'figure.remove', 'back' => 'pet.back', 'gone' => 'pet.gone', 'thin' => 'pet.thin', 'thin.ok' => 'pet.thin.ok',
         'rebase.working' => 'pet.rebase.working', 'rebase.failed' => 'pet.rebase.failed', 'notify.sent' => 'figure.notify.sent', 'notify.failed' => 'figure.notify.failed',
         'rejected.no_animal' => 'pet.rejected.no_animal', 'rejected.person' => 'pet.rejected.person', 'rejected.several' => 'pet.rejected.several', 'rejected.cropped' => 'pet.rejected.cropped',
-        'rejected.owner.no_person' => 'pet.rejected.owner.no_person', 'rejected.owner.several_people' => 'pet.rejected.owner.several_people', 'rejected.owner.cropped' => 'pet.rejected.owner.cropped', 'thin.owner' => 'pet.thin.owner', 'stumps' => 'pet.stumps',
+        'rejected.owner.no_person' => 'pet.rejected.owner.no_person', 'rejected.owner.several_people' => 'pet.rejected.owner.several_people', 'rejected.owner.cropped' => 'pet.rejected.owner.cropped', 'thin.owner' => 'pet.thin.owner', 'stumps' => 'pet.stumps', 'stumps.short' => 'pet.stumps.short',
         'preparing' => 'figure.preparing', 'preparing.badge' => 'figure.preparing.badge', 'again' => 'figure.again', 'again.why' => 'figure.again.why', 'again.rebase' => 'figure.again.rebase', 'again.rebase.why' => 'figure.again.rebase.why'];
     $i18n = collect($say)->mapWithKeys(fn ($key, $as) => ['figure.'.$as => __($key, ['n' => ':n', 'm' => ':m', 'mm' => ':mm', 'view' => ':view'])])->all()
         + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]), 'photo.add' => __('photo.add'), 'photo.add.more' => __('photo.add.more'), 'figure.view.front' => __('figure.view.front')];
@@ -28,7 +28,8 @@
 @endpush
 
 @section('viewer-empty'){{ __('pet.step.model') }}@endsection
-@section('viewer-look')@include('tools._print_look', ['tool' => 'pet'])@endsection
+{{-- on a phone the paw warning of the form lies far below the preview, so a short one stands right under the model --}}
+@section('viewer-look')<p id="figure-stumps-short" class="hidden border-t border-line bg-warn-soft px-4 py-2 text-xs text-ink lg:hidden" aria-live="polite"></p>@include('tools._print_look', ['tool' => 'pet'])@endsection
 
 @section('viewer-drop')@include('tools._figure_drop', ['consent' => __('pet.consent'), 'limits' => trans_choice('figure.limits', $guestLimit, ['n' => $guestLimit, 'm' => $userLimit]), 'submit' => __('pet.submit'), 'name' => __('pet.name'), 'namePlaceholder' => __('pet.name_ph'), 'nameHint' => __('pet.name.first'),
     'owner' => ['label' => __('pet.owner.label'), 'alone' => __('pet.owner.alone'), 'with' => __('pet.owner.with'), 'consentOwner' => __('pet.consent.owner')]])@endsection

@@ -492,6 +492,8 @@ export function bootFigure(stage: Stage): void {
         const noPaws = pet !== null && (pet.stumps ?? 0) > 0 && Boolean(cfg.i18n['figure.stumps']);
         const pawLine = document.getElementById('figure-stumps');
         if (pawLine) { pawLine.textContent = noPaws ? t('figure.stumps') : ''; pawLine.classList.toggle('hidden', !noPaws); }
+        const pawShort = document.getElementById('figure-stumps-short');
+        if (pawShort) { pawShort.textContent = noPaws ? t(cfg.i18n['figure.stumps.short'] ? 'figure.stumps.short' : 'figure.stumps') : ''; pawShort.classList.toggle('hidden', !noPaws); }
         if (noPaws) step('stumps');
         stage.warnings(warns.length ? { style: warns } : {});
         if (calmLine) {
