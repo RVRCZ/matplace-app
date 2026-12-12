@@ -6,6 +6,8 @@ use App\Domain\Farm\Palette;
 use App\Domain\Maty\MatyKnowledge;
 use App\Domain\Tools\ModelPainter;
 use App\Jobs\PaintModel;
+use App\Models\FarmColor;
+use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -99,7 +101,24 @@ class PrintLookTest extends TestCase
     {
         $this->seed(FarmSeeder::class);
         [$src, $twin] = $this->statue(['#b87333', '#1b1b1d', '#b87333']);
+        // a dot is a colour on a machine that holds the base's black too (Roman, 12 Dec 2026): without black there, no dot
+        $many = FarmPrinterSlot::with(['printer', 'color'])->where('enabled', true)->whereNotNull('farm_color_id')->get()
+            ->filter(fn ($s) => $s->printer->colorLimit() >= 2 && $s->mayOffer() && $s->color && Palette::distance((string) $s->color->hex, '#1b1b1d') > 20);
+        $this->assertNotEmpty($many, 'the seeded farm has a machine of two colours');
+        $onMachine = fn ($printerId) => FarmPrinterSlot::with('color')->where('farm_printer_id', $printerId)->get();
+        foreach ($many->pluck('farm_printer_id')->unique() as $pid) {
+            foreach ($onMachine($pid)->filter(fn ($s) => $s->color && Palette::distance((string) $s->color->hex, '#1b1b1d') <= 20) as $dark) {
+                $dark->update(['enabled' => false]);
+            }
+        }
+        $lone = $many->first();
+        $this->assertNotContains($lone->farm_color_id, array_column(ModelPainter::figureColours('#1b1b1d'), 'id'), 'a machine without black: its colour is no dot');
+        $black = FarmColor::where('hex', '#1b1b1d')->first() ?? tap($lone->color->replicate(), fn ($c) => $c->fill(['hex' => '#1b1b1d', 'name' => 'černá zkušební'])->save());
+        $other = $onMachine($lone->farm_printer_id)->first(fn ($s) => $s->id !== $lone->id);
+        $this->assertNotNull($other, 'the machine has a second position');
+        $other->update(['farm_color_id' => $black->id, 'enabled' => true, 'remaining_g' => 800]);
         $offered = ModelPainter::figureColours('#1b1b1d');
+        $this->assertContains($lone->farm_color_id, array_column($offered, 'id'), 'with black beside it the colour is a dot');
         foreach ($offered as $c) {
             $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $c['hex']);
             $this->assertGreaterThan(8, Palette::distance($c['hex'], '#1b1b1d'), 'the base keeps its colour: black is no dot');
