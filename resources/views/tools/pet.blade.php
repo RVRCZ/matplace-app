@@ -230,6 +230,7 @@
             <p class="mt-1 text-xs" data-notify-msg aria-live="polite"></p>
         </div>
         {{-- once a figurine exists: its thinnest place, and another base under the same figure without a new generation --}}
+        <p id="figure-stumps" class="hidden rounded-lg bg-warn-soft px-3 py-2 text-sm text-ink" aria-live="polite"></p>
         <p id="figure-thin-ok" class="hidden rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok" aria-live="polite"></p>
         <div id="figure-rebase-box" class="hidden">
             <button id="figure-rebase" type="button" class="btn-quiet w-full">{{ __('pet.rebase') }}</button>
