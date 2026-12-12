@@ -4196,5 +4196,10 @@
     "look.print.colours": "Barva sošky",
     "look.print.note": "Tiskneme z barevného plastu, ne v barvách fotky. Barvu sošky si vyberte kolečkem, na objednávce ji můžete ještě změnit.",
     "look.print.note.plain": "Tiskneme z barevného plastu, ne v barvách fotky.",
-    "look.print.unavailable": "Tahle barva teď není na tiskárně. Vyberte prosím jinou."
+    "look.print.unavailable": "Tahle barva teď není na tiskárně. Vyberte prosím jinou.",
+    "maty.act.to_statue": "Zpět k sošce",
+    "maty.guide.o_point": "Doprava je zvolená, chybí jen výdejní místo. Vyberte, kde si sošku vyzvednete.",
+    "maty.guide.o_address": "Ještě doplňte údaje pro doručení. Ukážu vám řádek, který chybí.",
+    "maty.act.point": "Vybrat výdejní místo",
+    "maty.act.address": "Ukázat, co chybí"
 }

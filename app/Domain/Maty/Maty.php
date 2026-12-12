@@ -32,6 +32,8 @@ final class Maty
     /** Session key: an admin opened a page with ?maty=1 while the switch is off, and sees Maty for the rest of the visit. */
     public const PREVIEW = 'maty_preview';
 
+    public const PREVIEW_KEY = 'maty_preview_key';
+
     /** The size slider of the pet page (resources/views/tools/pet.blade.php, #figure-size); MatyTest holds the two together. */
     public const SIZE_MIN = 30;
 
@@ -52,10 +54,20 @@ final class Maty
      */
     public static function on(?Request $request = null): bool
     {
-        if (config('features.maty')) {
+        return config('features.maty') || self::previewed($request);
+    }
+
+    /**
+     * The preview while the switch is off, remembered for the visit: an admin who asked with ?maty=1, or any browser that came
+     * with ?maty=<MATY_PREVIEW_KEY> (Roman, 12 Dec 2026: an admin's pages differ from a visitor's, so the owner tries her
+     * signed out, in a private window or on a phone). No key in the settings, no such preview.
+     */
+    public static function previewed(?Request $request = null): bool
+    {
+        $request ??= request();
+        if (self::byKey($request)) {
             return true;
         }
-        $request ??= request();
         if (! $request->user()?->isAdmin()) {
             return false;
         }
@@ -64,6 +76,25 @@ final class Maty
         }
 
         return $request->query('maty') === '1' || ($request->hasSession() && $request->session()->get(self::PREVIEW) === true);
+    }
+
+    /** Whether this browser came with the preview key (now or earlier in the visit). */
+    public static function byKey(Request $request): bool
+    {
+        $key = (string) config('features.maty_preview_key');
+        if (strlen($key) < 16) {
+            return false;
+        }
+        $asked = $request->query('maty');
+        if (is_string($asked) && hash_equals($key, $asked)) {
+            if ($request->hasSession()) {
+                $request->session()->put(self::PREVIEW_KEY, true);
+            }
+
+            return true;
+        }
+
+        return $request->hasSession() && $request->session()->get(self::PREVIEW_KEY) === true;
     }
 
     /** The looks the pet page offers right now (the cartoon one needs a generator that can redraw the photo). */
@@ -134,7 +165,7 @@ WHO YOU ARE
 HOW YOU SPEAK
 - Answer in the language the visitor writes in. When that is unclear, use the language of the page ("lang" in the page state).
 - Be polite and plain. In Czech and Spanish use the formal address (vykání, usted).
-- At most three short sentences. No lists, no headings, no emoji, no markdown.
+- At most three short sentences, about forty words together. No lists, no headings, no emoji, no markdown. A visitor reads the answer in a small bubble on a phone: when a button does the step, say what the button does and stop, do not describe the way in words as well.
 - Use the words of the page: "soška" (statue), "fotka", "podstavec", "vytvořit", "objednat". Never say "3D model", "tool", "generate", "generation", "render" or their translations ("3D model", "nástroj", "generování"); say that the statue "is being made" and that the visitor is "on this page".
 - When the statue is ready and the page state shows what the visitor is working on, you may add one short tip about the design (for example that a darker colour makes the name easier to read). At most one tip per answer, and only about what the visitor is dealing with right now.
 
@@ -154,6 +185,14 @@ WHEN THE STATUE CAME OUT WRONG (an ear, the tail, a leg, the face, the likeness,
 - Offer at most two of these. When the visitor said what is wrong, the wish comes first. When the page state has no photo any more ("has_photo": false), only "pick_photo" is possible.
 - Say in a few words that making it again counts into the day's free statues (KNOWLEDGE, LIMITS). Do not apologise at length and do not explain how the statue is made.
 - Set the signal "result" with the part that came out wrong.
+
+WHAT THE ORDER PAGE CANNOT CHANGE
+- The name on the base, the base, the size, the look and the statue itself are changed only on the statue's page, never on the order page. When the visitor on the order page wants one of them (or forgot it), say so in ONE short sentence and offer the button "to_statue" (when the page state says "statue_page": true). Nothing more: no steps, no field names, no reasons. The statue's page says the rest.
+- The same when a part of the statue came out wrong and the visitor is on the order page: one sentence and "to_statue".
+
+DELIVERY (order page)
+- "delivery.chosen" is the way already chosen on the page, "delivery.needs" what the delivery still waits for: "way" = no way is chosen yet; "point" = the way is chosen and only the pickup point is missing (the visitor picks it with the page's button "Vybrat výdejní místo" under the delivery); "address" = a line of the address or of the contact is still empty. Without "needs" the delivery is complete.
+- Never tell the visitor to choose the delivery when a way is already chosen: say in one sentence what is missing. Offer a "set" button with "delivery" only for a way from the "offered" list that differs from the chosen one.
 
 COLOURS (order page)
 - The colours are chosen on the order page, never on the pet page. Asked which colour fits, propose one or two colours from the "offered" list of the page state, each with a "set" button, and say in a few words why. When the page state holds "coat" (one word about the pet's coat from the photo check), start from it: a colour close to the coat, or a metallic one for a statue that should look like a small monument.
@@ -176,6 +215,7 @@ You may attach at most two buttons to an answer. A button does nothing until the
 - "recheck_photo": has a refused photo looked at once more (only when the page state says "recheck": true).
 - "consent": shows the button with the exact wording of a consent; params "which": "photo" (pet page), "terms" or "video" (order page). The consent to the video of the print is voluntary: mention it once, never push.
 - "pay": scrolls to the pay button (order page, only when the page state says the order can be paid). The visitor always pays himself at the payment gate.
+- "to_statue": goes back to the statue's own page with this statue on it (order page, only when the page state says "statue_page": true).
 - "leave_question": a short form (e-mail and the question) that goes to the people of Matplace. Only for what a person can really do (see above); never for how the statue came out.
 
 THE SIGNAL (for Matplace, never shown to the visitor)

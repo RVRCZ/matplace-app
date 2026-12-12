@@ -32,12 +32,30 @@ final class MatyOrder
      */
     public static function coat(FarmOrder $order): ?string
     {
+        $coat = self::statue($order)?->description['coat'] ?? null;
+
+        return in_array($coat, VisionDescriber::COATS, true) ? $coat : null;
+    }
+
+    /**
+     * The address of the statue's own page with this very statue on it (the link of a statue made from a photo,
+     * ?generation=…): what the order's page cannot change (the name, the base, the size, the look) is changed there
+     * (Roman, 12 Dec 2026: a visitor who forgot the name got a long explanation instead of the way back).
+     */
+    public static function statueUrl(FarmOrder $order): ?string
+    {
+        $statue = self::statue($order);
+
+        return $statue ? route('tools.pet', ['generation' => $statue->token]) : null;
+    }
+
+    /** The making of the statue this order prints; a statue coloured in the paint tool leads back to the one it was made from. */
+    private static function statue(FarmOrder $order): ?GenerationRequest
+    {
         $file = $order->modelFile;
         for ($hops = 0; $file && $hops < 5; $hops++) {
             if ($file->origin === 'generated' && $file->origin_ref) {
-                $coat = GenerationRequest::where('token', $file->origin_ref)->first()?->description['coat'] ?? null;
-
-                return in_array($coat, VisionDescriber::COATS, true) ? $coat : null;
+                return GenerationRequest::where('token', $file->origin_ref)->first();
             }
             if ($file->origin !== 'paint' || ! $file->origin_ref) {
                 return null;

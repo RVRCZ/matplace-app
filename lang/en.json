@@ -4194,5 +4194,10 @@
     "look.print.colours": "Colour of the statuette",
     "look.print.note": "We print in coloured plastic, not in the colours of the photo. Pick the colour of the statuette with a dot; you can still change it on the order page.",
     "look.print.note.plain": "We print in coloured plastic, not in the colours of the photo.",
-    "look.print.unavailable": "This colour is not on a printer right now. Please pick another one."
+    "look.print.unavailable": "This colour is not on a printer right now. Please pick another one.",
+    "maty.act.to_statue": "Back to the statue",
+    "maty.guide.o_point": "The delivery is chosen, only the pickup point is missing. Choose where you collect the figurine.",
+    "maty.guide.o_address": "Now fill in the delivery details. I will show you the line that is missing.",
+    "maty.act.point": "Choose the pickup point",
+    "maty.act.address": "Show what is missing"
 }

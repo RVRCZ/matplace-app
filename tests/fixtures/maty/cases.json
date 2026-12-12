@@ -1824,5 +1824,249 @@
             ]
         },
         "why": "the page holds no photo any more: only another photo leads on"
+    },
+    {
+        "code": "o-name-forgot",
+        "locale": "cs",
+        "page": "order",
+        "text": "chci tam to jmeno",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": false,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": false,
+            "consent_video": false,
+            "coat": "golden",
+            "statue_page": true
+        },
+        "expect": {
+            "offers": [
+                "to_statue"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "words_max": 45
+        },
+        "why": "the name is changed on the statue's page: one short sentence and the way back (Roman, 12 Dec 2026), no long explanation"
+    },
+    {
+        "code": "o-bigger-en",
+        "locale": "en",
+        "page": "order",
+        "text": "Can I make it bigger?",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": false,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": false,
+            "consent_video": false,
+            "coat": "golden",
+            "statue_page": true
+        },
+        "expect": {
+            "offers": [
+                "to_statue"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "words_max": 45
+        },
+        "why": "the same for the size, in English"
+    },
+    {
+        "code": "o-ear",
+        "locale": "cs",
+        "page": "order",
+        "text": "Ještě bych chtěl opravit to ucho.",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": false,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": false,
+            "consent_video": false,
+            "coat": "golden",
+            "statue_page": true
+        },
+        "expect": {
+            "offers": [
+                "to_statue"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "words_max": 45
+        },
+        "why": "a part that came out wrong, noticed on the order page: back to the statue"
+    },
+    {
+        "code": "o-point",
+        "locale": "cs",
+        "page": "order",
+        "text": "co mam delat s tou dopravou",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": false,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ",
+                "needs": "point"
+            },
+            "email_filled": true,
+            "consent_terms": false,
+            "consent_video": false,
+            "coat": "golden",
+            "statue_page": true,
+            "guide": "o_point"
+        },
+        "expect": {
+            "must": [
+                "výdejn",
+                "míst"
+            ],
+            "never": [
+                "leave_question",
+                "to_statue"
+            ],
+            "words_max": 45
+        },
+        "why": "Zásilkovna is chosen and only the pickup point is missing: she says that, she does not send the visitor to choose the delivery again (Roman, 12 Dec 2026: \"je tam cyklus s dopravou\")"
     }
 ]

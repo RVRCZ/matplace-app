@@ -176,6 +176,7 @@ final class AgentService
                 $job->fill(['status' => FarmPrintJob::STATUS_DONE, 'progress' => 100, 'finished_at' => now()]);
                 $this->ensureStats($job, $order);
                 $job->save();
+                $this->flow->settleJob($job);   // the plate's filament leaves the spools now, whatever becomes of the order
                 $this->recordOrderActuals($order);
                 if ($order->status === FarmOrder::STATUS_QUEUED) {
                     $this->flow->move($order, FarmOrder::STATUS_PRINTING, 'agent');
@@ -204,8 +205,9 @@ final class AgentService
                 }
                 $this->closePause($job);
                 $job->fill(['status' => $status === 'failed' ? FarmPrintJob::STATUS_FAILED : FarmPrintJob::STATUS_CANCELLED, 'finished_at' => now()]);
-                $this->ensureStats($job, $order, durationOnly: true);   // how long it ran, at least; what it used nobody knows
+                $this->ensureStats($job, $order, durationOnly: true);   // how long it ran, at least
                 $job->save();
+                $this->flow->settleJob($job);                           // what it printed before it stopped left the spools
                 if (in_array($order->status, [FarmOrder::STATUS_QUEUED, FarmOrder::STATUS_PRINTING], true)) {
                     $this->flow->fail($order, $status === 'failed' ? 'print_failed' : 'print_cancelled', 'agent', detail: $job->message === self::ERROR_PENDING ? null : $job->message);
                 }
@@ -344,11 +346,7 @@ final class AgentService
     /** Filament length → grams (1.75 mm filament, the material's density). */
     private function grams(FarmPrintJob $job, FarmOrder $order): ?float
     {
-        if (! $job->filament_used_mm) {
-            return null;
-        }
-
-        return round($job->filament_used_mm * M_PI * 0.875 ** 2 / 1000 * self::density($order), 1);
+        return self::said($job, $order) ?: null;
     }
 
     private static function density(FarmOrder $order): float
@@ -401,7 +399,7 @@ final class AgentService
      * How much of the order's estimate this job's plate is: its part's grams for an order printed by parts, else the
      * plate's share of the copies; as grams or as a fraction.
      */
-    private static function plateShare(FarmOrder $order, FarmPrintJob $job, bool $grams = false): float
+    public static function plateShare(FarmOrder $order, FarmPrintJob $job, bool $grams = false): float
     {
         $plate = max(1, (int) $job->plate);
         $plates = max(1, (int) $order->plates);
@@ -426,8 +424,70 @@ final class AgentService
     {
         $doneJobs = $order->printJobs()->where('status', FarmPrintJob::STATUS_DONE)->get();
         $seconds = (int) $doneJobs->sum('print_duration_s');
-        $grams = $doneJobs->sum(fn (FarmPrintJob $j) => (float) ($this->grams($j, $order) ?? 0));
-        $this->flow->recordActuals($order, $seconds ? (int) ceil($seconds / 60) : null, $grams > 0 ? round($grams, 1) : null, 'agent', $doneJobs->contains(fn (FarmPrintJob $j) => $j->stats_estimated));
+        $doubted = false;
+        $grams = $doneJobs->sum(function (FarmPrintJob $j) use ($order, &$doubted) {
+            $said = (float) ($this->grams($j, $order) ?? 0);
+            $sliced = self::plateShare($order, $j, grams: true);
+            if (! self::plausible($said, $sliced)) {
+                // the slice's own number instead, marked as an estimate; the job keeps what the printer said
+                Log::warning('A printer reported an implausible filament use', ['order' => $order->id, 'job' => $j->id, 'printer' => $j->farm_printer_id, 'said_g' => $said, 'sliced_g' => $sliced]);
+                $doubted = true;
+
+                return $sliced;
+            }
+
+            return $said;
+        });
+        $this->flow->recordActuals($order, $seconds ? (int) ceil($seconds / 60) : null, $grams > 0 ? round($grams, 1) : null, 'agent', $doubted || $doneJobs->contains(fn (FarmPrintJob $j) => $j->stats_estimated));
+    }
+
+    /**
+     * Whether the filament a printer says a job used can be true next to what the slice said: up to three times the
+     * slice, or 50 g more for a small print. The Kobra X reported a running total for days (Dec 2026: a statue of 76 g
+     * read 1 535 g, the next print 1 614 g), which emptied its spools in the books and spoiled the statistics.
+     */
+    public static function plausible(float $said, float $sliced): bool
+    {
+        return $sliced <= 0 || $said <= max(3 * $sliced, $sliced + 50);
+    }
+
+    /**
+     * The grams one job took from the spools. A finished one: what the printer said when that can be true, else the
+     * slice's number for its plate. One that stopped on the way: unfinishedGrams().
+     */
+    public static function spoolGrams(FarmPrintJob $job, FarmOrder $order): float
+    {
+        if ($job->status !== FarmPrintJob::STATUS_DONE) {
+            return self::unfinishedGrams($job, $order);
+        }
+        $sliced = self::plateShare($order, $job, grams: true);
+        $said = self::said($job, $order);
+
+        return $said > 0 && self::plausible($said, $sliced) ? $said : $sliced;
+    }
+
+    /** What the printer said the job used, in grams (1.75 mm filament, the material's density); 0 when it said nothing. */
+    private static function said(FarmPrintJob $job, FarmOrder $order): float
+    {
+        return (float) $job->filament_used_mm > 0 ? round((float) $job->filament_used_mm * M_PI * 0.875 ** 2 / 1000 * self::density($order), 1) : 0.0;
+    }
+
+    /**
+     * The grams a print took before it stopped unfinished (failed, cancelled, stopped). The printer's own number when it
+     * can be true next to how far the print got (up to twice the printed share of the slice and the 20 g of a start's
+     * purge: the Kobra X's running total is not), else the printed share of the slice. Nothing without a slice to hold
+     * it against, and nothing for a print that never started.
+     */
+    public static function unfinishedGrams(FarmPrintJob $job, FarmOrder $order): float
+    {
+        $sliced = self::plateShare($order, $job, grams: true);
+        if ($sliced <= 0) {
+            return 0.0;
+        }
+        $printed = round($sliced * max(0.0, min(100.0, (float) $job->progress)) / 100, 1);
+        $said = self::said($job, $order);
+
+        return $said > 0 && $said <= 2 * $printed + 20 ? $said : $printed;
     }
 
     /** Telemetry is shown, not analysed: keep a small flat structure whatever the agent sends (the printer's message may be a long line). */

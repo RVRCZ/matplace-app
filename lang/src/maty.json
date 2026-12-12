@@ -124,6 +124,11 @@
         "Make again with this wish",
         "Crear de nuevo con este deseo"
     ],
+    "maty.act.to_statue": [
+        "Zpět k sošce",
+        "Back to the statue",
+        "Volver a la figura"
+    ],
     "maty.act.order": [
         "Objednat",
         "Order",
@@ -354,6 +359,16 @@
         "Now the delivery. Choose where we send the figurine.",
         "Ahora el envío. Elija adónde le mandamos la figura."
     ],
+    "maty.guide.o_point": [
+        "Doprava je zvolená, chybí jen výdejní místo. Vyberte, kde si sošku vyzvednete.",
+        "The delivery is chosen, only the pickup point is missing. Choose where you collect the figurine.",
+        "El envío está elegido, solo falta el punto de recogida. Elija dónde recoge la figura."
+    ],
+    "maty.guide.o_address": [
+        "Ještě doplňte údaje pro doručení. Ukážu vám řádek, který chybí.",
+        "Now fill in the delivery details. I will show you the line that is missing.",
+        "Complete ahora los datos de entrega. Le muestro la línea que falta."
+    ],
     "maty.guide.o_email": [
         "Ještě e-mail. Pošleme na něj potvrzení a zprávy o tisku.",
         "Now your e-mail. We send the confirmation and the news of the print to it.",
@@ -408,6 +423,16 @@
         "Vybrat dopravu",
         "Choose the delivery",
         "Elegir el envío"
+    ],
+    "maty.act.point": [
+        "Vybrat výdejní místo",
+        "Choose the pickup point",
+        "Elegir el punto de recogida"
+    ],
+    "maty.act.address": [
+        "Ukázat, co chybí",
+        "Show what is missing",
+        "Mostrar lo que falta"
     ],
     "maty.act.email": [
         "Vyplnit e-mail",

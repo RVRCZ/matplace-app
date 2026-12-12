@@ -266,7 +266,7 @@ final class ModelPainter
         }
         // the faceted look is gold on black, like the bear on the owner's picture (docs/X.md): the report says it was made faceted
         $palette = array_values(array_map('strtolower', (array) config(isset($report['lowpoly_faces']) ? 'engines.paint.auto_palette_lowpoly' : 'engines.paint.auto_palette')));
-        // a pet: copper on black (Roman 9 Dec 2026), whatever its style
+        // a pet: brass gold on black (Roman 12 Dec 2026; copper before), whatever its style
         if (app(StatuePrice::class)->kindOf($src) === 'pet' && ($pet = (array) config('engines.paint.auto_palette_pet')) !== []) {
             $palette = array_values(array_map('strtolower', $pet));
         }

@@ -58,6 +58,14 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
     };
     const ways = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#farm-delivery .seg')].filter((b) => !b.classList.contains('hidden'));
 
+    // what the delivery still waits for, by the field the page's own check points at: the way, the pickup point, a line
+    // of the address or of the contact; null = nothing (or the page waits for something else first)
+    const needs = (): string | null => {
+        const at = bridge()?.blocker()?.el ?? null;
+        if (!at || ['farm-email', 'farm-terms', 'farm-material', 'farm-reslice', 'farm-recolor'].includes(at.id)) return null;
+        return at.id === 'farm-delivery' ? 'way' : at.id === 'farm-point' ? 'point' : 'address';
+    };
+
     const status = (): string => bridge()?.status() ?? '';
     // the farm is closed and this order would only wait (Maty::farm): she does not lead towards the payment
     const closed = ui.cfg.farm === 'closed';
@@ -74,6 +82,8 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
             calculating: st === 'uploaded',
             failed: st === 'failed',
             can_pay: !!b && ['awaiting_choices', 'sliced'].includes(st) && b.priced() && b.blocker() === null,
+            // the page knows the way back to the statue's own page (the name, the base, the size are changed there)
+            statue_page: typeof ui.cfg.statueUrl === 'string' && ui.cfg.statueUrl !== '',
             price: text('farm-price'),
             delivery_price: text('farm-shipping-line'),
             total: text('farm-total-line') || text('farm-pay-total'),
@@ -81,7 +91,7 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
             arrival: text('farm-tl-delivery'),
             colors: coloursState(),
             colour_unavailable: noColour(),
-            delivery: { chosen: ways().find((w) => w.classList.contains('seg-on'))?.dataset.value ?? null, offered: ways().map((w) => w.dataset.value), country: el<HTMLSelectElement>('farm-country')?.value || null },
+            delivery: { chosen: ways().find((w) => w.classList.contains('seg-on'))?.dataset.value ?? null, offered: ways().map((w) => w.dataset.value), country: el<HTMLSelectElement>('farm-country')?.value || null, needs: needs() },
             email_filled: !el('farm-email') || el<HTMLInputElement>('farm-email')!.checkValidity(),
             consent_terms: !!terms()?.checked,
             consent_video: !!video()?.checked,
@@ -90,6 +100,15 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
     };
 
     // ---- the guide ------------------------------------------------------------------------------------------------
+    // The delivery waits for one of three things, and each is said by its own name with a button that does it (Roman,
+    // 12 Dec 2026: "je tam cyklus s dopravou": with Zásilkovna already chosen and only the pickup point missing she kept
+    // saying "vyberte dopravu" with a button that showed the choice again). The way itself; the pickup point (the button
+    // opens the page's own picker); a line of the address or of the contact (the button goes to the first empty one).
+    const deliveryStep = (at: HTMLElement): GuideStep => {
+        if (at.id === 'farm-delivery') return { name: 'o_delivery', text: t('guide.o_delivery'), actions: [act('show', t('act.delivery'), { what: 'delivery' })] };
+        if (at.id === 'farm-point') return { name: 'o_point', text: t('guide.o_point'), actions: [act('show', t('act.point'), { what: 'point' })] };
+        return { name: 'o_address', text: t('guide.o_address'), actions: [act('show', t('act.address'), { what: 'delivery' })] };
+    };
     const step = (): GuideStep | null => {
         const b = bridge();
         if (!b) return null;
@@ -122,13 +141,22 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         }
         if (at?.id === 'farm-email') return { name: 'o_email', text: t('guide.o_email'), actions: [act('show', t('act.email'), { what: 'email' })] };
         if (at?.id === 'farm-terms') return { name: 'o_terms', text: t('guide.o_terms'), actions: [], consent: 'terms' };
-        if (at) return { name: 'o_delivery', text: t('guide.o_delivery'), actions: [act('show', t('act.delivery'), { what: 'delivery' })] };
+        if (at) return deliveryStep(at);
         if (video() && !video()!.checked && !kept.video) return { name: 'o_video', text: t('guide.o_video'), actions: [], consent: 'video' };
         return { name: 'o_pay', text: hold ? t('guide.o_pay.hold', { line: hold }) : t('guide.o_pay'), actions: [act('pay', t('act.pay'))] };
     };
 
     const show = (what: string): boolean => {
         const b = bridge();
+        if (what === 'point') {
+            // the page's own button of the picker, pressed for the customer: the map of the pickup points opens
+            const box = el('farm-point');
+            if (!seen(box)) return show('delivery');
+            ui.point(box);
+            const choose = box.querySelector<HTMLButtonElement>('[data-pickup="choose"]');
+            if (choose) window.setTimeout(() => choose.click(), 350);
+            return true;
+        }
         const target = what === 'colors' ? el('farm-material')
             : what === 'email' ? el('farm-email')
                 : what === 'recalc' ? [el('farm-reslice'), el('farm-recolor'), el('farm-slice-start')].find(seen) ?? null
@@ -149,6 +177,13 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
                 kept.colour = true; save();
                 ui.guide();
                 return true;
+            case 'to_statue': {
+                // back to the statue's own page with this statue on it; the talk is kept in the tab and goes on there
+                const url = typeof ui.cfg.statueUrl === 'string' ? ui.cfg.statueUrl : '';
+                if (url === '') return false;
+                window.location.assign(url);
+                return true;
+            }
             case 'pay': {
                 // never pays: the page's own button comes into view, the customer presses it himself
                 const btn = el('farm-pay-btn');
@@ -207,7 +242,7 @@ export function orderDriver(ui: MatyUi): MatyDriver | null {
         const name = step()?.name ?? '';
         if (name !== last) { last = name; since = Date.now(); }
         // a long stop on one step with nothing done: she asks once what holds the customer back; the answer is kept as a signal
-        const waits = ['o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_recalc'].includes(name);
+        const waits = ['o_color', 'o_delivery', 'o_point', 'o_address', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_recalc'].includes(name);
         if (waits && !kept.stalled && ui.opened() && document.visibilityState === 'visible' && Date.now() - since >= ui.cfg.stallMs) {
             kept.stalled = true; save();
             ui.stall(t('guide.o_stall'));

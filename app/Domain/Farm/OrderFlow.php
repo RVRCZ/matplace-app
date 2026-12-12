@@ -595,11 +595,83 @@ final class OrderFlow
         // the same moment the customer's money becomes final, the designer of the printed model gets the reward
         $this->wallet->creditRoyalty($order);
         BuildFarmTimelapse::dispatch($order->id);
-        if (! $order->hasPieces() && ($slot = $order->slot)) {
-            // a statue's filament left the spools with its parts; what really left the spool when we know it, else the estimate
-            $used = (float) ($order->actual_grams ?? $order->est_grams ?? 0);
-            $slot->update(['remaining_g' => max(0, $slot->remaining_g - $used)]);
+        if (! $order->hasPieces()) {
+            // a statue's filament left the spools with its parts. What the order's finished jobs took has left already,
+            // plate by plate (settleJob); the rest, and all of an order printed without an agent, leaves here: what
+            // really went when we know it, else the estimate
+            $total = (float) ($order->actual_grams ?? $order->est_grams ?? 0);
+            $left = (float) $order->printJobs()->where('status', FarmPrintJob::STATUS_DONE)->sum('spool_grams');
+            if ($total - $left > 0.05) {
+                $this->takeFromSpools(self::spoolUse($order, $total - $left));
+            }
         }
+    }
+
+    /** @param  array<int, float>  $use  slot id → grams */
+    private function takeFromSpools(array $use): void
+    {
+        foreach ($use as $slotId => $used) {
+            if ($slot = FarmPrinterSlot::find($slotId)) {
+                $slot->update(['remaining_g' => max(0, round((float) $slot->remaining_g - $used, 1))]);
+            }
+        }
+    }
+
+    /**
+     * A job that ended takes its filament from the spools at once, by what really went (AgentService::spoolGrams): a
+     * finished plate whatever becomes of the rest of the order, and a print that stopped unfinished (failed, cancelled,
+     * stopped by a person) as far as it got (Roman, 12 Dec 2026: "odečítat podle reálné spotřeby, i když se tisk
+     * nepovede, ale něco se vytiskne"; he saw it with the maps, printed plate by plate). Once per job, kept with it
+     * (spool_grams).
+     */
+    public function settleJob(FarmPrintJob $job): void
+    {
+        $order = $job->order;
+        if (! $order || $job->spool_grams !== null || $order->hasPieces()) {
+            return;
+        }
+        $grams = AgentService::spoolGrams($job, $order);
+        $job->forceFill(['spool_grams' => $grams])->saveQuietly();
+        $this->takeFromSpools(self::spoolUse($order, $grams, (int) $job->plate));
+    }
+
+    /**
+     * What a finished order took from each spool: slot id → grams. A print in one colour takes all of it from its spool.
+     * A print in several colours takes from every spool it printed with, in the proportion of the slice (part_plates'
+     * grams), scaled to what the printer really used when it said so (Roman, 12 Dec 2026: the whole print left the first
+     * colour's spool and the others never got lighter; the Kobra X's black read 0 g with the spool still on it).
+     *
+     * @return array<int, float>
+     */
+    public static function spoolUse(FarmOrder $order, ?float $total = null, ?int $plate = null): array
+    {
+        $total ??= (float) ($order->actual_grams ?? $order->est_grams ?? 0);
+        if ($total <= 0) {
+            return [];
+        }
+        // one plate of an order printed part by part (a job that stopped): only that part's spool
+        if ($plate !== null && $order->isByParts() && ! $order->onePlate()) {
+            $slot = (int) ($order->partPlates()[$plate - 1]['slot_id'] ?? $order->farm_printer_slot_id ?? 0);
+
+            return $slot > 0 ? [$slot => round($total, 1)] : [];
+        }
+        $share = [];
+        foreach ($order->partPlates() as $part) {
+            $slot = (int) ($part['slot_id'] ?? 0);
+            $grams = (float) ($part['grams'] ?? 0);
+            if ($slot <= 0 || $grams <= 0) {
+                continue;
+            }
+            // one plate in several filaments: the slice gives the grams of a filament, and parts that share a filament
+            // (the figure and the name in one colour) repeat them. Parts on plates of their own add up.
+            $share[$slot] = $order->onePlate() ? max($share[$slot] ?? 0.0, $grams) : ($share[$slot] ?? 0.0) + $grams;
+        }
+        $sum = array_sum($share);
+        if ($sum <= 0) {
+            return $order->farm_printer_slot_id ? [(int) $order->farm_printer_slot_id => round($total, 1)] : [];
+        }
+
+        return array_map(fn (float $grams) => round($grams / $sum * $total, 1), $share);
     }
 
     /**
@@ -615,6 +687,7 @@ final class OrderFlow
             }
             FarmCommand::where('farm_print_job_id', $job->id)->where('status', 'pending')->where('type', FarmCommand::TYPE_START)->update(['status' => 'failed', 'result' => 'order stopped']);
             $job->update(['status' => FarmPrintJob::STATUS_CANCELLED, 'finished_at' => now()]);
+            $this->settleJob($job);
         }
     }
 
@@ -649,6 +722,7 @@ final class OrderFlow
             }
             FarmCommand::where('farm_print_job_id', $job->id)->where('status', 'pending')->where('type', FarmCommand::TYPE_START)->update(['status' => 'failed', 'result' => 'order stopped']);
             $job->update(['status' => $cancelPrint ? FarmPrintJob::STATUS_CANCELLED : FarmPrintJob::STATUS_FAILED, 'finished_at' => now()]);
+            $this->settleJob($job);
         }
     }
 

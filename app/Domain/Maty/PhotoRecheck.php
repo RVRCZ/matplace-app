@@ -33,7 +33,8 @@ final class PhotoRecheck
 
     public static function on(): bool
     {
-        return (bool) config('features.photo_recheck');
+        // with Maty's preview (her switch still off) the second look is shown too: the preview is what a visitor gets with both on
+        return (bool) config('features.photo_recheck') || (! config('features.maty') && Maty::previewed());
     }
 
     /**

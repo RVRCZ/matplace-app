@@ -8,6 +8,7 @@ use App\Domain\Maty\Maty;
 use App\Domain\Maty\MatyActions;
 use App\Domain\Maty\MatyKnowledge;
 use App\Domain\Maty\MatyTalks;
+use App\Domain\Maty\PhotoRecheck;
 use App\Engines\Ai\FakeAssistant;
 use App\Models\AiCall;
 use App\Models\AnonymousSession;
@@ -82,6 +83,22 @@ class MatyTest extends TestCase
         $this->postJson('/api/maty/event', ['name' => 'seen', 'page' => 'pet'])->assertNotFound();
         $this->postJson('/api/maty/question', ['email' => 'a@example.com', 'text' => 'Dotaz', 'page' => 'pet'])->assertNotFound();
         $this->assertSame([], FakeAssistant::$talks);
+
+        // the preview key (Roman, 12 Dec 2026): a browser that is not signed in gets her for the visit, a wrong or a short key nothing
+        config(['features.maty_preview_key' => 'short']);
+        $this->get(route('tools.pet').'?maty=short')->assertOk()->assertDontSee('id="maty"', false);
+        config(['features.maty_preview_key' => 'k3y-of-the-owner-0123456789']);
+        $this->get(route('tools.pet').'?maty=k3y-of-the-owner-012345678X')->assertOk()->assertDontSee('id="maty"', false);
+        $this->say('Dobrý den')->assertNotFound();
+        $this->get(route('tools.pet').'?maty=k3y-of-the-owner-0123456789')->assertOk()->assertSee('id="maty"', false);
+        $this->get(route('tools.pet'))->assertOk()->assertSee('id="maty"', false);
+        $this->assertTrue(PhotoRecheck::on());
+        $this->answers('Dobrý den.');
+        $this->say('Dobrý den')->assertOk()->assertJsonPath('say', 'Dobrý den.');
+        $this->assertTrue((bool) MatyTalk::latest('id')->first()->staff);
+        $this->flushSession();
+        config(['features.maty_preview_key' => '']);
+        FakeAssistant::reset();
 
         // a signed-in admin sees her with ?maty=1, and for the rest of the visit her API answers too
         $this->actingAs($this->admin());
@@ -208,6 +225,10 @@ class MatyTest extends TestCase
         $this->answers('Zkuste to znovu.', [['type' => 'create', 'label' => 'x', 'params' => ['wish' => str_repeat('levé ucho vztyčené jako pravé a ocas dolů ', 2)]]]);
         $this->postJson('/api/maty/message', ['text' => 'leve ucho ma spatne', 'page' => 'pet', 'talk' => $talk, 'state' => $ready])->assertOk()->assertJsonPath('actions.0.label', 'Vytvořit znovu s tímto přáním');
         $this->assertStringContainsString('Nobody at Matplace repairs a statue by hand', Maty::rules());
+        // on the order's page what only the statue's page changes gets the way back, when the page knows it (Roman, 12 Dec 2026)
+        $this->assertSame('Zpět k sošce', MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'order', 'statue_page' => true], 'cs')[0]['label']);
+        $this->assertSame([], MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'order'], 'cs'));
+        $this->assertSame([], MatyActions::clean([['type' => 'to_statue', 'label' => 'x', 'params' => []]], ['page' => 'pet', 'statue_page' => true], 'cs'));
         $this->assertContains('result', Maty::SIGNALS);
         // what the model proposed is kept beside what passed
         $kept = MatyMessage::where('role', MatyMessage::ROLE_MATY)->oldest('id')->first();

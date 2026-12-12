@@ -4194,5 +4194,10 @@
     "look.print.colours": "Color de la figura",
     "look.print.note": "Imprimimos en plástico de color, no en los colores de la foto. Elija el color de la figura con un punto; aún podrá cambiarlo en el pedido.",
     "look.print.note.plain": "Imprimimos en plástico de color, no en los colores de la foto.",
-    "look.print.unavailable": "Este color no está ahora en ninguna impresora. Elija otro, por favor."
+    "look.print.unavailable": "Este color no está ahora en ninguna impresora. Elija otro, por favor.",
+    "maty.act.to_statue": "Volver a la figura",
+    "maty.guide.o_point": "El envío está elegido, solo falta el punto de recogida. Elija dónde recoge la figura.",
+    "maty.guide.o_address": "Complete ahora los datos de entrega. Le muestro la línea que falta.",
+    "maty.act.point": "Elegir el punto de recogida",
+    "maty.act.address": "Mostrar lo que falta"
 }

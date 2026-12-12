@@ -79,6 +79,8 @@ class MatyOrderTest extends TestCase
         $this->assertStringContainsString($q.'coat'.$q.':'.$q.'golden'.$q, $page);
         $this->assertStringContainsString($q.'termsUrl'.$q, $page);
         $this->assertStringContainsString('guide.o_delivery', $page);
+        $this->assertStringContainsString('guide.o_point', $page);
+        $this->assertStringContainsString('act.address', $page);
         // the greeting of the order's page exists in the three languages
         foreach (['cs', 'en', 'es'] as $l) {
             $this->assertNotSame('maty.hello.order', __('maty.hello.order', [], $l));
@@ -182,7 +184,7 @@ class MatyOrderTest extends TestCase
         $this->actingAs($order->user)->postJson('/api/maty/event', ['name' => 'action', 'code' => 'consent_terms', 'page' => 'order', 'order' => $order->token, 'talk' => $talk, 'version' => '0a1b2c3d'])->assertNoContent();
         $line = MatyTalk::firstOrFail()->lines()->where('role', 'event')->where('text', 'consent_terms')->firstOrFail();
         $this->assertSame(['version' => '0a1b2c3d', 'via' => 'maty'], $line->actions);
-        foreach (['o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_recalc', 'o_stall'] as $step) {
+        foreach (['o_color', 'o_delivery', 'o_point', 'o_address', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_recalc', 'o_stall'] as $step) {
             $this->actingAs($order->user)->postJson('/api/maty/event', ['name' => 'guide', 'code' => $step, 'page' => 'order', 'order' => $order->token])->assertNoContent();
         }
     }

@@ -16,7 +16,7 @@ final class MatyState
 {
     /** The guide's steps (maty.ts): the fixed bubble the visitor saw last. */
     public const GUIDE = ['photo', 'create', 'consent', 'wait', 'ready', 'price', 'failed', 'refused', 'limit',
-        'o_wait', 'o_color', 'o_delivery', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_failed', 'o_stall', 'o_recalc',
+        'o_wait', 'o_color', 'o_delivery', 'o_point', 'o_address', 'o_email', 'o_terms', 'o_video', 'o_pay', 'o_failed', 'o_stall', 'o_recalc',
         'closed', 'o_closed', 'o_nocolor'];
 
     /**
@@ -54,6 +54,7 @@ final class MatyState
                 'calculating' => $bool('calculating'),
                 'failed' => $bool('failed'),
                 'can_pay' => $bool('can_pay'),
+                'statue_page' => $bool('statue_page'),
                 'price' => self::text($in['price'] ?? null, 60),
                 'delivery_price' => self::text($in['delivery_price'] ?? null, 60),
                 'total' => self::text($in['total'] ?? null, 60),
@@ -108,7 +109,9 @@ final class MatyState
         $offered = array_values(array_filter(array_map(self::code(...), array_slice(is_array($in['offered'] ?? null) ? $in['offered'] : [], 0, 8))));
 
         return array_filter(['chosen' => self::code($in['chosen'] ?? null), 'offered' => $offered,
-            'country' => is_string($in['country'] ?? null) && preg_match('/^[A-Z]{2}$/', $in['country']) ? $in['country'] : null], fn ($v) => $v !== null && $v !== []);
+            'country' => is_string($in['country'] ?? null) && preg_match('/^[A-Z]{2}$/', $in['country']) ? $in['country'] : null,
+            // what the delivery still waits for (maty_order.ts): the way, the pickup point, a line of the address
+            'needs' => in_array($in['needs'] ?? null, ['way', 'point', 'address'], true) ? $in['needs'] : null], fn ($v) => $v !== null && $v !== []);
     }
 
     /** A code of the page: letters, digits, an underscore, a dash. */
