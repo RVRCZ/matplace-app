@@ -56,6 +56,9 @@ spusť na pozadí smyčku `until … sleep 120` s výpisem „FARM FREE“ a nas
 
 - **Shorts #81 NASAZENÝ 10. 11. 2026 06:31: server e27e456e, migrace proběhla, workery restartovány, stránky 200.**
   Nasazuje se skriptem `scripts/deploy_server.sh`: `ssh -i ~/.ssh/hetzner_matplace -o BatchMode=yes root@178.104.162.164 'bash -s' < scripts/deploy_server.sh`
+  Od 12. 12. 2026 skript sestavuje vzhled vedle živých souborů (`public/build-next`, `MP_BUILD_DIR`) a vymění je až po
+  úspěšném sestavení; když sestavení selže, zastaví se před migrací a web běží dál na předchozí verzi. Staré soubory
+  vzhledu zůstávají dva dny pro stránky otevřené před nasazením.
   (fetch, kontrola čistoty a konfliktu, záloha .env + mysqldump, merge origin/main do feature/farm, composer, npm, migrate,
   optimize, reload php-fpm, queue:restart, curl na stránky). Jen na Romanovo „nasaď“.
 - **Živé od 9. 11.:** rozcestník na hlavní straně (#78 + 2. kolo #80), kopie u zarovnaných barev (#72), kopie jako instance

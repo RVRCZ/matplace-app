@@ -5,7 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const manifest = JSON.parse(readFileSync(join(root, 'public/build/manifest.json'), 'utf8'));
+// the build just made: public/build, or the directory the deploy builds into beside it (MP_BUILD_DIR, vite.config)
+const built = join(root, 'public', process.env.MP_BUILD_DIR || 'build');
+const manifest = JSON.parse(readFileSync(join(built, 'manifest.json'), 'utf8'));
 const entry = manifest['resources/js/app.ts']?.file;
 if (!entry) { console.error('entry not found in manifest'); process.exit(1); }
 
@@ -27,7 +29,7 @@ globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
 globalThis.ResizeObserver = class { observe() {} };
 
 try {
-    await import(pathToFileURL(join(root, 'public/build', entry)).href);
+    await import(pathToFileURL(join(built, entry)).href);
     if (domReady) domReady(); // boot functions must tolerate pages without their elements
     // the calculator and the tools are a chunk of their own (resources/js/app.ts): booted once it has loaded
     if (globalThis.mpCalcReady) await globalThis.mpCalcReady;
