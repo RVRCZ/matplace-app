@@ -13,6 +13,7 @@ use App\Engines\Repair\PythonTool;
 use App\Jobs\PaintModel;
 use App\Jobs\ProcessModelFile;
 use App\Models\AnonymousSession;
+use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -417,7 +418,12 @@ final class ModelPainter
             if (collect($out)->contains(fn (array $o) => Palette::distance($o['hex'], $hex) < 6)) {
                 continue;
             }
-            if (! $orders->firstsAcross($r['slot'])->contains(fn ($s) => $s->printer->colorLimit() >= 2)) {
+            // a machine of two colours that holds the base's colour too (Roman, 12 Dec 2026: "do those machines have black
+            // for the base?" – three did not, and red would have stood on a green base); anthracite passes for black
+            $holdsBase = fn ($s): bool => $s->printer->colorLimit() >= 2 && FarmPrinterSlot::with('color')
+                ->where('farm_printer_id', $s->farm_printer_id)->where('enabled', true)->whereNotNull('farm_color_id')->where('id', '!=', $s->id)->get()
+                ->contains(fn (FarmPrinterSlot $x) => $x->color && $x->mayOffer() && Palette::distance((string) $x->color->hex, $baseHex) < 12);
+            if (! $orders->firstsAcross($r['slot'])->contains($holdsBase)) {
                 continue;
             }
             $out[] = ['id' => (int) $r['color']->id, 'name' => (string) $r['color']->displayName(), 'hex' => $hex];
