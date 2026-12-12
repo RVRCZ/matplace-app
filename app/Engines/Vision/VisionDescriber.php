@@ -23,7 +23,9 @@ final class VisionDescriber
     private const POSE = ' Also set ok=false with the reason "pose" when the animal lies on its back or on its side with the belly up and the legs in the air; '
         .'an animal lying on its belly, lying on its side with the legs on the ground, curled up, sitting or standing is fine and is NOT a reason to refuse. '
         .'An animal that stands or sits UPRIGHT on its hind legs with its hind feet on the ground (a bear standing up, a dog begging, a meerkat, a squirrel, a rabbit) '
-        .'shows its belly to the camera, but it is standing: that is fine and is NOT "pose". Use "pose" only when the animal\'s back rests on the ground or on a seat.';
+        .'shows its belly to the camera, but it is standing: that is fine and is NOT "pose". Use "pose" only when the animal\'s back rests on the ground or on a seat. '
+        // a puppy on its back with a hand on its belly passed 8 times of 8 without this sentence and was refused 3 of 3 with it
+        .'A hand that rubs the belly of an animal lying on its back does not change that: it is still "pose".';
 
     /** The words for the main colour of a pet's coat (asked of the check with a pet's front photo; the order's page advises colours by it). */
     public const COATS = ['black', 'white', 'brown', 'golden', 'grey', 'ginger', 'cream', 'mixed'];

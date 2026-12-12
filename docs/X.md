@@ -86,6 +86,7 @@ vytáhl do `tools/_figure_photos.blade.php`, používá ho i `figure.blade.php` 
   neodpoví, zeptá se kontrola jednou staršího modelu, teprve pak fotku pustí. Pravidlo pózy nově říká, že zvíře vzpřímené na
   zadních (medvěd, panáčkující pes, surikata) stojí a důvod `pose` platí jen pro hřbet na zemi. Zkoušeno na Romanově medvědovi,
   surikatě a třech zvířatech na zádech, každá fotka třikrát: 18 z 18 správně (starší model se starým pravidlem 9 z 18).
+  Štěně na zádech s rukou na břiše naživo procházelo, dokud pravidlo nedostalo větu o ruce, která drbe břicho.
 - **`GenerateModel`**: u kreslené dvě úlohy za sebou (`description.stage`: `image` → `model`). Překreslený obrázek
   nahradí fotku na disku a maže se s ní. Průběh: obrázek je první třetina. Geometrie `standard` pro miniaturu a
   kreslenou přes `GenerationOptions::$geometryQuality`. Po normalizaci se k požadavku uloží, co nástroj naměřil

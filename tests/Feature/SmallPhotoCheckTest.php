@@ -62,7 +62,8 @@ class SmallPhotoCheckTest extends TestCase
 
             return $d['model'] === 'claude-haiku-5-5' && $d['max_tokens'] >= 1024 && ($d['output_config']['effort'] ?? null) === 'low'
                 && ! isset($d['temperature']) && ! isset($d['thinking'])
-                && str_contains($d['system'], 'UPRIGHT on its hind legs') && str_contains($d['system'], 'is NOT "pose"');
+                && str_contains($d['system'], 'UPRIGHT on its hind legs') && str_contains($d['system'], 'is NOT "pose"')
+                && str_contains($d['system'], 'A hand that rubs the belly');
         });
     }
 
