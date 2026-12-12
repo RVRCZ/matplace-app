@@ -198,6 +198,17 @@ class MatyTest extends TestCase
             ->assertJsonPath('actions.0.type', 'consent')->assertJsonPath('actions.0.params.which', 'photo');
         // …and no "create" at all without a photo
         $this->postJson('/api/maty/message', ['text' => 'Vytvořte ji', 'page' => 'pet', 'talk' => $talk, 'state' => ['has_photo' => false] + self::STATE])->assertOk()->assertJsonPath('actions', []);
+        // a statue that came out wrong (Roman, 12 Dec 2026): it is made again, with the visitor's wish written on the button; a wish too
+        // long for a button gets the plain words, and the rules never send such a visitor to a person
+        $ready = ['statue_ready' => true, 'consent_photo' => true] + self::STATE;
+        $this->answers('Zkuste to znovu.', [['type' => 'create', 'label' => 'x', 'params' => ['wish' => ' levé ucho vztyčené jako pravé ']], ['type' => 'create', 'label' => 'x', 'params' => []]]);
+        $this->postJson('/api/maty/message', ['text' => 'leve ucho ma spatne', 'page' => 'pet', 'talk' => $talk, 'state' => $ready])->assertOk()
+            ->assertJsonPath('actions.0.type', 'create')->assertJsonPath('actions.0.params.wish', 'levé ucho vztyčené jako pravé')->assertJsonPath('actions.0.label', 'Vytvořit znovu: levé ucho vztyčené jako pravé')
+            ->assertJsonPath('actions.1.params', [])->assertJsonPath('actions.1.label', 'Vytvořit sošku znovu');
+        $this->answers('Zkuste to znovu.', [['type' => 'create', 'label' => 'x', 'params' => ['wish' => str_repeat('levé ucho vztyčené jako pravé a ocas dolů ', 2)]]]);
+        $this->postJson('/api/maty/message', ['text' => 'leve ucho ma spatne', 'page' => 'pet', 'talk' => $talk, 'state' => $ready])->assertOk()->assertJsonPath('actions.0.label', 'Vytvořit znovu s tímto přáním');
+        $this->assertStringContainsString('Nobody at Matplace repairs a statue by hand', Maty::rules());
+        $this->assertContains('result', Maty::SIGNALS);
         // what the model proposed is kept beside what passed
         $kept = MatyMessage::where('role', MatyMessage::ROLE_MATY)->oldest('id')->first();
         $this->assertSame([], $kept->actions['shown'] ?? []);

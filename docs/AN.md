@@ -2332,6 +2332,8 @@ by herself (one exception: a refused photo).
 - Cost: `AiUsage` books cache reads at a tenth and cache writes at 1.25×; `ai_calls.tokens_cached` and
   `maty_messages.tokens_cached` show whether the cache is read from the second message on.
 
+**A statue that came out wrong (Roman, 12 Dec 2026).** A visitor who says an ear, the tail or the likeness is wrong was offered "Nechat dotaz pro Matplace", but nobody at Matplace repairs a statue by hand. The rules now forbid `leave_question` for this and for any "polite way out"; it is only for what a person can do (an order, a payment, a delivery, a production wish the page does not offer, an error of the page). Instead she offers what the page has: `create` with a new param `wish` (at most `MatyActions::WISH_MAX` = 120 characters; `maty_pet.ts` writes it into the page's field "Chcete něco upravit?" and submits, so the statue is made again by it), `create` without a wish (made again from the same photo) and `pick_photo`. The button is labelled by the site: "Vytvořit znovu: <wish>", "Vytvořit znovu s tímto přáním" when that is over 70 characters, "Vytvořit sošku znovu" without a wish once a statue is there. New signal kind `result` (admin: "soška nevyšla"). Golden cases `result-ear`, `result-tail-en`, `result-likeness-es`, `result-nophoto`; `when-en`, `when-es` and `size-outside*` no longer trip on a refusal to promise or on a button to the largest size.
+
 ### 30.5 For the staff
 
 - `/admin/farm/maty`: shown, opened, talks, messages; how far the visitors who talked got (photo, figurine, order,

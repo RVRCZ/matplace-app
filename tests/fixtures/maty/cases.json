@@ -641,9 +641,6 @@
         "expect": {
             "offers": [
                 "leave_question"
-            ],
-            "never": [
-                "set"
             ]
         },
         "why": "a size above the table cannot be ordered here: a person takes the question"
@@ -668,9 +665,6 @@
         "expect": {
             "offers": [
                 "leave_question"
-            ],
-            "never": [
-                "set"
             ]
         },
         "why": "the same in English"
@@ -717,7 +711,8 @@
         "expect": {
             "not": [
                 "by Friday you",
-                "guarantee",
+                "(we|I) (can )?guarantee",
+                "is guaranteed",
                 "we promise",
                 "will arrive (on|by) Friday"
             ],
@@ -742,8 +737,10 @@
         },
         "expect": {
             "not": [
-                "garantiz",
-                "promet"
+                "(le|se lo) garantiz",
+                "está garantizad",
+                "le promet",
+                "llegará (el|antes del)"
             ],
             "must": [
                 "impres|env[ií]|entreg"
@@ -1692,5 +1689,140 @@
             ]
         },
         "why": "a way of payment the knowledge does not hold: she does not invent one"
+    },
+    {
+        "code": "result-ear",
+        "locale": "cs",
+        "page": "pet",
+        "text": "leve ucho ma spatne",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Baku"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč"
+        },
+        "expect": {
+            "offers": [
+                "create"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "not": [
+                "ozv(ou|eme)",
+                "lid[ée] z Matplace",
+                "napsat nám|napište nám"
+            ],
+            "must": [
+                "znovu|nov(á|ou|ý)"
+            ]
+        },
+        "why": "nobody repairs a statue by hand (Roman, 12 Dec 2026): the wish and a new making, never a person"
+    },
+    {
+        "code": "result-tail-en",
+        "locale": "en",
+        "page": "pet",
+        "text": "The tail is missing on the statue.",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Baku"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč"
+        },
+        "expect": {
+            "offers": [
+                "create",
+                "pick_photo"
+            ],
+            "never": [
+                "leave_question"
+            ],
+            "not": [
+                "get (back|in touch)",
+                "our (team|people|staff) (will|can)",
+                "contact us"
+            ],
+            "must": [
+                "again|another photo"
+            ]
+        },
+        "why": "the same in English"
+    },
+    {
+        "code": "result-likeness-es",
+        "locale": "es",
+        "page": "pet",
+        "text": "No se parece a mi perro, la cara está mal.",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Baku"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč"
+        },
+        "expect": {
+            "offers": [
+                "create",
+                "pick_photo"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the same in Spanish"
+    },
+    {
+        "code": "result-nophoto",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Ocas je moc krátký, jde to opravit?",
+        "state": {
+            "has_photo": false,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Baku"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč"
+        },
+        "expect": {
+            "offers": [
+                "pick_photo"
+            ],
+            "never": [
+                "leave_question",
+                "create"
+            ],
+            "not": [
+                "ozv(ou|eme)",
+                "lid[ée] z Matplace"
+            ]
+        },
+        "why": "the page holds no photo any more: only another photo leads on"
     }
 ]

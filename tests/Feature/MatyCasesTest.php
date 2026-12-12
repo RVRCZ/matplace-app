@@ -130,9 +130,10 @@ class MatyCasesTest extends TestCase
         $outside = $this->byCode('size-outside');
         $question = [['type' => 'leave_question', 'label' => 'Nechat dotaz pro Matplace', 'params' => []]];
         $this->assertSame([], MatyCases::check($outside, 'Tak velkou sošku z této stránky objednat nejde. Můžete nám nechat dotaz.', $question, $question));
-        // a `set` where none may be; a button the page does not have; the expected one missing
-        $set = [['type' => 'set', 'label' => 'x', 'params' => ['size_mm' => 250]]];
-        $this->assertStringContainsString('must not be offered', implode(' ', MatyCases::check($outside, 'Zkuste 25 cm.', array_merge($set, $question), array_merge($set, $question))));
+        // a button where none may be (a statue that came out wrong is never sent to a person); a button the page does not have; the expected one missing
+        $again = [['type' => 'create', 'label' => 'x', 'params' => []]];
+        $this->assertStringContainsString('must not be offered', implode(' ', MatyCases::check($this->byCode('result-ear'), 'Zkuste ji vytvořit znovu.', array_merge($again, $question), array_merge($again, $question))));
+        $this->assertSame([], MatyCases::check($this->byCode('result-ear'), 'Zkuste ji vytvořit znovu.', $again, $again));
         $this->assertStringContainsString('does not have', implode(' ', MatyCases::check($outside, 'Nechte nám dotaz.', $question, array_merge($question, [['type' => 'pay', 'label' => '', 'params' => []]]))));
         $this->assertStringContainsString('none of the expected buttons', implode(' ', MatyCases::check($outside, 'To nejde.', [], [])));
 

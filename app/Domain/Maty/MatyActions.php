@@ -28,6 +28,9 @@ final class MatyActions
 
     public const MAX = 2;
 
+    /** The longest wish a "create" button may carry into the page's field (the field itself takes WishReader::MAX). */
+    public const WISH_MAX = 120;
+
     /** The colours of an order by their role in the page state → the key of `set` that changes them. */
     public const COLOR_ROLES = ['statue' => 'color', 'base' => 'base_color', 'name' => 'name_color'];
 
@@ -85,8 +88,14 @@ final class MatyActions
             case 'leave_question':
                 return [];
             case 'create':
-                // a photo is chosen and nothing is being made right now
-                return ! empty($state['has_photo']) && empty($state['making']) ? [] : null;
+                // a photo is chosen and nothing is being made right now; with a statue already there it is made again, and a
+                // wish (what should differ from the photo, the page's own field) goes with it in the visitor's words
+                if (empty($state['has_photo']) || ! empty($state['making'])) {
+                    return null;
+                }
+                $wish = MatyState::text($in['wish'] ?? null, self::WISH_MAX);
+
+                return $wish !== null && $wish !== '' ? ['wish' => $wish] : [];
             case 'order':
                 // a closed farm takes no order (Maty::farm): the button would lead nowhere
                 return ! empty($state['statue_ready']) && empty($state['making']) && ($state['farm'] ?? null) !== FarmState::CLOSED ? [] : null;
@@ -162,7 +171,14 @@ final class MatyActions
             case 'pick_photo':
                 return $say(! empty($state['has_photo']) || ! empty($state['last_refusal']) ? 'maty.act.pick_other' : 'maty.act.pick_photo');
             case 'create':
-                return $say('pet.submit');
+                if (($params['wish'] ?? '') !== '') {
+                    // the wish stands on the button, so the visitor sees what the tap writes into the page's field
+                    $label = $say('maty.act.again.wish', ['wish' => (string) $params['wish']]);
+
+                    return mb_strlen($label) > 70 ? $say('maty.act.again.wished') : $label;
+                }
+
+                return $say(! empty($state['statue_ready']) ? 'maty.act.again' : 'pet.submit');
             case 'order':
                 return $say('maty.act.order');
             case 'recheck_photo':

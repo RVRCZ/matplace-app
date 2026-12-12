@@ -81,7 +81,10 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
     const orderButton = (): HTMLElement | null => [el('tool-go'), document.querySelector<HTMLElement>('[data-action-bar][data-for="tool-go"] [data-bar-button]')].find(seen) ?? null;
     const fire = (target: HTMLElement, ...names: string[]): void => names.forEach((n) => target.dispatchEvent(new Event(n, { bubbles: true })));
 
-    const create = (): void => {
+    // a wish (what should differ from the photo) goes into the page's own field first, so the visitor sees it and the page sends it
+    const create = (wish?: unknown): void => {
+        const field = form.querySelector<HTMLTextAreaElement>('textarea[name="wish"]');
+        if (typeof wish === 'string' && wish.trim() !== '' && field) { field.value = wish.trim().slice(0, field.maxLength > 0 ? field.maxLength : 300); fire(field, 'input', 'change'); }
         ui.point(createButton());
         form.requestSubmit();
     };
@@ -111,8 +114,8 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
             case 'pick_photo': { ui.point(pickButton()); photo.click(); return true; }
             case 'create':
                 if (!hasPhoto()) { ui.point(pickButton()); return false; }
-                if (!consentGiven()) { ui.askConsent('photo', create); return true; }
-                create();
+                if (!consentGiven()) { ui.askConsent('photo', () => create(p.wish)); return true; }
+                create(p.wish);
                 return true;
             case 'recheck_photo':
                 if (!refusal?.ticket || !hasPhoto()) return false;

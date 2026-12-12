@@ -4184,5 +4184,8 @@
     "maty.guide.o_closed": "La granja está cerrada por ahora y la impresión empezaría cuando vuelva a abrir. Es mejor esperar con el pago; puede dejarnos una pregunta.",
     "maty.guide.o_nocolor": "Lamentablemente ahora no se puede elegir el color, ninguna impresora está lista en este momento; inténtelo más tarde o déjenos una pregunta.",
     "maty.guide.o_pay.hold": "Todo está completo. :line El pago lo inicia usted con el botón de la página, yo solo se lo enseño.",
-    "maty.consent.given.terms": "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página."
+    "maty.consent.given.terms": "Gracias, su consentimiento a las condiciones queda registrado y marcado también en la página.",
+    "maty.act.again": "Crear la figura de nuevo",
+    "maty.act.again.wish": "Crear de nuevo: :wish",
+    "maty.act.again.wished": "Crear de nuevo con este deseo"
 }

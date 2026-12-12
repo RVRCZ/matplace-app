@@ -3,7 +3,7 @@
 @extends('layouts.app', ['title' => 'Maty · rozhovor · admin', 'noindex' => true])
 
 @php
-    $signalNames = ['stuck' => 'neví jak dál', 'missing' => 'chce, co nenabízíme', 'price' => 'cena', 'delivery' => 'doprava', 'trust' => 'důvěra', 'photo' => 'fotka', 'bug' => 'chyba na stránce', 'other' => 'jiné'];
+    $signalNames = ['stuck' => 'neví jak dál', 'missing' => 'chce, co nenabízíme', 'price' => 'cena', 'delivery' => 'doprava', 'trust' => 'důvěra', 'photo' => 'fotka', 'result' => 'soška nevyšla', 'bug' => 'chyba na stránce', 'other' => 'jiné'];
 @endphp
 
 @section('content')

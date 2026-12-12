@@ -4186,5 +4186,8 @@
     "maty.guide.o_closed": "Farma je teď zavřená a tisk by začal až po jejím otevření. S platbou proto raději počkejte; můžete nám nechat dotaz.",
     "maty.guide.o_nocolor": "Barvu teď bohužel vybrat nejde, žádná tiskárna není právě připravená; zkuste to prosím později, nebo nám nechte dotaz.",
     "maty.guide.o_pay.hold": "Všechno je vyplněné. :line Platbu spustíte sami tlačítkem na stránce, já vám ho jen ukážu.",
-    "maty.consent.given.terms": "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce."
+    "maty.consent.given.terms": "Děkuji, souhlas s podmínkami je zaznamenaný a zaškrtnutý i na stránce.",
+    "maty.act.again": "Vytvořit sošku znovu",
+    "maty.act.again.wish": "Vytvořit znovu: :wish",
+    "maty.act.again.wished": "Vytvořit znovu s tímto přáním"
 }

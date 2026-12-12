@@ -109,6 +109,21 @@
         "Choose another photo",
         "Elegir otra foto"
     ],
+    "maty.act.again": [
+        "Vytvořit sošku znovu",
+        "Make the statue again",
+        "Crear la figura de nuevo"
+    ],
+    "maty.act.again.wish": [
+        "Vytvořit znovu: :wish",
+        "Make again: :wish",
+        "Crear de nuevo: :wish"
+    ],
+    "maty.act.again.wished": [
+        "Vytvořit znovu s tímto přáním",
+        "Make again with this wish",
+        "Crear de nuevo con este deseo"
+    ],
     "maty.act.order": [
         "Objednat",
         "Order",
