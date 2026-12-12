@@ -100,7 +100,7 @@ final class MatyKnowledge
             $out[] = '- '.$say('pet.howto.'.$step);
         }
         $out[] = '- '.$say('pet.howto.note');
-        $out[] = 'When paws were hidden on the photo, the finished statue has legs without paws and the page warns: "'.$say('pet.stumps').'" The cure is another photo, with the pet on flat ground; changing the base does not bring the paws back.';
+        $out[] = 'When paws were hidden on the photo, the finished statue has legs without paws and the page warns: "'.$say('pet.stumps').'" On a phone a short form of it stands right under the preview: "'.$say('pet.stumps.short').'" The cure is another photo, with the pet on flat ground; changing the base does not bring the paws back.';
         $out[] = 'One photo is enough; photos from the left, the back and the right can be added and make the likeness better. The largest photo is '.GenerationController::PHOTO_MB.' MB.';
         $out[] = 'WHY A PHOTO IS REFUSED (the code of the last refusal is in the page state; the page has already shown the visitor this sentence)';
         foreach (Refusals::ON_PAGE['pet'] as $code) {
