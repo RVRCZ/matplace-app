@@ -32,6 +32,8 @@ final class Maty
     /** Session key: an admin opened a page with ?maty=1 while the switch is off, and sees Maty for the rest of the visit. */
     public const PREVIEW = 'maty_preview';
 
+    public const PREVIEW_KEY = 'maty_preview_key';
+
     /** The size slider of the pet page (resources/views/tools/pet.blade.php, #figure-size); MatyTest holds the two together. */
     public const SIZE_MIN = 30;
 
@@ -52,10 +54,20 @@ final class Maty
      */
     public static function on(?Request $request = null): bool
     {
-        if (config('features.maty')) {
+        return config('features.maty') || self::previewed($request);
+    }
+
+    /**
+     * The preview while the switch is off, remembered for the visit: an admin who asked with ?maty=1, or any browser that came
+     * with ?maty=<MATY_PREVIEW_KEY> (Roman, 12 Dec 2026: an admin's pages differ from a visitor's, so the owner tries her
+     * signed out, in a private window or on a phone). No key in the settings, no such preview.
+     */
+    public static function previewed(?Request $request = null): bool
+    {
+        $request ??= request();
+        if (self::byKey($request)) {
             return true;
         }
-        $request ??= request();
         if (! $request->user()?->isAdmin()) {
             return false;
         }
@@ -64,6 +76,25 @@ final class Maty
         }
 
         return $request->query('maty') === '1' || ($request->hasSession() && $request->session()->get(self::PREVIEW) === true);
+    }
+
+    /** Whether this browser came with the preview key (now or earlier in the visit). */
+    public static function byKey(Request $request): bool
+    {
+        $key = (string) config('features.maty_preview_key');
+        if (strlen($key) < 16) {
+            return false;
+        }
+        $asked = $request->query('maty');
+        if (is_string($asked) && hash_equals($key, $asked)) {
+            if ($request->hasSession()) {
+                $request->session()->put(self::PREVIEW_KEY, true);
+            }
+
+            return true;
+        }
+
+        return $request->hasSession() && $request->session()->get(self::PREVIEW_KEY) === true;
     }
 
     /** The looks the pet page offers right now (the cartoon one needs a generator that can redraw the photo). */

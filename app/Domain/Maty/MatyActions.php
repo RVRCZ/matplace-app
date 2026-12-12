@@ -100,7 +100,7 @@ final class MatyActions
                 // a closed farm takes no order (Maty::farm): the button would lead nowhere
                 return ! empty($state['statue_ready']) && empty($state['making']) && ($state['farm'] ?? null) !== FarmState::CLOSED ? [] : null;
             case 'recheck_photo':
-                return ! empty($state['recheck']) && config('features.photo_recheck') ? [] : null;
+                return ! empty($state['recheck']) && PhotoRecheck::on() ? [] : null;
             case 'pay':
                 // never towards the payment while the farm is closed for this order or no colour can be chosen
                 return ! empty($state['can_pay']) && ($state['farm'] ?? null) !== FarmState::CLOSED && empty($state['colour_unavailable']) ? [] : null;

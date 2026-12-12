@@ -166,7 +166,8 @@ final class MatyTalks
             'locale' => $locale, 'page' => $page,
             'source' => mb_substr((string) $origin['source'], 0, 20), 'utm' => $origin['utm'] ?: null,
             'status' => MatyTalk::STATUS_OPEN,
-            'staff' => Track::staff($request) || $request->boolean('robot'),
+            // a talk of the preview by the key is the owner's try: kept out of the numbers like the staff's
+            'staff' => Track::staff($request) || $request->boolean('robot') || Maty::byKey($request),
         ]);
     }
 

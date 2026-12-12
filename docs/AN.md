@@ -2260,6 +2260,8 @@ by herself (one exception: a refused photo).
   (the talk itself), `maty_pet.ts` and `maty_order.ts` (what each page is and can do), styles `.maty*` in `app.css`.
   The scripts are a chunk of their own, loaded only when `window.MP_MATY` is on the page.
 
+**The preview key (Roman, 12 Dec 2026).** An admin's pages differ from a visitor's (no limits, the admin's view of the order without Maty, a remembered consent), so `?maty=1` is not what a customer gets. With `MATY_PREVIEW_KEY` in `.env` (16 characters or more; `features.maty_preview_key`) a browser that comes with `?maty=<key>` gets Maty for the visit, signed in or not (`Maty::byKey`, kept in the session), and the second look at a refused photo with her (`PhotoRecheck::on`, only while `FEATURE_MATY` is off: the preview shows what a visitor gets with both switches on). Its talks are stored as the staff's; the visit itself is counted like any visitor's, so the exit survey and the order question behave as for a customer. An empty key means no such preview.
+
 ### 30.2 The pet page
 
 - The bubble stands at the bottom right, above the phone's bar. `maty.ts place()` lifts it off any control the page's

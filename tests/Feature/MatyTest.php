@@ -8,6 +8,7 @@ use App\Domain\Maty\Maty;
 use App\Domain\Maty\MatyActions;
 use App\Domain\Maty\MatyKnowledge;
 use App\Domain\Maty\MatyTalks;
+use App\Domain\Maty\PhotoRecheck;
 use App\Engines\Ai\FakeAssistant;
 use App\Models\AiCall;
 use App\Models\AnonymousSession;
@@ -82,6 +83,22 @@ class MatyTest extends TestCase
         $this->postJson('/api/maty/event', ['name' => 'seen', 'page' => 'pet'])->assertNotFound();
         $this->postJson('/api/maty/question', ['email' => 'a@example.com', 'text' => 'Dotaz', 'page' => 'pet'])->assertNotFound();
         $this->assertSame([], FakeAssistant::$talks);
+
+        // the preview key (Roman, 12 Dec 2026): a browser that is not signed in gets her for the visit, a wrong or a short key nothing
+        config(['features.maty_preview_key' => 'short']);
+        $this->get(route('tools.pet').'?maty=short')->assertOk()->assertDontSee('id="maty"', false);
+        config(['features.maty_preview_key' => 'k3y-of-the-owner-0123456789']);
+        $this->get(route('tools.pet').'?maty=k3y-of-the-owner-012345678X')->assertOk()->assertDontSee('id="maty"', false);
+        $this->say('Dobrý den')->assertNotFound();
+        $this->get(route('tools.pet').'?maty=k3y-of-the-owner-0123456789')->assertOk()->assertSee('id="maty"', false);
+        $this->get(route('tools.pet'))->assertOk()->assertSee('id="maty"', false);
+        $this->assertTrue(PhotoRecheck::on());
+        $this->answers('Dobrý den.');
+        $this->say('Dobrý den')->assertOk()->assertJsonPath('say', 'Dobrý den.');
+        $this->assertTrue((bool) MatyTalk::latest('id')->first()->staff);
+        $this->flushSession();
+        config(['features.maty_preview_key' => '']);
+        FakeAssistant::reset();
 
         // a signed-in admin sees her with ?maty=1, and for the rest of the visit her API answers too
         $this->actingAs($this->admin());
