@@ -576,6 +576,7 @@ export function bootFigure(stage: Stage): void {
         // the generator's coloured model is there before the printable file is: shown alone, the dots go (Roman, 23 Nov 2026)
         let early = false;
         let over = false;
+        let lost = 0;
         const showEarly = async (url: string, mm: number, turns: number): Promise<void> => {
             try {
                 // a bust or figure ordered with a base shows one under it at once (a pet's own bases differ too much to guess)
@@ -593,7 +594,11 @@ export function bootFigure(stage: Stage): void {
             dots?.say(msg.textContent ?? '', g.progress);
             if (g.preview_glb_url && !early) { early = true; void showEarly(g.preview_glb_url, Number(g.target_mm) || 0, Number(g.preview_turns) || 0); }
             await new Promise((r) => setTimeout(r, 3000));
-            g = await fetchGeneration(g.token);
+            // a phone put away or a lost signal breaks the question, not the generation (Roman, 12 Dec 2026: back on the
+            // page the badge "preparing the model and its base" turned for ever over a finished statuette): asked again
+            try { g = await fetchGeneration(g.token); lost = 0; } catch (e) {
+                if (++lost > 60) { over = true; stage.busy(false); throw e; }
+            }
         }
         over = true;
         stage.busy(false);
@@ -800,6 +805,7 @@ export function bootFigure(stage: Stage): void {
             await follow(body.generation as Generation, note);
         } catch {
             step('error');
+            stage.busy(false);
             refuse({ ...refusalOf(0, { code: 'failed' }), text: t('figure.failed') });
         }
     };
