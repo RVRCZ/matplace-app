@@ -18,8 +18,12 @@ final class VisionDescriber
      * plinth (request 373, 25 Nov 2026). Roman, 8 Dec 2026: such a photo is refused with the reason, an animal lying on its
      * belly or curled up is fine.
      */
+    // Roman, 12 Dec 2026: a bear standing on its hind legs was refused as "lying on its back" (the belly faces the camera).
+    // Tried on his photo, a meerkat and three animals really on their backs, three times each: the last sentences settle it.
     private const POSE = ' Also set ok=false with the reason "pose" when the animal lies on its back or on its side with the belly up and the legs in the air; '
-        .'an animal lying on its belly, lying on its side with the legs on the ground, curled up, sitting or standing is fine and is NOT a reason to refuse.';
+        .'an animal lying on its belly, lying on its side with the legs on the ground, curled up, sitting or standing is fine and is NOT a reason to refuse. '
+        .'An animal that stands or sits UPRIGHT on its hind legs with its hind feet on the ground (a bear standing up, a dog begging, a meerkat, a squirrel, a rabbit) '
+        .'shows its belly to the camera, but it is standing: that is fine and is NOT "pose". Use "pose" only when the animal\'s back rests on the ground or on a seat.';
 
     /** The words for the main colour of a pet's coat (asked of the check with a pet's front photo; the order's page advises colours by it). */
     public const COATS = ['black', 'white', 'brown', 'golden', 'grey', 'ginger', 'cream', 'mixed'];
@@ -49,22 +53,36 @@ final class VisionDescriber
         $mime = $info['mime'] ?? 'image/jpeg';
         [$bytes, $mime] = self::legible($bytes, $info ?: null, $mime);
         $system = self::rules($view, $want);
-        $res = Http::timeout((int) ($this->config['timeout'] ?? 45))
-            ->withHeaders(['x-api-key' => $this->config['api_key'], 'anthropic-version' => '2023-06-01'])
-            ->post('https://api.anthropic.com/v1/messages', [
-                'model' => $this->config['model'] ?? 'claude-haiku-4-5-20251001',
-                'max_tokens' => 120,
-                'system' => $system,
-                'messages' => [['role' => 'user', 'content' => [
-                    ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)]],
-                    ['type' => 'text', 'text' => $view === 'front' ? 'Screen this photo.' : 'Screen this photo (view from the '.$view.').'],
-                ]]],
-            ]);
+        // the check has a model of its own (ANTHROPIC_MODERATE_MODEL): on 12 Dec 2026 the older small model judged the same
+        // photo differently from one try to the next (a standing bear: "no_animal", "pose", ok), the newer one the same every time
+        $old = (string) ($this->config['model'] ?? 'claude-haiku-4-5-20251001');
+        $model = (string) (($this->config['moderate_model'] ?? '') ?: $old);
+        $ask = function (string $model) use ($system, $mime, $bytes, $view) {
+            // a model that thinks before it answers (Claude Haiku 5.5 and later) spends answer tokens on it: room for both, little thinking
+            $thinks = ! str_starts_with($model, 'claude-haiku-4') && ! str_starts_with($model, 'claude-3');
+
+            return Http::timeout((int) ($this->config['timeout'] ?? 45))
+                ->withHeaders(['x-api-key' => $this->config['api_key'], 'anthropic-version' => '2023-06-01'])
+                ->post('https://api.anthropic.com/v1/messages', [
+                    'model' => $model,
+                    'max_tokens' => $thinks ? 1024 : 120,
+                    'system' => $system,
+                    'messages' => [['role' => 'user', 'content' => [
+                        ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)]],
+                        ['type' => 'text', 'text' => $view === 'front' ? 'Screen this photo.' : 'Screen this photo (view from the '.$view.').'],
+                    ]]],
+                ] + ($thinks ? ['output_config' => ['effort' => 'low']] : []));
+        };
+        $res = $ask($model);
+        if (! $res->ok() && $model !== $old) {
+            $res = $ask($model = $old);   // the check's own model does not answer: the older one once, before the photo is let through
+        }
         if (! $res->ok()) {
             return ['ok' => true, 'subject' => 'unknown', 'reason' => 'moderation_unavailable']; // fail open: the provider filters too
         }
-        AiUsage::record('moderate', (string) ($res->json('model') ?? ($this->config['model'] ?? 'claude-haiku')), (array) $res->json('usage'));
-        $text = (string) ($res->json('content.0.text') ?? '');
+        AiUsage::record('moderate', (string) ($res->json('model') ?? $model), (array) $res->json('usage'));
+        // the answer is the text block, wherever it stands: a thinking block may come before it
+        $text = (string) (collect((array) $res->json('content'))->first(fn ($b) => is_array($b) && ($b['type'] ?? 'text') === 'text' && isset($b['text']))['text'] ?? '');
         if (preg_match('/\{[\s\S]*\}/', $text, $m)) {
             $text = $m[0];
         }

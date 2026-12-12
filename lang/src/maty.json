@@ -135,9 +135,9 @@
         "Encargar"
     ],
     "maty.act.recheck": [
-        "Na fotce zvíře je, zkuste to znovu",
-        "There is an animal in the photo, try again",
-        "En la foto hay un animal, inténtelo otra vez"
+        "Fotka je v pořádku, posuďte ji znovu",
+        "The photo is fine, look at it again",
+        "La foto está bien, mírenla otra vez"
     ],
     "maty.act.pay": [
         "Zaplatit",

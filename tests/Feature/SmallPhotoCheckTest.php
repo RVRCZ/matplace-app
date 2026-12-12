@@ -42,4 +42,60 @@ class SmallPhotoCheckTest extends TestCase
         $this->assertSame('image/png', $sent[1][0]);
         $this->assertSame([1000, 1400], [$sent[1][1][0], $sent[1][1][1]]);
     }
+
+    /**
+     * Roman, 12 Dec 2026: a bear standing on its hind legs was refused as "lying on its back", and the same photo was judged
+     * differently from one try to the next. The check asks a model of its own, with room for its thinking, and the rules say
+     * that an animal upright on its hind legs stands.
+     */
+    public function test_the_check_asks_its_own_model_and_reads_the_answer_behind_the_thinking(): void
+    {
+        config(['ai.anthropic.api_key' => 'test-key', 'ai.anthropic.vision_model' => 'claude-haiku-4-5-20251001', 'ai.anthropic.moderate_model' => 'claude-haiku-5-5']);
+        Http::fake(['api.anthropic.com/*' => Http::response(['model' => 'claude-haiku-5-5', 'content' => [
+            ['type' => 'thinking', 'thinking' => '', 'signature' => 'x'],
+            ['type' => 'text', 'text' => '{"ok": false, "subject": "pet", "reason": "pose"}'],
+        ], 'usage' => []])]);
+        $got = app(VisionDescriber::class)->moderate($this->photo(), 'front', 'pet');
+        $this->assertSame(['ok' => false, 'subject' => 'pet', 'reason' => 'pose'], $got);
+        Http::assertSent(function (Request $r) {
+            $d = $r->data();
+
+            return $d['model'] === 'claude-haiku-5-5' && $d['max_tokens'] >= 1024 && ($d['output_config']['effort'] ?? null) === 'low'
+                && ! isset($d['temperature']) && ! isset($d['thinking'])
+                && str_contains($d['system'], 'UPRIGHT on its hind legs') && str_contains($d['system'], 'is NOT "pose"');
+        });
+    }
+
+    public function test_the_older_model_answers_when_the_checks_own_model_does_not(): void
+    {
+        config(['ai.anthropic.api_key' => 'test-key', 'ai.anthropic.vision_model' => 'claude-haiku-4-5-20251001', 'ai.anthropic.moderate_model' => 'claude-haiku-5-5']);
+        $asked = [];
+        Http::fake(['api.anthropic.com/*' => function (Request $r) use (&$asked) {
+            $asked[] = [$r->data()['model'], $r->data()['max_tokens'], isset($r->data()['output_config'])];
+
+            return $r->data()['model'] === 'claude-haiku-5-5'
+                ? Http::response(['type' => 'error', 'error' => ['type' => 'not_found_error']], 404)
+                : Http::response(['content' => [['type' => 'text', 'text' => '{"ok": false, "subject": "pet", "reason": "cropped"}']], 'usage' => []]);
+        }]);
+        $got = app(VisionDescriber::class)->moderate($this->photo(), 'front', 'pet');
+        $this->assertSame('cropped', $got['reason']);
+        $this->assertSame([['claude-haiku-5-5', 1024, true], ['claude-haiku-4-5-20251001', 120, false]], $asked);
+
+        // no model of its own in the settings: the older one alone, as before
+        config(['ai.anthropic.moderate_model' => '']);
+        app()->forgetInstance(VisionDescriber::class);
+        $asked = [];
+        app(VisionDescriber::class)->moderate($this->photo(), 'front', 'pet');
+        $this->assertSame([['claude-haiku-4-5-20251001', 120, false]], $asked);
+    }
+
+    private function photo(): string
+    {
+        $im = imagecreatetruecolor(1000, 1000);
+        imagefilledrectangle($im, 300, 100, 700, 900, (int) imagecolorallocate($im, 120, 80, 40));
+        $path = sys_get_temp_dir().'/check-own-model.png';
+        imagepng($im, $path);
+
+        return $path;
+    }
 }

@@ -7,6 +7,8 @@ return [
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY', ''),
         'vision_model' => env('ANTHROPIC_VISION_MODEL', 'claude-haiku-4-5-20251001'),
+        // the check of an uploaded photo (VisionDescriber::moderate) alone; empty = vision_model
+        'moderate_model' => env('ANTHROPIC_MODERATE_MODEL', 'claude-haiku-5-5'),
         'timeout' => 45,
         // farm: judging photos of printed test objects (few calls, accuracy matters more than price)
         'inspect_model' => env('ANTHROPIC_INSPECT_MODEL', 'claude-opus-5'),
@@ -57,6 +59,7 @@ return [
             'claude-opus-5-5' => ['in' => 4.0, 'out' => 20.0],
             'claude-opus' => ['in' => 5.0, 'out' => 25.0],
             'claude-sonnet' => ['in' => 2.0, 'out' => 10.0],
+            'claude-haiku-5-5' => ['in' => 0.10, 'out' => 0.50],   // prompts up to 100K tokens; the first match counts
             'claude-haiku' => ['in' => 1.0, 'out' => 5.0],
             // a redrawn photo (5 credits) and a model in standard geometry (20) come before the plain name: the first match counts
             'tripo-image' => ['in' => 0, 'out' => 0, 'call' => 0.05],

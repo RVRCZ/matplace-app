@@ -80,6 +80,12 @@ vytáhl do `tools/_figure_photos.blade.php`, používá ho i `figure.blade.php` 
   `name_en` „pet figurine“. `describe()` vrací `options`.
 - **Posouzení fotky**: `VisionDescriber::moderate($path, $view, 'pet')` přidá k pravidlům obsahu otázku pro zvíře a
   vrací jeden z důvodů `no_animal`, `person`, `several`, `cropped`. Stávající volání (dva parametry) se nezměnila.
+  Od 12. 12. 2026 má kontrola vlastní model (`ANTHROPIC_MODERATE_MODEL`, výchozí `claude-haiku-5-5`, prázdné = `vision_model`):
+  starší model soudil tutéž fotku pokaždé jinak (stojící medvěd: `no_animal`, `pose`, v pořádku). Novější model před odpovědí
+  přemýšlí, proto dostává `max_tokens` 1024 a `output_config.effort` `low` a odpověď se čte z bloku typu `text`. Když
+  neodpoví, zeptá se kontrola jednou staršího modelu, teprve pak fotku pustí. Pravidlo pózy nově říká, že zvíře vzpřímené na
+  zadních (medvěd, panáčkující pes, surikata) stojí a důvod `pose` platí jen pro hřbet na zemi. Zkoušeno na Romanově medvědovi,
+  surikatě a třech zvířatech na zádech, každá fotka třikrát: 18 z 18 správně (starší model se starým pravidlem 9 z 18).
 - **`GenerateModel`**: u kreslené dvě úlohy za sebou (`description.stage`: `image` → `model`). Překreslený obrázek
   nahradí fotku na disku a maže se s ní. Průběh: obrázek je první třetina. Geometrie `standard` pro miniaturu a
   kreslenou přes `GenerationOptions::$geometryQuality`. Po normalizaci se k požadavku uloží, co nástroj naměřil

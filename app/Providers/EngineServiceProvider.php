@@ -182,7 +182,7 @@ class EngineServiceProvider extends ServiceProvider
             : new PacketaClient((array) config('services.packeta')));
 
         $this->app->singleton(VisionDescriber::class, fn () => new VisionDescriber([
-            'api_key' => config('ai.anthropic.api_key'), 'model' => config('ai.anthropic.vision_model'), 'timeout' => config('ai.anthropic.timeout'),
+            'api_key' => config('ai.anthropic.api_key'), 'model' => config('ai.anthropic.vision_model'), 'moderate_model' => config('ai.anthropic.moderate_model'), 'timeout' => config('ai.anthropic.timeout'),
         ]));
         $this->app->singleton(TestPhotoJudge::class, fn ($app) => new TestPhotoJudge(
             (array) config('ai.anthropic'), $app->make(TestPhotos::class), $app->make(PythonTool::class),
