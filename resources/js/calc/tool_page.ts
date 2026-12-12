@@ -358,9 +358,15 @@ export class Stage {
     /** a generated model's painted twin (FileInfo.print_uuid) → the model itself, to go on with when the twin failed */
     private plainOf = new Map<string, string>();
 
+    /**
+     * Asked on the way to the order with the file about to be ordered: a module may name another file instead (a statuette's
+     * twin in the colour picked under its preview, print_look.ts). Any failure leaves the file as it was.
+     */
+    beforeLeave: ((uuid: string) => Promise<string>) | null = null;
+
     async leave(url: string, idle?: string, tries = 40): Promise<void> {
         const u = new URL(url, location.href);
-        const uuid0 = u.searchParams.get('open');
+        let uuid0 = u.searchParams.get('open');
         const o = this.cfg.order;
         if (!o || !uuid0 || u.searchParams.has('download')) { location.href = url; return; }
         const b = this.el<HTMLButtonElement>('tool-go');
@@ -370,6 +376,16 @@ export class Stage {
         // back from the next page out of the browser's cache: the button works again
         window.addEventListener('pageshow', (e) => { if (e.persisted) { b.disabled = false; b.removeAttribute('aria-busy'); label.textContent = was; } }, { once: true });
         let why = '';
+        if (this.beforeLeave) {
+            const other = await this.beforeLeave(uuid0).catch(() => uuid0);
+            if (other && other !== uuid0) {
+                const plain = this.plainOf.get(uuid0);
+                if (plain) this.plainOf.set(other, plain);
+                uuid0 = other;
+                u.searchParams.set('open', other);
+                url = u.toString();
+            }
+        }
         let uuid = uuid0;
         try {
             // the file is processed after it is saved (seconds): the order takes a ready one. A generated model's painted

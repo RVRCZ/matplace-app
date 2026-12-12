@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\PedestalChanger;
+use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\ModelRepair;
 use App\Domain\Tools\MoldGenerator;
 use App\Engines\Contracts\ProjectExporter;
@@ -69,6 +70,23 @@ class ModelFileController extends Controller
         $name = Str::slug(pathinfo($modelFile->original_name, PATHINFO_FILENAME)) ?: 'model';
 
         return response()->download($path, $name.'-'.$data['printer'].'.3mf', ['Content-Type' => 'model/3mf'])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * POST /api/files/{uuid}/print-colour {color} — the figure of a generated statuette in another filament colour (the
+     * colour dots under its preview): the model's painted twin is made anew with that colour and the model goes to
+     * print with it. `color` is one of the colours the page offered (ModelPainter::figureColours). → {print_uuid, print_look}
+     */
+    public function printColour(Request $request, ModelFile $modelFile, ModelPainter $painter): JsonResponse
+    {
+        abort_unless($modelFile->isReady() && $modelFile->origin === 'generated' && ($look = ModelPainter::lookOf($modelFile)) !== null, 404);
+        $data = $request->validate(['color' => ['required', 'integer']]);
+        $colour = collect(ModelPainter::figureColours($look['base']))->firstWhere('id', (int) $data['color']);
+        if (! $colour || ! ($twin = $painter->recolour($modelFile, $colour['hex']))) {
+            return response()->json(['error' => 'colour_unavailable', 'message' => __('look.print.unavailable')], 422);
+        }
+
+        return response()->json(['print_uuid' => $twin->uuid, 'print_look' => ModelPainter::lookOf($modelFile->refresh())]);
     }
 
     /** POST /api/files/{uuid}/pedestal — another base, name or front for a generated bust or figure; answers with the new file */

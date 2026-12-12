@@ -17,6 +17,7 @@ import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
 import { bindLook } from './look_controls';
+import { bindPrintLook } from './print_look';
 import { refusalOf, showRefusal, clearRefusals, type Refusal } from './refusal';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
@@ -44,13 +45,14 @@ export function bootFigure(stage: Stage): void {
     let waiting = 0;
     // …and what the page itself hears of it (the document event `mp:figure`): Maty's guide follows the steps by it (site/maty_pet.ts)
     const tell = (name: string, more: Record<string, unknown> = {}): void => { document.dispatchEvent(new CustomEvent('mp:figure', { detail: { step: name, ...more } })); };
-    const step = (name: string, ms?: number): void => {
+    const step = (name: string, ms?: number, what?: string): void => {
         exitStage(name);
         tell(name);
         if (told.has(name) || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
         told.add(name);
         const body = new URLSearchParams({ tool: form.dataset.kind || 'figure', step: name });
         if (ms !== undefined) body.set('ms', String(Math.max(0, Math.round(ms))));
+        if (what && /^[a-z][a-z0-9_-]{0,31}$/.test(what)) body.set('what', what);
         try { if (navigator.sendBeacon?.('/api/step', body)) return; } catch { /* fall through to fetch */ }
         void fetch('/api/step', { method: 'POST', body, keepalive: true, credentials: 'same-origin' }).catch(() => undefined);
     };
@@ -176,6 +178,8 @@ export function bootFigure(stage: Stage): void {
     size.oninput = sized;
     // the facets slider and the height of the base (look_controls.ts): the page brings the elements, or none of them
     const look = bindLook(form, form.dataset.kind === 'pet');
+    // the photo's colours or the print's under the preview, and the colour dots (a dot's colour is told once a page, the first one)
+    const printLook = bindPrintLook(stage, (name, what) => step(name, undefined, what));
 
     // every photo (front and the optional sides) can be picked, replaced and taken away again
     const inputs = Array.from(form.querySelectorAll<HTMLInputElement>('input[data-view]'));
@@ -542,6 +546,7 @@ export function bootFigure(stage: Stage): void {
         stale();
         measured(ready);
         look.fromFile(ready);
+        printLook.fromFile(ready);
         document.getElementById('figure-lowpoly-failed')?.classList.toggle('hidden', !(ready.generation?.pet ?? ready.generation?.pedestal)?.lowpoly_error);
         sizeOf(ready);
         // a model opened by its address or made in another size than the slider says now: shown in the slider's size

@@ -506,7 +506,7 @@ export function bootFarmOrder(): void {
         }, 350);
     };
     // the parts of the design printed apart or together: a preset like the others, the order is sliced again
-    $('farm-by-parts')?.addEventListener('change', (e) => { wanted.by_parts = (e.target as HTMLInputElement).checked; render(); });
+    $('farm-by-parts')?.addEventListener('change', (e) => { wanted.by_parts = (e.target as HTMLInputElement).checked; step('o_by_parts', wanted.by_parts ? 'on' : 'off'); render(); });
     // the "advanced" numbers and choices: what the fields hold, only the filled ones (a select is a word, an input a number)
     const settingInputs = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#farm-advanced [data-setting]')];
     const settingsOf = (s: Record<string, number | string> | null | undefined): string => JSON.stringify(Object.fromEntries(Object.entries(s ?? {}).filter(([, v]) => v !== null && v !== undefined).sort()));
@@ -1140,6 +1140,7 @@ export function bootFarmOrder(): void {
                 list0.querySelectorAll<HTMLButtonElement>('button[data-part]').forEach((b) => b.addEventListener('click', () => {
                     const part = b.dataset.part ?? '';
                     partColours[part] = b.dataset.colour ? Number(b.dataset.colour) : null;
+                    step('o_part_color', part);
                     clashNote = '';
                     if (free) {
                         // the machine follows the colour: the one that keeps most of the other parts' colours; what it lacks is picked again and named

@@ -1,0 +1,9 @@
+{
+    "look.print.group": ["Náhled sošky", "Preview of the statuette", "Vista previa de la figura"],
+    "look.print.photo": ["Barvy z fotky", "Photo colours", "Colores de la foto"],
+    "look.print.print": ["Jak ji vytiskneme", "As we print it", "Como la imprimimos"],
+    "look.print.colours": ["Barva sošky", "Colour of the statuette", "Color de la figura"],
+    "look.print.note": ["Tiskneme z barevného plastu, ne v barvách fotky. Barvu sošky si vyberte kolečkem, na objednávce ji můžete ještě změnit.", "We print in coloured plastic, not in the colours of the photo. Pick the colour of the statuette with a dot; you can still change it on the order page.", "Imprimimos en plástico de color, no en los colores de la foto. Elija el color de la figura con un punto; aún podrá cambiarlo en el pedido."],
+    "look.print.note.plain": ["Tiskneme z barevného plastu, ne v barvách fotky.", "We print in coloured plastic, not in the colours of the photo.", "Imprimimos en plástico de color, no en los colores de la foto."],
+    "look.print.unavailable": ["Tahle barva teď není na tiskárně. Vyberte prosím jinou.", "This colour is not on a printer right now. Please pick another one.", "Este color no está ahora en ninguna impresora. Elija otro, por favor."]
+}

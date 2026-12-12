@@ -473,6 +473,7 @@ Route::prefix('api')->name('api.')->group(function () {
     // "send me my bust": the link by e-mail, the address kept, one reminder only when ticked (App\Models\ModelLead)
     Route::post('files/{modelFile}/keep', [ModelLeadController::class, 'store'])->middleware('throttle:10,1,keep')->name('files.keep');
     Route::post('files/{modelFile}/pedestal', [ModelFileController::class, 'pedestal'])->middleware(['file', 'throttle:20,1,pedestal'])->name('files.pedestal');
+    Route::post('files/{modelFile}/print-colour', [ModelFileController::class, 'printColour'])->middleware(['file', 'throttle:30,1,print-colour'])->name('files.print_colour');
     Route::post('files/{modelFile}/mold', [ModelFileController::class, 'mold'])->middleware(['file', 'throttle:20,1,mold'])->name('files.mold');
     Route::post('files/{modelFile}/mold/analysis', [ModelFileController::class, 'moldAnalysis'])->middleware(['file', 'throttle:30,1,moldanalysis'])->name('files.mold.analysis');
     Route::get('files/{modelFile}/mold/{name}', [ModelFileController::class, 'moldCast'])->middleware('file')->where('name', 'cast\\.(stl|bin)')->name('files.mold.cast');
