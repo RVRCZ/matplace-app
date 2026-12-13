@@ -39,10 +39,13 @@ class PhotoPrepTest extends TestCase
 
     private array $checks = [];
 
+    /** What the faked vision says of the view of a pet's photo, in order (default: level, the view that is left as it is). */
+    private array $views = [];
+
     /** The words the picture model was asked with, and how many times each service was called. */
     private array $cleaned = [];
 
-    private array $calls = ['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 0];
+    private array $calls = ['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 0, 'view' => 0];
 
     private array $moderated = [];
 
@@ -88,6 +91,9 @@ class PhotoPrepTest extends TestCase
                 if (str_contains($system, 'Count the living subjects')) {
                     $this->calls['count']++;
                     $answer = array_shift($this->counts) ?? ['people' => 0, 'animals' => 1];
+                } elseif (str_contains($system, 'Say where the camera stood')) {
+                    $this->calls['view']++;
+                    $answer = array_shift($this->views) ?? ['view' => 'level'];
                 } else {
                     $this->calls['check']++;
                     $answer = array_shift($this->checks) ?? self::fine();
@@ -137,6 +143,14 @@ class PhotoPrepTest extends TestCase
     private function make(array $more = [], string $kind = 'pet')
     {
         return $this->post('/api/generate', ['image' => UploadedFile::fake()->image('rex.jpg', 800, 600), 'kind' => $kind, 'consent' => 1] + $more, ['Accept' => 'application/json']);
+    }
+
+    /** A pet's photo sent, and the request it made. */
+    private function made(): GenerationRequest
+    {
+        $this->make()->assertCreated();
+
+        return GenerationRequest::query()->latest('id')->firstOrFail();
     }
 
     private function python(): void
@@ -238,6 +252,69 @@ class PhotoPrepTest extends TestCase
         $this->make(['subjects' => 'ask'], 'bust')->assertCreated();
         $this->assertSame($before, $this->calls['count']);
         $this->assertArrayNotHasKey('prep', GenerationRequest::latest('id')->firstOrFail()->description);
+    }
+
+    public function test_a_pet_photographed_from_above_or_head_on_is_drawn_anew_from_its_own_height(): void
+    {
+        // Roman, 13 Dec 2026: "all are deformed, people's photos are bad". The picture kept the side of the photo, so a dog
+        // taken from above (request 564) or straight from the front (566) reached the generator with that view
+        foreach (['above' => 'taken from above', 'front' => 'straight from the front', 'behind' => 'from behind the animal'] as $view => $said) {
+            $this->views = [['view' => $view]];
+            $this->cleaned = [];
+            $req = $this->made();
+            $words = (string) end($this->cleaned);
+            $this->assertStringContainsString($said, $words, $view);
+            $this->assertStringContainsString('Do not repeat that view', $words);
+            $this->assertStringContainsString('at the height of the animal\'s chest', $words);
+            $this->assertStringContainsString('standing, sitting or lying on level ground as it does on the photo', $words);
+            $this->assertStringNotContainsString('same side and at the same angle', $words, 'the view of the photo is not kept');
+            $this->assertStringNotContainsString('same pose, same proportions', $words);
+            $this->assertStringContainsString('Plain pure white background', $words);
+            $this->assertStringContainsString(GenerateModel::KEEP_SEX, $words);
+            $this->assertSame($view, $req->description['prep']['view'] ?? null, 'the request says what was seen');
+        }
+        $this->assertSame(3, $this->calls['view']);
+
+        // a photo taken level stays as it was: the same side, the same pose
+        $this->cleaned = [];
+        $req = $this->made();
+        $this->assertStringContainsString('same side and at the same angle', (string) end($this->cleaned));
+        $this->assertStringContainsString('same pose, same proportions', (string) end($this->cleaned));
+        $this->assertStringNotContainsString('Do not repeat that view', (string) end($this->cleaned));
+        $this->assertSame('level', $req->description['prep']['view'] ?? null);
+
+        // nobody could say (the vision is down): the picture is drawn as before, and it is drawn
+        $this->views = ['down'];
+        $this->cleaned = [];
+        $req = $this->made();
+        $this->assertStringContainsString('same side and at the same angle', (string) end($this->cleaned));
+        $this->assertSame('gemini', $req->description['prep']['clean'] ?? null);
+        $this->assertArrayNotHasKey('view', (array) $req->description['prep']);
+
+        // the customer's wish goes with the new view
+        $this->assertStringEndsWith('The customer also asks for this change: tail down Make exactly that change and keep everything else as described above.',
+            PhotoPrep::instruction('pet', '', 'tail down', 'above'));
+    }
+
+    public function test_the_view_is_asked_only_of_a_pet_alone_and_only_with_the_switch_on(): void
+    {
+        // a whole figure of a person: nobody asks where the camera stood, a person from the front is what the generator wants
+        $before = $this->calls['view'];
+        $this->views = [['view' => 'above']];
+        $this->make([], 'figure')->assertCreated();
+        $this->assertSame($before, $this->calls['view']);
+        $this->assertStringContainsString('same side and at the same angle', (string) end($this->cleaned));
+        $this->assertSame('same', str_contains(PhotoPrep::instruction('figure', '', '', 'above'), 'Do not repeat') ? 'new' : 'same');
+        $this->assertSame('same', str_contains(PhotoPrep::instruction('pet', 'all', '', 'above'), 'Do not repeat') ? 'new' : 'same', 'several subjects keep their places to each other');
+        $this->assertSame('same', str_contains(PhotoPrep::instruction('pet', '', '', 'sideways'), 'Do not repeat') ? 'new' : 'same', 'only the views that are named');
+
+        // AI_PHOTO_PREP_VIEW=false: as before 13 Dec 2026
+        config(['ai.photo_prep.view' => false]);
+        $this->views = [['view' => 'above']];
+        $req = $this->made();
+        $this->assertSame($before, $this->calls['view']);
+        $this->assertStringContainsString('same side and at the same angle', (string) end($this->cleaned));
+        $this->assertArrayNotHasKey('view', (array) $req->description['prep']);
     }
 
     public function test_a_clean_picture_that_fails_falls_back_to_what_was_done_before_and_says_so(): void
@@ -506,7 +583,7 @@ class PhotoPrepTest extends TestCase
         $this->counts = [['people' => 1, 'animals' => 1]];
         $this->make(['subjects' => 'ask'])->assertCreated()->assertJsonPath('generation.status', 'done')->assertJsonPath('generation.preview_turns', 0);
         $req = GenerationRequest::firstOrFail();
-        $this->assertSame(['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 1], $this->calls);
+        $this->assertSame(['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 1, 'view' => 0], $this->calls);
         $this->assertArrayNotHasKey('prep', $req->description);
         $this->assertArrayNotHasKey('subjects', $req->description);
         // the photo check of a pet as it was (several animals refused), the generator's own cleaning with its own words

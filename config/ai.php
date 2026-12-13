@@ -121,6 +121,9 @@ return [
         'anthropic_model' => env('AI_PHOTO_PREP_ANTHROPIC_MODEL'),   // empty = ai.anthropic.vision_model
         // seconds one call may take; a clean picture that is late is given up and the photo goes on as before
         'timeout' => (int) env('AI_PHOTO_PREP_TIMEOUT', 75),
+        // a pet photographed from above, head-on or from behind is drawn anew from the pet's own height (PhotoPrep::view,
+        // one more cheap look at the photo); false = the picture keeps the side of the photo, as before 13 Dec 2026
+        'view' => (bool) env('AI_PHOTO_PREP_VIEW', true),
         // new generations after a model that failed the comparison: one, never more (each costs the credits of a model)
         'retries' => 1,
         // a comparison nobody answered (Gemini 503 "high demand", request 501, 7 Dec 2026: the cat came out a monster and
