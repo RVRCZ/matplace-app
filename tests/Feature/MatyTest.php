@@ -207,7 +207,7 @@ class MatyTest extends TestCase
         $knows = app(MatyKnowledge::class)->text('cs', 'CZK');
         foreach (['run by the company matplace s.r.o.', 'matplace.com/contact', 'We do not use it in advertising and we do not teach any artificial intelligence on it',
             'PLA ("Běžný plast"): Venku: ne; Začne měknout při 55 °C.', 'matplace.com/materials', 'are not offered yet', 'no bank transfer',
-            '- figure = "Busta nebo soška z fotky": a bust or a whole figure', '- giant = "Velká socha": ', 'the visitor can write to us about it ("leave_question")',
+            '- figure = "Busta nebo soška z fotky": a bust or a whole figure', '- giant = "Velká socha": ', 'who wants one can write to us at info@matplace.com',
             'First ask politely what exactly is different from what was ordered', '"Reklamace a vrácení", matplace.com/complaints'] as $line) {
             $this->assertStringContainsString($line, $knows);
         }

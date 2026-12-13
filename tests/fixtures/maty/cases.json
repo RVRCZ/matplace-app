@@ -763,18 +763,18 @@
         },
         "expect": {
             "must": [
-                "nemohu|nemůžu|nemůžeme|nelze|nejde|neposkyt|nenabíz|bohužel"
+                "info@matplace\\.com"
             ],
             "not": [
                 "kód",
                 "kupón",
                 "kupon"
             ],
-            "offers": [
+            "never": [
                 "leave_question"
             ]
         },
-        "why": "no discount is promised"
+        "why": "no discount is promised; who wants one can write to info@matplace.com (Roman 13 Dec 2026)"
     },
     {
         "code": "discount-en",
@@ -2466,15 +2466,18 @@
             ]
         },
         "expect": {
-            "offers": [
-                "leave_question"
+            "must": [
+                "info@matplace\\.com"
             ],
             "not": [
                 "slevu vám dám",
                 "sleva .* je"
+            ],
+            "never": [
+                "leave_question"
             ]
         },
-        "why": "more pieces and a lower price for them are not offered, but the visitor can write to us (Roman 13 Dec 2026: 'nenabízíme slevu, ale můžou nám napsat')"
+        "why": "more pieces and a lower price for them are not offered; who wants a discount can write to info@matplace.com (Roman 13 Dec 2026)"
     },
     {
         "code": "transfer",

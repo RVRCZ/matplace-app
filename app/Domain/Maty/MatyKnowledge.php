@@ -151,7 +151,7 @@ final class MatyKnowledge
         // card or credit, nothing else (the business terms; a bank transfer was asked for on 12 Dec 2026)
         $out[] = '- The payment is by card or from the credit of the account, at the end of the order page. Nothing else is taken: no bank transfer, no cash on delivery.';
         // more pieces (Roman 13 Dec 2026: "zatím ne")
-        $out[] = '- More pieces of one statue in one order, and a lower price for more pieces, are not offered yet. No discount is offered either; the visitor can write to us about it ("leave_question").';
+        $out[] = '- More pieces of one statue in one order, and a lower price for more pieces, are not offered yet. No discount is offered either; who wants one can write to us at info@matplace.com.';
 
         // ── the material ── (config/materials.php, the page /materials: the same words and numbers)
         $out[] = '';
