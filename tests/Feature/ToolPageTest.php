@@ -703,7 +703,8 @@ class ToolPageTest extends TestCase
             preg_match_all('/(?:__|trans|NextStep::text)\(\s*\'([a-z0-9_.\-]+)\'\s*[,)]/i', $src, $direct);
             preg_match_all('/(?:collect\(\[([^\]]*)\]\)\s*->mapWithKeys\(fn \(\$k\) => \[\$k => (?:__|\\\\App\\\\Support\\\\NextStep::text)\(\$k|\$keys = \[([^\]]*)\];)/', $src, $lists);
             // a $keys list counts only where it is handed over whole (elsewhere its keys are parts joined later)
-            $whole = str_contains($src, 'collect($keys)->mapWithKeys(fn ($k) => [$k => __($k)])');
+            $whole = str_contains($src, 'collect($keys)->mapWithKeys(fn ($k) => [$k => __($k)])')
+                || str_contains($src, 'collect($keys)->mapWithKeys(fn ($k) => [$k => $mapText($k)])');
             $lists[1] = array_merge(array_filter($lists[1]), $whole ? array_filter($lists[2]) : []);
             $keys = $direct[1];
             foreach ($lists[1] as $list) {

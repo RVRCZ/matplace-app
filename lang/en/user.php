@@ -3,7 +3,7 @@
 // The customer's account: overview, profile, e-mail verification, e-mail change, linked sign-ins, account deletion.
 return [
     'verify' => [
-        'banner' => 'Please verify your e-mail :email. Without it you cannot order a print, top up credit or switch on a designer profile.',
+        'banner' => 'Please verify your e-mail :email. Without it you cannot pay from credit, top up credit or switch on a designer profile.',
         'resend' => 'Send the link again',
         'sent' => 'We sent a verification link to :email. It is valid for 24 hours.',
         'done' => 'Your e-mail is verified. Thank you.',

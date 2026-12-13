@@ -249,7 +249,7 @@ return [
             [
                 'h' => '3. Your account',
                 'p' => [
-                    'You create an account with an e-mail and a password, or through Google or Facebook. The e-mail has to be verified; without that you cannot order a print, top up credit or turn on a designer profile.',
+                    'You create an account with an e-mail and a password, or through Google or Facebook. The e-mail has to be verified; without that you cannot pay from credit, top up credit or turn on a designer profile.',
                     'Give true information and keep your sign-in details safe. You are responsible for what is done from your account.',
                     'You can delete your account in your profile at any time. Deleting it erases your personal data, unused credit is forfeited and prints already paid for are finished. We may suspend an account that breaks these terms.',
                 ],
@@ -331,13 +331,13 @@ return [
             [
                 'h' => '2. Ordering and conclusion of the contract',
                 'p' => [
-                    'A signed-in customer with a verified e-mail can order. An order goes like this:',
+                    'You can order without signing in. As a guest, enter your email and pay by card. Once payment is confirmed, we link the order to the account for that email or create one if needed.',
                 ],
                 'li' => [
                     'You upload your own model, pick a designer\'s model from the catalogue or use a model from a tool.',
                     'We check the model, orient it for printing and work out the print time, the material used and the price.',
                     'You choose the colour, quality, strength, number of pieces and delivery method. Before you pay, you see the total price including VAT and delivery.',
-                    'You confirm that you agree to the terms and pay for the order from your credit. This concludes the contract.',
+                    'You accept the terms and pay by card or from your credit. This concludes the contract.',
                 ],
             ],
             [
@@ -359,7 +359,7 @@ return [
             [
                 'h' => '5. Credit and payment',
                 'p' => [
-                    'Orders are paid from prepaid credit. You top up credit by payment card through the Stripe gateway; the card details are processed by Stripe and we never see them.',
+                    'You can pay for an order directly by card. Once signed in with a verified email, you can also pay from credit or top it up. Stripe processes card payments. We never see your card details.',
                     'When you pay for an order, the amount is held on your credit. It is charged only once the print is finished. If the print does not start or fails through our fault, all of it comes back.',
                     'Credit is for paying for matplace services. Unused credit is not paid out in cash and is forfeited when the account is deleted.',
                     'We do not offer cash on delivery. On request we send you a receipt for a credit top-up or for an order by e-mail.',
@@ -415,8 +415,8 @@ return [
             [
                 'h' => '11. Recording of the print',
                 'p' => [
-                    'Every print is filmed by the camera in the printer. The video shows only the print bed and the printed object, and you can watch it on the order page.',
-                    'After checking it, we may publish the time-lapse video on the Matplace YouTube channel unless you untick the publishing consent when ordering. You can also refuse publishing later on the order page; the video is then deleted from YouTube. For prints made from photos we publish the video only if you tick the consent yourself.',
+                    'A camera in the printer records each print. The video shows the print bed and the print. For models made from a photo it may also include the original photo. You can watch the video on the order page.',
+                    'We publish a time-lapse on the Matplace YouTube channel only with your permission and after our team reviews it. The checkbox is always unchecked at checkout. You can give or withdraw permission later on the order page. If you withdraw it, we delete the video from YouTube.',
                 ],
             ],
             [

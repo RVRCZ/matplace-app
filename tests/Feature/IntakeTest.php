@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Farm\FarmSettings;
+use App\Domain\Intake\IntakePrefill;
 use App\Domain\Intake\IntakeRouter;
 use App\Engines\Ai\Assistant;
 use App\Engines\Ai\ClaudeAssistant;
@@ -53,6 +54,28 @@ class IntakeTest extends TestCase
         // these tests post without the page (no stamp of it); the rules over the words still run (HomeWhatToMakeTest covers the stamp)
         config(['home.intake.spam.require_stamp' => false]);
         config(['farm.settings.admin_email' => 'farm@example.com', 'farm.settings.intake_reply_hours' => 24]);
+    }
+
+    public function test_qr_goes_straight_to_a_scannable_design_with_the_original_link(): void
+    {
+        $url = 'https://matplace.com/tools?ref=One&lang=cs';
+        $r = $this->send(['text' => "Chci QR cedulku s odkazem na $url, velikost 85 mm."])->assertCreated();
+        $this->assertStringContainsString('/tools/qr?', $r->json('go'));
+        $values = app(\App\Domain\Intake\IntakeService::class)->handoff(Intake::firstOrFail(), 'qr')['values'];
+        $this->assertSame($url, $values['url']);
+        $this->assertSame(85, $values['size']);
+        $this->assertSame([], FakeAssistant::$calls);
+    }
+
+    public function test_qr_prefill_does_not_invent_a_link_or_cut_the_payload(): void
+    {
+        $values = fn ($words) => IntakePrefill::values('qr', [], $words);
+        $this->assertSame('example.org/Menu?a=1', $values('QR pro example.org/Menu?a=1.')['url']);
+        $this->assertSame('', $values('Chci QR cedulku')['url']);
+        $this->assertSame('', $values('QR https://example.org/'.str_repeat('a', 310))['url']);
+        $this->assertSame('wifi', $values('QR kód pro Wi-Fi')['content']);
+        $this->assertSame('Děkuji', $values('QR s textem „Děkuji“')['text']);
+        $this->assertSame('', $values('QR pro info@example.org')['url']);
     }
 
     /** The answer a tool comes out of. */

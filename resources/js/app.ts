@@ -12,7 +12,7 @@ const ready = new Promise<void>((resolve) => document.addEventListener('DOMConte
  * The calculator chunk reads them the moment it loads, so it is imported only once they are here (the HTML preloads
  * the chunk, so both travel at once). A failed request is tried once more; after that the page says so and the
  * calculator boots without them (the upload still works, the tools without prices do too). Pages without the address
- * (the tool pages with their own texts, the plain pages) import the chunk at once, as before.
+ * (for example, tools with their own texts) skip the configuration request.
  */
 async function loadCalcConfig(): Promise<void> {
     const url = w.MP_CONFIG_URL;
@@ -35,7 +35,15 @@ async function loadCalcConfig(): Promise<void> {
 // The calculator and the tools (three.js, most of the code) come in a chunk of their own: the small entry lets the
 // first screen paint without them (docs/AH.md §11, Core Web Vitals). The chunk is booted when the document is ready;
 // mpCalcReady resolves when the tools have booted (scripts/check_bundle.mjs).
-const calc = loadCalcConfig().then(() => import('./calc/boot'));
-w.mpCalcReady = Promise.all([calc, ready]).then(([m]) => m.bootCalc());
+// Module scripts run after parsing. Match the entry points in calc/boot.ts, including the small
+// widgets used outside the calculator. Static pages still run bootSite and resolve mpCalcReady.
+const needsCalc = w.MP_CONFIG_URL || document.querySelector([
+    '#calculator', '#search-form', '.chat', 'canvas[data-stl]', '#tool-page', '#spare-form',
+    '#cta-farm', '#farm-preview', '#farm-upload', '#farm-viewer', '#admin-farm-viewer', '#farm-dashboard',
+    '#photobox', '#admin-activity', '#exit-survey', '[data-copy]', 'canvas[data-offer-stl]', '#sales-form',
+].join(','));
+w.mpCalcReady = needsCalc
+    ? Promise.all([loadCalcConfig().then(() => import('./calc/boot')), ready]).then(([m]) => m.bootCalc())
+    : ready;
 
 document.addEventListener('DOMContentLoaded', () => { bootSite(); });

@@ -56,7 +56,8 @@ class AuditRestTest extends TestCase
         $this->assertStringContainsString('class="nav-link font-medium">'.e(__('nav.login')).'</a>', $header);
         // language and currency behind one quiet menu (a <details>), which on a phone also holds the price from a file
         $this->assertStringContainsString('<details id="site-menu"', $header);
-        $this->assertStringContainsString('aria-label="'.e(__('nav.menu')).'"', $header);
+        $this->assertStringContainsString('aria-label="CS · Kč — '.e(__('nav.menu')).'"', $header);
+        $this->assertSame(2, substr_count($header, 'href="'.route('home').'#router-file"'));
         preg_match('/<details id="site-menu".*?<\/details>/s', $header, $menu);
         $this->assertStringContainsString('hreflang="en" lang="en"', $menu[0]);
         $this->assertStringContainsString('name="currency" value="EUR"', $menu[0]);
@@ -164,10 +165,10 @@ class AuditRestTest extends TestCase
         $this->assertStringContainsString('id="home-examples"', $html);
         $this->assertStringContainsString('Busta z fotky, výška 80 mm', $html);
         // a price only where the calculation gave one above the order minimum of its day (the minimum is a setting, not a text)
-        $this->assertMatchesRegularExpression('/130\s*Kč/u', $html);
+        $this->assertMatchesRegularExpression('/690\s*Kč/u', $html);
         $this->assertDoesNotMatchRegularExpression('/\b99\s*Kč/u', $html);
         $this->assertStringContainsString(e(__('site.examples.preview')), $html, 'a preview says it is not a photo of a print');
-        $this->assertStringContainsString(url('/c/vxauvlvidinz'), $html);
+        $this->assertStringContainsString(route('tools.figure'), $html);
         // in euros the block does not invent a price: the calculation shows it
         $this->withCookie('currency', 'EUR')->get('/en')->assertOk()->assertSee('Bust from a photo, 150 mm high');
     }

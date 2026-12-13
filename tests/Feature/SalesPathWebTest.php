@@ -132,8 +132,8 @@ class SalesPathWebTest extends TestCase
         // prices of real calculations, text only (no picture of a print exists); the home page's own examples stay behind their switch
         $html = (string) $this->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('id="calc-trust"', $html);
-        $this->assertStringContainsString('Busta z fotky, výška 120 mm', $html);   // the 80 mm one has no price (config/site.php)
-        $this->assertStringContainsString(url('/c/gnqnqzws7ahv'), $html);
+        $this->assertStringContainsString('Busta z fotky, výška 120 mm', $html);
+        $this->assertStringContainsString(route('tools.figure'), $html);
         $this->assertStringNotContainsString('id="home-examples"', $html);
         $this->assertStringNotContainsString('id="trust-video"', $html);   // no published video yet
         $this->assertStringNotContainsString('data-trust-numbers', $html);  // no numbers while PublicStats is not there (or says nothing)

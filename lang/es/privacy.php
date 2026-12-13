@@ -31,7 +31,7 @@ return [
                 'Calcular el precio, imprimir y entregar los pedidos, gestionar su cuenta y su crédito – ejecución de un contrato (art. 6.1.b RGPD).',
                 'Obligaciones contables y fiscales – obligación legal (art. 6.1.c RGPD).',
                 'Seguridad del servicio y prevención de abusos – interés legítimo (art. 6.1.f RGPD).',
-                'Publicar el vídeo time-lapse en YouTube – nuestro interés legítimo en mostrar nuestra producción (art. 6.1.f RGPD), al que puede oponerse en cualquier momento desmarcando la casilla de consentimiento; las impresiones hechas a partir de fotos solo con su consentimiento expreso (art. 6.1.a RGPD), véase el punto 5.',
+                'Publicar el vídeo time-lapse en YouTube – nuestro interés legítimo en mostrar nuestra producción (art. 6.1.f RGPD), al que puede oponerse en cualquier momento en la página del pedido; las impresiones hechas a partir de fotos solo con su consentimiento expreso (art. 6.1.a RGPD), véase el punto 5.',
             ],
         ],
         [
@@ -44,7 +44,7 @@ return [
                 'Tripo (VAST, tripo3d.ai) y Meshy (meshy.ai) – generar un modelo 3D a partir de una foto o un texto, solo si usa esta función. Les enviamos la foto solo para crear el modelo y la procesan fuera de la UE.',
                 'Google Ireland Ltd. (Google Analytics) y Meta Platforms Ireland Ltd. (píxel de Meta): medición de visitas y de publicidad, solo si usted lo permitió en la barra de cookies.',
                 'Packeta s.r.o.: nombre, dirección o punto de recogida, correo y teléfono para entregar un paquete.',
-                'Google LLC (YouTube) – vídeos time-lapse cuya publicación no ha rechazado.',
+                'Google LLC (YouTube) – vídeos time-lapse cuya publicación ha autorizado.',
                 'Hetzner Online GmbH – alojamiento, servidores en la UE.',
                 'Transportistas – solo nombre, dirección y teléfono para entregar el paquete.',
             ],
@@ -53,7 +53,7 @@ return [
             'h' => '5. Vídeos de impresión y YouTube API Services',
             'p' => [
                 'La cámara de la impresora graba cada impresión de nuestra granja y con sus imágenes hacemos un breve vídeo time-lapse. Puede verlo en la página de su pedido. En un modelo hecho a partir de una foto (busto, figura) conservamos la foto frontal como máximo 24 horas junto al modelo creado y, al pedir, una copia con el pedido, solo para estos vídeos, durante los 14 días en que guardamos las imágenes de la impresión; después la borramos. La foto aparece siempre en su propio vídeo y en un vídeo publicado en YouTube solo con su consentimiento.',
-                'Salvo que lo rechace, nuestro servidor sube el vídeo a nuestro propio canal de YouTube «Matplace – 3D» como privado; solo se hace público después de que nuestro equipo lo revise. La casilla de consentimiento de publicación viene marcada al pedir: si la desmarca, el vídeo no va a YouTube. En las impresiones hechas a partir de fotos (bustos, figuras, litofanías, relieves), que pueden mostrar el aspecto de una persona o una foto privada, la casilla viene vacía y el vídeo solo se publica si la marca usted mismo. Para subirlo usamos YouTube API Services. A YouTube enviamos solo el vídeo con su título y descripción (material, color, tipo de impresora, tiempo de impresión); nunca su nombre, correo ni archivos subidos. En el pedido guardamos solo el identificador del vídeo en YouTube y su estado.',
+                'La casilla para publicar el vídeo siempre está desmarcada al hacer el pedido. Solo con su permiso subimos el vídeo como privado a nuestro canal de YouTube «Matplace – 3D». Nuestro equipo lo revisa antes de publicarlo. Para subirlo usamos YouTube API Services. A YouTube enviamos solo el vídeo con su título y descripción (material, color, tipo de impresora, tiempo de impresión); nunca su nombre, correo ni archivos subidos. En el pedido guardamos solo el identificador del vídeo en YouTube y su estado.',
                 'Puede rechazar la publicación o retirar el consentimiento en cualquier momento en la página del pedido, aunque el vídeo ya esté en YouTube. Entonces borramos el vídeo de YouTube automáticamente. También puede pedir el borrado en info@matplace.com.',
                 'Nuestra aplicación no accede a su cuenta de Google ni de YouTube y no lee ninguno de sus datos de YouTube. El acceso a la API de YouTube lo usa solo nuestro equipo para nuestro propio canal.',
                 'Al ver vídeos en YouTube acepta las Condiciones de servicio de YouTube (https://www.youtube.com/t/terms). El tratamiento de datos por parte de Google se rige por la Política de privacidad de Google (https://policies.google.com/privacy). Puede revisar y retirar el acceso de cualquier aplicación a su cuenta de Google en https://myaccount.google.com/permissions.',
@@ -68,7 +68,7 @@ return [
             'li' => [
                 'Cuenta – mientras exista; se borra o anonimiza en 30 días tras cerrarla.',
                 'Pedidos y pagos – 5 años desde su finalización (normas contables y fiscales), facturas hasta 10 años según la ley.',
-                'Fotos para reconocimiento y generación – como máximo 1 día; archivos subidos sin pedido 30 días.',
+                'Guardamos durante 30 días las fotos de la solicitud inicial y del diseño de piezas para poder hacer cambios. Eliminamos las copias de trabajo de las piezas tras procesarlas. Las demás fotos para reconocimiento y generación se guardan un día como máximo y los archivos sin pedido, 30 días.',
                 'Fotos para modelos 3D (busto, figura, mascota) – las fotos laterales, y la imagen que se crea de la foto antes de construir el modelo, se borran en cuanto se crea el modelo; la foto frontal en un plazo de 24 horas desde que se crea el modelo, y si encarga la impresión, una copia queda 14 días con el pedido para el vídeo de su impresión y después se borra. Solo quien tenga el enlace ve el modelo terminado; a los visitantes sin cuenta se les borra a los 30 días.',
                 'Vídeos time-lapse – con el pedido mientras exista su cuenta (la copia de la foto frontal de un modelo hecho a partir de una foto solo 14 días, véase el punto 5); en YouTube hasta que rechace la publicación, retire el consentimiento o los borremos.',
                 'Correo para un modelo a partir de una foto – 180 días; durante ese tiempo no borramos el modelo aunque no esté pedido. Si se da de baja, no le enviamos nada más.',

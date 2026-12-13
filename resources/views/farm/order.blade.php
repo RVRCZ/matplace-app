@@ -111,13 +111,13 @@
                          to this very order while no price was asked for (OrderController::replaceable, docs/AN.md §26) --}}
                     <div id="farm-edit-design" class="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3">
                         <a id="farm-tool-link" href="{{ $state['tool_url'] }}" class="btn-secondary text-sm">{{ __('calc.edit_design') }}</a>
-                        <span class="text-xs text-slate-500">{{ __('farm.order.edit_design_hint') }}</span>
+                        <span class="text-xs text-slate-600">{{ __('farm.order.edit_design_hint') }}</span>
                     </div>
                 @endif
                 {{-- the finished print photographed in the photo box, on its backdrop (PrintPhotos) --}}
                 <figure id="farm-photo-box" class="hidden border-t border-slate-100 p-3">
                     <img id="farm-photo" alt="{{ __('farm.order.photo_of_print') }}" class="w-full rounded-xl" loading="lazy">
-                    <figcaption class="mt-1 text-xs text-slate-500">{{ __('farm.order.photo_of_print') }}</figcaption>
+                    <figcaption class="mt-1 text-xs text-slate-600">{{ __('farm.order.photo_of_print') }}</figcaption>
                 </figure>
                 </div>
             </div>
@@ -130,15 +130,15 @@
                 </div>
                 <div id="farm-progress" class="mt-2 hidden">
                     <div class="h-1.5 overflow-hidden rounded-full bg-slate-100"><div id="farm-progress-bar" class="h-full rounded-full bg-action transition-all duration-500" style="width:0%"></div></div>
-                    <p id="farm-progress-step" class="mt-1 text-xs text-slate-500"></p>
+                    <p id="farm-progress-step" class="mt-1 text-xs text-slate-600"></p>
                 </div>
                 {{-- the colours the price is being computed (or was computed) for, so the customer sees what the number means (farm.ts) --}}
                 <div id="farm-slice-colors" class="mt-2 hidden">
                     <div class="text-xs font-semibold text-slate-600" data-title></div>
                     <ul class="mt-1 flex flex-wrap gap-2 text-sm" data-tags aria-live="polite"></ul>
                 </div>
-                <p id="farm-number" class="mt-1 hidden text-xs text-slate-500"></p>
-                <p id="farm-printer" class="mt-1 hidden text-xs text-slate-500"></p>
+                <p id="farm-number" class="mt-1 hidden text-xs text-slate-600"></p>
+                <p id="farm-printer" class="mt-1 hidden text-xs text-slate-600"></p>
                 <p id="farm-error" class="mt-2 hidden rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"></p>
                 {{-- a painted 3MF that cannot print in colour: the same model in one colour, recalculated (docs/AL.md §14.8) --}}
                 <button id="farm-one-color" type="button" class="btn-secondary mt-2 hidden w-full text-sm">{{ __('farm.order.one_color') }}</button>
@@ -153,20 +153,20 @@
                 {{-- a big model before its slice (docs/AL.md §11): the rough price from the model's volume and the choices below,
                      as a range like the calculator's first page; the exact one comes with the button in the form --}}
                 <div id="farm-estimate" class="hidden">
-                    <div class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ __('farm.order.estimate_title') }}</div>
+                    <div class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{{ __('farm.order.estimate_title') }}</div>
                     <div class="mt-1 flex items-end gap-2">
                         <span id="farm-estimate-price" class="text-3xl font-extrabold tracking-tight">—</span>
-                        <span class="pb-1 text-xs text-slate-500">{{ __('farm.order.with_vat') }}</span>
+                        <span class="pb-1 text-xs text-slate-600">{{ __('farm.order.with_vat') }}</span>
                     </div>
                     <p id="farm-estimate-time" class="mt-1 text-sm text-slate-600"></p>
-                    <p class="mt-1 text-xs text-slate-500">{{ __('farm.order.estimate_note') }}</p>
+                    <p class="mt-1 text-xs text-slate-600">{{ __('farm.order.estimate_note') }}</p>
                     <p id="farm-estimate-wait" class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm text-ink" role="status"></p>
                 </div>
 
                 <div id="farm-result" class="hidden">
                     <div class="mt-2 flex items-end gap-2">
                         <span id="farm-price" class="text-4xl font-extrabold tracking-tight">—</span>
-                        <span class="pb-1 text-xs text-slate-500">{{ __('farm.order.with_vat') }}</span>
+                        <span class="pb-1 text-xs text-slate-600">{{ __('farm.order.with_vat') }}</span>
                     </div>
                     {{-- the big number is the print (with VAT); delivery is its own small line under it, by the way chosen below,
                          and the sum of both is said only where it is paid (Roman, 22 Oct 2026) --}}
@@ -184,18 +184,20 @@
                         @include('partials.order_question', ['order' => $order])
                     @endif
                     <dl class="mt-3 grid grid-cols-3 gap-2 text-sm">
-                        <div><dt class="text-slate-500">{{ __('farm.order.time') }}</dt><dd id="farm-time" class="font-semibold">—</dd></div>
-                        <div><dt class="text-slate-500">{{ __('farm.order.weight') }}</dt><dd id="farm-grams" class="font-semibold">—</dd></div>
-                        <div><dt class="text-slate-500">{{ __('farm.order.supports') }}</dt><dd id="farm-supports" class="font-semibold">—</dd></div>
+                        <div><dt class="text-slate-600">{{ __('farm.order.time') }}</dt><dd id="farm-time" class="font-semibold">—</dd></div>
+                        <div><dt class="text-slate-600">{{ __('farm.order.weight') }}</dt><dd id="farm-grams" class="font-semibold">—</dd></div>
+                        <div><dt class="text-slate-600">{{ __('farm.order.supports') }}</dt><dd id="farm-supports" class="font-semibold">—</dd></div>
                     </dl>
                     {{-- print, dispatch and delivery apart, each an estimate (audit 10/2026, bod 6; Roman 17 Oct: a parcel leaves
                          on the day its print ends, on working days) --}}
-                    <dl id="farm-timeline" class="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-sm">
-                        <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.print_label') }}:</dt> <dd id="farm-tl-print" class="inline"></dd></div>
-                        <div id="farm-tl-dispatch"><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.dispatch_label') }}:</dt> <dd id="farm-tl-dispatch-text" class="inline" data-rule="{{ $mapText('farm.order.tl.dispatch') }}">{{ $mapText('farm.order.tl.dispatch') }}</dd></div>
-                        <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.delivery_label') }}:</dt> <dd id="farm-tl-delivery" class="inline"></dd></div>
-                        <p class="pt-1 text-xs text-slate-500">{{ __('farm.order.tl.estimate') }}</p>
-                    </dl>
+                    <div id="farm-timeline" class="mt-3 rounded-xl bg-slate-50 p-3 text-sm">
+                        <dl class="space-y-1">
+                            <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.print_label') }}:</dt> <dd id="farm-tl-print" class="inline"></dd></div>
+                            <div id="farm-tl-dispatch"><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.dispatch_label') }}:</dt> <dd id="farm-tl-dispatch-text" class="inline" data-rule="{{ $mapText('farm.order.tl.dispatch') }}">{{ $mapText('farm.order.tl.dispatch') }}</dd></div>
+                            <div><dt class="inline font-semibold text-slate-700">{{ __('farm.order.tl.delivery_label') }}:</dt> <dd id="farm-tl-delivery" class="inline"></dd></div>
+                        </dl>
+                        <p class="pt-1 text-xs text-slate-600">{{ __('farm.order.tl.estimate') }}</p>
+                    </div>
                 </div>
 
                 @if($order->isGiant())
@@ -211,11 +213,11 @@
                     <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-200"><div id="farm-progress-bar" class="h-full bg-action" style="width:0%"></div></div>
                     <figure id="farm-camera" class="mt-3 hidden">
                         <img id="farm-camera-img" alt="{{ __('farm.order.camera') }}" class="w-full rounded-xl border border-slate-200">
-                        <figcaption class="mt-1 text-xs text-slate-500">{{ __('farm.order.camera') }} <span id="farm-camera-at"></span></figcaption>
+                        <figcaption class="mt-1 text-xs text-slate-600">{{ __('farm.order.camera') }} <span id="farm-camera-at"></span></figcaption>
                     </figure>
                     <figure class="mt-3 hidden">
                         <video id="farm-timelapse" controls playsinline loop class="w-full rounded-xl border border-slate-200"></video>
-                        <figcaption class="mt-1 text-xs text-slate-500">{{ __('farm.order.timelapse') }}
+                        <figcaption class="mt-1 text-xs text-slate-600">{{ __('farm.order.timelapse') }}
                             <a id="farm-short" href="{{ route('farm.orders.short', $order) }}" download class="ml-2 hidden font-semibold text-action-dark underline">{{ __('youtube.order.short_download') }}</a></figcaption>
                     </figure>
                 </div>
@@ -251,7 +253,7 @@
                          its own print from its own spool of the machine, one plate after another (sliced again when changed) --}}
                     <label id="farm-by-parts-box" class="mt-3 hidden cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm">
                         <input type="checkbox" id="farm-by-parts" class="mt-1 h-4 w-4 accent-action">
-                        <span><span id="farm-by-parts-title" class="font-semibold text-slate-700"></span><br><span id="farm-by-parts-hint" class="text-xs text-slate-500" data-plain="{{ __(! empty($state['quote']) ? 'farm.order.by_parts_hint_quote' : 'farm.order.by_parts_hint', ['max' => $state['max_colors'] ?? \App\Models\FarmOrder::MAX_COLORS]) }}">{{ __(! empty($state['quote']) ? 'farm.order.by_parts_hint_quote' : 'farm.order.by_parts_hint', ['max' => $state['max_colors'] ?? \App\Models\FarmOrder::MAX_COLORS]) }}</span></span>
+                        <span><span id="farm-by-parts-title" class="font-semibold text-slate-700"></span><br><span id="farm-by-parts-hint" class="text-xs text-slate-600" data-plain="{{ __(! empty($state['quote']) ? 'farm.order.by_parts_hint_quote' : 'farm.order.by_parts_hint', ['max' => $state['max_colors'] ?? \App\Models\FarmOrder::MAX_COLORS]) }}">{{ __(! empty($state['quote']) ? 'farm.order.by_parts_hint_quote' : 'farm.order.by_parts_hint', ['max' => $state['max_colors'] ?? \App\Models\FarmOrder::MAX_COLORS]) }}</span></span>
                     </label>
                     {{-- a design of more colours than one print takes: said at once, with the way back to the tool (docs/AL.md §14.10) --}}
                     <p id="farm-colors-over" class="mt-2 hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-900"></p>
@@ -271,7 +273,7 @@
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.quality.label') }}</div>
                 <div class="mt-2 grid grid-cols-3 gap-2" data-group="quality">
                     @foreach($settings['qualities'] as $key => $q)
-                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.quality.'.$key) }}<span class="block text-xs font-normal text-slate-500">{{ $q['layer_mm'] }} mm</span></button>
+                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.quality.'.$key) }}<span class="block text-xs font-normal text-slate-600">{{ $q['layer_mm'] }} mm</span></button>
                     @endforeach
                 </div>
                 @if($mapFixed)
@@ -279,8 +281,8 @@
                     <div id="farm-map-print" class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
                         <div class="font-semibold">{{ __('farm.map_order.fixed_title') }}</div>
                         <dl class="mt-1 grid grid-cols-2 gap-2">
-                            <div><dt class="text-xs text-slate-500">{{ __('farm.strength.label') }}</dt><dd class="font-semibold">{{ __('farm.strength.'.\App\Domain\Tools\MapBuilder::PRINT['strength']) }} · {{ __('farm.strength.infill', ['n' => $settings['strengths'][\App\Domain\Tools\MapBuilder::PRINT['strength']]['infill'] ?? 10]) }}</dd></div>
-                            <div><dt class="text-xs text-slate-500">{{ __('farm.supports.label') }}</dt><dd class="font-semibold">{{ __('farm.supports.off') }}</dd></div>
+                            <div><dt class="text-xs text-slate-600">{{ __('farm.strength.label') }}</dt><dd class="font-semibold">{{ __('farm.strength.'.\App\Domain\Tools\MapBuilder::PRINT['strength']) }} · {{ __('farm.strength.infill', ['n' => $settings['strengths'][\App\Domain\Tools\MapBuilder::PRINT['strength']]['infill'] ?? 10]) }}</dd></div>
+                            <div><dt class="text-xs text-slate-600">{{ __('farm.supports.label') }}</dt><dd class="font-semibold">{{ __('farm.supports.off') }}</dd></div>
                         </dl>
                         <p class="mt-1 text-xs text-slate-600">{{ __('farm.map_order.fixed_reason') }}</p>
                     </div>
@@ -288,19 +290,19 @@
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.strength.label') }}</div>
                 <div class="mt-2 grid grid-cols-3 gap-2" data-group="strength">
                     @foreach($settings['strengths'] as $key => $s)
-                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.strength.'.$key) }}<span class="block text-xs font-normal text-slate-500">{{ __('farm.strength.infill', ['n' => $s['infill']]) }}</span></button>
+                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.strength.'.$key) }}<span class="block text-xs font-normal text-slate-600">{{ __('farm.strength.infill', ['n' => $s['infill']]) }}</span></button>
                     @endforeach
                 </div>
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.supports.label') }}</div>
                 <div class="mt-2 grid grid-cols-2 gap-2" data-group="supports">
                     @foreach(['auto', 'off'] as $key)
-                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.supports.'.$key) }}<span class="block text-xs font-normal text-slate-500">{{ __('farm.supports.'.$key.'_hint') }}</span></button>
+                        <button type="button" data-value="{{ $key }}" class="seg">{{ __('farm.supports.'.$key) }}<span class="block text-xs font-normal text-slate-600">{{ __('farm.supports.'.$key.'_hint') }}</span></button>
                     @endforeach
                 </div>
                 @endif
                 {{-- the numbers a drawing asks for; empty = the presets above --}}
                 <details id="farm-advanced" class="mt-4 rounded-xl border border-slate-200 p-3">
-                    <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ __('farm.advanced.label') }} <span class="font-normal text-slate-500">{{ __('farm.advanced.hint') }}</span></summary>
+                    <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ __('farm.advanced.label') }} <span class="font-normal text-slate-600">{{ __('farm.advanced.hint') }}</span></summary>
                     <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         @foreach(\App\Domain\Farm\PrintSettings::FIELDS as $field => [$min, $max])
                             @continue($mapFixed && $field === 'infill')
@@ -318,7 +320,7 @@
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-slate-500">{{ __('farm.advanced.note') }} {{ __('farm.advanced.ironing_hint') }}</p>
+                    <p class="mt-2 text-xs text-slate-600">{{ __('farm.advanced.note') }} {{ __('farm.advanced.ironing_hint') }}</p>
                 </details>
                 @if(($ironing = $order->modelFile?->processHints()['ironing_type'] ?? 'no ironing') !== 'no ironing')
                     {{-- the design itself asks for an ironed top (a medal's plaque, ModelFile::processHints): said here, the choice above may still change it --}}
@@ -327,7 +329,7 @@
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.size.label') }} <span id="farm-size-pct" class="font-normal text-action-dark"></span> <button id="farm-size-reset" type="button" class="hidden text-xs font-semibold text-action-dark underline">{{ __('farm.size.reset') }}</button></div>
                 <div class="mt-2 grid grid-cols-3 gap-2">
                     @foreach(['x', 'y', 'z'] as $axis)
-                        <label class="text-xs font-semibold text-slate-600">{{ __('farm.size.'.$axis) }} <span class="font-normal text-slate-500">mm</span>
+                        <label class="text-xs font-semibold text-slate-600">{{ __('farm.size.'.$axis) }} <span class="font-normal text-slate-600">mm</span>
                             <input id="farm-size-{{ $axis }}" type="number" inputmode="decimal" min="1" step="any" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                         </label>
                     @endforeach
@@ -335,7 +337,7 @@
                 <label class="mt-4 block text-sm font-semibold text-slate-700">{{ __('farm.copies.label') }}
                     <input id="farm-copies" type="number" inputmode="numeric" min="1" max="{{ \App\Domain\Farm\PlateLayout::MAX_COPIES }}" class="mt-1 w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                 </label>
-                <p id="farm-copies-note" class="mt-1 hidden text-xs text-slate-500"></p>
+                <p id="farm-copies-note" class="mt-1 hidden text-xs text-slate-600"></p>
                 <label class="mt-4 block text-sm font-semibold text-slate-700">{{ __('farm.units.label') }}
                     <select id="farm-unit" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                         @foreach(array_keys(\App\Domain\Farm\ModelValidator::UNITS) as $u)<option value="{{ $u }}">{{ __('farm.units.'.$u) }}</option>@endforeach
@@ -364,7 +366,7 @@
                 <div class="mt-4 text-sm font-semibold text-slate-700">{{ __('farm.order.delivery') }}</div>
                 <div class="mt-2 grid gap-2 sm:grid-cols-3" id="farm-delivery">
                     @foreach(['packeta_point', 'packeta_home', 'letter', 'pickup', 'individual'] as $mode)
-                        <button type="button" data-value="{{ $mode }}" class="seg hidden">{{ __('farm.delivery.'.$mode) }}<span class="block text-xs font-normal text-slate-500" data-price></span></button>
+                        <button type="button" data-value="{{ $mode }}" class="seg hidden">{{ __('farm.delivery.'.$mode) }}<span class="block text-xs font-normal text-slate-600" data-price></span></button>
                     @endforeach
                 </div>
                 <p id="farm-delivery-note" class="mt-2 hidden text-xs text-amber-800"></p>
@@ -392,8 +394,8 @@
                                    @if(in_array($f, ['street', 'city', 'zip'])) data-home @endif class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm {{ $f === 'street' ? 'sm:col-span-2' : '' }}">
                         @endforeach
                     </div>
-                    <p id="farm-phone-hint" class="mt-1 text-xs text-slate-500">{{ __('farm.delivery.phone_hint') }}</p>
-                    <p id="farm-letter-hint" class="mt-1 hidden text-xs text-slate-500">{{ __('farm.delivery.letter_hint') }}</p>
+                    <p id="farm-phone-hint" class="mt-1 text-xs text-slate-600">{{ __('farm.delivery.phone_hint') }}</p>
+                    <p id="farm-letter-hint" class="mt-1 hidden text-xs text-slate-600">{{ __('farm.delivery.letter_hint') }}</p>
                 </div>
                 {{-- "Domluvit individuálně" (Shipping::INDIVIDUAL): a phone and an e-mail; the operator gets in touch, the print starts after that.
                      A guest's e-mail is the one of the card payment below, so the box asks for it only from an account --}}
@@ -412,7 +414,7 @@
                     <label class="mt-3 block text-sm font-semibold text-slate-700" for="farm-email">{{ __('farm.guest.email') }}</label>
                     <input id="farm-email" name="email" type="email" required autocomplete="email" maxlength="190" value="{{ $prefill['email'] ?? '' }}" placeholder="{{ __('farm.guest.email_placeholder') }}"
                            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-                    <p class="mt-1 text-xs text-slate-500">{{ __('farm.guest.email_hint') }}</p>
+                    <p class="mt-1 text-xs text-slate-600">{{ __('farm.guest.email_hint') }}</p>
                 @endif
                 <textarea name="note" rows="2" maxlength="500" placeholder="{{ __('farm.order.note') }}" aria-label="{{ __('farm.order.note') }}" class="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">{{ isset($intakeNote) ? mb_substr((string) $intakeNote, 0, 500) : '' }}</textarea>
 
@@ -427,7 +429,7 @@
                             <button type="button" id="farm-promo-remove" class="btn-quiet hidden min-h-0 px-3 py-2 text-sm">{{ __('farm.promo.remove') }}</button>
                         </div>
                         <p id="farm-promo-msg" class="mt-1 hidden text-sm" role="status" aria-live="polite"></p>
-                        <p class="mt-1 text-xs text-slate-500">{{ __('farm.promo.not_delivery') }}</p>
+                        <p class="mt-1 text-xs text-slate-600">{{ __('farm.promo.not_delivery') }}</p>
                     </div>
                 @endif
 

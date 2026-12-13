@@ -203,8 +203,37 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         scrollDown();
         document.dispatchEvent(new CustomEvent('mp:maty', { detail: { open: true } }));
     };
+    // ---- the phone's keyboard ----------------------------------------------------------------------------------------
+    // The panel is pinned to the bottom of the window, and a phone's keyboard lies over the bottom of the window without making
+    // the window smaller (iPhone always, Android's Chrome since 108): the field and the answers were under the keys, and nobody
+    // saw what he was writing (Roman, 13 Dec 2026). While a field of the panel has the keyboard, the panel stands on the upper
+    // edge of the keys and is no taller than what is left of the screen (app.css, .maty-kb).
+    const vv = window.visualViewport;
+    let keys = '';
+    const aboveKeys = (): void => {
+        if (!vv) return;
+        const gap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        const typing = !panel.hidden && gap > 120 && vv.scale <= 1.01 && panel.contains(document.activeElement);
+        // the keys' height and what is left of the screen above them: either may change alone (an iPhone pushes the screen)
+        const now = typing ? `${gap}/${Math.round(vv.height)}` : '';
+        if (now === keys) return;
+        keys = now;
+        root.classList.toggle('maty-kb', typing);
+        if (typing) {
+            root.style.setProperty('--maty-kb', `${gap}px`);
+            root.style.setProperty('--maty-vvh', `${Math.round(vv.height)}px`);
+            scrollDown();
+        }
+    };
+    if (vv) {
+        vv.addEventListener('resize', aboveKeys);
+        vv.addEventListener('scroll', aboveKeys);
+        panel.addEventListener('focusin', () => window.setTimeout(aboveKeys, 60));
+        panel.addEventListener('focusout', () => window.setTimeout(aboveKeys, 60));
+    }
     const closePanel = (): void => {
         panel.hidden = true;
+        aboveKeys();
         document.documentElement.classList.remove('maty-shows');
         bubble.hidden = false;
         bubble.setAttribute('aria-expanded', 'false');
@@ -330,8 +359,8 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
         f.className = 'maty-question';
         f.noValidate = true;
         const lastMine = [...kept.lines].reverse().find((l) => l.w === 'u')?.t ?? '';
-        f.innerHTML = `<label class="sr-only" for="maty-q-email"></label><input id="maty-q-email" type="email" class="field !mt-0 w-full text-sm" maxlength="190" autocomplete="email">`
-            + `<label class="sr-only" for="maty-q-text"></label><textarea id="maty-q-text" class="field !mt-0 w-full text-sm" rows="3" maxlength="${cfg.max}"></textarea>`
+        f.innerHTML = `<label class="sr-only" for="maty-q-email"></label><input id="maty-q-email" type="email" class="field !mt-0 w-full text-base sm:text-sm" maxlength="190" autocomplete="email">`
+            + `<label class="sr-only" for="maty-q-text"></label><textarea id="maty-q-text" class="field !mt-0 w-full text-base sm:text-sm" rows="3" maxlength="${cfg.max}"></textarea>`
             + `<p class="text-xs text-muted" data-q-note></p><p class="text-xs font-medium text-red-700" data-q-error role="alert" hidden></p>`
             + `<button type="submit" class="btn-secondary maty-act">${icon('arrow-right')}<span class="ml-1.5" data-q-send></span></button>`;
         const mail = f.querySelector<HTMLInputElement>('#maty-q-email')!;

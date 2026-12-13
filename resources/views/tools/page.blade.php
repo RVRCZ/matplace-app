@@ -174,7 +174,7 @@
             </div>
             <div id="tool-status" class="num flex min-h-10 flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-line px-4 py-2 text-sm text-ink" role="status" aria-live="polite"><span class="text-muted">{{ __('toolpage.status.empty') }}</span></div>
             @yield('viewer-look')
-            <dl id="param-dims" class="hidden grid-cols-1 gap-x-6 gap-y-1 border-t border-line px-4 py-2 text-sm sm:grid-cols-2" aria-live="polite"></dl>
+            <div id="param-dims" class="hidden grid-cols-1 gap-x-6 gap-y-1 border-t border-line px-4 py-2 text-sm sm:grid-cols-2" aria-live="polite"></div>
         </div>
 
         <div id="tool-error" class="note-error hidden text-sm max-lg:order-2" role="alert"></div>

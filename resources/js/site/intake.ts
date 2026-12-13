@@ -103,7 +103,9 @@ export function bootIntake(): void {
     });
     // the examples fill the words in; the visitor changes what differs
     form.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach((chip) => chip.addEventListener('click', () => {
-        text.value = chip.dataset.fill ?? '';
+        const fill = chip.dataset.fill ?? '';
+        if (text.value.trim() && text.value !== example?.fill && text.value !== fill && !window.confirm(t('router.replace'))) return;
+        text.value = fill;
         example = chip.dataset.hint ? { code: chip.dataset.hint, fill: text.value } : null;
         nudged = false;
         hint.textContent = t('router.submit.hint'); hint.classList.remove('font-semibold', 'text-ink');

@@ -406,6 +406,21 @@ locally); the colour part of the front match inside the app (no gltfpack locally
 raised); the dialog against the real server (walked in headless Chromium on a static copy of the pages with `/api/generate` faked:
 the question, both answers, the person's consent); a real retry and a real refusal end to end; anything on production.
 
+### 10.1 The view of a pet's photo (13 Dec 2026, Roman: "all are deformed, people's photos are bad")
+
+The clean picture kept "the same side and the same angle as the photo", so a phone photo taken by a person standing over the dog
+(request 564: big head, short legs) or straight from the front (566: the body and hind legs invented) reached the generator with
+that view. Now `PhotoPrep::clean` asks the vision once more for a pet alone (`view()`, kind `photo_view`, answers
+`PhotoPrep::VIEWS`: level, above, front, behind). `level` changes nothing. The other three change the words
+(`instruction(..., $view)` → `levelled()`): the fault of the photo is named, "Do not repeat that view", and the animal is drawn
+anew in the same pose from a camera at the height of its chest, three quarters to the camera, every leg down to the paw. The fault
+has to be named: a soft "if the photo was taken from above, correct it" left the picture as it was. What was seen is kept in
+`prep.view`. Not asked for a figure, for several subjects, for the words of GenerateModel (bust, cartoon, pet with owner). The vision
+down = as before. Switch: `AI_PHOTO_PREP_VIEW=false`. Tried on the pictures of 564 and 566: the same dogs, level and whole, and
+two Tripo models of them with true bodies (`matplace:generator-trial --kind=figure`). Not verified: sitting and lying animals, cats,
+and how often the vision calls a good photo bad. The risk is what the photo does not show (a tail, the coat's length): it is drawn
+"plain and natural for this animal".
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

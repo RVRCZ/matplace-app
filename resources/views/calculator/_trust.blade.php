@@ -26,7 +26,7 @@
         $videoCaption = ($t = $toolTitle($kind)) ? __('calc.trust.video_tool', ['tool' => $t]) : __('calc.trust.video_generic');
     }
     $currency = \App\Support\Currency::current();
-    $examples = collect(config('site.example_items', []))->filter(fn ($i) => \App\Domain\Tools\ToolVisibility::isPublic($i['tool']) && isset($i['price'][$currency]))->unique('tool')->take(3);
+    $examples = \App\Support\PrintExamples::priced($currency)->take(3);
 @endphp
 @if(\App\Domain\Farm\FarmGate::offered(auth()->user()) && ($printed > 0 || $photos || $video || $examples->isNotEmpty()))
 <section id="calc-trust" class="rounded-2xl border border-slate-200 bg-white p-4" aria-labelledby="calc-trust-h">
@@ -76,7 +76,7 @@
         <ul class="mt-2 divide-y divide-slate-100 text-sm" data-trust-examples>
             @foreach($examples as $i)
                 <li class="flex items-center justify-between gap-3 py-2">
-                    <a href="{{ url('/c/'.$i['calc']) }}" class="min-w-0 text-ink underline-offset-4 hover:underline">
+                    <a href="{{ $i['url'] }}" class="min-w-0 text-ink underline-offset-4 hover:underline">
                         <span class="block font-medium">{{ __('site.examples.item.'.$i['tool'], ['mm' => $i['mm'], 'size' => $i['size'] ?? '']) }}</span>
                         <span class="block text-xs text-slate-500">{{ __('site.examples.meta', ['material' => $i['material'], 'g' => $i['grams'], 'time' => $i['minutes'] >= 60 ? intdiv($i['minutes'], 60).' h '.($i['minutes'] % 60).' min' : $i['minutes'].' min']) }}</span>
                     </a>

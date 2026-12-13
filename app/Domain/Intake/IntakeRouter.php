@@ -65,6 +65,7 @@ final class IntakeRouter
      * and the whitelist of the answer.
      */
     public const TOOLS = [
+        'qr' => ['takes' => 'a website, Wi-Fi or text', 'makes' => 'a scannable QR code on a plaque, with an optional stand', 'when' => 'a QR code or QR sign, not an ordinary sign', 'size' => [30, 150], 'colors' => 2, 'input' => 'text'],
         'figure' => ['takes' => 'a photo of a person: the face (a bust) or the whole body (a figure)', 'makes' => 'a bust or a whole figure of that person on a pedestal, modelled in 3D from the photo', 'when' => 'a photo of a person that should become a 3D figure; the first choice for a face', 'size' => [30, 250], 'colors' => 1],
         'pet' => ['takes' => 'a photo of an animal: a dog, a cat, a rabbit, a horse, a bird', 'makes' => 'a figurine of the pet on a base with its name (realistic, a miniature or a cartoon)', 'when' => 'a photo of an animal that should become a figurine', 'size' => [30, 250], 'colors' => 1],
         'charm' => ['takes' => 'a drawing, a logo, a child\'s picture, a well-known motif or character, a photo, or a name / short text', 'makes' => 'a keychain or pendant with an eyelet on top: the picture flattened into areas of filament colours, or a name on a plate; a text, a logo or a relief of a photo can go on its back', 'when' => 'any keychain, with a picture, a logo or a name (a name alone is a plate with the name: params.line1); a flat picture to hang on keys or a bag; the logo of a club or a company; a child\'s drawing; a known character as a small flat thing', 'size' => [20, 120], 'colors' => 4],
@@ -148,6 +149,19 @@ final class IntakeRouter
     {
         $started = microtime(true);
         $hasPhoto = $intake->hasPhoto();
+
+        // A code must encode the exact payload. Never ask a shape generator to approximate it.
+        $words = preg_replace('~https?://\S+~iu', '', (string) $intake->text);
+        if (! $hasPhoto && preg_match('~\bqr(?:[- ]?(?:k[oó]d\w*|code\w*))?\b~iu', $words)
+            && \App\Domain\Tools\ToolVisibility::isPublic('qr')) {
+            $decision = self::decide([
+                'route' => Intake::ROUTE_TOOL, 'tool_key' => 'qr', 'confidence' => 1,
+                'params' => IntakePrefill::complete([], $words, 'qr'),
+            ], false, $intake->locale);
+            $intake->fill($decision + ['model' => self::ENGINE_KEYWORDS])->save();
+
+            return $intake;
+        }
 
         if (! $this->assistant->available()) {
             $decision = self::guess($intake->text, $hasPhoto, $intake->locale);

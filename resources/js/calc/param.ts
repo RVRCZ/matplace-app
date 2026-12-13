@@ -209,7 +209,8 @@ export function bootParam(stage: Stage): void {
         if (shape && pockets && pockets.kind !== 'open') facts.push(t(`shape.pockets.${pockets.kind}`, { n: pockets.count, d: nf.format(pockets.depth) }));
         if ((n.needs ?? []).length) facts.push(`${t('param.needs')}: ${(n.needs ?? []).map((x) => t(`param.need.${x}`)).join(', ')}`);
         const el = $('param-dims');
-        el.innerHTML = rows.map(([k, v]) => `<div class="flex justify-between gap-3"><dt class="text-muted">${k}</dt><dd class="font-medium text-ink">${v}</dd></div>`).join('')
+        const pairs = rows.map(([k, v]) => `<div class="flex justify-between gap-3"><dt class="text-muted">${k}</dt><dd class="font-medium text-ink">${v}</dd></div>`).join('');
+        el.innerHTML = (pairs ? '<dl class="grid gap-x-6 gap-y-1 sm:col-span-2 sm:grid-cols-2">' + pairs + '</dl>' : '')
             + facts.map((f) => `<div class="text-muted sm:col-span-2">${f.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))}</div>`).join('');
         const on = rows.length + facts.length > 0;
         el.classList.toggle('hidden', !on); el.classList.toggle('grid', on);
@@ -707,10 +708,11 @@ export function bootParam(stage: Stage): void {
         const box = form.querySelector<HTMLElement>('[data-font-picker]'); const on = box?.querySelector<HTMLInputElement>('input:checked')?.closest<HTMLElement>('label');
         if (box && on) box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 2 + on.clientHeight / 2);
     };
+    let syncQr: (() => void) | undefined;
     const applyValues = (set: Record<string, unknown>): void => {
         Object.entries(set).forEach(([k, v]) => {
             const num = form.querySelector<HTMLInputElement>(`[data-param="${k}"]`); if (num) { num.value = String(v); syncRange(num); }
-            const txt = form.querySelector<HTMLInputElement>(`[data-text="${k}"]`); if (txt) txt.value = String(v ?? '');
+            const txt = form.querySelector<HTMLInputElement>(`[data-text="${k}"]`); if (txt) { txt.value = String(v ?? ''); return; }
             const flag = form.querySelector<HTMLInputElement>(`[data-flag="${k}"]`); if (flag) flag.checked = Boolean(v);
             // a colour: designs stored before the farm's catalogue carry a name (white, black…) — it becomes the nearest spool
             const colour = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][data-color]`);
@@ -741,6 +743,7 @@ export function bootParam(stage: Stage): void {
             Object.keys(partColors).forEach((p) => delete partColors[p]);
             Object.entries(set.part_colors as Record<string, unknown>).forEach(([part, c]) => { const code = typeof c === 'string' ? c : (c as { code?: string } | null)?.code; if (code) partColors[part] = spoolCode(code); });
         }
+        syncQr?.();
         applyWhen();   // a preset or a reopened design may have changed the choice the visible fields depend on
     };
 
@@ -1461,7 +1464,8 @@ export function bootParam(stage: Stage): void {
         };
         form.querySelectorAll<HTMLInputElement>('[data-choice="content"]').forEach((r) => r.addEventListener('input', need));
         urlIn?.addEventListener('input', whole);
-        need(); whole();
+        syncQr = () => { need(); whole(); };
+        syncQr();
         // the password stays hidden as typed; one button shows it
         form.querySelectorAll<HTMLButtonElement>('[data-reveal]').forEach((b) => b.addEventListener('click', () => {
             const i = form.querySelector<HTMLInputElement>(`[data-text="${b.dataset.reveal}"]`);

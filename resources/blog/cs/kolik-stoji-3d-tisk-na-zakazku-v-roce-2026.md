@@ -4,20 +4,20 @@ excerpt: Cenu 3D tisku nemusíte odhadovat podle tabulek. Nahrajte model a kalku
 seo_description: "Kolik stojí 3D tisk na zakázku: skutečné ceny pěti modelů z naší farmy, z čeho se cena skládá, kolik stojí doprava a jak ušetřit. Cenu modelu vidíte hned."
 cover:
 published_at: 2026-04-22 22:34:00
-updated_at: 2026-12-08 12:00:00
+updated_at: 2026-12-13 12:00:00
 ---
-Cenu 3D tisku nemusíte odhadovat. Nahrajte model na [hlavní stránku](/) a za pár vteřin uvidíte dobu tisku, kolik gramů materiálu spotřebuje a kolik stojí jeho tisk u nás. Tiskneme na vlastní farmě tiskáren, takže číslo z kalkulace je cena, za kterou model opravdu vytiskneme. Níže najdete skutečné ceny pěti modelů, z čeho se cena skládá a jak ji snížit.
+Cenu 3D tisku nemusíte odhadovat. Nahrajte model do [kalkulace](/#router-file) a za pár vteřin uvidíte dobu tisku, kolik gramů materiálu spotřebuje a kolik stojí jeho tisk u nás. Tiskneme na vlastní farmě tiskáren, takže číslo z kalkulace je cena, za kterou model opravdu vytiskneme. Níže najdete skutečné ceny pěti modelů, z čeho se cena skládá a jak ji snížit.
 
 ## Jak cenu zjistíte
 
-1. Na [hlavní stránce](/) nahrajte soubor STL, 3MF nebo OBJ.
+1. V [kalkulaci](/#router-file) nahrajte soubor STL, 3MF nebo OBJ.
 2. Kalkulace model rozřeže na vrstvy stejně jako tiskárna. Ukáže rozměry, dobu tisku, spotřebu materiálu a cenu.
 3. Změňte velikost, materiál nebo počet kusů a cena se přepočítá.
 4. Když se vám cena hodí, tlačítkem „Vytisknout“ vyberete barvu z cívek, které jsou právě v tiskárnách, a zakázku zaplatíte.
 
 Bez registrace a bez závazku. Model si můžete také stáhnout a vytisknout na své tiskárně. Co všechno kalkulace ukáže a nastaví, popisuje článek [Cena 3D tisku z modelu](/blog/cena-3d-tisku-z-modelu).
 
-Nemáte model? Na hlavní stránce zvolte „Mám fotku nebo nápad“ a popište, co potřebujete. Najdeme hotový model, nebo z popisu vytvoříme hrubý tvar. Pro dárky a věci na míru jsou tu [nástroje](/tools), třeba [bustu z fotky](/tools/figure) nebo [stojánek na telefon](/tools/phone-stand).
+Nemáte model? Na hlavní stránce popište, co potřebujete. Najdeme hotový model, nebo z popisu vytvoříme hrubý tvar. Pro dárky a věci na míru jsou tu [nástroje](/tools), třeba [bustu z fotky](/tools/figure) nebo [stojánek na telefon](/tools/phone-stand).
 
 ## Skutečné ceny z kalkulace
 
@@ -43,7 +43,7 @@ Cena tisku u nás má tři části:
 - **Čas tiskárny** podle doby tisku, u PLA+ asi 27 Kč za hodinu.
 - **Příprava zakázky** 30 Kč jednou za zakázku, ať tisknete jeden kus, nebo deset.
 
-Součet se zaokrouhlí nahoru na desetikoruny a nejnižší cena tisku je 99 Kč. Proto stojí malá i dvakrát větší kostka stejně.
+Při výpočtu 18. 10. 2026 byla minimální cena tisku 99 Kč. Proto obě kostky v tabulce vyšly stejně. Aktuální cenu svého modelu zjistíte po [nahrání souboru do kalkulace](/#router-file).
 
 Na váze záleží víc než na rozměrech. Plný váleček ⌀ 120 × 200 mm je osmkrát objemnější než ⌀ 60 × 100 mm a stojí 910 Kč místo 170 Kč, protože materiál tvoří většinu ceny. Velké a masivní modely se proto vyplatí vydutit (viz níže).
 

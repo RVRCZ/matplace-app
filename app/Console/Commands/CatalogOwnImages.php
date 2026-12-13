@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Catalog\TileImages;
 use App\Models\CatalogModel;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -45,6 +46,7 @@ class CatalogOwnImages extends Command
                 continue;
             }
             $model->forceFill(['thumbnail_path' => $path])->save();
+            TileImages::make($path);
             $copied++;
         }
         $this->info("{$copied} copied, {$failed} could not be fetched, ".max(0, $total - $copied - $failed).' left.');

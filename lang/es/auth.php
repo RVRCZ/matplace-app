@@ -5,7 +5,7 @@ return [
     'password' => 'Contraseña',
     'throttle' => 'Demasiados intentos. Inténtelo de nuevo en :seconds segundos.',
     'login' => 'Iniciar sesión',
-    'login_hint' => 'Necesita una cuenta para pedir una impresión y guardar sus modelos. Las herramientas funcionan sin ella.',
+    'login_hint' => 'Puede pedir una impresión sin iniciar sesión. Indique su correo y pague con tarjeta. Inicie sesión para guardar modelos y verifique su correo para pagar con crédito.',
     'register' => 'Crear cuenta',
     'register_hint' => 'Una cuenta para todo: sus impresiones, modelos y cálculos en un solo lugar.',
     'logout' => 'Cerrar sesión',

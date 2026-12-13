@@ -3,7 +3,7 @@
 // La cuenta del cliente: resumen, perfil, verificación del correo, cambio de correo, accesos vinculados, eliminación.
 return [
     'verify' => [
-        'banner' => 'Verifique su correo :email. Sin ello no puede pedir una impresión, recargar crédito ni activar el perfil de diseñador.',
+        'banner' => 'Verifique su correo :email. Sin ello no puede pagar con crédito, recargar crédito ni activar el perfil de diseñador.',
         'resend' => 'Enviar el enlace de nuevo',
         'sent' => 'Hemos enviado un enlace de verificación a :email. Es válido durante 24 horas.',
         'done' => 'Su correo está verificado. Gracias.',

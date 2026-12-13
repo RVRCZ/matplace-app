@@ -5,7 +5,7 @@ return [
     'password' => 'Password',
     'throttle' => 'Too many attempts. Try again in :seconds seconds.',
     'login' => 'Log in',
-    'login_hint' => 'You need an account to order a print and to keep your models. The tools work without one.',
+    'login_hint' => 'You can order a print without signing in. Enter your email and pay by card. Sign in to save models and verify your email to pay from your credit.',
     'register' => 'Create account',
     'register_hint' => 'One account for everything: your prints, models and calculations in one place.',
     'logout' => 'Log out',

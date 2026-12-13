@@ -249,7 +249,7 @@ return [
             [
                 'h' => '3. La cuenta',
                 'p' => [
-                    'La cuenta se crea con un correo y una contraseña, o a través de Google o Facebook. Hay que verificar el correo; sin ello no se puede pedir una impresión, recargar crédito ni activar el perfil de diseñador.',
+                    'La cuenta se crea con un correo y una contraseña, o a través de Google o Facebook. Hay que verificar el correo; sin ello no se puede pagar con crédito, recargar crédito ni activar el perfil de diseñador.',
                     'Indique datos verdaderos y proteja sus datos de acceso. Usted responde de lo que se haga desde su cuenta.',
                     'Puede eliminar su cuenta en el perfil en cualquier momento. Al eliminarla borramos sus datos personales, el crédito sin usar se pierde y las impresiones ya pagadas se terminan. Podemos suspender una cuenta que incumpla estas condiciones.',
                 ],
@@ -331,13 +331,13 @@ return [
             [
                 'h' => '2. Pedido y celebración del contrato',
                 'p' => [
-                    'Puede pedir un cliente que haya iniciado sesión y tenga el correo verificado. El pedido se hace así:',
+                    'Puede hacer el pedido sin iniciar sesión. Como invitado, indique su correo y pague con tarjeta. Una vez confirmado el pago, vincularemos el pedido a la cuenta de ese correo o crearemos una si aún no existe.',
                 ],
                 'li' => [
                     'Usted sube su propio modelo, elige el modelo de un diseñador en el catálogo o usa un modelo de una herramienta.',
                     'Revisamos el modelo, lo orientamos para la impresión y calculamos el tiempo de impresión, el material necesario y el precio.',
                     'Usted elige el color, la calidad, la resistencia, el número de piezas y la forma de entrega. Antes de pagar ve el precio total con IVA y envío.',
-                    'Usted confirma que acepta las condiciones y paga el pedido con su crédito. Con ello queda celebrado el contrato.',
+                    'Acepta las condiciones y paga con tarjeta o con su crédito. Con ello queda celebrado el contrato.',
                 ],
             ],
             [
@@ -359,7 +359,7 @@ return [
             [
                 'h' => '5. Crédito y pago',
                 'p' => [
-                    'Los pedidos se pagan con crédito prepago. El crédito se recarga con tarjeta a través de la pasarela Stripe; los datos de la tarjeta los trata Stripe y nosotros no los vemos.',
+                    'Puede pagar el pedido directamente con tarjeta. Al iniciar sesión con un correo verificado, también puede pagar con crédito o recargarlo. Stripe procesa los pagos con tarjeta. No vemos los datos de su tarjeta.',
                     'Al pagar un pedido, el importe se retiene en su crédito. Solo se cobra cuando la impresión termina. Si la impresión no empieza o falla por nuestra causa, se devuelve entero.',
                     'El crédito sirve para pagar los servicios de matplace. El crédito sin usar no se devuelve en efectivo y se pierde al eliminar la cuenta.',
                     'No ofrecemos pago contra reembolso. Si lo solicita, le enviamos por correo el justificante de una recarga de crédito o de un pedido.',
@@ -415,8 +415,8 @@ return [
             [
                 'h' => '11. Grabación de la impresión',
                 'p' => [
-                    'La cámara de la impresora graba cada impresión. El vídeo solo muestra la base de impresión y la pieza, y usted puede verlo en la página del pedido.',
-                    'Tras revisarlo, podemos publicar el vídeo time-lapse en el canal de YouTube de Matplace, salvo que usted desmarque el consentimiento de publicación al hacer el pedido. También puede rechazar la publicación más tarde en la página del pedido; entonces borramos el vídeo de YouTube. En las impresiones hechas a partir de fotos solo publicamos el vídeo si usted mismo marca el consentimiento.',
+                    'Una cámara en la impresora graba cada impresión. El vídeo muestra la base de impresión y la pieza. En los modelos creados a partir de una foto también puede incluir la foto original. Puede verlo en la página del pedido.',
+                    'Solo publicamos el vídeo time-lapse en el canal de YouTube de Matplace con su permiso y tras la revisión de nuestro equipo. La casilla siempre está desmarcada al hacer el pedido. Puede dar o retirar su permiso más tarde en la página del pedido. Si lo retira, eliminamos el vídeo de YouTube.',
                 ],
             ],
             [

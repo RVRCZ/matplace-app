@@ -62,8 +62,31 @@ final class PhotoPrep
     private const SEAT = 'If a subject sits or lies on furniture, remove the furniture and leave only a plain low block of one light grey colour, without any detail, '
         .'exactly where the subject rests on it, so that the pose is supported; a subject that stands, sits or lies on the ground needs nothing under it. ';
 
-    private const FRAME = 'Show everything from the same side and at the same angle as the photo; what stays fills most of the picture, with only a small empty margin around it. '
+    private const FRAME = 'Show everything from the same side and at the same angle as the photo; '.self::PAGE;
+
+    private const PAGE = 'what stays fills most of the picture, with only a small empty margin around it. '
         .'Plain pure white background, soft even light, no shadow on the ground, no text, no frame.';
+
+    /**
+     * Where the camera of a pet's photo stood, as the vision names it. Phone photos are taken by a person standing over the
+     * animal or straight in front of it (Roman, 13 Dec 2026: "all are deformed, people's photos are bad"): the generator
+     * believes the picture, so a view from above made a big head on short legs (request 564) and a view straight from the
+     * front left it to invent the body and the hind legs (566). `level` is the view a statuette can be made of.
+     */
+    public const VIEWS = ['level', 'above', 'front', 'behind'];
+
+    /** What is said of the photo's view before the picture is drawn anew from another one (the fault is named: a soft "if" changed nothing). */
+    private const VIEW_FAULT = [
+        'above' => 'This photo was taken from above, by a person standing over the animal and looking down at it.',
+        'front' => 'This photo was taken straight from the front: the head and the chest hide the body and the hind legs.',
+        'behind' => 'This photo was taken from behind the animal: its face and its chest are not seen.',
+    ];
+
+    private const VIEW_LEVEL = 'Do not repeat that view. Draw a new picture of the same animal, standing, sitting or lying on level ground as it does on the photo, '
+        .'taken by a camera that sits at the height of the animal\'s chest and looks horizontally: the back of the animal is seen from the side and not from the top, '
+        .'every leg is seen in its full length down to the paw, and the animal is turned three quarters to the camera, with its head towards the camera. '
+        .'The head is no larger against the body, and the legs are no shorter, than they really are on this animal. '
+        .'A part the photo does not show is drawn plain and natural for this animal, nothing striking is invented. ';
 
     /** The room added at a cut edge, as a share of the picture's size there. */
     private const ROOM = 0.6;
@@ -125,6 +148,35 @@ final class PhotoPrep
     }
 
     /**
+     * Where the camera of a pet's photo stood: one of self::VIEWS (one cheap look). Null when the switch is off or nobody
+     * could say: the picture is then drawn from the photo's own side, as before.
+     */
+    public function view(string $imagePath, array $context = []): ?string
+    {
+        if (! config('ai.photo_prep.view', true)) {
+            return null;
+        }
+        try {
+            $a = $this->ask('photo_view',
+                'You look at a photo of a pet sent to a service that makes a 3D-printed statuette of the animal from it. Say where the camera stood against the main animal. '
+                .'"above": the camera looked down at the animal from clearly above it (a person standing over a pet on the ground): the top of the head and the back are seen, the legs look short or are hidden under the body. '
+                .'"front": the camera stood straight in front of the animal, which faces it: the head and the chest hide most of the body, the hind legs are hidden or barely seen. '
+                .'"behind": the camera stood behind the animal: its face is not seen. '
+                .'"level": anything else, the camera was about at the height of the animal and its body is seen from the side or from a three-quarter angle. '
+                .'When two answers fit, "above" goes first. When in doubt, answer "level".',
+                [$imagePath], 'Where did the camera stand against the animal?',
+                ['type' => 'OBJECT', 'properties' => ['view' => ['type' => 'STRING', 'enum' => self::VIEWS]], 'required' => ['view']], $context);
+        } catch (\Throwable $e) {
+            Log::warning('The view of a pet photo was not told, the picture keeps the side of the photo', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+
+            return null;
+        }
+        $view = is_string($a['view'] ?? null) ? strtolower(trim($a['view'])) : '';
+
+        return in_array($view, self::VIEWS, true) ? $view : null;
+    }
+
+    /**
      * The question for the page, or null when there is nothing to ask (one subject; on the pet page no animal at all: the
      * photo check says that). The first option is the one preselected.
      *
@@ -153,8 +205,11 @@ final class PhotoPrep
      *
      * @param  string  $subjects  all | anything else = the one main subject (the pet alone on the pet page)
      */
-    public static function instruction(string $kind, string $subjects = '', string $wish = ''): string
+    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = ''): string
     {
+        if ($kind === 'pet' && $subjects !== 'all' && isset(self::VIEW_FAULT[$view])) {
+            return self::wished(self::levelled($view), $wish);
+        }
         $person = 'keep the face, its features and proportions, the expression, the age, the hair and everything the person wears precisely as they are; '
             .'add nothing, do not beautify, do not change the identity, keep the eyes exactly as they are, open or closed';
         $animal = 'keep its breed, coat pattern and colours, its pose and proportions precisely as they are';
@@ -180,11 +235,33 @@ final class PhotoPrep
                 .'where something covered a part of the subject, restore that part naturally. '
                 .self::SEAT.self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME,
         };
+
+        return self::wished($words, $wish);
+    }
+
+    /** The words with the customer's wish at their end (already in English, PhotoWish). */
+    private static function wished(string $words, string $wish): string
+    {
         if ($wish !== '') {
             $words .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';
         }
 
         return $words;
+    }
+
+    /**
+     * The words for a pet whose photo was taken from a side no statuette can be made of (self::VIEWS): who it is stays, the
+     * camera moves. Tried on the pictures of requests 564 and 566 (13 Dec 2026): the same dog, seen level and whole, and
+     * the generator made a dog with its true body of it.
+     */
+    private static function levelled(string $view): string
+    {
+        return 'Photorealistic picture of exactly this same animal: same breed, the same coat in its length, pattern and colours, same markings, same face, ears and expression. '
+            .'If the photo holds more than one animal, take the one that is the main subject: the largest and the nearest to the middle. '
+            .'Show this one animal alone, complete from head to paws and tail. '
+            .'Remove every person, hand, leg, shoe, leash, all furniture, cushions, blankets, every other animal and object and the whole background. '
+            .self::VIEW_FAULT[$view].' '.self::VIEW_LEVEL
+            .self::GROUND.self::NOT_SUBJECTS.ucfirst(self::PAGE).' '.GenerateModel::KEEP_SEX;
     }
 
     /**
@@ -199,8 +276,10 @@ final class PhotoPrep
     {
         $d = (array) $req->description;
         $abs = Storage::disk('local')->path((string) $req->image_path);
+        // a pet alone, in the words of this class: a photo taken from above, head-on or from behind is drawn anew from the pet's own height
+        $view = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all' ? $this->view($abs, self::context($req)) : null;
         try {
-            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish), self::context($req), self::timeout());
+            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view), self::context($req), self::timeout());
             if (@getimagesizefromstring($bytes) === false) {
                 throw new EngineException('the answer is not a picture');
             }
@@ -215,7 +294,7 @@ final class PhotoPrep
         Storage::disk('local')->put($rel, $bytes);
         Storage::disk('local')->delete(array_values($req->photoPaths()));
         $req->update(['image_path' => $rel, 'views' => null, 'status' => 'running', 'progress' => 30,
-            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole]) + (array) ($d['prep'] ?? [])] + $d]);
+            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole, 'view' => $view]) + (array) ($d['prep'] ?? [])] + $d]);
 
         return true;
     }

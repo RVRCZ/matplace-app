@@ -1,4 +1,6 @@
 @php
+    $height = filter_var(request()->query('height'), FILTER_VALIDATE_INT);
+    $targetMm = $height >= 30 && $height <= 250 && $height % 5 === 0 ? $height : (int) config('ai.bust_target_mm', 100);
     $i18n = collect(['figure.generating', 'figure.generating.button', 'figure.done', 'figure.failed', 'figure.unfit', 'figure.rejected', 'figure.skipped_view', 'figure.view.left', 'figure.view.back', 'figure.view.right', 'figure.limit', 'figure.limit.account', 'figure.limit.tomorrow', 'figure.global_limit', 'figure.need_photo', 'figure.need_consent', 'figure.agree_create', 'figure.limit.register', 'figure.remove', 'figure.again', 'figure.again.why', 'figure.notify.sent', 'figure.notify.failed', 'figure.made.height', 'figure.made.rest', 'figure.made.note', 'figure.again.rebase', 'figure.again.rebase.why', 'figure.rebase.working', 'figure.rebase.failed', 'figure.rejected.cropped', 'figure.preparing', 'figure.preparing.badge'])
         ->mapWithKeys(fn ($k) => [$k => __($k, ['n' => ':n', 'm' => ':m', 'mm' => ':mm', 'w' => ':w', 'd' => ':d'])])->all() + ['photo.too_big' => __('photo.too_big', ['mb' => \App\Http\Controllers\Api\GenerationController::PHOTO_MB]), 'photo.add' => __('photo.add'), 'photo.add.more' => __('photo.add.more'), 'figure.view.front' => __('figure.view.front')];
     $bust = app(\App\Domain\Generation\BustStyles::class);
@@ -76,10 +78,10 @@
     </x-tool-section>
 
     <x-tool-section id="base" :title="__('toolpage.section.base')">
-        <label class="lbl">{{ __('figure.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.bust_target_mm', 100) }} mm</span>
-            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.bust_target_mm', 100) }}" class="mt-1 w-full accent-ink">
+        <label class="lbl">{{ __('figure.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ $targetMm }} mm</span>
+            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ $targetMm }}" class="mt-1 w-full accent-ink">
         </label>
-        @include('tools._statue_price', ['mm' => (int) config('ai.bust_target_mm', 100), 'tool' => 'figure'])
+        @include('tools._statue_price', ['mm' => $targetMm, 'tool' => 'figure'])
 
         <fieldset>
             <legend class="lbl">{{ __('figure.pedestal') }}</legend>

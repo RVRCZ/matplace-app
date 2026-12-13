@@ -52,12 +52,12 @@
                 </div>
             @endif
             @if(! empty($section['prices']))
-                @php $currency = \App\Support\Currency::current(); $examples = collect(config('site.example_items', []))->filter(fn ($i) => \App\Domain\Tools\ToolVisibility::isPublic($i['tool']) && isset($i['price'][$currency]))->unique('tool'); @endphp
+                @php $currency = \App\Support\Currency::current(); $examples = \App\Support\PrintExamples::priced($currency); @endphp
                 @if($examples->isNotEmpty())
                     <ul class="mt-3 divide-y divide-slate-100 rounded-xl border border-line text-sm" data-page-prices>
                         @foreach($examples as $i)
                             <li class="flex items-center justify-between gap-3 px-3 py-2">
-                                <a href="{{ url('/c/'.$i['calc']) }}" class="min-w-0 text-ink underline-offset-4 hover:underline"><span class="block font-medium">{{ __('site.examples.item.'.$i['tool'], ['mm' => $i['mm'], 'size' => $i['size'] ?? '']) }}</span><span class="block text-xs text-slate-500">{{ __('site.examples.meta', ['material' => $i['material'], 'g' => $i['grams'], 'time' => $i['minutes'] >= 60 ? intdiv($i['minutes'], 60).' h '.($i['minutes'] % 60).' min' : $i['minutes'].' min']) }}</span></a>
+                                <a href="{{ $i['url'] }}" class="min-w-0 text-ink underline-offset-4 hover:underline"><span class="block font-medium">{{ __('site.examples.item.'.$i['tool'], ['mm' => $i['mm'], 'size' => $i['size'] ?? '']) }}</span><span class="block text-xs text-slate-500">{{ __('site.examples.meta', ['material' => $i['material'], 'g' => $i['grams'], 'time' => $i['minutes'] >= 60 ? intdiv($i['minutes'], 60).' h '.($i['minutes'] % 60).' min' : $i['minutes'].' min']) }}</span></a>
                                 <span class="shrink-0 font-semibold text-ink">{{ \App\Support\Money::of($i['price'][$currency], $currency)->format() }}</span>
                             </li>
                         @endforeach

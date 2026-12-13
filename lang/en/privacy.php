@@ -31,7 +31,7 @@ return [
                 'Pricing, printing and handing over orders, managing your account and credit – performance of a contract (Art. 6(1)(b) GDPR).',
                 'Accounting and tax duties – legal obligation (Art. 6(1)(c) GDPR).',
                 'Security of the service and prevention of abuse – legitimate interest (Art. 6(1)(f) GDPR).',
-                'Publishing the time-lapse video on YouTube – our legitimate interest in showing our production (Art. 6(1)(f) GDPR), which you can object to at any time by unticking the consent box; prints made from photos only with your explicit consent (Art. 6(1)(a) GDPR), see section 5.',
+                'Publishing the time-lapse video on YouTube – our legitimate interest in showing our production (Art. 6(1)(f) GDPR), which you can object to at any time on the order page; prints made from photos only with your explicit consent (Art. 6(1)(a) GDPR), see section 5.',
             ],
         ],
         [
@@ -42,7 +42,7 @@ return [
                 'Anthropic, PBC – recognising the object in a photo, checking uploaded photos and the answers of Maty, the assistant (anthropic.com/privacy).',
                 'Google (Gemini, ai.google.dev) – preparing the photo before the model is built: the person or the animal without the background, with a part outside the frame drawn in; only when you make a model from a photo. We send the photo only for this.',
                 'Tripo (VAST, tripo3d.ai) and Meshy (meshy.ai) – generating a 3D model from a photo or text, only when you use this feature. We send them the photo only to make the model, and they process it outside the EU.',
-                'Google LLC (YouTube) – time-lapse videos whose publishing you did not refuse.',
+                'Google LLC (YouTube) – time-lapse videos you agreed to publish.',
                 'Google Ireland Ltd. (Google Analytics) and Meta Platforms Ireland Ltd. (Meta pixel) – measuring visits and advertising, only if you allowed it in the cookie bar.',
                 'Packeta s.r.o. – name, address or pickup point, email and phone to deliver a parcel.',
                 'Hetzner Online GmbH – hosting, servers in the EU.',
@@ -53,7 +53,7 @@ return [
             'h' => '5. Print videos and YouTube API Services',
             'p' => [
                 'Every print on our farm is filmed by the camera inside the printer, and we make a short time-lapse video from the pictures. You can watch it on your order page. For a model made from a photo (bust, figurine) we keep the front photo for at most 24 hours beside the created model and, when you order, a copy of it with the order, only for these videos, for the 14 days we keep the print pictures; then we delete it. The photo is always in your own video, and in a video published on YouTube only with your consent.',
-                'Unless you refuse, our server uploads the video to our own YouTube channel "Matplace – 3D" as a private video; it becomes public only after our team has checked it. The publishing consent box is ticked in advance when you order – untick it and the video does not go to YouTube. For prints made from photos (busts, figures, lithophanes, reliefs), which may show a person\'s likeness or a private photo, the box starts empty and the video is published only if you tick it yourself. For the upload we use YouTube API Services. We send YouTube only the video itself and its title and description (material, colour, printer type, print time); never your name, email or uploaded files. With the order we store only the YouTube video ID and its status.',
+                'The box for publishing the video is always unchecked when you order. Only with your permission do we upload the video to our YouTube channel “Matplace – 3D” as a private video. Our team reviews it before publication. For the upload we use YouTube API Services. We send YouTube only the video itself and its title and description (material, colour, printer type, print time); never your name, email or uploaded files. With the order we store only the YouTube video ID and its status.',
                 'You can refuse publishing or take the consent back at any time on the order page, even when the video is already on YouTube. The video is then deleted from YouTube automatically. You can also ask for deletion at info@matplace.com.',
                 'Our application does not access your Google or YouTube account and does not read any of your YouTube data. Access to the YouTube API is used only by our team for our own channel.',
                 'By watching videos on YouTube you agree to the YouTube Terms of Service (https://www.youtube.com/t/terms). Google\'s processing of data is governed by the Google Privacy Policy (https://policies.google.com/privacy). You can review and revoke any application\'s access to your Google account at https://myaccount.google.com/permissions.',
@@ -68,7 +68,7 @@ return [
             'li' => [
                 'Account – while it exists; deleted or anonymised within 30 days after closing it.',
                 'Orders and payments – 5 years after completion (accounting and tax rules), invoices up to 10 years as the law requires.',
-                'Photos for recognition and generation – at most 1 day; uploaded files without an order 30 days.',
+                'We keep photos from the home page request and spare part design for 30 days for further changes. We delete working copies for the part after processing. We keep other photos for recognition and generation for up to one day and files without an order for 30 days.',
                 'Photos for 3D models (bust, figure, pet) – the side photos, and the picture made of the photo before the model is built, are deleted as soon as the model is created; the front photo within 24 hours of the model being made, and if you order a print of the model, a copy stays with the order for 14 days for the video of your print and is then deleted. Only people with the link see the finished model; for visitors without an account it is deleted after 30 days.',
                 'Time-lapse videos – with the order while your account exists (the copy of the front photo of a model made from a photo only 14 days, see section 5); on YouTube until you refuse publishing, take the consent back or we delete them.',
                 'E-mail for a model from a photo – 180 days; meanwhile the model is not deleted even when it is not ordered. Once you unsubscribe we send nothing more.',

@@ -104,9 +104,7 @@ class FarmStateHomeTest extends TestCase
 
     public function test_a_closed_farm_promises_no_print_on_the_home_page_and_the_page_keeps_its_title(): void
     {
-        // a gift card names a price only when every example of the tool has one (config/site.php): here the bust's two priced ones
-        config(['site.example_items' => array_values(array_filter((array) config('site.example_items'), fn ($i) => $i['tool'] === 'figure' && ! empty($i['price'])))]);
-        $from = e(__('router.gifts.from', ['price' => Money::of(130, Money::CZK)->format()]));
+        $from = e(__('router.gifts.from', ['price' => Money::of(490, Money::CZK)->format()]));
         foreach (['' => 'cs', '/en' => 'en', '/es' => 'es'] as $prefix => $lang) {
             config(['farm.open' => true, 'farm.state' => 'open']);
             $open = (string) $this->get($prefix.'/')->assertOk()->getContent();

@@ -19,6 +19,8 @@ class StatuePricePageTest extends TestCase
             $this->get(route($route))->assertOk()->assertSee('id="figure-price"', false)->assertSee('Soška na míru včetně modelu: 690')->assertSee('za kus, bez dopravy')
                 ->assertSee('Nahrát fotku')->assertSee('capture="environment"', false);
         }
+        $this->get(route('tools.figure', ['height' => 80]))->assertOk()->assertSee('value="80"', false)
+            ->assertSee('Soška na míru včetně modelu: 490');
         config(['farm.open' => false]);
         $this->get(route('tools.pet'))->assertOk()->assertDontSee('id="figure-price"', false);
         config(['farm.open' => true]);

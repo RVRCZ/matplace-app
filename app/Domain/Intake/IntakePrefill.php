@@ -23,12 +23,13 @@ final class IntakePrefill
 {
     /** The tools of the router that live on the parametric page → the generator's kind (the key ring is the charm tool since 1 Dec 2026). */
     public const KIND = [
+        'qr' => 'qr',
         'charm' => 'charm', 'ornament' => 'ornament', 'medallion' => 'medallion', 'topper' => 'topper', 'coaster' => 'coaster',
         'earrings' => 'earrings', 'papel' => 'papel', 'sign' => 'sign', 'text' => 'sign', 'cutter' => 'cutter', 'headband' => 'headband', 'beads' => 'beads',
     ];
 
     /** The field the main size of a parametric tool goes to (the rest take `width`). */
-    private const SIZE_FIELD = ['sign' => 'text_height', 'text' => 'text_height', 'headband' => 'head', 'beads' => 'size'];
+    private const SIZE_FIELD = ['sign' => 'text_height', 'text' => 'text_height', 'headband' => 'head', 'beads' => 'size', 'qr' => 'size'];
 
     /** The choice that holds the outline of a tool, and what a shape named in words is called there. */
     private const SHAPE_CHOICE = [
@@ -389,6 +390,28 @@ final class IntakePrefill
             $out[$sizeField] = max($lo, min($hi, (int) $params['size_mm']));
         }
 
+        if ($tool === 'qr') {
+            // Carry only an explicit payload. Never substitute sample data or shorten a link.
+            $words = (string) $words;
+            if (preg_match('~\b(?:text(?:em|o)?|that says)\s*[:=]?\s*["“„«]([^"”»“]+)["”»“]~iu', $words, $match)) {
+                return $out + ['content' => 'text', 'url' => '', 'text' => mb_strlen($match[1]) <= $texts['text'][0] ? $match[1] : '', 'label' => ''];
+            }
+            if (preg_match('~\bwi[-‑ ]?fi\b~iu', $words) && ! preg_match('~https?://~i', $words)) {
+                return $out + ['content' => 'wifi', 'url' => '', 'label' => ''];
+            }
+            $url = '';
+            if (preg_match('~\bhttps?://[^\s<>"“”„«»]+~iu', $words, $match)
+                || preg_match('~(?<![\w.@/])(?:[\pL\d-]+\.)+[\pL]{2,}(?:[/?#][^\s<>"“”„«»]*)?~iu', $words, $match)) {
+                $url = rtrim($match[0], '.,;!');
+                if (str_ends_with($url, ')') && substr_count($url, ')') > substr_count($url, '(')) {
+                    $url = substr($url, 0, -1);
+                }
+            }
+            $valid = mb_strlen($url) <= $texts['url'][0] && ParametricGenerator::webAddress($url) !== null;
+
+            return $out + ['content' => 'web', 'url' => $valid ? $url : '', 'label' => ''];
+        }
+
         if ($tool === 'medallion') {
             // a place of a race is the medal's own preset: the number on the front, gold, silver or bronze
             $place = in_array($number, ['1', '2', '3'], true) ? (int) $number
@@ -705,7 +728,7 @@ final class IntakePrefill
         } else {
             $size = $parametric ? ($values[self::SIZE_FIELD[$tool] ?? 'width'] ?? null) : ($params['size_mm'] ?? null);
             if ($size !== null) {
-                $out[] = $say(in_array($tool, ['figure', 'pet'], true) ? 'height' : ($tool === 'beads' ? 'bead' : (isset(self::SIZE_FIELD[$tool]) ? 'letters' : 'width')), ['mm' => (int) $size]);
+                $out[] = $say(in_array($tool, ['figure', 'pet'], true) ? 'height' : ($tool === 'beads' ? 'bead' : (isset(self::SIZE_FIELD[$tool]) && $tool !== 'qr' ? 'letters' : 'width')), ['mm' => (int) $size]);
             }
         }
         $choice = self::SHAPE_CHOICE[$tool] ?? null;

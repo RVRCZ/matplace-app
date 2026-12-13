@@ -110,9 +110,14 @@
         "p. ej. un engranaje para un taladro Bosch, 30 dientes, diámetro exterior de unos 50 mm"
     ],
     "part.consent": [
-        "Fotky jsou moje nebo je smím použít a souhlasím, že je zpracujeme k návrhu dílu. Po návrhu je ze serveru mažeme.",
-        "The photos are mine or I may use them, and I agree that we process them to design the part. We delete them from the server after the design.",
-        "Las fotos son mías o puedo usarlas, y acepto que las procesemos para diseñar la pieza. Las borramos del servidor tras el diseño."
+        "Smím tyto fotky použít a souhlasím s jejich zpracováním pro návrh dílu.",
+        "I have permission to use these photos and agree to their processing to design the part.",
+        "Tengo permiso para usar estas fotos y acepto que se procesen para diseñar la pieza."
+    ],
+    "part.retention": [
+        "Pracovní kopie po zpracování smažeme. Původní fotky uchováme 30 dní pro další úpravy návrhu.",
+        "We delete working copies after processing and keep the originals for 30 days for design changes.",
+        "Borramos las copias de trabajo tras el procesamiento y guardamos los originales durante 30 días para modificar el diseño."
     ],
     "part.limits": [
         "Zdarma navrhnete :n dílů bez účtu, s účtem víc.",

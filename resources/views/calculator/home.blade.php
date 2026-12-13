@@ -28,7 +28,7 @@
     $mainFormats = strtoupper(implode(', ', array_intersect(['stl', '3mf', 'step', 'obj'], $config['formats']))) ?: $formats;
     $routerTexts = collect(['router.kind.photo', 'router.kind.file', 'router.need_input', 'router.error', 'router.too_many', 'router.sending', 'router.sending_file', 'router.sending_pct', 'router.submit.hint', 'router.assistant',
         'router.tag.tool', 'router.tag.human', 'router.tag.shape', 'router.tag.file', 'router.act.open_tool', 'router.act.open_tool_text', 'router.act.rather_human', 'router.act.open_calc',
-        'router.act.send_request', 'router.act.sending', 'router.act.without_designer', 'router.act.rerouting', 'router.questions', 'router.request.title', 'router.request.lead', 'router.request.consent', 'router.request.sent',
+        'router.act.send_request', 'router.act.sending', 'router.act.without_designer', 'router.act.rerouting', 'router.questions', 'router.replace', 'router.request.title', 'router.request.lead', 'router.request.consent', 'router.request.sent',
         'router.request.need_consent', 'router.request.need_email', 'router.request.failed', 'router.tag.held', 'router.tag.price', 'router.tag.design', 'router.example_nudge',
         'router.mic', 'router.mic.on', 'router.mic.denied',
         // one press ends on a design (docs/AN.md §24): the page that opens, the way back, the free design
@@ -76,14 +76,13 @@
                 </div>
                 <div class="flex items-center gap-1 border-t border-line px-2 py-1.5" id="intake-tools">
                     {{-- no `capture`: a phone then offers the camera and the gallery both; with it Android and iOS open the camera alone --}}
+                    <input id="intake-photo" name="photo" type="file" accept="image/*,.heic,.heif" class="sr-only">
                     <label for="intake-photo" id="intake-photo-btn" title="{{ __('router.photo_title') }}" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm font-semibold text-ink hover:bg-studio"><x-icon name="camera" class="h-5 w-5" />{{ __('router.photo_button') }}</label>
                     {{-- dictation: shown by the script only where the browser can do it (SpeechRecognition) --}}
                     <button type="button" id="intake-mic" aria-pressed="false" class="hidden min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-ink hover:bg-studio">
                         <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>
                         <span data-mic-label>{{ __('router.mic') }}</span>
                     </button>
-                    <input id="intake-photo" name="photo" type="file" accept="image/*,.heic,.heif" class="sr-only">
-                    <input id="intake-model" name="model" type="file" accept="{{ implode(',', array_map(fn ($f) => '.'.$f, $config['formats'])) }}" class="sr-only">
                 </div>
             </div>
 
@@ -99,6 +98,7 @@
                 {{-- the one orange action of the screen: at least 60 px tall, the whole width on a phone --}}
                 <button type="submit" id="intake-submit" class="btn-primary min-h-[60px] w-full rounded-2xl px-8 text-lg shadow-sm sm:w-auto sm:min-w-[320px]">{{ __('router.submit') }}</button>
                 {{-- the second way in, a real button under the orange one (Roman 21 Nov 2026: the underlined link was overlooked) --}}
+                <input id="intake-model" name="model" type="file" accept="{{ implode(',', array_map(fn ($f) => '.'.$f, $config['formats'])) }}" class="sr-only">
                 <label for="intake-model" id="intake-file-link" class="btn-secondary w-full cursor-pointer gap-2 rounded-2xl px-8 sm:w-auto sm:min-w-[320px]"><x-icon name="upload" class="h-5 w-5" />{{ __('router.file_link') }}</label>
                 <p id="intake-hint" class="max-w-md text-sm text-muted" aria-live="polite">{{ $cx('router.submit.hint') }}</p>
             </div>
@@ -149,7 +149,7 @@
                     <span class="block overflow-hidden bg-studio">@include('tools.picture', ['key' => $gift['key'], 'sizes' => '(min-width: 1024px) 270px, (min-width: 640px) 45vw, 50vw'])</span>
                     <span class="flex flex-1 flex-col p-3">
                         <span class="font-semibold leading-tight text-ink group-hover:underline">{{ $gift['title'] }}</span>
-                        {{-- "from": the cheapest real calculation of the farm for the tool (config/site.php), nothing made up; without one the card says no price --}}
+                        {{-- "from": the first statue price tier or a measured example; without one the card says no price --}}
                         @if($gift['from'] && ! $closed)<span class="mt-1 text-sm text-muted">{{ __('router.gifts.from', ['price' => $gift['from']]) }}</span>@endif
                     </span>
                 </a>
@@ -185,7 +185,7 @@
     @endif
 
     {{-- ── a model of one's own: the calculator's entrance (its scripts bind to the ids inside: file-input, dropzone, search-form) ── --}}
-    <section class="card mt-14 p-4 sm:p-6" aria-labelledby="router-file-title" id="router-file">
+    <section class="card mt-14 p-4 sm:p-6" aria-labelledby="router-file-title" id="router-file" tabindex="-1">
         <h2 id="router-file-title" class="{{ $h2 }}">{{ __('router.file.eyebrow') }}</h2>
         <p class="mt-1 text-lg font-semibold text-ink">{{ $cx('router.file.title') }}</p>
         <p class="mt-1 max-w-3xl text-muted">{{ $cx('router.file.lead') }} <a href="#hero" class="font-medium text-ink underline underline-offset-4">{{ __('router.file.no_file') }}</a></p>

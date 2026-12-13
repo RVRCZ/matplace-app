@@ -206,7 +206,7 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
 
     return {
         state, step, act: actOn, consent,
-        guards: () => [el('figure-drop-pick'), el('figure-create'), el('figure-submit'), el('figure-price'), el('tool-go'), el('figure-drop-go'), el('figure-rebase'),
+        guards: () => [el('figure-drop-pick'), el('figure-create'), el('figure-submit'), el('figure-price'), el('tool-go'), el('figure-drop-go'), el('figure-drop-thumbs'), el('figure-drop-more'), el('figure-rebase'),
             document.querySelector<HTMLElement>('[data-action-bar]'), el('tool-download')],
     };
 }

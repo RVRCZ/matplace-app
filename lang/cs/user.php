@@ -3,7 +3,7 @@
 // Účet zákazníka: přehled, profil, ověření e‑mailu, změna e‑mailu, propojená přihlášení, smazání účtu.
 return [
     'verify' => [
-        'banner' => 'Ověřte prosím svůj e‑mail :email. Bez ověření nejde objednat tisk, dobít kredit ani zapnout designérský profil.',
+        'banner' => 'Ověřte prosím svůj e‑mail :email. Bez ověření nejde platit z kreditu, dobít kredit ani zapnout designérský profil.',
         'resend' => 'Poslat odkaz znovu',
         'sent' => 'Ověřovací odkaz jsme poslali na :email. Platí 24 hodin.',
         'done' => 'E‑mail je ověřený. Děkujeme.',

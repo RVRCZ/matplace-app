@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Catalog\CatalogEnricher;
 use App\Domain\Catalog\ModelPricing;
+use App\Domain\Catalog\TileImages;
 use App\Jobs\EnrichCatalogModel;
 use App\Models\AiCall;
 use App\Models\CatalogModel;
@@ -78,6 +79,31 @@ class CatalogSeoTest extends TestCase
 
             return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode($answer, JSON_UNESCAPED_UNICODE)]]]]], 'usageMetadata' => ['promptTokenCount' => 900, 'candidatesTokenCount' => 300, 'thoughtsTokenCount' => 0], 'modelVersion' => 'gemini-2.5-flash']);
         }]);
+    }
+
+    public function test_the_grid_reuses_smaller_local_thumbnails_and_the_detail_keeps_its_original(): void
+    {
+        $disk = Storage::disk('public');
+        $model = $this->model(['thumbnail_path' => 'catalog/test/large.jpg']);
+        $disk->makeDirectory('catalog/test');
+        imagejpeg(imagecreatetruecolor(900, 600), $disk->path($model->thumbnail_path));
+        $original = $model->thumbUrl();
+        $this->assertSame([], TileImages::urls($model->thumbnail_path));
+        $this->artisan('catalog:tile-images')->expectsOutputToContain('Created 2 thumbnails')->assertSuccessful();
+        $this->artisan('catalog:tile-images')->expectsOutputToContain('Created 0 thumbnails')->assertSuccessful();
+        $variants = TileImages::urls($model->thumbnail_path);
+        $this->assertSame([320, 576], array_keys($variants));
+        $this->assertSame($original, $model->thumbUrl());
+        $html = view('inspiration._tile', compact('model'))->render();
+        foreach ($variants as $width => $url) {
+            $this->assertStringContainsString($url.' '.$width.'w', $html);
+        }
+        foreach ($disk->allFiles('catalog-tiles') as $path) {
+            $this->assertContains(getimagesize($disk->path($path))[0], [320, 576]);
+        }
+        $this->assertSame(0, TileImages::make('https://example.org/image.jpg'));
+        $disk->put('catalog/test/broken.jpg', 'not an image');
+        $this->assertSame(0, TileImages::make('catalog/test/broken.jpg'));
     }
 
     public function test_a_page_without_a_text_of_ours_stays_reachable_but_is_not_for_search_engines(): void
