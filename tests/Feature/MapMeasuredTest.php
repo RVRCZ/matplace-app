@@ -618,6 +618,90 @@ class MapMeasuredTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), 'typcesty_k'));
     }
 
+    /**
+     * A river cut into the fixture (24 m wide, 6 m deep) with a street carried over it on a deck the survey measured, and a
+     * footpath along the water under the deck. $files for fakeServices; the lines and the water are registered here.
+     */
+    private function fakeRiverBridge(): array
+    {
+        $at = fn (float $x, float $y) => [round(self::PLACE['lon'] + $x / (111320 * cos(deg2rad(self::PLACE['lat']))), 7), round(self::PLACE['lat'] + $y / 111320, 7)];
+        $line = fn (array $a, array $b, array $attributes = []) => ['type' => 'Feature', 'properties' => $attributes + ['objectid' => 1], 'geometry' => ['type' => 'LineString', 'coordinates' => [$at(...$a), $at(...$b)]]];
+        $layer = fn (array $features) => Http::response((string) json_encode(['type' => 'FeatureCollection', 'features' => $features]), 200);
+        $base = 'ags.cuzk.cz/arcgis/rest/services/ZABAGED_POLOHOPIS/MapServer/';
+        Http::fake([
+            $base.'84/*' => $layer([$line([-74, -30], [74, -30])]),
+            $base.'82/*' => $layer([$line([13, -74], [13, 74])]),
+            $base.'132/*' => $layer([['type' => 'Feature', 'properties' => ['objectid' => 1], 'geometry' => ['type' => 'Polygon', 'coordinates' => [[$at(17, -74), $at(32, -74), $at(32, 74), $at(17, 74), $at(17, -74)]]]]]),
+            'ags.cuzk.cz/arcgis/rest/services/RUIAN/MapServer/3/*' => $layer([]),
+            $base.'99/*' => $layer([]),
+            $base.'105/*' => $layer([]),
+        ]);
+        $dir = MapData::root().'/bridge';
+        File::ensureDirectoryExists($dir);
+        foreach (['dmp.tif', 'dmr.tif'] as $name) {
+            File::put($dir.'/in_'.$name, self::fixture($name));
+        }
+        // the ground as a plain slope (no houses, no trees), the river's bed 6 m under it between the columns 170 and 218
+        // (10 to 34 m east of the middle), and in the surface a deck 7 m wide from bank to bank where the street runs
+        $code = 'import sys, numpy as np; from PIL import Image; from scipy import ndimage; d = sys.argv[1]; '
+            .'g = ndimage.gaussian_filter(np.array(Image.open(d + "/in_dmr.tif")).astype(np.float32), 8); r = g.copy(); r[:, 170:218] -= 6.0; s = r.copy(); '
+            .'s[203:218, 170:218] = g[203:218, 169:170] + (g[203:218, 218:219] - g[203:218, 169:170]) * (np.arange(48)[None, :] + 1) / 49.0; '
+            .'Image.fromarray(r).save(d + "/dmr.tif"); Image.fromarray(s).save(d + "/dmp.tif")';
+        (new Process([(string) config('engines.python.bin'), '-c', $code, $dir]))->mustRun();
+
+        return ['dmp.tif' => (string) file_get_contents($dir.'/dmp.tif'), 'dmr.tif' => (string) file_get_contents($dir.'/dmr.tif')];
+    }
+
+    /**
+     * "Otevřený průjezd, bylo by to dobré i u mostů nad řekami, ale někdy jsou oblouky dlouhé na přemostění a museli bychom
+     * dát jemné podpěry" (Roman, 13 Dec 2026): the way the measured surface carries is a deck with the river and the
+     * lower path running through under it; an opening longer than a printer bridges stands on fins.
+     */
+    public function test_a_measured_bridge_is_a_deck_with_an_open_passage_and_fins_under_a_long_span(): void
+    {
+        $this->needsPython();
+        $this->assertTrue(MapBuilder::detail()['detail']['open_spans']);
+        $files = $this->fakeRiverBridge();
+        $this->fakeServices(files: $files);
+        [$file, $info] = $this->make(['monuments' => false, 'trees' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertSame([], $notes['printable']['empty']);
+        $this->assertSame(1, $notes['lines']['decks'], json_encode($notes['lines']));
+        $this->assertSame(1, $notes['lines']['open_spans']);
+        $deck = $notes['spans']['decks'][0];
+        $this->assertSame(['roads'], $deck['carries'], 'the street goes over, the path along the water under it');
+        $this->assertTrue($deck['open']);
+        $this->assertGreaterThanOrEqual($notes['spans']['least_clear_mm'], $deck['clear_mm']);
+        // 24 m of river on a plate of 180 mm for 150 m: an opening of some 28 mm, held every 10 mm at most
+        $this->assertGreaterThan(20.0, $deck['open_mm']);
+        $this->assertGreaterThanOrEqual(2, $deck['fins'] + $deck['piers']);
+        $this->assertSame($deck['fins'], $notes['lines']['span_supports']);
+        $this->assertGreaterThanOrEqual(1, $deck['fins'], 'over the water a fin to snap off');
+        foreach (['roads', 'paths', 'water'] as $part) {
+            $this->assertContains($part, array_column($notes['groups'], 'part'));
+        }
+    }
+
+    public function test_with_open_spans_switched_off_the_bridge_is_the_solid_span_it_was(): void
+    {
+        $this->needsPython();
+        config(['maps.measured.open_spans' => false]);
+        $this->assertArrayNotHasKey('open_spans', MapBuilder::detail()['detail']);
+        config(['maps.measured.open_spans' => true, 'maps.measured.spans' => false]);
+        $this->assertArrayNotHasKey('open_spans', MapBuilder::detail()['detail'], 'no open spans without the spans');
+        config(['maps.measured.open_spans' => false, 'maps.measured.spans' => true]);
+        $files = $this->fakeRiverBridge();
+        $this->fakeServices(files: $files);
+        [$file, $info] = $this->make(['monuments' => false, 'trees' => false]);
+        $this->assertSame('ready', $info['status'], (string) ($info['error'] ?? ''));
+        $notes = $file->tool_params['notes'];
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $notes['mesh']);
+        $this->assertArrayNotHasKey('spans', $notes);
+        $this->assertArrayNotHasKey('decks', $notes['lines']);
+    }
+
     public function test_the_kinds_of_land_can_be_told_apart_by_height_in_the_ground_s_colour(): void
     {
         $this->needsPython();

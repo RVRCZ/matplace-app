@@ -32,6 +32,11 @@ return [
         // pipelines above the ground and bridges of the topographic map, footbridges found by their measured height; what
         // is carried over water lies level from bank to bank. false = a line over water follows the measured ground
         'spans' => (bool) env('MAP_MEASURED_SPANS', true),
+        // which way goes over and an open passage under it (docs/W.md section 15, "Otevřené mosty"): a way the measured
+        // surface carries metres over the ground is a deck of its own, a slab with the ground, the lower way or the river
+        // running through under it; a long opening gets piers and fins to snap off. false = the solid spans above, as before
+        // (a tile of a composition always keeps them). Needs `spans`
+        'open_spans' => (bool) env('MAP_MEASURED_OPEN_SPANS', true),
         // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
         // not named stays plain (woods). The owner, 10 Dec 2026: a field lies lowest, a meadow, a garden and an orchard are
         // one level of grass; a garden is told by its fence, an orchard by its trees

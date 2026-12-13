@@ -1008,10 +1008,78 @@ sdílí cizí filament, se dál nestěhuje. Na 8 nástrojů: tráva (+ pole) | z
 pálené + hnědé | tmavé + světlé střechy + památky | stromy. `notes.detail` nese šířky, úrovně a
 nástroje.
 
+### Otevřené mosty: kdo vede nahoře, průjezd pod mostovkou, pilíře a žebra (13. 12. 2026, `feature/map-open-spans`)
+
+Roman po tisku mapy Plzně (`map-4974037-1336696-180-barvy`): „otevřený průjezd, bylo by to dobré i u mostů nad řekami,
+ale někdy jsou oblouky dlouhé na přemostění a museli bychom dát jemné podpěry“. Do té doby byl most jen nad vodou nebo
+na čáře ZABAGED 73, plný až na zem, a kde se dvě cesty křížily, vyhrála barva podle pořadí kolej > silnice > pěšina
+(v Plzni tak kolej „přejela“ silniční most, pod kterým ve skutečnosti vede). Zadání: `docs/prompts/mapa-otevrene-mosty.md`.
+Přepínač `maps.measured.open_spans` (`MAP_MEASURED_OPEN_SPANS`, výchozí zapnuto, `detail.open_spans`; potřebuje `spans`);
+vypnuto = stavba bajt po bajtu stejná jako před touto větví (ověřeno na Plzni 500 m, STL i 3MF).
+
+**Kdo vede nahoře** (`find_decks`): pod mostovkou leží holý terén (DMR) metry pod změřeným povrchem (DMP), a to pro
+cestu na mostě i pro cestu pod ním. Rozliší je konec mostu: cesta, která vede nahoře, na most plynule najede (povrch před
+mostem a na něm je stejný, terén se k němu zvedne: opěra), cesta pod mostem narazí na schod vysoký jako průjezd. Čáry
+jednoho druhu se spojí konec na konec, vzorkují se po bodu rastru (medián 1,5 m) a úsek aspoň 2 m nad terénem
+(`DECK_UP`), dlouhý aspoň 4 m (`DECK_LONG`), s hladkým vrškem (koruny stromů nad cestou ne) je mostovka, když se za
+oběma konci do 12 m dojde na zem a povrch se tam liší nejvýš o 1,4 m + 8 cm na metr (`DECK_JOIN`). Úsek, který vybíhá
+z výřezu, má takový konec jeden. Čára mostu ZABAGED 73 podél úseku (aspoň 60 % délky) rozhodne i tam, kde konec není
+jasný. Mostovka je pak celá plocha, která na pás cesty navazuje ve stejné výšce (do 1 m, nejdál 12 m do strany, mimo
+domy): široký most s chodníky je jedna mostovka, cesty na ní mají svou barvu, zbytek je zpevněná plocha. Výška mostovky
+je změřený povrch podél osy (vyhlazený po 4 m, na koncích posazený na terén), zvětšený stejně jako terén.
+
+**Průjezd**: mostovka je vlastní těleso nad terénem. Terén pod ní se už nezvedá a nese to, co tam vede (kolej, silnice,
+řeka, tráva). Kde je mezi terénem a spodkem desky aspoň `DECK_CLEAR` 0,8 mm (4 vrstvy), je mostovka deska `DECK_SLAB`
+0,8 mm (4 vrstvy: první se přemostí, tři jsou zdravé) a pod ní je díra skrz; jinde je plná až pod zem (opěry, nízký
+most). Roh mezi otevřenou a plnou buňkou je plný, průjezd tedy končí strmým zkosením na jednu buňku. Otvor musí vést
+až k boku mostovky a mít aspoň 2 mm², jinak se nedělá. Mostovka je rovná, silnice a pěšiny v ní leží v rovině (koryto
+0,4 mm by vzalo půl desky), jen čárky koleje stojí 0,4 mm nad ní jako na zemi. Kde mostovka není aspoň 0,3 mm nad
+terénem (nájezdy), žádná není a cesta leží na zemi jako jinde; mostovka pod 12 buněk nebo pod 0,6 mm také ne. Od domů
+a památek drží mostovka jednu buňku, stromy jednu buňku od ní (dvě stěny v jednom místě farma čte jako otevřenou síť).
+V barevném 3MF se každá barva mostovky sjednotí s dílem té barvy (jedno těleso), jména dílů se nemění.
+
+**Dlouhá pole**: otvor delší než `SPAN_FREE` 10 mm (délka podél osy; profil farmy `max_bridge_length 10`) se podepře
+tak, aby žádné pole nebylo delší. Skutečné pilíře v datech nejsou (DMP vidí mostovku shora, ZABAGED je nemá), proto:
+kde pod mostem je suchá zem a žádná cesta (hledá se třetinu rozteče na obě strany), stojí **pilíř** 0,9 mm silný (dvě
+čáry trysky), vrostlý půl desky do mostovky, a zůstává; nad vodou nebo nad cestou **žebro** 0,45 mm (jedna čára), které
+končí 0,2 mm (jednu vrstvu) pod deskou a po tisku se odlomí. Žebro vyšší než 5,5 mm má 0,9 mm (jedna čára té výšky se
+pod tryskou kývá). Obojí stojí napříč mostovkou, 0,5 mm v zemi, v barvě desky mapy (nejčastější druh země: je v každé
+vrstvě, žádná výměna nástroje navíc). `notes.lines`: `decks`, `open_spans`, `span_supports` (žebra k odlomení),
+`span_piers`; `notes.spans.decks[]`: poloha, co nese, `open`, `clear_mm`, `open_mm`, `fins`, `piers`, osa.
+
+**Lávky nad silnicí a kolejí**: hledání z výšek (dosud jen nad vodní plochou) bere i rovný nezelený pás aspoň 4 m
+(`FOOTBRIDGE_OVER`) nad silnicí nebo kolejí, 8 m a delší, do 6 m šířky, třikrát delší než širší, hladký, který cestu
+kříží (oba konce mimo ni, nejvýš 70 % na ní: kamion ani vagon to není) a za oběma konci do 12 m dojde na zem. Kde na
+zem plynule najede, je to mostovka jako každá jiná; kde končí schody, stojí na koncích na plných sloupcích a je rovná
+ve změřené výšce (`footbridges_over_ways`). Lávka nad vodou je s otevřenými mosty také mostovka.
+
+**Okraj desky a díly**: mostovka, která vybíhá z výřezu nebo se dotýká okraje desky, zůstává celá plná (blok až pod
+zem). Díl složené mapy (`tile`, `MapVillage`) otevřené mosty nedělá vůbec a staví přesně jako dřív: dva sousedé by se
+o mostovce na společné hraně mohli rozhodnout různě a boční stěna dílu by dostala otvor.
+
+**Potrubí** (Roman 13. 12.: tenká bílá čára přes řeku na jeho výtisku je plynovod, ne lávka) zůstává plné jako dosud:
+je 1,2 mm široké a 0,6 mm nad zemí, deska 0,8 × 1,2 mm přes desítky milimetrů by byla nit, která se zlomí při odlamování
+žeber i v ruce, a shora vypadá stejně jako plná.
+
+**Ověřeno** (lokálně, 13. 12.): Plzeň 49.74037, 13.36696, deska 180 mm. Okno 500 m (1 : 2 800): silniční most
+přes kolejiště (ZABAGED 73, silnice + chodník) je mostovka 24 mm dlouhá, otvor 21,9 mm, světlost 2,9 mm, dva pilíře
+mezi kolejemi, koleje vedou pod ní; trojúhelníků 623 548 → 630 888, 3MF 1 339 302 → 1 342 834, stavba 16,9 → 16,4 s.
+Okno 1 km (1 : 5 600): 4 mostovky (i 300 m dlouhá estakáda), všechny otevřené, světlost 1,0 až 1,5 mm. Síť: jedno
+uzavřené těleso, každý díl 3MF uzavřený (trimesh), sondy pod mostovkou našly volný otvor (medián 1,9 mm) a volnou
+vodorovnou cestu ven. Umělý most přes řeku 24 m (test) má otvor 31,5 mm, pilíř na břehu a dvě žebra ve vodě. Kontrolní
+řez Orca 2.5 (profil Core One INDX 0,2 mm, bez podpěr): spodek desky jde jako `Bridge`, nejdelší tah 8,5 mm s žebry
+0,9 mm, 16,5 mm přes žebro 0,45 mm s mezerou (leží na něm jako na podpěře), žebro 0,45 mm se tiskne jednou čárou,
+žádné podpěry. Obrázky před a po: `C:\Users\roman\Desktop\mapa-viadukty\`.
+
+**Neověřeno**: nic se netisklo (přemostění 10 mm, odlomení žeber a stopa po nich na vodě nebo silnici, kývání vysokých
+žeber). Lávka nad silnicí jen na umělých datech, v Plzni žádná není. Mostovka v zatáčce má osu podle hlavního směru
+(výška i žebra se počítají podél přímky). Odhad času před řezem (`notes.print`) mostovky nepočítá.
+
 ### Přepínače (`config/maps.php`, `measured`)
 
 `detail` (`MAP_MEASURED_DETAIL`, výchozí zapnuto), `land_step` (`MAP_LAND_STEP`, 0), `land_levels`, `tools`
-(`MAP_TOOLS`, 0). Z příkazové řádky: `matplace:map-place … --plain --land=0.4 --levels=field:0,meadow:1 --tools=8`.
+(`MAP_TOOLS`, 0). `spans` (`MAP_MEASURED_SPANS`, zapnuto), `open_spans` (`MAP_MEASURED_OPEN_SPANS`, zapnuto; vypnutím se
+mosty vrátí k plným). Z příkazové řádky: `matplace:map-place … --plain --land=0.4 --levels=field:0,meadow:1 --tools=8`.
 Stránka ani texty nástroje se neměnily, jen dva názvy dílů (`map.part.paths`, `map.part.rail`).
 
 ### Licence a uvedení zdroje (ověřeno na stránkách ČÚZK 6. 12. 2026)

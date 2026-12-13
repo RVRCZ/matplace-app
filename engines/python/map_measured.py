@@ -21,6 +21,9 @@ params.json:
                                                   of their own; reads layers.paths, layers.rail {"75", "76"} and attributes
               "land": {"step": 0.2, "levels": {"field": 0, "meadow": 1, "orchard": 1, "garden": 1}, "fence": 0.6, "furrow": 0.2},   kinds of land as steps of height
                                                   (layers.landuse {kind: [paths]}), all in the ground's colour
+              "spans": true,                      pipelines, the map's bridges, footbridges found by their height (layers.pipes, layers.bridges)
+              "open_spans": true,                 which way goes over by the measured surface, an open passage under the deck,
+                                                  piers and fins under a long opening (docs/W.md "Otevřené mosty"); needs spans
               "tools": 8}}                        parts of the colour file share the filaments of such a printer
 
 What is built (the method of the research script place2.py, kept whole):
@@ -99,6 +102,19 @@ FOOTBRIDGE_UP = 1.0      # m over the water: a footbridge found by its measured 
 FOOTBRIDGE_LONG = 8.0    # m: the shortest such find
 PIPE_RISE = 0.6          # mm: a pipeline stands this much over the ground and over the level top of its span
 SPAN_MOST = 12.0         # mm: no span is lifted more than this over the measured ground
+DECK_UP = 2.0            # m over the ground: a way that runs this high on a smooth measured surface is carried on a deck (params.detail.open_spans)
+DECK_LONG = 4.0          # m: the shortest such run
+DECK_JOIN = 1.4          # m: the measured surface on the deck and on the ground before it differ by no more (plus 8 cm a metre): the way
+                         # that runs on to the deck goes over, the way whose surface jumps up to it goes under
+DECK_SIDE = 12.0         # m: how far from a way's own strip the measured deck may reach to the side (a wide bridge with pavements)
+DECK_SLAB = 0.8          # mm: the deck's slab over an open passage (four layers: one bridged, three sound)
+DECK_CLEAR = 0.8         # mm: the least height of an open passage (four layers); lower and the span stays solid
+SPAN_FREE = 10.0         # mm: the longest opening the slab bridges alone (the farm's bridges: supports_tool.py, max_bridge_length 10)
+FIN_WIDE = 0.45          # mm: a fin under a long deck (one line of a 0.4 mm nozzle, snapped off after the print) …
+FIN_GAP = 0.2            # mm: … ends one layer under the slab
+FIN_TALL = 5.5           # mm: a fin taller than this is two lines thick (one line that tall sways under the nozzle)
+PIER_WIDE = 0.9          # mm: a pier under a long deck where it can stand on dry land (two lines, it stays)
+FOOTBRIDGE_OVER = 4.0    # m over a road or a railway: a footbridge found by its measured height
 UNDER_CROWN = 0.6        # a house with more of its footprint than this under tree crowns in the photograph was not measured
 UNDER_HOUSE = 4.0        # m: the height such a house is given (a cottage: nothing better is known)
 LAND_LEAST = 30.0        # mm2: a piece of land smaller than this gets no step of its own (params.detail.land)
@@ -125,6 +141,7 @@ TOWER_LEAF = 0.5         # share of a tower's points green as leaves: more is a 
 TOWER_SPILL = 0.35       # share of the ground round it (2 m, outside any outline) as high as its half: more is a crown
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
+DECK_PARTS = ("paved", "roads", "paths", "rail")      # what a deck's cells are painted as (the deck beside its ways is paved)
 DESIGN_MOST = 1500000    # triangles: the colour file stays under this (the site reads the colours of a 3MF up to 2 000 000)
 ATTRIBUTION = "© ČÚZK (DMP 1G, DMR 5G, Ortofoto, RÚIAN, ZABAGED®), CC BY 4.0"
 
@@ -563,6 +580,139 @@ def compact(V, F):
     return V[used], idx[F]
 
 
+# ── which way goes over: decks found by the measured surface ───────────────────────────────────────────────────
+
+def chains_of(tracks):
+    """The drawn lines joined end to end where exactly two of one kind meet: [(kind, points, width)]."""
+    key = lambda kind, pt: (kind, round(float(pt[0]), 1), round(float(pt[1]), 1))
+    ends = {}
+    for i, (kind, pts, _w) in enumerate(tracks):
+        for e in (0, -1):
+            ends.setdefault(key(kind, pts[e]), []).append(i)
+    used, res = set(), []
+    for i, (kind, pts, w) in enumerate(tracks):
+        if i in used:
+            continue
+        used.add(i)
+        for tail in (True, False):
+            while True:
+                end = pts[-1] if tail else pts[0]
+                at = ends[key(kind, end)]
+                nxt = [j for j in at if j not in used]
+                if len(at) != 2 or len(nxt) != 1:
+                    break
+                used.add(nxt[0])
+                q = tracks[nxt[0]][1]
+                if np.abs(q[0] - end).sum() > np.abs(q[-1] - end).sum():
+                    q = q[::-1]
+                pts = np.vstack((pts, q[1:])) if tail else np.vstack((q[::-1][:-1], pts))
+                w = max(w, tracks[nxt[0]][2])
+        res.append((kind, pts, w))
+    return res
+
+
+def find_decks(tracks, M, above, surf, ground, block, bridge):
+    """
+    Where a road, a path or a railway is carried over on a deck, by the measured surface alone: (runs, rests).
+
+    Under a deck the bare ground lies metres below the measured surface, for the way on the deck and for the way under
+    it alike. They are told apart at the deck's ends: the way that goes over runs on to the deck (its measured surface
+    is the same before the deck and on it, the ground comes up to it: an abutment), the way that goes under meets a
+    step as high as the passage. So a run of a line DECK_UP m and more over the ground, DECK_LONG m long at least, with
+    a smooth top, is a deck when beyond both its ends the ground is reached within 12 m and the surface there is within
+    DECK_JOIN m (and 8 cm a metre of slope) of the deck's. A run that leaves the picture has one such end. A bridge of
+    the topographic map along the run (`bridge`, its lines 5 m wide) is believed even where an end is unclear.
+
+    `tracks` [(kind, points (x, y) of the picture, width)], `above`/`surf` the height over the ground and the surface
+    (lightly cleaned), `block` where houses stand. runs: [{"kind", "w", "pts" (a point a picture's point, from ground
+    to ground), "z" the deck's height at them (m above the sea), "ends" [(x, y)] on the ground, "edge", "map"}]; rests: the lines without their decks [(kind, points, w)].
+    """
+    from scipy import ndimage
+    N = above.shape[0]
+    out_n = int(round(12.0 / M))
+    runs, rests = [], []
+    for kind, pts, w in chains_of(tracks):
+        seg = np.hypot(*np.diff(pts, axis=0).T)
+        pts = pts[np.r_[True, seg > 1e-6]]
+        if len(pts) < 2:
+            continue
+        seg = np.hypot(*np.diff(pts, axis=0).T)
+        along = np.r_[0.0, np.cumsum(seg)]
+        L = float(along[-1])
+        t = np.arange(-out_n, int(L) + out_n + 1, dtype=float)
+        x, y = np.interp(t, along, pts[:, 0]), np.interp(t, along, pts[:, 1])
+        # beyond its ends the line is led straight on (the next piece of the way begins there)
+        d0, d1 = (pts[1] - pts[0]) / seg[0], (pts[-1] - pts[-2]) / seg[-1]
+        lo, hi = t < 0, t > L
+        x[lo], y[lo] = pts[0, 0] + t[lo] * d0[0], pts[0, 1] + t[lo] * d0[1]
+        x[hi], y[hi] = pts[-1, 0] + (t[hi] - L) * d1[0], pts[-1, 1] + (t[hi] - L) * d1[1]
+        inside = (x >= 0) & (x <= N - 1) & (y >= 0) & (y <= N - 1)
+        xi, yi = np.clip(np.rint(x), 0, N - 1).astype(int), np.clip(np.rint(y), 0, N - 1).astype(int)
+        a = np.where(inside, above[yi, xi], 0.0)
+        z = surf[yi, xi].astype(np.float64)
+        blocked = block[yi, xi]
+        el = inside & ~lo & ~hi & (a >= DECK_UP) & ~blocked
+        gap = max(1, int(round(2.0 / M)))
+        el = ndimage.binary_closing(np.pad(el, gap), np.ones(2 * gap + 1, bool))[gap:-gap] & inside & ~blocked
+        lab_, n_ = ndimage.label(el)
+        got = []
+        for r_ in range(1, n_ + 1):
+            ii = np.flatnonzero(lab_ == r_)
+            i0, i1 = int(ii[0]), int(ii[-1])
+            if (i1 - i0) * M < DECK_LONG:
+                continue
+            zr = z[i0:i1 + 1]
+            if float(np.median(np.abs(zr - ndimage.gaussian_filter1d(zr, 5.0 / M, mode="nearest")))) > 0.3:
+                continue                                  # a rough top: the crowns of trees over the way
+            on_map = float(bridge[yi[i0:i1 + 1], xi[i0:i1 + 1]].mean()) >= 0.6
+            near = max(1, int(round(3.0 / M)))
+            ends, idx, edge, ok, off = [], [], False, True, {}
+            for i_, step in ((i0, -1), (i1, 1)):
+                j, hit, out = i_, None, False
+                for _ in range(out_n):
+                    j += step
+                    if j < 0 or j >= len(t):
+                        break
+                    if not inside[j]:
+                        out = True
+                        break
+                    if a[j] < 0.5 and not blocked[j]:
+                        hit = j
+                        break
+                zin = float(np.median(z[max(i0, i_ - near):i_ + 1] if step > 0 else z[i_:min(i1, i_ + near) + 1]))
+                if out:
+                    edge = True
+                    idx.append(j - step)
+                    continue
+                if hit is not None and abs(z[hit] - zin) > DECK_JOIN + 0.08 * abs(hit - i_) * M:
+                    hit = None                            # a step up to the deck: this way goes under it
+                if hit is None:
+                    if not on_map:
+                        ok = False
+                        break
+                    hit = int(np.clip(i_ + step * near, 0, len(t) - 1))
+                else:
+                    off[hit] = float(z[hit] - ground[yi[hit], xi[hit]])      # on the ground the deck's height is the ground's
+                ends.append((float(x[hit]), float(y[hit])))
+                idx.append(hit)
+            if not ok or not ends:
+                continue
+            j0, j1 = min(idx), max(idx)
+            # the deck's height along the run: the measured surface, smoothed over 4 m and laid on the ground at its ends
+            zs = ndimage.gaussian_filter1d(z[j0:j1 + 1], 4.0 / M, mode="nearest")
+            zs -= np.interp(np.arange(j0, j1 + 1), [j0, j1], [off.get(j0, 0.0), off.get(j1, 0.0)])
+            runs.append({"kind": kind, "w": w, "pts": np.column_stack((x[j0:j1 + 1], y[j0:j1 + 1])), "z": zs, "ends": ends, "edge": edge, "map": on_map})
+            got.append((float(t[j0]), float(t[j1])))
+        at = 0.0
+        for u0, u1 in sorted(got) + [(L, L)]:
+            u0 = min(max(u0, 0.0), L)
+            if u0 - at > 0.5:
+                tt = np.r_[at, along[(along > at) & (along < u0)], u0]
+                rests.append((kind, np.column_stack((np.interp(tt, along, pts[:, 0]), np.interp(tt, along, pts[:, 1]))), w))
+            at = max(at, min(max(u1, 0.0), L))
+    return runs, rests
+
+
 # ── the build ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 def build(params, dst):
@@ -990,7 +1140,9 @@ def build(params, dst):
     # ---- roads, paths, water from the topographic map
     stage(dst, "roads")
 
-    def lines(path, width_m, least=0.75, keep=None, dash=0.0):
+    drawn = []                                           # every drawn line with its kind: (kind, points of the picture, width in points)
+
+    def lines(path, width_m, least=0.75, keep=None, dash=0.0, way=None):
         # with the detail a line at its least width is drawn a cell wider: the grid takes a cell's middle, so the line that
         # comes out is never under the least
         w = max(width_m, (least + cell0) / scale) if fine else max(width_m, least / scale)
@@ -1005,6 +1157,8 @@ def build(params, dst):
                 if len(pts) >= 2:
                     d2.line(pts, fill=255, width=max(1, int(round(w / M))))
                     c += 1
+                    if way:
+                        drawn.append((way, np.array(pts, float), max(1, int(round(w / M)))))
                     for pt in pts:
                         box = (pt[0] - w / M / 2, pt[1] - w / M / 2, pt[0] + w / M / 2, pt[1] + w / M / 2)
                         d2.ellipse(tuple(math.floor(v + 0.5) for v in box) if tile else box, fill=255)
@@ -1041,12 +1195,12 @@ def build(params, dst):
         # road, a track nobody keeps and every footpath are the thinner part of their own; a railway by its tracks
         kept = lambda a: str(a.get("typcesty_k") or "026") != "025"
         for layer, wdt, least, nm, keep in (("79", 7.0, 1.25 * LINE, "roads", None), ("80", 5.0, LINE, "roads_other", None), ("84", 5.5, LINE, "streets", None), ("83", 3.5, LINE, "tracks", kept)):
-            mk, c = lines(road_files.get(layer), wdt, least, keep)
+            mk, c = lines(road_files.get(layer), wdt, least, keep, way="roads")
             roads |= mk
             info[nm] = c
             widths[nm] = round(max(wdt * scale, least), 2)
         for path_, wdt, nm, keep in ((road_files.get("83"), 2.5, "field_tracks", lambda a: not kept(a)), (layers.get("paths"), 1.5, "footpaths", None)):
-            mk, c = lines(path_, wdt, THIN, keep)
+            mk, c = lines(path_, wdt, THIN, keep, way="paths")
             paths |= mk
             info[nm] = c
             widths[nm] = round(max(wdt * scale, THIN), 2)
@@ -1054,7 +1208,7 @@ def build(params, dst):
         for layer, per_track in (("75", 5.0), ("76", 4.0)):
             for tracks in (1, 2):                         # a line of more tracks is drawn as two (a station's yard is not a bed)
                 many = lambda a, n_=tracks: min(2, max(1, int(a.get("pocetkolej") or 1))) == n_
-                mk, c, gp = lines((layers.get("rail") or {}).get(layer), per_track + 4.5 * (tracks - 1), 1.25 * LINE, many, dash=max(RAIL_DASH, 6 * cell0))
+                mk, c, gp = lines((layers.get("rail") or {}).get(layer), per_track + 4.5 * (tracks - 1), 1.25 * LINE, many, dash=max(RAIL_DASH, 6 * cell0), way="rail")
                 rail |= mk
                 rail_gap |= gp
                 info["railways"] += c
@@ -1091,48 +1245,170 @@ def build(params, dst):
     # (paved ground's colour) a little over the ground, a bridge is where the map draws one or where a line crosses water
     pipe = np.zeros((N, N), bool)
     over = np.zeros((N, N), bool)
+    # which way goes over and the open passage under it (params.detail.open_spans; the owner, 13 Dec 2026: "otevřený
+    # průjezd, bylo by to dobré i u mostů nad řekami"): the decks found by the measured surface (find_decks), each a
+    # region of the picture with the strips of the ways it carries; what runs under it stays on the ground. A tile of a
+    # composition keeps the solid spans: two neighbours must not decide differently about a deck on their common edge
+    opens = bool(fine and detail.get("spans") and detail.get("open_spans") and not tile)
+    deck_all = np.zeros((N, N), bool)                    # the decks: everything that stands on one
+    deck_post = np.zeros((N, N), bool)                   # where a footbridge with stairs stands on the ground (its ends)
+    deck_strip = {k_: np.zeros((N, N), bool) for k_ in ("roads", "paths", "rail")}
+    deck_id = np.zeros((N, N), np.int32)
+    decks = {}                                           # a deck by its number: axis, level, kinds
     if fine and detail.get("spans"):
         pipe, info["pipelines"] = lines(layers.get("pipes"), 1.0, LINE)
         over, info["bridges"] = lines(layers.get("bridges"), 9.0, LINE)
+        runs, rests = [], []
+        if opens:
+            k_ = max(3, int(round(1.5 / M)) | 1)
+            ab_m, sf_m = ndimage.median_filter(above, k_), ndimage.median_filter(surf, k_)
+            runs, rests = find_decks(drawn, M, ab_m, sf_m, ground, B, lines(layers.get("bridges"), 5.0)[0])
         # a footbridge no path leads over: over a water area (a stream is too narrow to tell), FOOTBRIDGE_UP m and more
         # above the water, not green, a straight strip at least FOOTBRIDGE_LONG m long, three times longer than wide and
-        # no wider than 6 m, with a smooth top, that reaches land at both ends. It is drawn as a footpath from end to end
+        # no wider than 6 m, with a smooth top, that reaches land at both ends. It is drawn as a footpath from end to end.
+        # With open spans the same is looked for over roads and railways, FOOTBRIDGE_OVER m and more above them: the strip
+        # crosses the way (both its ends lie off it, most of it does not lie along it: a lorry or a wagon is none) and
+        # the ground is reached within 12 m beyond both ends
         known = ndimage.binary_dilation(roads | paths | rail | pipe | over, iterations=max(1, int(round(2.0 / M))))
-        fl_, _n = ndimage.label(pond & (above >= FOOTBRIDGE_UP) & ~crown & ~known & ~B, np.ones((3, 3), int))
         fim = Image.new("L", (N, N), 0)
         fd = ImageDraw.Draw(fim)
         info["footbridges_found"] = 0
         reach_ = max(2, int(round(3.0 / M)))
-        for i, sl in enumerate(ndimage.find_objects(fl_), 1):
-            big = tuple(slice(max(0, a_.start - reach_), min(N, a_.stop + reach_)) for a_ in sl)
-            b = fl_[big] == i
-            rr, cc_ = np.nonzero(b)
-            if len(rr) < 8:
-                continue
-            pts = np.column_stack((cc_ * M, rr * M))
-            try:
-                _a, _ang, w1, w2, _mx, _my = minrect(pts)
-            except Exception:  # noqa: BLE001 - a sliver
-                continue
-            long_, wide_ = max(w1, w2) + M, min(w1, w2) + M
-            if long_ < FOOTBRIDGE_LONG or wide_ > 6.0 or long_ < 3 * wide_:
-                continue
-            z = surf[big][b].astype(np.float64)
-            A_ = np.column_stack((pts, np.ones(len(pts))))
-            if float(np.std(z - A_ @ np.linalg.lstsq(A_, z, rcond=None)[0])) > 0.4:
-                continue
-            c0_ = pts.mean(0)
-            ax = np.linalg.svd(pts - c0_, full_matrices=False)[2][0]
-            t_ = (pts - c0_) @ ax
-            lr, lc = np.nonzero(ndimage.binary_dilation(b, iterations=reach_) & ~pond[big])
-            tl = (np.column_stack((lc * M, lr * M)) - c0_) @ ax
-            if not ((tl < t_.min() + 1.0).any() and (tl > t_.max() - 1.0).any()):
-                continue                                  # it does not lead from bank to bank
-            e0, e1 = c0_ + ax * (t_.min() - 2.0), c0_ + ax * (t_.max() + 2.0)
-            fd.line([(e0[0] / M + big[1].start, e0[1] / M + big[0].start), (e1[0] / M + big[1].start, e1[1] / M + big[0].start)], fill=255,
-                    width=max(1, int(round(max(1.5, (THIN + cell0) / scale) / M))))
-            info["footbridges_found"] += 1
+        fwide = max(1, int(round(max(1.5, (THIN + cell0) / scale) / M)))
+        searches = [(pond & (above >= FOOTBRIDGE_UP) & ~crown & ~known & ~B, pond, False)]
+        if opens:
+            lane = roads | rail
+            taken = np.zeros((N, N), bool)
+            for run in runs:                              # what a known way's deck is, is no footbridge
+                im_ = Image.new("L", (N, N), 0)
+                ImageDraw.Draw(im_).line([tuple(v_) for v_ in run["pts"].tolist()], fill=255, width=run["w"] + 2 * int(round(DECK_SIDE / M)))
+                taken |= np.array(im_) > 0
+            high = ndimage.binary_opening((ab_m >= FOOTBRIDGE_OVER) & ~crown & ~B & ~taken & ~ndimage.binary_dilation(paths, iterations=max(1, int(round(2.0 / M)))), disc(max(3, int(round(1.5 / M)))))
+            searches.append((high, lane, True))
+            info["footbridges_over_ways"] = 0
+        for cand_, under_, over_way in searches:
+            fl_, _n = ndimage.label(cand_, np.ones((3, 3), int))
+            for i, sl in enumerate(ndimage.find_objects(fl_), 1):
+                big = tuple(slice(max(0, a_.start - reach_), min(N, a_.stop + reach_)) for a_ in sl)
+                b = fl_[big] == i
+                rr, cc_ = np.nonzero(b)
+                if len(rr) < 8:
+                    continue
+                pts = np.column_stack((cc_ * M, rr * M))
+                try:
+                    _a, _ang, w1, w2, _mx, _my = minrect(pts)
+                except Exception:  # noqa: BLE001 - a sliver
+                    continue
+                long_, wide_ = max(w1, w2) + M, min(w1, w2) + M
+                if long_ < FOOTBRIDGE_LONG or wide_ > 6.0 or long_ < 3 * wide_:
+                    continue
+                z = surf[big][b].astype(np.float64)
+                A_ = np.column_stack((pts, np.ones(len(pts))))
+                if float(np.std(z - A_ @ np.linalg.lstsq(A_, z, rcond=None)[0])) > 0.4:
+                    continue
+                c0_ = pts.mean(0)
+                ax = np.linalg.svd(pts - c0_, full_matrices=False)[2][0]
+                t_ = (pts - c0_) @ ax
+                org = np.array([big[1].start, big[0].start], float)
+                if not over_way:
+                    lr, lc = np.nonzero(ndimage.binary_dilation(b, iterations=reach_) & ~under_[big])
+                    tl = (np.column_stack((lc * M, lr * M)) - c0_) @ ax
+                    if not ((tl < t_.min() + 1.0).any() and (tl > t_.max() - 1.0).any()):
+                        continue                              # it does not lead from bank to bank
+                    e0, e1 = (c0_ + ax * (t_.min() - 2.0)) / M + org, (c0_ + ax * (t_.max() + 2.0)) / M + org
+                    if opens:
+                        zz_ = [float(ground[int(np.clip(round(e_[1]), 0, N - 1)), int(np.clip(round(e_[0]), 0, N - 1))]) for e_ in (e0, e1)]
+                        runs.append({"kind": "paths", "w": fwide, "pts": np.array([e0, e1]), "z": np.array(zz_), "ends": [tuple(e0), tuple(e1)], "edge": False, "map": False})
+                    else:
+                        fd.line([tuple(e0), tuple(e1)], fill=255, width=fwide)
+                    info["footbridges_found"] += 1
+                    continue
+                if float(under_[big][b].mean()) > 0.7 or not under_[big][b].any():
+                    continue                                  # it lies along the way, or crosses none
+                ends_, posts, ok = [], [], True
+                for sign, far in ((-1.0, t_.min()), (1.0, t_.max())):
+                    tip = (c0_ + ax * far) / M + org
+                    hit = None
+                    for d_ in np.arange(0.0, 12.0, M):
+                        x_, y_ = (int(round(v_)) for v_ in tip + sign * ax * d_ / M)
+                        if not (0 <= x_ < N and 0 <= y_ < N) or B[y_, x_]:
+                            break
+                        if d_ < 1.0 and under_[y_, x_]:
+                            break                             # the strip ends on the way itself
+                        if ab_m[y_, x_] < 0.5 and not under_[y_, x_]:
+                            hit = (float(x_), float(y_), d_)
+                            break
+                    if hit is None:
+                        ok = False
+                        break
+                    if abs(float(sf_m[int(hit[1]), int(hit[0])]) - float(np.median(z))) <= DECK_JOIN + 0.08 * hit[2]:
+                        ends_.append(hit[:2])                 # it runs on to the ground: an embankment
+                    else:
+                        posts.append(tuple(tip))              # stairs or a ramp: it stands on a post there
+                if not ok:
+                    continue
+                tips = [tuple((c0_ + ax * far) / M + org) for far in (t_.min(), t_.max())]
+                line_ = [ends_[0] if len(ends_) == 2 else tips[0], ends_[1] if len(ends_) == 2 else tips[1]] if not posts else tips
+                zz_ = [float(np.median(z))] * 2 if posts else [float(ground[int(e_[1]), int(e_[0])]) for e_ in ends_]
+                runs.append({"kind": "paths", "w": fwide, "pts": np.array(line_), "z": np.array(zz_), "ends": [] if posts else ends_, "edge": False, "map": False, "posts": tips if posts else []})
+                info["footbridges_over_ways"] += 1
         paths |= np.array(fim) > 0
+        if runs:
+            side_ = int(round(DECK_SIDE / M))
+            for run in runs:
+                im_ = Image.new("L", (N, N), 0)
+                ImageDraw.Draw(im_).line([tuple(v_) for v_ in run["pts"].tolist()], fill=255, width=run["w"])
+                mk = (np.array(im_) > 0) & ~B
+                rr, cc_ = np.nonzero(mk)
+                if not len(rr):
+                    continue
+                sl = (slice(max(0, rr.min() - side_), min(N, rr.max() + side_ + 1)), slice(max(0, cc_.min() - side_), min(N, cc_.max() + side_ + 1)))
+                s_ = mk[sl]
+                reg = s_
+                hi = s_ & (ab_m[sl] >= DECK_UP)
+                if hi.sum() >= 6 and not run.get("posts"):
+                    # the whole deck (a wide bridge with pavements beside the road): what continues the strip's measured
+                    # surface level with it (within 1 m), stands over the ground and is no house, DECK_SIDE m to the side at most
+                    yy_, xx_ = np.nonzero(hi)
+                    co = np.linalg.lstsq(np.column_stack((xx_, yy_, np.ones(len(xx_)))), sf_m[sl][hi].astype(np.float64), rcond=None)[0]
+                    gy_, gx_ = np.indices(s_.shape)
+                    cand = (np.abs(sf_m[sl] - (co[0] * gx_ + co[1] * gy_ + co[2])) <= 1.0) & (ab_m[sl] >= 1.5) & ~B[sl] & (ndimage.distance_transform_edt(~s_) <= side_)
+                    cand = ndimage.binary_opening(cand, disc(max(3, int(round(1.5 / M)))))
+                    lb_, _n = ndimage.label(cand | s_)
+                    reg = np.isin(lb_, np.unique(lb_[s_])) & (lb_ > 0)
+                deck_all[sl] |= reg
+                deck_strip[run["kind"]][sl] |= s_
+                run["at"] = (sl, s_)
+                for tip in run.get("posts") or []:
+                    yy_, xx_ = np.ogrid[:N, :N]
+                    deck_post |= (yy_ - tip[1]) ** 2 + (xx_ - tip[0]) ** 2 <= (max(2.0, 1.0 / scale / M)) ** 2
+            # the way that runs over is no way of the ground there: its line is kept only outside its decks
+            for kind_, mask_ in (("roads", roads), ("paths", paths), ("rail", rail)):
+                im_ = Image.new("L", (N, N), 0)
+                d3 = ImageDraw.Draw(im_)
+                for kd, pts_, w_ in rests:
+                    if kd == kind_:
+                        d3.line([tuple(v_) for v_ in pts_.tolist()], fill=255, width=w_)
+                        for pt in pts_[1:-1]:
+                            d3.ellipse((pt[0] - w_ / 2, pt[1] - w_ / 2, pt[0] + w_ / 2, pt[1] + w_ / 2), fill=255)
+                mask_ &= (np.array(im_) > 0) | ~deck_all
+            deck_id, dn_ = ndimage.label(deck_all, np.ones((3, 3), int))
+            for i, sl in enumerate(ndimage.find_objects(deck_id), 1):
+                mine = [run for run in runs if "at" in run and (deck_id[run["at"][0]][run["at"][1]] == i).any()]
+                if not mine:
+                    continue
+                allp = np.vstack([run["pts"] for run in mine])
+                c0_ = allp.mean(0)
+                ax = np.linalg.svd(allp - c0_, full_matrices=False)[2][0]
+                # its height along its axis: what its runs say, a value every 2 m
+                tt = (allp - c0_) @ ax
+                zz_ = np.concatenate([run["z"] for run in mine])
+                ub, inv = np.unique(np.round(tt * M / 2.0).astype(int), return_inverse=True)
+                co = (ub * 2.0 / M, np.bincount(inv, zz_) / np.bincount(inv))
+                edge = any(run["edge"] for run in mine) or any(a_.start == 0 or a_.stop == N for a_ in sl)
+                decks[i] = {"c0": c0_, "ax": ax, "co": co, "edge": bool(edge), "kinds": sorted({run["kind"] for run in mine}), "by_map": any(run["map"] for run in mine)}
+            deck_all &= np.isin(deck_id, list(decks)) & ~B
+            over &= ndimage.distance_transform_edt(~deck_all) > 6.0 / M if deck_all.any() else True
     wet = water.copy()
     # where two cross: a railway runs on, a road is a bridge over water, a footpath a footbridge
     rail &= ~B
@@ -1141,7 +1417,7 @@ def build(params, dst):
     pipe &= ~B & ~roads & ~rail & ~paths
     water &= ~B & ~roads & ~rail & ~paths & ~pipe
     carried = ((roads | paths | rail) & (wet | over)) | (pipe & wet)        # what is carried over: its top runs level from bank to bank
-    ways = roads | paths | rail | pipe                   # everything a tree or a colour of the ground keeps off
+    ways = roads | paths | rail | pipe | deck_all        # everything a tree or a colour of the ground keeps off
     # the ground's colour: grass, field or paved, from the land-use map and the photograph (ground_classes)
     land = {k_: polygons_mask(v_, px, N) for k_, v_ in (layers.get("land") or {}).items()}
     built = foot | mono_foot
@@ -1224,12 +1500,50 @@ def build(params, dst):
     tip = max(2, int(round(0.85 / CELL))) + 1
     Zt = Zg + ndimage.grey_opening(ndimage.maximum_filter(trees, size=qp(3, 2))[np.ix_(vi, vi)] * scale, size=(tip, tip))
     cB = B[np.ix_(ci, ci)]
-    cR = roads[np.ix_(ci, ci)] & ~cB
-    cW = water[np.ix_(ci, ci)] & ~cB & ~cR
-    cPt = paths[np.ix_(ci, ci)] & ~cB & ~cR                # tracks and footpaths, a railway's bed: empty without the detail
-    cRl = rail[np.ix_(ci, ci)] & ~cB
-    cT = (trees[np.ix_(ci, ci)] * scale > 0.35) & ~cB & ~cR & ~cW & ~cPt & ~cRl
     two = np.ones((2, 2), bool)                          # nothing narrower than two cells
+    # the decks on cells: a deck is a body of its own over the ground (a slab where the passage under it is open), so the
+    # ground under it keeps what runs there. Where the deck's level is not 0.3 mm over the ground (its ends on the
+    # abutments) there is no deck: the way lies on the ground as everywhere else
+    cDk = np.zeros((m, m), bool)
+    cDid = np.zeros((m, m), np.int32)
+    kD = np.full((m, m), -1, np.int8)
+    back = {}
+
+    def deck_level(ids, col_, row_):
+        """The level of the decks `ids` (0 = none) at points of the picture, in mm."""
+        res = np.zeros(ids.shape)
+        for i_ in np.unique(ids[ids > 0]):
+            dk, at_ = decks[int(i_)], ids == i_
+            res[at_] = mm(np.interp((col_[at_] - dk["c0"][0]) * dk["ax"][0] + (row_[at_] - dk["c0"][1]) * dk["ax"][1], dk["co"][0], dk["co"][1]))
+        return res
+
+    if deck_all.any():
+        c0_ = ndimage.binary_closing(deck_all[np.ix_(ci, ci)], two) & ~ndimage.binary_dilation(cB | mono_foot[np.ix_(ci, ci)], np.ones((3, 3), bool))
+        near_i = ndimage.distance_transform_edt(~deck_all, return_distances=False, return_indices=True)
+        cDid = deck_id[near_i[0], near_i[1]][np.ix_(ci, ci)]
+        whole = ndimage.binary_closing(deck_strip["rail"][np.ix_(ci, ci)], two) & c0_
+        k0 = np.where(c0_, 0, -1).astype(np.int8)
+        k0[ndimage.binary_closing(deck_strip["paths"][np.ix_(ci, ci)], two) & c0_] = 2
+        k0[ndimage.binary_closing(deck_strip["roads"][np.ix_(ci, ci)], two) & c0_] = 1
+        k0[whole] = 3
+        cgc, cgr = np.meshgrid(ci.astype(float), ci.astype(float))
+        zc_ = (Zg[:-1, :-1] + Zg[:-1, 1:] + Zg[1:, :-1] + Zg[1:, 1:]) / 4
+        rise_ = deck_level(np.where(c0_, cDid, 0), cgc, cgr) - zc_
+        up_ = c0_ & (rise_ >= 0.3)
+        for i_ in np.unique(cDid[up_]):                   # a deck of a few cells or hardly over the ground is none
+            one_ = up_ & (cDid == i_)
+            if one_.sum() < 12 or float(rise_[one_].max()) < 0.6:
+                up_ &= ~one_
+        cDk = no_pinch(ndimage.binary_opening(up_, two))
+        back = {w_: c0_ & ~cDk & (k0 == k_) for k_, w_ in enumerate(DECK_PARTS) if k_}
+        cDid = np.where(cDk, cDid, 0)
+        k0[whole & ndimage.binary_opening(rail_gap[np.ix_(ci, ci)] & whole, two)] = 0       # the gaps of the railway's dashes
+        kD = class_no_pinch(np.where(cDk, k0, -1).astype(np.int8), cDk)
+    cR = (roads[np.ix_(ci, ci)] | back.get("roads", False)) & ~cB
+    cW = water[np.ix_(ci, ci)] & ~cB & ~cR
+    cPt = (paths[np.ix_(ci, ci)] | back.get("paths", False)) & ~cB & ~cR                # tracks and footpaths, a railway's bed: empty without the detail
+    cRl = (rail[np.ix_(ci, ci)] | back.get("rail", False)) & ~cB
+    cT = (trees[np.ix_(ci, ci)] * scale > 0.35) & ~cB & ~cR & ~cW & ~cPt & ~cRl
     cB = no_pinch(ndimage.binary_opening(cB, two))
     cGap = np.zeros_like(cRl)
     if fine:
@@ -1254,7 +1568,7 @@ def build(params, dst):
     # trees keep one cell away from houses, roads and water: a tree's wall never stands in a house's wall or on a bank
     # (two walls in one place leave edges with four faces once the file's corners are welded: the farm reads it as open)
     cM = mono_foot[np.ix_(ci, ci)]
-    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cL | cW | cM | cPipe, np.ones((3, 3), bool))
+    cT = ndimage.binary_opening(cT, two) & ~ndimage.binary_dilation(cB | cL | cW | cM | cPipe | cDk, np.ones((3, 3), bool))
     cT = no_pinch(ndimage.binary_opening(cT, two))
     cGap = cGap | cPipe
     # what is carried over water or where the map draws a bridge: the measured ground dips to the water there (a bridge is
@@ -1329,7 +1643,7 @@ def build(params, dst):
                 big = np.bincount(lb_.ravel()) >= least_cells
                 big[0] = False
                 lvl += big[lb_]
-        lvl[cB | cL | cW | cM | cGap] = 0
+        lvl[cB | cL | cW | cM | cGap | cDk] = 0
         land_said = {"step_mm": land_step, "levels": want, "share": {k_: round(float((kind_c[k_] & (lvl == v_) & free).sum()) / max(1, int(free.sum())), 3) if k_ in kind_c else 0 for k_, v_ in want.items() if v_ > 0}}
         # a garden is told from a meadow by its fence (the owner, 10 Dec 2026: "louka má trávu jako zahrada, ale zahrady mají
         # ploty"): a low ridge in the ground's colour round every garden, FENCE_WIDE wide at its foot (at least three
@@ -1401,7 +1715,7 @@ def build(params, dst):
                 gid = np.array([root(k_) for k_ in range(n_lots + 1)], np.int32)[gid]
             sz = wide + 1
             ring = ndimage.maximum_filter(gid, size=sz) != ndimage.minimum_filter(gid, size=sz)
-            ring &= ~ndimage.binary_dilation(cB | cL | cW | cM | cGap, np.ones((3, 3), bool))
+            ring &= ~ndimage.binary_dilation(cB | cL | cW | cM | cGap | cDk, np.ones((3, 3), bool))
             ring = ndimage.binary_opening(ring, np.ones((3, 3), bool))
             lb_, n_ = ndimage.label(ring, np.ones((3, 3), int))
             if n_:
@@ -1414,7 +1728,7 @@ def build(params, dst):
         # along the longer side of the field, on the plain ground of the field only and two cells short of its edge
         furrow_rise = float(land_opt.get("furrow") or 0.0)
         if furrow_rise > 0 and kind_c.get("field") is not None:
-            fc = ndimage.binary_erosion(kind_c["field"] & (lvl == 0) & free & ~cM & ~cGap & ~ndimage.binary_dilation(fence), iterations=2)
+            fc = ndimage.binary_erosion(kind_c["field"] & (lvl == 0) & free & ~cM & ~cGap & ~cDk & ~ndimage.binary_dilation(fence), iterations=2)
             lb_, n_ = ndimage.label(fc)
             step = max(6, int(round(FURROW / CELL)))
             rows_, cols_ = np.indices((m, m))
@@ -1445,7 +1759,7 @@ def build(params, dst):
     dr_ = np.zeros((W_, W_))
     dc_ = np.zeros((W_, W_))
     moved = np.zeros((W_, W_), bool)
-    for cells, mask in ((cB, B), (cR, roads), (cRl, rail), (cPt, paths), (cW, water)):
+    for cells, mask in ((cDk, deck_all), (cB, B), (cR, roads), (cRl, rail), (cPt, paths), (cW, water)):
         pd = np.pad(cells, 1)
         k4 = pd[:-1, :-1].astype(int) + pd[:-1, 1:] + pd[1:, :-1] + pd[1:, 1:]
         edge = (k4 > 0) & (k4 < 4) & ~moved
@@ -1479,6 +1793,112 @@ def build(params, dst):
     Zs = ZG - np.where(q4d.min(0) > 0, q4d.min(0), np.where(q4d.max(0) < 0, q4d.max(0), 0.0))
     Ztop_house = np.maximum(Zr, Zg + 0.6)
     Ztop_tree = np.maximum(Zt, ZG + 0.3)
+    # the decks: a level top from abutment to abutment, under it a slab DECK_SLAB thick where the passage is at least
+    # DECK_CLEAR high (the ground, the lower way or the water runs through), a solid block down into the ground
+    # elsewhere (the abutments, a low span, a deck cut by the plate's edge, the posts of a footbridge with stairs).
+    # A corner between an open and a solid cell is solid: the passage ends in a steep chamfer one cell long
+    over_plate = {"ground": free & ~cF & ~cP, "field": cF, "paved": cP}
+    plate = max(over_plate, key=lambda w_: int(over_plate[w_].sum()))      # the commonest ground: the plate of the colour file
+    cOpen = np.zeros((m, m), bool)
+    Ztop_deck = Ztop_deck_d = Zbot_deck = None
+    k_edge_d = np.zeros((W_, W_), bool)
+    props, spans_said = [], []
+    if cDk.any():
+        ip = np.pad(cDid, 1)
+        Pc = deck_level(np.maximum(np.maximum(ip[:-1, :-1], ip[:-1, 1:]), np.maximum(ip[1:, :-1], ip[1:, 1:])), cc, rr)
+        floor = np.maximum(ZG, Zs)
+        und = Pc - DECK_SLAB
+        ca4 = lambda Z: (Z[:-1, :-1] + Z[:-1, 1:] + Z[1:, :-1] + Z[1:, 1:]) / 4
+        mn4 = lambda Z: np.minimum(np.minimum(Z[:-1, :-1], Z[:-1, 1:]), np.minimum(Z[1:, :-1], Z[1:, 1:]))
+        cOpen = cDk & (mn4(und - floor) >= DECK_CLEAR) & ~np.isin(cDid, [i_ for i_, dk in decks.items() if dk["edge"]]) & ~deck_post[np.ix_(ci, ci)]
+        cOpen = ndimage.binary_opening(cOpen, two)
+        lo_, _n = ndimage.label(cOpen)
+        through = np.unique(lo_[ndimage.binary_dilation(~cDk, np.ones((3, 3), bool)) & cOpen])      # an opening reaches the deck's side
+        through = through[(through > 0) & (np.bincount(lo_.ravel())[through] * CELL * CELL >= 2.0)]      # and is no pinhole (2 mm2)
+        cOpen &= np.isin(lo_, through)
+        sp_ = np.pad(cDk & ~cOpen, 1)
+        Zbot_deck = np.where(sp_[:-1, :-1] | sp_[:-1, 1:] | sp_[1:, :-1] | sp_[1:, 1:], np.minimum(Zg, und) - UNDER, und)
+
+        def deck_top(dep_):
+            """The deck's top on corners: `dep_` mm under its level on cells (a corner goes down or up only among cells that all do)."""
+            pdn = np.pad(np.where(cDk, dep_, np.nan), 1, constant_values=np.nan)
+            q4n = np.stack((pdn[:-1, :-1], pdn[:-1, 1:], pdn[1:, :-1], pdn[1:, 1:]))
+            lo4, hi4 = np.where(np.isnan(q4n), np.inf, q4n).min(0), np.where(np.isnan(q4n), -np.inf, q4n).max(0)
+            dc = np.where(np.isfinite(lo4), np.where(lo4 > 0, lo4, np.where(hi4 < 0, hi4, 0.0)), 0.0)
+            return np.maximum(Pc - dc, floor + 0.1)
+
+        # a deck is level: its roads and paths lie flush in it, told by their colour (a bed 0.4 mm deep would take half the
+        # slab); only a railway's dashes stand above it as they do above the ground
+        Ztop_deck = Ztop_deck_d = deck_top(-RAIL_RISE * (kD == 3.0))
+        kpd = np.pad(kD, 1, constant_values=-1)
+        q4k = np.stack((kpd[:-1, :-1], kpd[:-1, 1:], kpd[1:, :-1], kpd[1:, 1:]))
+        k_edge_d = (q4k.max(0) >= 0) & (np.where(q4k < 0, 99, q4k).min(0) != q4k.max(0))
+        # an opening longer than a printer bridges (SPAN_FREE) is held from below every SPAN_FREE at most: where the
+        # place is dry land and no way (a third of the step to either side is searched) by a pier PIER_WIDE thick that
+        # stays, grown into the slab; over water or a way by a fin FIN_WIDE thick that ends FIN_GAP under the slab and is
+        # snapped off after the print. Both stand across the deck, in the plate's colour (it is in every layer there:
+        # no tool is changed for them)
+        fl_c, und_c, top_c_ = ca4(floor), ca4(und), ca4(Ztop_deck)
+        wetway = cW | cL
+        for i_, dk in decks.items():
+            mine = cDk & (cDid == i_)
+            if not mine.any():
+                continue
+            op = cOpen & mine
+            r_, c_ = np.nonzero(mine)
+            said = {"at_mm": [round(float((c_.mean() + 0.5) * CELL), 1), round(float(SIDE - (r_.mean() + 0.5) * CELL), 1)], "carries": dk["kinds"], "by_map": dk["by_map"], "open": bool(op.any()),
+                    "rise_mm": round(float((top_c_ - fl_c)[mine].max()), 2), "edge": dk["edge"], "fins": 0, "piers": 0,
+                    "axis": [round(float(dk["ax"][0]), 3), round(float(-dk["ax"][1]), 3)], "long_mm": round(float(np.ptp(np.column_stack((c_, -r_)) @ np.array([dk["ax"][0], -dk["ax"][1]])) * CELL), 1)}
+            spans_said.append(said)
+            if not op.any():
+                continue
+            axp = np.array([dk["ax"][0], -dk["ax"][1]])
+            nrm = np.array([-axp[1], axp[0]])
+            r_, c_ = np.nonzero(op)
+            xy = np.column_stack(((c_ + 0.5) * CELL, SIDE - (r_ + 0.5) * CELL))
+            s_, n_ = xy @ axp, xy @ nrm
+            b_ = np.floor((s_ - s_.min()) / CELL + 0.5).astype(int)
+            lb1, n1 = ndimage.label(ndimage.binary_closing(np.pad(np.bincount(b_) >= 2, 1), np.ones(3, bool))[1:-1])
+            said["clear_mm"] = round(float((und_c - fl_c)[op].max()), 2)
+            said["open_mm"] = 0.0
+            for j_ in range(1, n1 + 1):
+                st = np.flatnonzero(lb1 == j_)
+                long_ = len(st) * CELL
+                said["open_mm"] = round(max(said["open_mm"], long_), 1)
+                if long_ <= SPAN_FREE:
+                    continue
+                many = int(math.ceil(long_ / SPAN_FREE)) - 1
+                gap_ = long_ / (many + 1)
+                seek = int(0.33 * gap_ / CELL)
+                for q_ in range(1, many + 1):
+                    b0 = int(st[0]) + int(round(q_ * gap_ / CELL))
+                    best = None
+                    for sh in sorted(range(-seek, seek + 1), key=abs):
+                        sel = np.abs(b_ - (b0 + sh)) <= 1
+                        if sel.sum() < 2:
+                            continue
+                        dry = float(wetway[r_[sel], c_[sel]].mean()) < 0.2
+                        if best is None or dry:
+                            best = (sh, sel, dry)
+                        if dry:
+                            break
+                    if best is None:
+                        continue
+                    sh, sel, pier = best
+                    n0, n1_ = float(n_[sel].min()) - CELL / 2, float(n_[sel].max()) + CELL / 2
+                    wide_ = (n1_ - n0) - (0.3 if n1_ - n0 > 1.5 else 0.0)
+                    zf = float(fl_c[r_[sel], c_[sel]].min()) - 0.5
+                    zt = float(und_c[r_[sel], c_[sel]].min()) + (DECK_SLAB / 2 if pier else -FIN_GAP)
+                    if zt - zf < 0.6:
+                        continue
+                    mid = axp * (float(s_.min()) + (b0 + sh + 0.5) * CELL) + nrm * (n0 + n1_) / 2
+                    box_ = MF.Manifold.cube([wide_, PIER_WIDE if pier or zt - zf > FIN_TALL else FIN_WIDE, zt - zf], True).rotate([0.0, 0.0, math.degrees(math.atan2(nrm[1], nrm[0]))]).translate([float(mid[0]), float(mid[1]), (zt + zf) / 2])
+                    props.append(box_.as_original())
+                    said["piers" if pier else "fins"] += 1
+        info["decks"] = len(spans_said)
+        info["open_spans"] = sum(1 for s_ in spans_said if s_["open"])
+        info["span_supports"] = sum(s_["fins"] for s_ in spans_said)
+        info["span_piers"] = sum(s_["piers"] for s_ in spans_said)
     saved = {}
     LMAX = 4 if p.get("squares", True) else 0             # squares off: the grid cell by cell (for measuring what the squares cost)
 
@@ -1571,6 +1991,12 @@ def build(params, dst):
         houses = manifold(hb[0], hb[1], [(first + ROOF0 + k_, a_, b_) for k_, a_, b_ in hb[2]], "houses")
         bodies.append(houses)
     bodies += monuments
+    if cDk.any():
+        db = body(cDk, Ztop_deck, Zbot_deck, what="decks", fixed=moved | k_edge_d, classes=kD)
+        bodies.append(manifold(db[0], db[1], [(ID[DECK_PARTS[k_]], a_, b_) for k_, a_, b_ in db[2]], "decks"))
+        for box_ in props:
+            CLASS[box_.original_id()] = PARTS.index(plate)
+        bodies += props
     tb = body(cT, Ztop_tree, Zg - UNDER, tol=QUAD_TOL, deep=UNDER_TOL)
     tree_m = None
     if tb is not None:
@@ -1623,7 +2049,7 @@ def build(params, dst):
     # the print must not be refused after it was paid for: every layer above the ground holds something a nozzle can
     # draw, and nothing begins in the air. Houses and trees only get narrower upwards, so only a monument can break
     # this; one that still does after it was mended is left out (build_printable), anything else stops the build
-    fit = printable(MF, solid, float(Zs.max()) - z0, [(b_[0] - x0, b_[1] - y0, b_[3] - x0, b_[4] - y0) for b_ in (mo_.bounding_box() for mo_ in monuments)])
+    fit = printable(MF, solid, max(float(Zs.max()), float(Ztop_deck[np.pad(cDk, ((0, 1), (0, 1)))].max()) if cDk.any() else 0.0) - z0, [(b_[0] - x0, b_[1] - y0, b_[3] - x0, b_[4] - y0) for b_ in (mo_.bounding_box() for mo_ in monuments)])
     if fit["empty"] or (fit["floating"] and monuments):
         raise Invalid("not_printable", "empty layers %s, floating parts %d" % (fit["empty"][:3], fit["floating"]))
     t = lap("printable", t)
@@ -1763,6 +2189,24 @@ def build(params, dst):
         if tree_m is not None:
             named.append(("trees", placed_part(tree_m)))
         named = [(w_, b_) for w_, b_ in named if b_ is not None]
+        if cDk.any():
+            # the decks: each colour of a deck joins the part of that colour (one body with it), the fins and piers the plate
+            more = {}
+            for k_, w_ in enumerate(DECK_PARTS):
+                bd = body(cDk & (kD == k_), Ztop_deck_d, Zbot_deck, tol=tol)
+                if bd is not None:
+                    more.setdefault(w_, []).append(manifold(bd[0], bd[1], None, "deck"))
+            if props:
+                more.setdefault(plate, []).extend(props)
+            for w_, add in more.items():
+                add = placed_part(add[0] if len(add) == 1 else MF.Manifold.batch_boolean(add, MF.OpType.Add))
+                at_ = next((i_ for i_, (n_, _b) in enumerate(named) if n_ == w_), None)
+                if at_ is None:
+                    named.append((w_, add))
+                else:
+                    b_ = named[at_][1]
+                    named[at_] = (w_, (b_ if isinstance(b_, MF.Manifold) else manifold(b_[0], b_[1], None, w_)) + add)
+            named = [named[0]] + sorted(named[1:], key=lambda e_: PARTS.index(e_[0]))
         if eps:
             for i_, (w_, b_) in enumerate(named):
                 try:
@@ -1785,6 +2229,8 @@ def build(params, dst):
 
     # ---- the picture from above: the colours with the relief
     Zc = np.where(cB, ndimage.zoom(Ztop_house, m / (m + 1), order=1), np.where(cT, ndimage.zoom(Ztop_tree, m / (m + 1), order=1), ndimage.zoom(ZG, m / (m + 1), order=1) - dep))
+    if cDk.any():
+        Zc = np.where(cDk, ndimage.zoom(Ztop_deck, m / (m + 1), order=1), Zc)
     mono_cells = np.zeros((m, m), bool)
     for mono in monuments:                                # a monument in the picture: its highest point over every cell
         mv = np.asarray(mono.to_mesh().vert_properties)[:, :3]
@@ -1807,6 +2253,8 @@ def build(params, dst):
     col[cPt] = rgb_of("paths")
     col[cRl] = rgb_of("rail")
     col[cW] = rgb_of("water")
+    for k_, w_ in enumerate(DECK_PARTS):
+        col[cDk & (kD == k_)] = rgb_of(w_)
     for k_ in range(4):
         col[cB & (kC == k_)] = rgb_of(PARTS[ROOF0 + k_])
     col[cT] = rgb_of("trees")
@@ -1867,6 +2315,12 @@ def build(params, dst):
         # share a filament on a printer with eight tools
         notes["detail"] = {"lines": fine, "widths_mm": widths, "least_mm": {"line": round(LINE, 2), "path": round(THIN, 2)}, "land": land_said,
                            "tools": share_tools([w_ for w_ in PARTS if w_ in design_parts_n], int(detail.get("tools") or 8)) if design_parts_n else []}
+    if spans_said:
+        # the decks: where (mm on the plate), what they carry, whether the passage under them is open, its height and
+        # length, the fins to snap off after the print and the piers that stay
+        for s_ in spans_said:
+            s_["at_mm"] = [round(s_["at_mm"][0] - x0, 1), round(s_["at_mm"][1] - y0, 1)]
+        notes["spans"] = {"slab_mm": DECK_SLAB, "least_clear_mm": DECK_CLEAR, "free_mm": SPAN_FREE, "fin_mm": [FIN_WIDE, FIN_GAP], "pier_mm": PIER_WIDE, "decks": spans_said}
     if tile:
         notes["tile"] = {"label": str(tile.get("label") or ""), "cells": int(tile["cells"]), "halo_px": halo, "zero_m": round(g0, 3), "buildings": own_houses, "trees": own_trees, "side_mm": round((m - 2 * hc) * CELL, 3)}
     return {"ok": True, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)}, "volume_mm3": round(solid.volume(), 1),
