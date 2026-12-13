@@ -196,6 +196,15 @@ class MatyTest extends TestCase
         $on = app(MatyKnowledge::class)->text('cs', 'CZK');
         $this->assertStringContainsString('the order page has a field for it ("Máte slevový kód?") with the button "Použít"', $on);
         $this->assertStringContainsString('Druhý řádek (menším písmem)', $on);
+        // Christmas (13 Dec 2026: asked whether it arrives by Christmas she sent the visitor to a person, and the home page
+        // names the day): the sentence of the home page with the farm's day, and no promise once the day is gone or unset
+        app(FarmSettings::class)->set('christmas_deadline', now()->addDays(2)->format('Y-m-d'));
+        $this->assertStringContainsString('Do Vánoc stihneme objednávky přijaté do '.now()->addDays(2)->format('j. n.').'.', app(MatyKnowledge::class)->text('cs', 'CZK'));
+        $this->assertStringContainsString('Orders received by '.now()->addDays(2)->format('j F').' arrive before Christmas.', app(MatyKnowledge::class)->text('en', 'EUR'));
+        foreach ([now()->subDay()->format('Y-m-d'), ''] as $gone) {
+            app(FarmSettings::class)->set('christmas_deadline', $gone);
+            $this->assertStringContainsString('the site makes no promise of delivery by Christmas right now', app(MatyKnowledge::class)->text('cs', 'CZK'));
+        }
     }
 
     public function test_a_button_of_the_model_is_checked_before_it_is_shown(): void

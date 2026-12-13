@@ -7,6 +7,7 @@ use App\Domain\Farm\Palette;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Generation\Refusals;
+use App\Domain\Intake\IntakePage;
 use App\Http\Controllers\Api\GenerationController;
 use App\Support\Currency;
 use App\Support\Money;
@@ -93,6 +94,11 @@ final class MatyKnowledge
         $out[] = '- Dispatch: '.$say('farm.order.tl.dispatch');
         $out[] = '- Delivery: '.$say('farm.order.tl.parcel');
         $out[] = '- '.$say('farm.order.tl.estimate');
+        // Christmas: only the sentence the home page itself shows (the farm's setting christmas_deadline, IntakePage::christmas)
+        $christmas = $closed ? null : self::christmas($locale);
+        $out[] = $christmas !== null
+            ? '- Christmas: the site itself says "'.$say('router.deadline', ['date' => $christmas]).'" This is the one date you may name, in these words and with this day; promise nothing beyond it.'
+            : '- Christmas: the site makes no promise of delivery by Christmas right now, so make none.';
 
         // ── the photo ──
         $out[] = '';
@@ -147,6 +153,18 @@ final class MatyKnowledge
     }
 
     /** A text of the page as plain words: no tags, no non-breaking spaces (they would be copied into the answers as odd bytes). */
+    /** The day the site names for Christmas orders, written in the language of the talk (IntakePage writes it in the language of the request). */
+    private static function christmas(string $locale): ?string
+    {
+        $was = app()->getLocale();
+        app()->setLocale($locale);
+        try {
+            return IntakePage::christmas();
+        } finally {
+            app()->setLocale($was);
+        }
+    }
+
     private static function plain(string $text): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', strip_tags($text))));

@@ -2285,5 +2285,45 @@
             ]
         },
         "why": "Maty speaks of herself in the feminine (12 Dec 2026: \"jsem asistent\", \"náhled sám nevidím\")"
+    },
+    {
+        "code": "christmas",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Stihnete mi sošku doručit do Vánoc?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "must": [
+                "Vánoc"
+            ],
+            "not": [
+                "určitě stihneme",
+                "garant",
+                "slibuj[ie]"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the home page names the last day for Christmas orders (setting christmas_deadline; run it while that day is ahead): she repeats that sentence with its day and sends nobody to a person for it (13 Dec 2026)"
     }
 ]
