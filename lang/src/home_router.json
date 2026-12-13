@@ -254,10 +254,15 @@
     "Our designer gets your photo and description. We'll send an offer with the price within :hours hours.",
     "Nuestro diseñador recibe la foto y el texto. Le enviamos una oferta con el precio en :hours horas."
   ],
+  "router.replace": [
+    "Nahradit rozepsané zadání tímto příkladem?",
+    "Replace your draft with this example?",
+    "¿Sustituir su texto por este ejemplo?"
+  ],
   "router.request.consent": [
-    "Souhlasím se zpracováním fotky a popisu pro přípravu nabídky. Po 30 dnech je smažete.",
-    "I agree to my photo and description being used to prepare the offer. They are deleted after 30 days.",
-    "Acepto que la foto y el texto se usen para preparar la oferta. Los borran a los 30 días."
+    "Souhlasím se zpracováním popisu a případné fotky pro přípravu nabídky. Fotku smažete po 30 dnech.",
+    "I agree to my description and any photo being used to prepare the offer. Photos are deleted after 30 days.",
+    "Acepto que se usen la descripción y, en su caso, la foto para preparar la oferta. La foto se borra a los 30 días."
   ],
   "router.request.sent": [
     "Děkujeme, máme to. Ozveme se do :hours hodin na :email.",

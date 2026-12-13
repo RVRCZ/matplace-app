@@ -45,7 +45,7 @@ final class HomeFileToOrderTest extends TestCase
     {
         $path = sys_get_temp_dir().'/mp_home_file_'.uniqid().'.stl';
         MeshFixtures::cubeStl($path, 20);
-        $r = $this->actingAs($this->user)->post('/intake', ['model' => new UploadedFile($path, 'part.stl', null, null, true), 'text' => 'Dvě barvy.'], ['Accept' => 'application/json'])->assertCreated();
+        $r = $this->actingAs($this->user)->post('/intake', ['started' => \App\Domain\Intake\IntakeSpam::stamp(), 'model' => new UploadedFile($path, 'part.stl', null, null, true), 'text' => 'Dvě barvy.'], ['Accept' => 'application/json'])->assertCreated();
         $r->assertJsonPath('route', 'file');
         parse_str((string) parse_url((string) $r->json('actions.calc'), PHP_URL_QUERY), $query);
 

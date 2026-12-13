@@ -31,7 +31,7 @@ return [
                 'Výpočet ceny, tisk a předání zakázky, správa účtu a kreditu – plnění smlouvy (čl. 6 odst. 1 písm. b) GDPR).',
                 'Účetní a daňové povinnosti – zákonná povinnost (čl. 6 odst. 1 písm. c) GDPR).',
                 'Zabezpečení služby a ochrana před zneužitím – oprávněný zájem (čl. 6 odst. 1 písm. f) GDPR).',
-                'Zveřejnění časosběrného videa na YouTube – oprávněný zájem na představení naší výroby (čl. 6 odst. 1 písm. f) GDPR), proti kterému můžete kdykoli vznést námitku odškrtnutím souhlasu; výtisky podle fotografií jen s vaším výslovným souhlasem (čl. 6 odst. 1 písm. a) GDPR), viz bod 5.',
+                'Zveřejnění časosběrného videa na YouTube – oprávněný zájem na představení naší výroby (čl. 6 odst. 1 písm. f) GDPR), proti kterému můžete kdykoli vznést námitku na stránce zakázky; výtisky podle fotografií jen s vaším výslovným souhlasem (čl. 6 odst. 1 písm. a) GDPR), viz bod 5.',
             ],
         ],
         [
@@ -42,7 +42,7 @@ return [
                 'Anthropic, PBC – rozpoznání předmětu na fotce, kontrola nahraných fotek a odpovědi poradkyně Maty (anthropic.com/privacy).',
                 'Google (Gemini, ai.google.dev) – úprava fotky před stavbou modelu: postava nebo zvíře bez pozadí a dokreslení části, která je mimo záběr; jen když model z fotky vytváříte. Fotku posíláme jen k této úpravě.',
                 'Tripo (VAST, tripo3d.ai) a Meshy (meshy.ai) – generování 3D modelu z fotky nebo textu, jen když tuto funkci použijete. Fotku jim posíláme jen k vytvoření modelu a zpracovávají ji mimo EU.',
-                'Google LLC (YouTube) – časosběrná videa, jejichž zveřejnění jste neodmítli.',
+                'Google LLC (YouTube) – časosběrná videa, s jejichž zveřejněním jste souhlasili.',
                 'Google Ireland Ltd. (Google Analytics) a Meta Platforms Ireland Ltd. (Meta pixel) – měření návštěvnosti a reklamy, jen pokud jste to povolili v cookie liště.',
                 'Packeta s.r.o. (Zásilkovna) – jméno, adresa nebo výdejní místo, e-mail a telefon pro doručení zásilky.',
                 'Hetzner Online GmbH – hosting, servery v EU.',
@@ -53,7 +53,7 @@ return [
             'h' => '5. Videa z tisku a YouTube API Services',
             'p' => [
                 'Každý tisk na naší farmě natáčí kamera v tiskárně a z jejích snímků sestavíme krátké časosběrné video. Video vidíte na stránce své zakázky. U modelu vytvořeného z fotky (busta, figurka) uchováme přední fotku nejdéle 24 hodin u vytvořeného modelu a při objednání její kopii u zakázky, jen pro tato videa, po dobu 14 dní uchování snímků z tisku; pak ji smažeme. Ve vašem videu je fotka vždy, ve videu zveřejněném na YouTube jen s vaším souhlasem.',
-                'Pokud zveřejnění neodmítnete, nahraje náš server video na náš vlastní YouTube kanál „Matplace – 3D“ jako soukromé; veřejné bude až po kontrole naším týmem. Políčko se souhlasem se zveřejněním je při objednání předvyplněné – když ho odškrtnete, video na YouTube nepůjde. U výtisků podle fotografií (busty, figurky, litofanie, reliéfy), které mohou zachycovat podobu osoby nebo soukromou fotku, je políčko prázdné a video zveřejníme jen tehdy, když ho sami zaškrtnete. K nahrávání používáme YouTube API Services. Na YouTube posíláme jen samotné video a jeho název a popis (materiál, barva, typ tiskárny, doba tisku); vaše jméno, e-mail ani nahrané soubory ne. U zakázky si ukládáme jen identifikátor videa na YouTube a jeho stav.',
+                'Políčko pro zveřejnění videa je při objednání vždy prázdné. Jen s vaším souhlasem nahrajeme video na náš kanál „Matplace – 3D“ na YouTube jako soukromé. Zveřejníme ho až po kontrole naším týmem. K nahrávání používáme YouTube API Services. Na YouTube posíláme jen samotné video a jeho název a popis (materiál, barva, typ tiskárny, doba tisku); vaše jméno, e-mail ani nahrané soubory ne. U zakázky si ukládáme jen identifikátor videa na YouTube a jeho stav.',
                 'Zveřejnění můžete kdykoli odmítnout nebo souhlas odvolat na stránce zakázky, i když už je video na YouTube. Video pak z YouTube automaticky smažeme. O smazání můžete požádat i e-mailem na info@matplace.com.',
                 'Naše aplikace nepřistupuje k vašemu účtu Google ani YouTube a nečte žádné vaše údaje z YouTube. Přístup k YouTube API používá jen náš tým pro náš vlastní kanál.',
                 'Sledováním videí na YouTube souhlasíte s podmínkami služby YouTube (https://www.youtube.com/t/terms). Na zpracování údajů společností Google se vztahují Zásady ochrany soukromí Google (https://policies.google.com/privacy). Přístup aplikací ke svému účtu Google můžete kdykoli zkontrolovat a odebrat na https://myaccount.google.com/permissions.',
@@ -68,7 +68,7 @@ return [
             'li' => [
                 'Účet – po dobu jeho trvání; po zrušení do 30 dnů smažeme nebo anonymizujeme.',
                 'Zakázky a platby – 5 let od dokončení (účetní a daňové předpisy), doklady podle zákona až 10 let.',
-                'Fotky pro rozpoznání a generování – nejdéle 1 den; nahrané soubory bez objednávky 30 dní.',
+                'Fotky ze zadání na úvodní stránce a z návrhu náhradního dílu uchováváme pro další úpravy 30 dní. Pracovní kopie pro návrh dílu mažeme po zpracování. Ostatní fotky pro rozpoznání a generování uchováváme nejdéle jeden den a soubory bez objednávky 30 dní.',
                 'Fotky pro 3D modely (busta, figurka, mazlíček) – boční fotky a obrázek, který z fotky vznikne před stavbou modelu, mažeme hned po vytvoření modelu; přední fotku do 24 hodin po vytvoření modelu, a když model objednáte k tisku, zůstane její kopie 14 dní u zakázky pro video z vašeho tisku a pak ji smažeme. Hotový model vidí jen ten, kdo má odkaz; návštěvníkům bez účtu ho po 30 dnech mažeme.',
                 'Časosběrná videa – u zakázky po dobu trvání účtu (kopie přední fotky u modelu z fotky jen 14 dní, viz bod 5); na YouTube do odmítnutí zveřejnění, odvolání souhlasu nebo do našeho smazání.',
                 'E-mail k modelu z fotky – 180 dní; po tu dobu model nesmažeme, ani když není objednaný. Odhlášením už nic dalšího neposíláme.',

@@ -249,7 +249,7 @@ return [
             [
                 'h' => '3. Účet',
                 'p' => [
-                    'Účet si založíte e-mailem a heslem nebo přes Google či Facebook. E-mail je třeba ověřit; bez ověření nejde objednat tisk, dobít kredit ani zapnout designérský profil.',
+                    'Účet si založíte e-mailem a heslem nebo přes Google či Facebook. E-mail je třeba ověřit; bez ověření nejde platit z kreditu, dobít kredit ani zapnout designérský profil.',
                     'Uvádějte pravdivé údaje a chraňte své přihlašovací údaje. Za to, co se z vašeho účtu děje, odpovídáte vy.',
                     'Účet můžete kdykoli smazat v profilu. Smazáním vymažeme vaše osobní údaje, nevyčerpaný kredit propadá a zaplacené tisky se dokončí. Účet, který tyto podmínky porušuje, můžeme pozastavit.',
                 ],
@@ -331,13 +331,13 @@ return [
             [
                 'h' => '2. Objednávka a uzavření smlouvy',
                 'p' => [
-                    'Objednat může přihlášený zákazník s ověřeným e-mailem. Objednávka probíhá takto:',
+                    'Objednat můžete i bez přihlášení. Jako host zadáte e-mail a zaplatíte kartou. Po potvrzení platby objednávku přiřadíme k účtu s tímto e-mailem. Pokud účet ještě nemáte, vytvoříme ho.',
                 ],
                 'li' => [
                     'Nahrajete vlastní model, vyberete model designéra z katalogu nebo použijete model z nástroje.',
                     'Model zkontrolujeme, natočíme pro tisk a spočítáme dobu tisku, spotřebu materiálu a cenu.',
                     'Vyberete barvu, kvalitu, pevnost, počet kusů a způsob doručení. Před zaplacením vidíte celkovou cenu včetně DPH a dopravy.',
-                    'Potvrdíte souhlas s podmínkami a zakázku zaplatíte z kreditu. Tím je smlouva uzavřena.',
+                    'Potvrdíte souhlas s podmínkami a zakázku zaplatíte kartou nebo z kreditu. Tím je smlouva uzavřena.',
                 ],
             ],
             [
@@ -359,7 +359,7 @@ return [
             [
                 'h' => '5. Kredit a platba',
                 'p' => [
-                    'Zakázky se platí z předplaceného kreditu. Kredit dobíjíte platební kartou přes bránu Stripe; údaje o kartě zpracovává Stripe, my je nevidíme.',
+                    'Zakázku můžete zaplatit přímo kartou. Po přihlášení a ověření e-mailu můžete také platit z kreditu nebo ho dobít. Platby kartou zpracovává Stripe. Údaje o kartě nevidíme.',
                     'Při zaplacení zakázky se částka na kreditu zablokuje. Strhneme ji až po dokončení tisku. Když tisk nezačne nebo se nepovede naší vinou, vrátí se celá.',
                     'Kredit slouží k úhradě služeb matplace. Nevyčerpaný kredit nevyplácíme v penězích a při smazání účtu propadá.',
                     'Dobírku nenabízíme. Doklad o dobití kreditu nebo o zakázce vám na požádání pošleme e-mailem.',
@@ -415,8 +415,8 @@ return [
             [
                 'h' => '11. Záznam tisku',
                 'p' => [
-                    'Každý tisk natáčí kamera v tiskárně. Video zachycuje jen tiskovou podložku a výtisk a vidíte ho na stránce zakázky.',
-                    'Časosběrné video můžeme po kontrole zveřejnit na YouTube kanálu Matplace, pokud při objednávce neodškrtnete souhlas se zveřejněním. Zveřejnění můžete odmítnout i později na stránce zakázky, video pak z YouTube smažeme. U výtisků podle fotografií video zveřejníme jen tehdy, když souhlas sami zaškrtnete.',
+                    'Každý tisk natáčí kamera v tiskárně. Video ukazuje tiskovou podložku a výtisk, u modelu z fotky může obsahovat i původní fotku. Video najdete na stránce zakázky.',
+                    'Časosběrné video zveřejníme na YouTube kanálu Matplace jen s vaším souhlasem a po kontrole naším týmem. Políčko je při objednávce vždy prázdné. Souhlas můžete udělit nebo odvolat i později na stránce zakázky. Po odvolání video z YouTube smažeme.',
                 ],
             ],
             [

@@ -780,6 +780,18 @@ export function bootToolPage(): void {
     const canvas = document.getElementById('tool-viewer') as HTMLCanvasElement | null;
     if (!cfg || !root || !canvas) return;
     fitWindow(root);   // from lg the grid fills the window under the header; the panel scrolls inside it (docs/AN.md §18)
+    // On a phone the pinned preview is taller than the browser's default focus margin.
+    const preview = document.getElementById('tool-viewer-card');
+    root.addEventListener('focusin', ({ target }) => {
+        if (!preview || !(target instanceof HTMLElement) || preview.contains(target)) return;
+        requestAnimationFrame(() => {
+            if (document.activeElement !== target || !target.matches(':focus-visible') || getComputedStyle(preview).position !== 'sticky') return;
+            const bottom = preview.getBoundingClientRect().bottom;
+            const field = target.closest('label') ?? target;
+            const top = field.getBoundingClientRect().top;
+            if (top < bottom + 12 && bottom < innerHeight) window.scrollBy({ top: top - bottom - 12, behavior: 'instant' });
+        });
+    });
     const stage = new Stage(cfg, canvas);
     const modules: Record<string, (stage: Stage) => void> = { param: bootParam, relief: bootRelief, mold: bootMoldPage, repair: bootRepairPage, check: bootCheckPage, figure: bootFigure, part: bootPart, giant: bootGiant, trophy: bootTrophy, art: bootArt, edit: bootEdit, map: bootMap, paint: bootPaint };
     modules[cfg.module]?.(stage);

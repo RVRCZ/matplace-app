@@ -94,6 +94,7 @@ final class CatalogImporter
         // a copy of the picture on our side, so the page does not depend on the source keeping it
         if ($model->preview_url && ($path = $this->thumbnail($model))) {
             $model->forceFill(['thumbnail_path' => $path])->save();
+            TileImages::make($path);
         }
 
         return [DesignerImport::ITEM_IMPORTED, $model, null];

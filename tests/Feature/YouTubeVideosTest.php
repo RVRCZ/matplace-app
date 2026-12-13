@@ -215,14 +215,17 @@ class YouTubeVideosTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_the_consent_box_starts_ticked_except_for_models_from_photos(): void
+    public function test_the_consent_box_starts_unchecked_for_every_model(): void
     {
         $order = $this->paidOrder(consent: false);
         $order->forceFill(['status' => FarmOrder::STATUS_SLICED])->save();
         $page = fn () => $this->actingAs($this->user)->get("/farm/orders/{$order->token}")->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="farm-video-consent"[^>]*checked/', $page());
-        $order->modelFile->forceFill(['origin' => 'generated'])->save();
-        $this->assertDoesNotMatchRegularExpression('/id="farm-video-consent"[^>]*checked/', $page());
+        foreach (['upload', 'generated'] as $origin) {
+            $order->modelFile->forceFill(['origin' => $origin])->save();
+            $html = $page();
+            $this->assertStringContainsString('id="farm-video-consent"', $html);
+            $this->assertDoesNotMatchRegularExpression('/id="farm-video-consent"[^>]*checked/', $html);
+        }
     }
 
     public function test_statistics_come_from_youtube_and_a_video_made_public_in_studio_counts_as_published(): void
@@ -697,11 +700,13 @@ class YouTubeVideosTest extends TestCase
     public function test_privacy_page_explains_the_youtube_use_and_every_page_links_it(): void
     {
         $this->get('/privacy')->assertOk()
+            ->assertSee('Políčko pro zveřejnění videa je při objednání vždy prázdné')
             ->assertSee('YouTube API Services')
             ->assertSee('https://policies.google.com/privacy', false)
             ->assertSee('https://www.youtube.com/t/terms', false)
             ->assertSee('https://myaccount.google.com/permissions', false);
-        $this->get('/farm/terms')->assertOk()->assertSee(route('privacy'), false)->assertSee(config('youtube.channel_url'), false);
+        $this->get('/business-terms')->assertOk()->assertSee('Políčko je při objednávce vždy prázdné');
+        $this->get('/farm/terms')->assertOk()->assertSee('Políčko je při objednávce vždy prázdné')->assertSee(route('privacy'), false)->assertSee(config('youtube.channel_url'), false);
     }
 
     public function test_only_admins_reach_the_video_page(): void

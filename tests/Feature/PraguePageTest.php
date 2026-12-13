@@ -41,7 +41,7 @@ class PraguePageTest extends TestCase
         // prices of real calculations in crowns, delivery from the configuration
         $cs = (string) $this->get('/3d-tisk-praha')->getContent();
         $this->assertStringContainsString('data-page-prices', $cs);
-        $this->assertMatchesRegularExpression('/130\s*Kč/u', $cs);
+        $this->assertMatchesRegularExpression('/690\s*Kč/u', $cs);
         // the registered office is a legal fact and stays; the order minimum is a setting of the farm, not a sentence
         $this->assertStringContainsString('se sídlem Rybná 716/24, 110 00 Praha 1', $cs);
         $this->assertStringNotContainsString('nejnižší cena zakázky', $cs);

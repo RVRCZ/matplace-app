@@ -5,6 +5,7 @@ namespace App\Domain\Intake;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
 use App\Domain\Farm\PriceCalculator;
+use App\Domain\Farm\StatuePrice;
 use App\Domain\Tools\ToolPhotos;
 use App\Domain\Tools\ToolVisibility;
 use App\Models\User;
@@ -74,13 +75,18 @@ final class IntakePage
     }
 
     /**
-     * "from 130 Kč": the cheapest priced example of the tool (a real calculation), in crowns; null elsewhere, without
+     * The first active statue tier or the cheapest priced example of the tool (a real calculation), in crowns; null elsewhere, without
      * one, or when an example of the tool has no price (a smaller piece may cost less than the priced ones).
      */
     public static function fromPrice(string $tool): ?string
     {
         if (Currency::current() !== Money::CZK) {
             return null;
+        }
+        if (in_array($tool, ['figure', 'pet'], true)) {
+            $tiers = app(StatuePrice::class)->tiers();
+
+            return $tiers ? Money::price($tiers[0][1])->format() : null;
         }
         $prices = collect((array) config('site.example_items'))->where('tool', $tool)->map(fn ($i) => $i['price'][Money::CZK] ?? null);
 

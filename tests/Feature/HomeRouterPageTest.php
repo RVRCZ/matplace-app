@@ -58,24 +58,18 @@ class HomeRouterPageTest extends TestCase
         $this->get('/es')->assertOk()->assertSee(__('router.deadline', ['date' => $date->locale('es')->isoFormat('D [de] MMMM')], 'es'));
     }
 
-    public function test_a_gift_names_a_price_only_from_a_real_calculation(): void
+    public function test_statue_card_and_example_follow_changes_in_farm_prices(): void
     {
-        // config/site.php: the bust's smallest example has no price (it came out at the order minimum of its day, which is a
-        // setting of the farm), so the card names none: a smaller bust may cost less than the priced ones
+        $settings = app(\App\Domain\Farm\FarmSettings::class);
+        $settings->set('statue_prices', [[100, 455], [150, 735]]);
+        foreach (['figure', 'pet'] as $tool) {
+            $this->assertSame(Money::czk(455)->format(), IntakePage::fromPrice($tool));
+        }
+        $this->get('/business')->assertOk()->assertSee(Money::czk(735)->format())
+            ->assertSee(route('tools.figure').'?height=120')->assertDontSee('/c/gnqnqzws7ahv')->assertDontSee('/c/l1gr0izblzwr');
+        $settings->set('statue_prices', []);
         $this->assertNull(IntakePage::fromPrice('figure'));
-        preg_match('~data-gift="figure".*?</a>~s', (string) $this->get('/')->assertOk()->getContent(), $unpriced);
-        $this->assertStringNotContainsString('Kč', $unpriced[0] ?? 'Kč');
-        config(['site.example_items' => array_values(array_filter((array) config('site.example_items'), fn ($i) => $i['tool'] === 'figure' && ! empty($i['price'])))]);
-        $html = (string) $this->get('/')->assertOk()->getContent();
-        preg_match('~data-gift="figure".*?</a>~s', $html, $figure);
-        preg_match('~data-gift="pet".*?</a>~s', $html, $pet);
-        $this->assertNotEmpty($figure);
-        $this->assertNotEmpty($pet);
-        // every example of the bust left has a price of a real calculation (the cheapest 130 Kč), the pet has none
-        $this->assertStringContainsString(e(__('router.gifts.from', ['price' => Money::of(130, Money::CZK)->format()])), $figure[0]);
-        $this->assertStringNotContainsString(e(__('router.gifts.from', ['price' => ''])), $pet[0]);
-        $this->assertSame(Money::of(130, Money::CZK)->format(), IntakePage::fromPrice('figure'));
-        $this->assertNull(IntakePage::fromPrice('pet'));
+        $this->get('/business')->assertDontSee(Money::czk(735)->format());
     }
 
     public function test_the_sections_come_in_the_order_of_the_design_and_the_calculator_keeps_its_entrance(): void

@@ -92,7 +92,8 @@ final class IntakeSpam
         if ($age === null && ! empty($cfg['require_stamp'])) {
             return ['rules' => [self::RULE_NO_STAMP], 'points' => 99, 'reply' => 'held'];
         }
-        if ($age !== null && $age < (int) ($cfg['min_seconds'] ?? 0)) {
+        // A ready file can be picked immediately. It goes to the upload validator, never to the assistant.
+        if (! $hasModel && $age !== null && $age < (int) ($cfg['min_seconds'] ?? 0)) {
             return ['rules' => [self::RULE_FAST], 'points' => 99, 'reply' => 'held'];
         }
         if ($hasModel || $text === '') {

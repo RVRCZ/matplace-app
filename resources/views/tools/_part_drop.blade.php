@@ -10,23 +10,23 @@
 
     <div class="space-y-2">
         @foreach(\App\Domain\Design\PartDesign::FIELDS as $role => $field)
-            <div data-slot="{{ $role }}" class="flex items-center gap-3 rounded-lg border border-line bg-white p-2">
+            <div data-slot="{{ $role }}" class="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-white p-2">
                 <span class="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-400 bg-slate-50 text-muted" data-slot-box>
                     <x-icon :name="['part' => 'box', 'place' => 'frame', 'ruler' => 'ruler'][$role]" class="h-5 w-5" />
                     <img data-slot-preview src="" alt="" class="absolute inset-0 hidden h-full w-full object-cover">
                 </span>
-                <span class="min-w-0 flex-1 leading-tight">
+                <span class="min-w-0 flex-1 basis-24 break-words leading-tight">
                     <span class="block text-sm font-medium text-ink">{{ __('part.slot.'.$role) }}</span>
                     <span class="block text-xs text-muted">{{ __('part.slot.'.$role.'.hint') }}</span>
                 </span>
-                <span class="flex shrink-0 flex-col gap-1">
+                <span class="flex flex-wrap gap-1 max-[420px]:w-full min-[420px]:flex-col">
                     {{-- the first place takes the photo the router handed over (intake_preload.ts); the input of a place is the one the page sends --}}
                     <button type="button" data-slot-pick="{{ $role }}" class="btn-secondary !min-h-9 gap-1 px-2 !py-1 text-xs"><x-icon name="upload" class="h-4 w-4" />{{ __('photo.upload') }}</button>
                     <label data-touch-only class="btn-secondary hidden !min-h-9 cursor-pointer gap-1 px-2 !py-1 text-xs has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action"><x-icon name="camera" class="h-4 w-4" />{{ __('photo.shoot') }}
                         <input type="file" accept="image/*" capture="environment" data-slot-shot="{{ $role }}" class="sr-only"></label>
                     <button type="button" data-slot-remove="{{ $role }}" class="hidden text-xs font-medium text-action-dark underline" aria-label="{{ __('part.slot.remove') }}: {{ __('part.slot.'.$role) }}">{{ __('part.slot.remove') }}</button>
                 </span>
-                <input type="file" accept="image/*" data-slot-input="{{ $role }}" @if($role === 'part') data-intake-photo @endif class="sr-only" tabindex="-1">
+                <input type="file" accept="image/*" data-slot-input="{{ $role }}" aria-label="{{ __('part.slot.'.$role) }}" @if($role === 'part') data-intake-photo @endif class="sr-only" tabindex="-1">
             </div>
         @endforeach
         <p data-desktop-only class="text-center text-xs text-muted">{{ __('photo.drag') }}</p>
@@ -45,7 +45,8 @@
     </fieldset>
 
     @include('tools._consent_row', ['class' => 'text-xs'])
-    <label data-consent-label class="flex items-start gap-2 text-xs text-ink {{ auth()->user()?->photo_consent_at ? 'hidden' : '' }}"><input id="part-consent" type="checkbox" required @checked((bool) auth()->user()?->photo_consent_at) class="mt-0.5 h-5 w-5 shrink-0 accent-ink"><span>{{ __('part.consent') }}</span></label>
+    <label data-consent-label class="flex items-start gap-2 text-xs text-ink {{ auth()->user()?->photo_consent_at ? 'hidden' : '' }}"><input id="part-consent" aria-describedby="part-retention" type="checkbox" required @checked((bool) auth()->user()?->photo_consent_at) class="mt-0.5 h-5 w-5 shrink-0 accent-ink"><span>{{ __('part.consent') }}</span></label>
+    <p id="part-retention" class="text-xs text-ink">{{ __('part.retention') }}</p>
     <p class="text-xs text-muted">{{ __('part.limits', ['n' => $freeGuest]) }}</p>
 
     <button type="button" id="part-create" class="btn-primary w-full gap-1.5" disabled><x-icon name="sparkles" class="h-4 w-4" /><span data-create-text>{{ __('part.create') }}</span></button>

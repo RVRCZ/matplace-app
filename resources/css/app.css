@@ -43,7 +43,7 @@
     --color-card: #FFFFFF;
     --color-ink: #172B4D;
     --color-muted: #526176;
-    --color-action: #C94714;
+    --color-action: #B33D10;
     --color-action-dark: #A63A10;
     --color-action-soft: #FCEEE7;
     --color-ok: #18794E;
@@ -59,6 +59,7 @@
 
 @layer base {
     /* keyboard users always see where they are */
+    #intake-photo:focus-visible + label, #intake-model:focus-visible + label,
     :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
         outline: 3px solid var(--color-action);
         outline-offset: 2px;
@@ -227,7 +228,7 @@
     #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer { height: 36vh; }
     #tool-view-toggle[aria-expanded='true'] svg:last-child { rotate: 180deg; }
     #param-dims > div.text-muted { display: none; }
-    #param-dims:not(:has(> div.flex)) { display: none; }
+    #param-dims:not(:has(> dl)) { display: none; }
 }
 
 /* the symbol face of the text tools (engines/fonts/NotoEmoji, OFL): the same outlines the model is made from */

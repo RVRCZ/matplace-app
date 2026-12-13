@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Catalog\TileImages;
 use App\Models\CatalogCategory;
 use App\Models\CatalogModel;
 use App\Models\Collection;
@@ -81,6 +82,7 @@ class ImportCatalog extends Command
             $thumb = trim((string) ($r->thumbnail ?? ''));
             [$thumbPath, $n] = $this->copy($thumb, $thumbs);
             $copied += $n;
+            TileImages::make($thumbPath);
             $images = [];
             foreach (array_slice(array_values(array_diff($gallery[$r->id] ?? [], [$thumb])), 0, self::MAX_IMAGES) as $path) {
                 [$stored, $n] = $this->copy($path, $thumbs);

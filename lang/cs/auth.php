@@ -5,7 +5,7 @@ return [
     'password' => 'Heslo',
     'throttle' => 'Příliš mnoho pokusů. Zkuste to za :seconds sekund.',
     'login' => 'Přihlásit se',
-    'login_hint' => 'Účet potřebujete k objednání tisku a k uložení svých modelů. Nástroje fungují i bez něj.',
+    'login_hint' => 'Tisk můžete objednat i bez přihlášení. Stačí zadat e-mail a zaplatit kartou. Po přihlášení můžete také ukládat modely a po ověření e-mailu platit z kreditu.',
     'register' => 'Vytvořit účet',
     'register_hint' => 'Jeden účet na všechno: vaše tisky, modely a kalkulace na jednom místě.',
     'logout' => 'Odhlásit se',

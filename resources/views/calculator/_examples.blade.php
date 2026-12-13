@@ -5,7 +5,7 @@
 @php
     $currency = \App\Support\Currency::current();
     // a landing page shows the prints of its own tool ($only), the home page all of them
-    $items = collect(config('site.example_items', []))->filter(fn ($i) => \App\Domain\Tools\ToolVisibility::isPublic($i['tool']) && (empty($only) || $i['tool'] === $only));
+    $items = \App\Support\PrintExamples::visible()->filter(fn ($i) => empty($only) || $i['tool'] === $only);
 @endphp
 {{-- a closed farm shows no price and no calculation to a visitor who is not an admin (PricesShown, docs/AL.md §23.9) --}}
 @if($items->isNotEmpty() && \App\Support\PricesShown::forVisitor())
@@ -43,7 +43,7 @@
                     @else
                         <p class="mt-2 text-sm text-muted">{{ __('site.examples.other_currency') }}</p>
                     @endif
-                    <a href="{{ url('/c/'.$i['calc']) }}" class="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">{{ __('site.examples.open') }}<x-icon name="arrow-right" class="h-4 w-4" /></a>
+                    <a href="{{ $i['url'] }}" class="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">{{ __('tools.'.$i['tool'].'.title') }}<x-icon name="arrow-right" class="h-4 w-4" /></a>
                 </div>
             </article>
         @endforeach

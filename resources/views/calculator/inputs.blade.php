@@ -4,7 +4,7 @@
             <span class="mt-2 text-lg font-semibold sm:mt-3">{{ __('hero.drop') }}</span>
             {{-- the common formats and the limit; the whole list on a hover and for a screen reader (audit 10/2026, bod 3) --}}
             <span class="mt-1 text-sm text-slate-500" title="{{ $formats }}">{{ __('hero.formats_short', ['max' => $config['max_upload_mb']]) }}<span class="sr-only"> ({{ $formats }})</span></span>
-            <input id="file-input" type="file" class="sr-only" accept="{{ implode(',', array_map(fn ($f) => '.' . $f, $config['formats'])) }}">
+            <input id="file-input" type="file" tabindex="-1" aria-label="{{ __('hero.choose_file') }}" class="sr-only" accept="{{ implode(',', array_map(fn ($f) => '.' . $f, $config['formats'])) }}">
         </label>
 
         <div class="mt-3 flex flex-wrap gap-2 text-sm {{ !empty($centered) ? 'justify-center' : '' }}">
@@ -13,7 +13,7 @@
                 {{-- with the router on the home page ($fileOnly, docs/AN.md §22) the photo and the words are taken up there; the buttons stay for the scripts, unseen --}}
                 @if($config['vision'])
                     <button type="button" id="hero-photo-btn" class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-action bg-white px-4 py-2 font-semibold text-action-dark {{ ! empty($fileOnly) ? 'hidden' : '' }}"><x-icon name="camera" class="h-4 w-4" />{{ __('hero.photo') }}</button>
-                    <input id="photo-input" type="file" accept="image/*" capture="environment" class="sr-only">
+                    <input id="photo-input" type="file" tabindex="-1" aria-label="{{ __('hero.photo') }}" accept="image/*" capture="environment" class="sr-only">
                 @endif
                 <button type="button" id="hero-text-btn" class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-action bg-white px-4 py-2 font-semibold text-action-dark {{ ! empty($fileOnly) ? 'hidden' : '' }}"><x-icon name="type" class="h-4 w-4" />{{ __('hero.text') }}</button>
             @endif
