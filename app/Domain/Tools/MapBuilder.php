@@ -343,6 +343,8 @@ final class MapBuilder
             'sheds' => (bool) config('maps.measured.sheds', true),
             'spans' => (bool) config('maps.measured.spans', true),
             'open_spans' => (bool) config('maps.measured.spans', true) && (bool) config('maps.measured.open_spans', true),
+            // generalisation by the scale of the print (docs/W.md section 16): the builder picks the level itself
+            'generalise' => (bool) config('maps.measured.generalise', false),
             'tools' => (int) config('maps.measured.tools', 0),
         ]);
 

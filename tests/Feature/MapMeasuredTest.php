@@ -726,6 +726,54 @@ class MapMeasuredTest extends TestCase
         $this->assertArrayNotHasKey('decks', $notes['lines']);
     }
 
+    /**
+     * "U mapy nad 500 m se detaily tisknou docela špatně" (Roman, 13 Dec 2026): a proposal behind a switch. Off, nothing
+     * is passed and nothing changes; on, a map at a fine scale (150 m on 180 mm) is still the very same map, and only a
+     * map with more than 3 m a millimetre of print is generalised.
+     */
+    public function test_the_generalisation_is_a_switch_that_is_off_and_changes_nothing_at_a_fine_scale(): void
+    {
+        $this->needsPython();
+        $this->assertFalse((bool) config('maps.measured.generalise'));
+        $this->assertArrayNotHasKey('generalise', MapBuilder::detail()['detail']);
+        $this->fakeDetail();
+        $this->fakeServices();
+        $clean = MapBuilder::clean(['monuments' => false] + self::PLACE);
+        $sources = app(MapCuzk::class)->sources((float) $clean['lat'], (float) $clean['lon'], (int) $clean['side']);
+        $dir = MapData::root().'/generalise';
+        File::ensureDirectoryExists($dir);
+        $build = function (string $name, $level = null) use ($clean, $sources, $dir): array {
+            $params = MapBuilder::measuredOf($clean, $sources);
+            if ($level !== null) {
+                $params['detail']['generalise'] = $level;
+            }
+
+            return app(MapBuilder::class)->buildMeasured($params, $dir.'/'.$name.'.stl');
+        };
+        $off = $build('off');
+        $this->assertArrayNotHasKey('generalise', $off['notes']);
+
+        config(['maps.measured.generalise' => true]);
+        $this->assertTrue(MapBuilder::detail()['detail']['generalise']);
+        $on = $build('on');
+        $this->assertArrayNotHasKey('generalise', $on['notes'], 'under 3 m a millimetre the map stays detailed');
+        $this->assertSame(sha1_file($dir.'/off.stl'), sha1_file($dir.'/on.stl'), 'the same solid, byte for byte');
+        $this->assertSame($off['notes']['groups'], $on['notes']['groups']);
+
+        // the medium level asked for by its name (a 1 km window is not in the fixture): blocks instead of single houses,
+        // woods instead of single trees, and the solid is still one closed printable body
+        $medium = $build('medium', 'medium');
+        $said = $medium['notes']['generalise'];
+        $this->assertSame('medium', $said['level']);
+        $this->assertSame([3.0, 9.0], array_map('floatval', $said['limits_m_per_mm']));
+        $this->assertLessThanOrEqual($said['houses']['houses'], $said['houses']['blocks']);
+        $this->assertLessThan($off['notes']['trees'], $medium['notes']['trees']);
+        $this->assertSame($said['trees']['woods'] + $said['trees']['single'], $medium['notes']['trees']);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $medium['notes']['mesh']);
+        $this->assertSame([], $medium['notes']['printable']['empty']);
+        $this->assertArrayHasKey('stream', $said['ways']);
+    }
+
     public function test_the_kinds_of_land_can_be_told_apart_by_height_in_the_ground_s_colour(): void
     {
         $this->needsPython();

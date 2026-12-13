@@ -1091,11 +1091,77 @@ je `;TYPE:Ironing` jen s nástrojem silnic, ostatní typy tahů beze změny. Plz
 9 h 39 min 08 s (+13,5 min, +0,07 g, 19,3 m žehlicích tahů). Neověřeno: tisk; řez cestou farmy na serveru (stejný
 slicer, ale neproběhl); zákazníkova volba žehlení celého tisku (`PrintSettings`) platí dál pro ostatní díly.
 
+### Zjednodušení podle měřítka tisku: NÁVRH za přepínačem (13. 12. 2026, `feature/map-generalise`)
+
+Roman po tisku venkovské mapy 500 m (pole s brázdami, ploty, stromy, domy, řeka: dobrá) a větších výřezů na téže desce:
+„u mapy nad 500 m se detaily tisknou docela špatně celkově“, „chci vidět návrh zjednodušené mapy pro měřítka nad 500 m“.
+Zadání `docs/prompts/mapa-zjednoduseni.md`. Je to návrh k posouzení, výchozí stav vypnuto, nic se neviděl vytištěné.
+
+**Co rozhoduje.** Ne výřez, ale kolik metrů připadá na milimetr tisku (`MPM = výřez / strana mapy`): 1 km na desce
+360 mm je zase jemný detail. Prahy plynou z trysky: nejužší věc, která se vytiskne jako ona sama, má `MIN_W` 0,9 mm
+(dvě čáry trysky 0,4).
+
+| úroveň | m na mm | na desce 180 mm | proč právě tady |
+|---|---|---|---|
+| podrobná (dnešek) | do 3,0 (`GEN_DETAILED`) | do 540 m | nejmenší věc podrobné mapy (kůlna 2,7 m, plot) má ještě 0,9 mm |
+| střední | do 9,0 (`GEN_MEDIUM`) | do 1 620 m | rodinný dům 8 m má ještě 0,9 mm; pod tím dům není těleso |
+| hrubá | nad 9,0 | nad 1 620 m | dům se netiskne sám, zástavba jsou bloky |
+
+Na desce 250 mm je podrobná do 750 m, na 350 mm do 1 050 m. Díl složené mapy zůstává vždy podrobný (díly mají nejvýš
+500 m a všechny díly musí rozhodnout stejně; okraj 40 m by na slučování nestačil).
+
+**Co která úroveň dělá** (`map_measured.py`, tabulka `GEN`; délky v mm tisku, takže se s měřítkem přepočítají samy):
+
+| | střední | hrubá |
+|---|---|---|
+| domy (`general_houses`) | blíž než 0,9 mm = jeden blok; blok pod 1 mm² pryč (kůlna, garáž o samotě); užší než 1,2 mm → obdélník 1,2 mm; barva střechy bloku podle většiny; nízké domy ×1,5 (do 12 m, nad 24 m nic); nejméně 0,8 mm nad zemí | mezera 1,2 mm; pryč pod 0,5 mm²; nízké domy ×2; střechy vyhlazené (0,6 mm) |
+| kůlny hledané z výšek | nehledají se | nehledají se |
+| stromy (`general_trees`) | les = jedna hladká plocha (pás aspoň 1,2 mm široký, aspoň 4 mm², okraj o stupeň níž); strom o samotě jen s korunou 1,5 mm a výškou 10 m, jako nízká kopule; žádné kužely | pás 1,5 mm, 6 mm², žádné jednotlivé stromy |
+| silnice (`prune_ways`) | silnice 79 vždy; slepé větve ulic a ostatních silnic kratší než 8 mm tisku pryč (pahýl do dvora), udržované cesty 12 mm | slepé větve pod 20 mm, udržované cesty pod 40 mm |
+| polní cesty, pěšiny | slepé větve pod 25 mm pryč, zbytek sítě kratší než 40 mm (pěšiny 60 mm) pryč | žádné |
+| voda | potoky, které spolu drží a mají dohromady pod 15 mm, pryč (co teče do rybníka nebo z výřezu, zůstává); rybník pod 2 mm² pryč | 40 mm, 3 mm² |
+| pozemky | ploty nejsou; stupeň pozemku až od 60 mm²; zpevněná plocha v barvě až od 4 mm²; brázdy zůstávají | 120 mm², 12 mm²; brázdy zůstávají |
+| otevřené mosty | průjezd jen se světlostí aspoň 1,2 mm (6 vrstev) | žádné, mosty plné jako dřív; potrubí se nekreslí |
+
+Brázdy zůstávají na všech úrovních: jsou to šrafy v milimetrech tisku (značka pole), ne detail místa, tisknou se stejně
+v každém měřítku a bez nich je pole od louky k nerozeznání (barva pole se při 8 nástrojích spojí se zemí jako první).
+Terén se nepřevyšuje víc než dosud (volba ×1 / ×1,5 / ×2 na stránce). Domy přes silnici se nespojí: mezera není širší než
+nejužší kreslená čára a co by zavření položilo na silnici, kolej nebo vodu, se vrací. Blok s věží se nevypouští, věž
+drží změřený vrchol. Památky, kolej, pruh se jménem a hrany desky se nemění.
+
+Přepínač `maps.measured.generalise` (`MAP_MEASURED_GENERALISE`, výchozí false) → `detail.generalise` (`MapBuilder::detail`);
+úroveň si stroj určí sám, pro pokus ji lze vynutit jménem (`"medium"`, `"coarse"`). Co se stalo, říká `notes.generalise`
+(úroveň, m na mm, domy → bloky, koruny → lesy, délky čar před a po). Vypnuto = soubor bajt po bajtu stejný jako na main
+(ověřeno: venkov 1 km, STL, 3MF i obrázek shodné); zapnuto a měřítko do 3 m na mm také.
+
+**Čísla** (lokálně, deska 180 mm, 8 nástrojů, pozemky po stupních 0,2 mm s ploty a brázdami, tedy to, s čím Roman tiskl; produkční `.env` jsem nečetl; řez Orca 2.5 CLI,
+profil Core One INDX 0,2 mm):
+
+| mapa | úroveň | domy → bloky | stromy → lesy + stromy | čáry silnic a cest, m | trojúhelníky STL | čas tisku | výměny nástroje |
+|---|---|---|---|---|---|---|---|
+| venkov s řekou 49.66855, 13.37060, 1 km | střední | 155 → 116 (5 pryč, 19 zvětšeno) | 4 685 → 56 + 40 | 6 273 → 5 998 | 570 158 → 552 036 | 6 h 50 min → 6 h 27 min | 317 → 308 |
+| Plzeň 49.74037, 13.36696, 1 km | střední | 196 → 134 (15 pryč, 11 zvětšeno) | 8 507 → 94 + 123 | 19 072 → 18 750 | 682 058 → 653 896 | 10 h 04 min → 8 h 16 min | 266 → 249 |
+| venkov s řekou, 2 km | hrubá | 302 → 113 (26 pryč, 76 zvětšeno) | 20 879 → 23 + 0 | 18 401 → 11 589 | 630 104 → 607 512 | 6 h 47 min → 6 h 09 min | 362 → 324 |
+| Plzeň, 2 km | hrubá | 847 → 382 (46 pryč, 87 zvětšeno) | 28 990 → 26 + 0 | 75 963 → 68 312 | 756 250 → 695 280 | neřezáno | neřezáno |
+
+„Domy“ jsou tělesa domů před slučováním (řadové domy jsou už dnes jedno těleso). Čas šetří hlavně město (bloky jedné
+barvy, žádné stromky ve dvorech); na venkově jsou to jednotky procent, protože většinu času dělá deska a terén.
+
+Obrázky dnes / zjednodušeně, barevné 3MF a český popis pro Romana: `Desktop\mapa-zjednoduseni\` (`NAVRH.md`).
+
+Neověřeno a slabá místa: nic se netisklo; výřez 2 km stránka nenabízí (`OWN_SIDE` do 1 500 m), stavěno přímo strojem;
+úroveň rozhodují dva pevné prahy, mapa těsně pod a nad prahem se liší skokem; obrys bloku se jen zavírá (vnější rohy
+ostré, vnitřní oblé), nenarovnává se do pravých úhlů; barva bloku podle většiny přebarví i velký dům jiné barvy;
+důležitost pěšiny data neříkají, rozhoduje jen délka; na složené mapě se nezjednodušuje vůbec; odhad času před řezem
+(`PreSliceQuote`) se pro zjednodušenou mapu nepřeměřoval; texty stránky a Maty o zjednodušení nevědí (přepínač je vypnutý).
+
+Test: `MapMeasuredTest::test_the_generalisation_is_a_switch_that_is_off_and_changes_nothing_at_a_fine_scale`.
+
 ### Přepínače (`config/maps.php`, `measured`)
 
 `detail` (`MAP_MEASURED_DETAIL`, výchozí zapnuto), `land_step` (`MAP_LAND_STEP`, 0), `land_levels`, `tools`
 (`MAP_TOOLS`, 0). `spans` (`MAP_MEASURED_SPANS`, zapnuto), `open_spans` (`MAP_MEASURED_OPEN_SPANS`, zapnuto; vypnutím se
-mosty vrátí k plným). Z příkazové řádky: `matplace:map-place … --plain --land=0.4 --levels=field:0,meadow:1 --tools=8`.
+mosty vrátí k plným), `generalise` (`MAP_MEASURED_GENERALISE`, vypnuto; návrh výše). Z příkazové řádky: `matplace:map-place … --plain --land=0.4 --levels=field:0,meadow:1 --tools=8`.
 Stránka ani texty nástroje se neměnily, jen dva názvy dílů (`map.part.paths`, `map.part.rail`).
 
 ### Licence a uvedení zdroje (ověřeno na stránkách ČÚZK 6. 12. 2026)

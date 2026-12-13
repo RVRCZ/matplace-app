@@ -41,6 +41,12 @@ return [
         // running through under it; a long opening gets piers and fins to snap off. false = the solid spans above, as before
         // (a tile of a composition always keeps them). Needs `spans`
         'open_spans' => (bool) env('MAP_MEASURED_OPEN_SPANS', true),
+        // a proposal (the owner, 13 Dec 2026: "u mapy nad 500 m se detaily tisknou docela špatně"; docs/W.md section 16,
+        // "Zjednodušení podle měřítka"): the map is generalised by the metres one millimetre of the print stands for
+        // (map_measured.py GEN). Up to 3 m a mm (500 m on 180 mm) nothing changes; up to 9 m a mm (1 to 1.5 km on 180 mm)
+        // houses closer than a printable gap are blocks, sheds go, woods are one canopy, yard stubs and short paths go,
+        // no fences; above it built-up blocks, main roads, rail, woods and water only. false = every map as detailed as ever
+        'generalise' => (bool) env('MAP_MEASURED_GENERALISE', false),
         // the level of each kind of land (times the step above the plain ground): field, meadow, orchard, garden. What is
         // not named stays plain (woods). The owner, 10 Dec 2026: a field lies lowest, a meadow, a garden and an orchard are
         // one level of grass; a garden is told by its fence, an orchard by its trees

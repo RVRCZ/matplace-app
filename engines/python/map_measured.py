@@ -141,6 +141,25 @@ TOWER_LEAF = 0.5         # share of a tower's points green as leaves: more is a 
 TOWER_SPILL = 0.35       # share of the ground round it (2 m, outside any outline) as high as its half: more is a crown
 SKIN = 0.8               # mm: how thick a monument's roof is as a body of its own in the colour file
 UNDER, UNDER_TOL = 0.9, 0.25   # mm: how deep under the ground a house, a tree or a colour patch reaches, and how roughly its underside is drawn
+# generalisation by the scale of the print (params.detail.generalise; the owner, 13 Dec 2026: "u mapy nad 500 m se detaily
+# tisknou docela špatně"): what decides is how many metres one millimetre of the print stands for, not the window alone
+# (1 km on a 360 mm plate is fine detail again). The two limits come from the nozzle: MIN_W (0.9 mm, two lines) is the
+# narrowest thing that prints as itself.
+GEN_DETAILED = 3.0       # m a mm: up to here the smallest thing the detailed map draws (a shed 2.7 m wide, a fence) is still MIN_W wide
+GEN_MEDIUM = 9.0         # m a mm: up to here a family house (8 m) is still MIN_W wide; above it a house is no body of its own
+# what a level does, lengths in mm of the print (so they follow the nozzle at any scale), heights of houses in metres
+GEN = {
+    1: {"name": "medium",
+        "houses": {"gap": 0.9, "least": 1.2, "drop": 1.0, "up": 1.5, "up_most": 12.0, "roof_smooth": 0.2, "rise": 0.8},
+        "trees": {"wide": 1.2, "wood": 4.0, "single": 1.5, "single_m": 10.0},
+        "stub": {"other": 8.0, "street": 8.0, "track": 12.0, "field": 25.0, "foot": 25.0}, "net": {"field": 40.0, "foot": 60.0}, "drop": (),
+        "stream": 15.0, "pond": 2.0, "clear": 1.2, "paved": 4.0, "land": 60.0, "pipes": True, "furrow": True},
+    2: {"name": "coarse",
+        "houses": {"gap": 1.2, "least": 1.2, "drop": 0.5, "up": 2.0, "up_most": 12.0, "roof_smooth": 0.6, "rise": 0.8},
+        "trees": {"wide": 1.5, "wood": 6.0, "single": 0.0, "single_m": 0.0},
+        "stub": {"other": 20.0, "street": 20.0, "track": 40.0}, "net": {}, "drop": ("field", "foot"),
+        "stream": 40.0, "pond": 3.0, "clear": 0.0, "paved": 12.0, "land": 120.0, "pipes": False, "furrow": True},
+}
 DECK_PARTS = ("paved", "roads", "paths", "rail")      # what a deck's cells are painted as (the deck beside its ways is paved)
 DESIGN_MOST = 1500000    # triangles: the colour file stays under this (the site reads the colours of a 3MF up to 2 000 000)
 ATTRIBUTION = "© ČÚZK (DMP 1G, DMR 5G, Ortofoto, RÚIAN, ZABAGED®), CC BY 4.0"
@@ -715,6 +734,278 @@ def find_decks(tracks, M, above, surf, ground, block, bridge):
 
 # ── the build ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+# ── generalisation by the scale of the print (params.detail.generalise, docs/W.md "Zjednodušení podle měřítka") ────────
+
+def general_level(m_per_mm, want=True):
+    """The level a map is drawn at: 0 detailed (as ever), 1 medium, 2 coarse; `want` may name one ("medium", "coarse")."""
+    if want in ("detailed", "medium", "coarse"):
+        return ("detailed", "medium", "coarse").index(want)
+    return 0 if m_per_mm <= GEN_DETAILED else 1 if m_per_mm <= GEN_MEDIUM else 2
+
+
+def grow(mask, r):
+    """`mask` grown by `r` points (a round brush, by distances: quick for any radius)."""
+    from scipy import ndimage
+    return mask if r <= 0 or not mask.any() else ndimage.distance_transform_edt(~mask) <= r
+
+
+def shrink(mask, r):
+    """`mask` shrunk by `r` points; the picture's rim does not eat into it."""
+    from scipy import ndimage
+    return mask if r <= 0 or mask.all() else ndimage.distance_transform_edt(mask) > r
+
+
+def way_net(items, N, M, anchor=None):
+    """
+    How the lines of a map hang together: for every line its length in metres, for both its ends the other lines that
+    reach them (by their end or by their run, within 2.5 m) and whether the end leaves the window (or lies on `anchor`,
+    a pond a stream runs into): such an end is no dead end.
+    """
+    from PIL import Image, ImageDraw
+    im = Image.new("I", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    for i, it in enumerate(items):
+        d.line([tuple(v) for v in it["pts"].tolist()], fill=i + 1, width=max(1, int(round(1.5 / M))))
+    ids = np.array(im)
+    R = max(2, int(round(2.5 / M)))
+    rim = 3.0 / M
+    near, edge, length = [], [], []
+    for i, it in enumerate(items):
+        pts = it["pts"]
+        mid = (pts[1:] + pts[:-1]) / 2                     # a line is told whole by the survey: only what lies in the window counts
+        length.append(float((np.hypot(*np.diff(pts, axis=0).T) * ((mid >= 0) & (mid <= N - 1)).all(1)).sum()) * M)
+        nb, eg = [], []
+        for e in (0, -1):
+            c, r = int(round(pts[e][0])), int(round(pts[e][1]))
+            out_ = not (rim <= pts[e][0] <= N - 1 - rim and rim <= pts[e][1] <= N - 1 - rim)
+            if not out_ and anchor is not None and anchor[min(max(r, 0), N - 1), min(max(c, 0), N - 1)]:
+                out_ = True
+            eg.append(out_)
+            got = set(np.unique(ids[max(r - R, 0):r + R + 1, max(c - R, 0):c + R + 1]).tolist()) - {0, i + 1}
+            nb.append({j - 1 for j in got})
+        near.append(nb)
+        edge.append(eg)
+    # a line that reaches another's end is reached by it too (the later of two drawn over a place hides the earlier one)
+    for i, nb in enumerate(near):
+        for e in (0, 1):
+            for j in nb[e]:
+                pj = items[j]["pts"]
+                for e2, at in ((0, 0), (1, -1)):
+                    if np.hypot(*(pj[at] - items[i]["pts"][-e])) <= R + 1:
+                        near[j][e2].add(i)
+    return near, edge, length
+
+
+def prune_ways(items, N, M, stub, net, drop=(), anchor=None):
+    """
+    The lines a generalised map keeps (a list of booleans in the order of `items`, each {"cls", "pts"}): a whole class in
+    `drop` goes; a dead-end branch (lines joined end to end up to the next junction) shorter than `stub[cls]` metres goes
+    (a yard's stub, a drive), again and again until none is left; then the lines of the classes in `net` that hang
+    together and are shorter than `net[cls]` metres in all go (a scrap of a path, a ditch). What leaves the window is
+    never short: nobody knows how long it is.
+    """
+    near, edge, length = way_net(items, N, M, anchor)
+    alive = [it["cls"] not in drop for it in items]
+    for _round in range(12):
+        changed = False
+        for i, it in enumerate(items):
+            if not alive[i] or stub.get(it["cls"]) is None:
+                continue
+            free = [not edge[i][e] and not any(alive[j] for j in near[i][e]) for e in (0, 1)]
+            if not any(free):
+                continue
+            branch, total, least = [i], length[i], stub[it["cls"]]
+            if not all(free):
+                cur, e = i, free.index(False)
+                while total < least:
+                    if edge[cur][e]:
+                        total = float("inf")
+                        break
+                    nx = [j for j in near[cur][e] if alive[j]]
+                    if len(nx) != 1 or nx[0] in branch or stub.get(items[nx[0]]["cls"]) is None:
+                        break
+                    j = nx[0]
+                    ej = [e2 for e2 in (0, 1) if cur in near[j][e2]]
+                    if len(ej) != 1 or [x for x in near[j][ej[0]] if alive[x]] != [cur]:
+                        break                              # it runs into the other's side, or more of them meet there
+                    branch.append(j)
+                    total += length[j]
+                    cur, e = j, 1 - ej[0]
+            if total < least:
+                for j in branch:
+                    alive[j] = False
+                changed = True
+        if not changed:
+            break
+    seen = set()
+    for i, it in enumerate(items):
+        if not alive[i] or i in seen or net.get(it["cls"]) is None:
+            continue
+        group, todo, total, held = [], [i], 0.0, False
+        seen.add(i)
+        while todo:
+            a = todo.pop()
+            group.append(a)
+            total += length[a]
+            held = held or any(edge[a])
+            for e in (0, 1):
+                for j in near[a][e]:
+                    if not alive[j]:
+                        continue
+                    if net.get(items[j]["cls"]) is None:
+                        continue
+                    if j not in seen:
+                        seen.add(j)
+                        todo.append(j)
+        if not held and total < min(net[items[a]["cls"]] for a in group):
+            for a in group:
+                alive[a] = False
+    said = {}
+    for i, it in enumerate(items):
+        s = said.setdefault(it["cls"], {"lines": 0, "kept": 0, "m": 0.0, "kept_m": 0.0})
+        s["lines"] += 1
+        s["m"] += length[i]
+        if alive[i]:
+            s["kept"] += 1
+            s["kept_m"] += length[i]
+    for s in said.values():
+        s["m"], s["kept_m"] = int(round(s["m"])), int(round(s["kept_m"]))
+    return alive, said
+
+
+def general_houses(B, roof, gbm, lab, roof_k, keep_out, tower_at, M, m_per_mm, g):
+    """
+    The houses of a generalised map, in place (`roof`, `gbm`, `lab`): what stands closer than a printable gap is one
+    block (the gap is closed; a road, a railway and water are walls no block grows across), a block smaller than `drop` mm2 of print goes (a shed, a garage on its own), one
+    narrower than `least` mm becomes its rectangle that wide, every block has the roof colour most of it has, low
+    houses are raised (`up` times up to `up_most` m, less and less above it, not at all from twice that: a block of flats
+    is tall enough as it is) and the roofs are smoothed.
+    Returns (the class of the roof a point, what was done).
+    """
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    N = B.shape[0]
+    eight = np.ones((3, 3), int)
+    before = int(ndimage.label(B, eight)[1])
+    r = g["gap"] / 2 * m_per_mm / M
+    # the gap is never wider than the narrowest drawn line (MIN_PATH, MIN_LINE), so closing the houses alone joins none
+    # across a road; what the closing lays on a road, a railway or water is taken back
+    add = shrink(grow(B, r), r) & ~B & ~keep_out
+    la, na = ndimage.label(add)
+    if na:
+        hit = np.zeros(na + 1, bool)
+        hit[np.unique(la[ndimage.binary_dilation(B, eight) & add])] = True
+        hit[0] = False
+        add = hit[la]
+    B2 = B | add
+    L, n = ndimage.label(B2, eight)
+    said = {"houses": before, "dropped": 0, "enlarged": 0}
+    if n:
+        idx = np.arange(1, n + 1)
+        area = ndimage.sum(B2, L, idx) * M * M / (m_per_mm * m_per_mm)                 # mm2 of print
+        wide = 2 * ndimage.maximum(ndimage.distance_transform_edt(B2), L, idx) * M / m_per_mm        # mm: the widest circle in it
+        tall = ndimage.maximum(np.where(tower_at, 1, 0), L, idx) > 0                    # a block with a tower is a dominant: it stays
+        gone = (area < g["drop"]) & ~tall
+        thin = ~gone & (wide < g["least"])
+        said["dropped"] = int(gone.sum())
+        B2 &= ~np.concatenate(([False], gone))[L]
+        im = Image.new("L", (N, N), 0)
+        dr = ImageDraw.Draw(im)
+        side = g["least"] * m_per_mm / M
+        objs = ndimage.find_objects(L)
+        for i, sl in ((i_, objs[i_ - 1]) for i_ in idx[thin]):
+            rr, cc = np.nonzero(L[sl] == i)
+            pts = np.column_stack((cc + sl[1].start, rr + sl[0].start)).astype(float)
+            try:
+                _a, t, w1, w2, mx, my = minrect(pts)
+            except Exception:  # noqa: BLE001 - a sliver the hull cannot be made of: a square on its middle
+                t, w1, w2 = 0.0, 0.0, 0.0
+                mx, my = pts.mean(0)
+            w1, w2 = max(w1 + 1, side), max(w2 + 1, side)
+            c_, s_ = math.cos(t), math.sin(t)
+            cs = np.array([[mx - w1 / 2, my - w2 / 2], [mx + w1 / 2, my - w2 / 2], [mx + w1 / 2, my + w2 / 2], [mx - w1 / 2, my + w2 / 2]])
+            dr.polygon([(float(x * c_ - y * s_), float(x * s_ + y * c_)) for x, y in cs], fill=1)
+            said["enlarged"] += 1
+        B2 |= (np.array(im) > 0) & ~keep_out
+    said["blocks"] = int(ndimage.label(B2, eight)[1])
+    if B.any():
+        near = ndimage.distance_transform_edt(~B, return_distances=False, return_indices=True)
+        new = B2 & ~B
+        for a in (roof, gbm, lab):
+            a[new] = a[near[0], near[1]][new]
+    roof[~B2] = np.nan
+    # the height over the ground: low houses raised, the roof smoothed inside its block (a tower keeps its measured top)
+    h = np.where(B2, roof - gbm, 0.0)
+    h = h + (g["up"] - 1.0) * np.minimum(h, g["up_most"]) * np.clip(2.0 - h / g["up_most"], 0.0, 1.0)
+    sig = g["roof_smooth"] * m_per_mm / M
+    if sig > 0.3 and B2.any():
+        w = B2.astype(np.float32)
+        hs = ndimage.gaussian_filter(h.astype(np.float32) * w, sig) / np.maximum(ndimage.gaussian_filter(w, sig), 1e-3)
+        h = np.where(tower_at, np.maximum(h, hs), hs)
+    roof[B2] = (gbm + h)[B2]
+    # the roof's colour: what most of the block has
+    L, n = ndimage.label(B2, eight)
+    kpx = np.full(B.shape, -1, np.int8)
+    if n:
+        k = roof_k[lab]
+        votes = np.bincount((L * 4 + np.clip(k, 0, 3))[B2].ravel(), minlength=(n + 1) * 4).reshape(-1, 4)
+        kpx[B2] = votes.argmax(1).astype(np.int8)[L][B2]
+        said["roof_colours"] = {PARTS[ROOF0 + k_]: int((votes[1:].argmax(1) == k_).sum()) for k_ in range(4)}
+    return kpx, said
+
+
+def general_trees(can, M, m_per_mm, g):
+    """
+    The trees of a generalised map as heights over the ground (m): a wood is one smooth canopy (what is at least `wide`
+    mm wide of the measured crowns, gaps under a printable one closed, at least `wood` mm2 of print), its rim a step
+    lower; a tree on its own stays only when its crown is `single` mm across and `single_m` m high, as a low dome that
+    wide. No cones: a tip costs a retraction in every layer and leaves a string to the next one.
+    Returns (heights, woods, single trees).
+    """
+    from scipy import ndimage
+    px_mm = M / m_per_mm                                  # mm of print a point
+    T0 = can > 3.0
+    ro = g["wide"] / 2 / px_mm
+    wood = grow(shrink(T0, ro), ro + 1) & T0
+    rc = 0.45 / px_mm
+    wood = shrink(grow(wood, rc), rc) | wood
+    L, n = ndimage.label(wood)
+    if n:
+        big = np.bincount(L.ravel()) * px_mm * px_mm >= g["wood"]
+        big[0] = False
+        wood = big[L]
+    woods = int(ndimage.label(wood)[1])
+    w = T0.astype(np.float32)
+    sig = max(1.0, 0.5 / px_mm)
+    hs = ndimage.gaussian_filter(can.astype(np.float32) * w, sig) / np.maximum(ndimage.gaussian_filter(w, sig), 1e-3)
+    least = 0.8 * m_per_mm                                # a canopy stands four layers over its ground at least
+    trees = np.zeros(can.shape, np.float32)
+    if wood.any():
+        inside = np.clip(ndimage.distance_transform_edt(wood) * px_mm / 0.8, 0, 1)
+        trees = np.where(wood, np.maximum(hs, least) * (0.6 + 0.4 * inside), 0).astype(np.float32)
+    singles = 0
+    if g.get("single"):
+        rest = T0 & ~grow(wood, 1.0 / px_mm)
+        L, n = ndimage.label(rest)
+        if n:
+            idx = np.arange(1, n + 1)
+            area = ndimage.sum(rest, L, idx) * px_mm * px_mm
+            top = ndimage.maximum(can, L, idx)
+            ok = (area >= math.pi / 4 * g["single"] ** 2 * 0.6) & (top >= g["single_m"])
+            cen = ndimage.center_of_mass(rest, L, idx[ok])
+            N = can.shape[0]
+            for (r_, c_), a_, h_ in zip(cen, area[ok], top[ok]):
+                rad = min(max(g["single"] / 2, math.sqrt(a_ / math.pi)), 1.5) / px_mm
+                K = int(math.ceil(rad))
+                r0, c0 = int(round(r_)), int(round(c_))
+                yy, xx = np.mgrid[-K:K + 1, -K:K + 1]
+                dome = max(float(h_), least) * np.sqrt(np.clip(1 - (np.hypot(yy, xx) / (rad + 0.5)) ** 2, 0, 1)) * (np.hypot(yy, xx) <= rad)
+                a0, a1, b0, b1 = max(r0 - K, 0), min(r0 + K + 1, N), max(c0 - K, 0), min(c0 + K + 1, N)
+                trees[a0:a1, b0:b1] = np.maximum(trees[a0:a1, b0:b1], dome[a0 - r0 + K:a1 - r0 + K, b0 - c0 + K:b1 - c0 + K])
+                singles += 1
+    return trees, woods, singles
+
+
 def build(params, dst):
     import manifold3d as MF
     from PIL import Image, ImageDraw
@@ -808,6 +1099,12 @@ def build(params, dst):
     land_step = float(land_opt.get("step") or 0.0)
     cell0 = SIDE / (int(tile["cells"]) + 2 * int(tile["halo_cells"])) if tile else float(p.get("cell") or cell_for(SIDE))
     LINE, THIN = max(MIN_LINE, 4 * cell0), max(MIN_PATH, 3 * cell0)       # mm on the model: the least width of a line by its kind
+    # the level the map is drawn at (params.detail.generalise): by the metres a millimetre of the print stands for. A tile
+    # of a composition stays detailed: its side is 500 m at most, and every tile of a composition must decide the same
+    MPM = 1.0 / scale
+    gen = general_level(MPM, detail.get("generalise")) if fine and detail.get("generalise") and not tile else 0
+    G_ = GEN.get(gen) or {}
+    gen_said = {"level": G_["name"], "m_per_mm": round(MPM, 2), "limits_m_per_mm": [GEN_DETAILED, GEN_MEDIUM]} if gen else {}
     t = lap("read", t)
 
     # ---- buildings: the cadastre, then what only the topographic map holds (barns, sheds)
@@ -864,7 +1161,7 @@ def build(params, dst):
     # width, has a smooth top (a plane fits it within SHED_ROUGH m: a tree does not) and does not lie in a hole of a wood.
     # It becomes a house like the others: a roof is fitted to it and coloured by the photograph
     found = np.zeros(lab.shape, bool)
-    if detail.get("sheds"):
+    if detail.get("sheds") and not gen:
         hgt = ndimage.median_filter(surf, 3) - ground
         off = Image.new("L", (N, N), 0)
         od = ImageDraw.Draw(off)
@@ -906,7 +1203,7 @@ def build(params, dst):
             lab[sl][b] = nb
             found[sl][b] = True
     count = {"flat": 0, "saddle": 0, "hipped": 0, "nothing": 0}
-    if detail.get("sheds"):
+    if detail.get("sheds") and not gen:
         count["found"] = int(ndimage.label(found)[1])
     sm = ndimage.gaussian_filter(surf, 3 * q)
     gy_, gx_ = np.gradient(sm, M)
@@ -1142,6 +1439,8 @@ def build(params, dst):
 
     drawn = []                                           # every drawn line with its kind: (kind, points of the picture, width in points)
 
+    gen_skip = set()                                     # the lines a generalised map leaves out: (first point, last point, points)
+
     def lines(path, width_m, least=0.75, keep=None, dash=0.0, way=None):
         # with the detail a line at its least width is drawn a cell wider: the grid takes a cell's middle, so the line that
         # comes out is never under the least
@@ -1154,6 +1453,8 @@ def build(params, dst):
                 continue
             for l in ls:
                 pts = [px(a_, b_) for a_, b_ in l]
+                if gen_skip and len(l) >= 2 and (l[0], l[-1], len(l)) in gen_skip:
+                    continue
                 if len(pts) >= 2:
                     d2.line(pts, fill=255, width=max(1, int(round(w / M))))
                     c += 1
@@ -1172,7 +1473,7 @@ def build(params, dst):
                     continue
                 for l in ls:
                     pts = np.array([px(a_, b_) for a_, b_ in l], float)
-                    if len(pts) < 2:
+                    if len(pts) < 2 or (gen_skip and (l[0], l[-1], len(l)) in gen_skip):
                         continue
                     seg = np.hypot(*np.diff(pts, axis=0).T)
                     along = np.concatenate(([0.0], np.cumsum(seg)))
@@ -1194,6 +1495,19 @@ def build(params, dst):
         # roads by their class, each at least as wide as a nozzle draws surely; a kept track ("cesta udržovaná") is a narrow
         # road, a track nobody keeps and every footpath are the thinner part of their own; a railway by its tracks
         kept = lambda a: str(a.get("typcesty_k") or "026") != "025"
+
+        def gather(path, cls, keep=None):
+            """The lines of a layer for the thinning of a generalised map: [{"cls", "key", "pts"}]."""
+            return [{"cls": cls, "key": (l[0], l[-1], len(l)), "pts": np.array([px(a_, b_) for a_, b_ in l], float)}
+                    for kind, ls in features(path, keep) if kind == "line" for l in ls if len(l) >= 2]
+
+        if gen:
+            # roads thinned by their class (GEN): a through road stays, a dead end shorter than a few millimetres of the
+            # print goes (a yard's stub), tracks and footpaths stay only where they are long or go altogether
+            ways_ = (gather(road_files.get("79"), "main") + gather(road_files.get("80"), "other") + gather(road_files.get("84"), "street") + gather(road_files.get("83"), "track", kept)
+                     + gather(road_files.get("83"), "field", lambda a: not kept(a)) + gather(layers.get("paths"), "foot"))
+            alive_, gen_said["ways"] = prune_ways(ways_, N, M, {k_: v_ * MPM for k_, v_ in G_["stub"].items()}, {k_: v_ * MPM for k_, v_ in G_["net"].items()}, G_["drop"])
+            gen_skip |= {it["key"] for it, on in zip(ways_, alive_) if not on}
         for layer, wdt, least, nm, keep in (("79", 7.0, 1.25 * LINE, "roads", None), ("80", 5.0, LINE, "roads_other", None), ("84", 5.5, LINE, "streets", None), ("83", 3.5, LINE, "tracks", kept)):
             mk, c = lines(road_files.get(layer), wdt, least, keep, way="roads")
             roads |= mk
@@ -1230,16 +1544,36 @@ def build(params, dst):
                 d2.polygon(pts, fill=255 if r == 0 else 0)
                 wc += 1
     water = np.array(im) > 0
+    if gen and water.any():
+        # a pond smaller than a few mm2 of the print is a blue dot: it goes (what reaches the window's rim may be larger)
+        lw_, nw_ = ndimage.label(water)
+        small = np.bincount(lw_.ravel()) * (M / MPM) ** 2 < G_["pond"]
+        small[0] = False
+        small[np.unique(np.concatenate((lw_[0], lw_[-1], lw_[:, 0], lw_[:, -1])))] = False
+        gen_said["ponds_dropped"] = int(small.sum())
+        water &= ~small[lw_]
     pond = water.copy()                                  # the water areas alone (rivers and ponds), without the streams
     if fine:
         # a stream is a line of the map without a width: 2.5 m, and never thinner than a road of the model; a stream led
         # under the ground in a pipe is not drawn
+        if gen:
+            # streams that hang together and are short in all go (a ditch); one that runs into a pond or out of the window stays
+            str_ = gather(layers.get("streams"), "stream", lambda a: str(a.get("typtoku_k") or "") != "004")
+            alive_, said_ = prune_ways(str_, N, M, {}, {"stream": G_["stream"] * MPM}, (), ndimage.binary_dilation(pond, iterations=max(1, int(round(2.0 / M)))) if pond.any() else None)
+            gen_said["ways"].update(said_)
+            gen_skip |= {it["key"] for it, on in zip(str_, alive_) if not on}
         mk, c = lines(layers.get("streams"), 2.5, LINE, lambda a: str(a.get("typtoku_k") or "") != "004")
         widths["streams"] = round(max(2.5 * scale, LINE), 2)
     else:
         mk, c = lines(layers.get("streams"), 2.0)
     water |= mk
     info["water_areas"], info["streams"] = wc, c
+    roof_px = None
+    if gen:
+        # houses closer than a printable gap are one block, small ones go or grow to what prints (general_houses)
+        roof_px, gen_said["houses"] = general_houses(B, roof, gbm, lab, roof_k, roads | paths | rail | water | mono_foot | outside, tower_at, M, MPM, G_["houses"])
+        B = np.isfinite(roof)
+        foot = foot | B
     # pipelines above the ground and bridges of the topographic map, footbridges found by their measured height
     # (params.detail.spans; the owner, 11 Dec 2026: "co lávky, plynovody a mosty"): a pipeline is a grey line of its own
     # (paved ground's colour) a little over the ground, a bridge is where the map draws one or where a line crosses water
@@ -1249,14 +1583,15 @@ def build(params, dst):
     # průjezd, bylo by to dobré i u mostů nad řekami"): the decks found by the measured surface (find_decks), each a
     # region of the picture with the strips of the ways it carries; what runs under it stays on the ground. A tile of a
     # composition keeps the solid spans: two neighbours must not decide differently about a deck on their common edge
-    opens = bool(fine and detail.get("spans") and detail.get("open_spans") and not tile)
+    opens = bool(fine and detail.get("spans") and detail.get("open_spans") and not tile and (not gen or G_["clear"] > 0))
+    clear_least = max(DECK_CLEAR, G_["clear"]) if gen else DECK_CLEAR      # a generalised map opens only a passage worth its layers
     deck_all = np.zeros((N, N), bool)                    # the decks: everything that stands on one
     deck_post = np.zeros((N, N), bool)                   # where a footbridge with stairs stands on the ground (its ends)
     deck_strip = {k_: np.zeros((N, N), bool) for k_ in ("roads", "paths", "rail")}
     deck_id = np.zeros((N, N), np.int32)
     decks = {}                                           # a deck by its number: axis, level, kinds
     if fine and detail.get("spans"):
-        pipe, info["pipelines"] = lines(layers.get("pipes"), 1.0, LINE)
+        pipe, info["pipelines"] = lines(layers.get("pipes"), 1.0, LINE) if not gen or G_["pipes"] else (pipe, 0)
         over, info["bridges"] = lines(layers.get("bridges"), 9.0, LINE)
         runs, rests = [], []
         if opens:
@@ -1436,6 +1771,13 @@ def build(params, dst):
         can = np.where(ndimage.binary_dilation(B | built, iterations=qp(5)) | ways | water, 0, above)
         can = np.where(can > 3.0, can, 0)
         can = ndimage.gaussian_filter(can, 3 * q)
+    if p.get("trees", True) and gen:
+        # a generalised map: woods as one smooth canopy, a tree on its own only when it is large (general_trees)
+        trees, woods_, singles_ = general_trees(can, M, MPM, G_["trees"])
+        trees[B | built | ways | water] = 0
+        gen_said["trees"] = {"crowns": int((((can == ndimage.maximum_filter(can, size=max(3, int(4.0 / M)))) & (can > 3.0)).sum())), "woods": woods_, "single": singles_}
+        ntrees = woods_ + singles_
+    elif p.get("trees", True):
         peak = (can == ndimage.maximum_filter(can, size=max(3, int(4.0 / M)))) & (can > 3.0)
         # a wood has no single crowns in the data: there the trees stand every 3.5 m (shifted a little, each as high as measured)
         rng = np.random.default_rng(7)
@@ -1635,7 +1977,7 @@ def build(params, dst):
                 if want[kind] > 0:
                     raw[mk] = want[kind]
         rawc = raw[np.ix_(ci, ci)]
-        least_cells = max(9, int(LAND_LEAST / (CELL * CELL)))
+        least_cells = max(9, int((G_["land"] if gen else LAND_LEAST) / (CELL * CELL)))
         for L_ in range(1, int(rawc.max()) + 1):
             reg = ndimage.binary_opening(rawc >= L_, np.ones((3, 3), bool))
             lb_, n_ = ndimage.label(reg)
@@ -1652,7 +1994,7 @@ def build(params, dst):
         # takže plot není s hranicí pozemku"): the cadastre does not say who owns a lot, so a garden lot with no house on
         # it or at it (a building of HOUSE_LEAST m2) goes to the garden lot it shares the longest border with, one with
         # a house first. Where the cadastre did not answer the fence runs round the map's gardens
-        fence_rise = float(land_opt.get("fence") or 0.0)
+        fence_rise = 0.0 if gen else float(land_opt.get("fence") or 0.0)      # a generalised map: no fences (a garden is a few mm)
         src = [(p_, lot) for p_ in lots] or [(p_, garden) for p_ in ((layers.get("landuse") or {}).get("garden") or []) if p_ and os.path.exists(p_)]
         if fence_rise > 0 and src:
             from PIL import Image, ImageDraw
@@ -1726,7 +2068,8 @@ def build(params, dst):
                                   "share": round(float(fence.sum()) / max(1, int(free.sum())), 3)}
         # a field is told by its furrows (the owner, 11 Dec 2026): ridges one FURROW apart, three cells wide at the foot,
         # along the longer side of the field, on the plain ground of the field only and two cells short of its edge
-        furrow_rise = float(land_opt.get("furrow") or 0.0)
+        # the furrows are a hatch in millimetres of the print (the sign of a field, not a detail of the place): they stay
+        furrow_rise = 0.0 if gen and not G_["furrow"] else float(land_opt.get("furrow") or 0.0)
         if furrow_rise > 0 and kind_c.get("field") is not None:
             fc = ndimage.binary_erosion(kind_c["field"] & (lvl == 0) & free & ~cM & ~cGap & ~cDk & ~ndimage.binary_dilation(fence), iterations=2)
             lb_, n_ = ndimage.label(fc)
@@ -1745,8 +2088,18 @@ def build(params, dst):
     ZG = Zg + Zl                                          # the ground as it is drawn: measured, stepped by the kind of land, fenced
     cF = no_pinch(ndimage.binary_opening((gC == 1) & free, two))
     cP = no_pinch(ndimage.binary_opening(((gC == 2) | cGap) & free & ~cF, two))
+    if gen:
+        # paved ground and a field in their colour only as patches of some mm2, three cells wide at least
+        for nm_, cells_ in (("paved", cP), ("field", cF)):
+            keep_ = ndimage.binary_opening(ndimage.binary_closing(cells_, np.ones((3, 3), bool)) & free & ~(cF if nm_ == "paved" else cP), np.ones((3, 3), bool))
+            lb_, n_ = ndimage.label(keep_)
+            if n_:
+                big = np.bincount(lb_.ravel()) * CELL * CELL >= G_["paved"]
+                big[0] = False
+                keep_ = big[lb_]
+            cells_[:] = no_pinch(keep_ | (cGap & cells_ if nm_ == "paved" else False))
     # the roofs' classes on cells, and the corners where two colours meet (no square of a roof may run across them)
-    kC = class_no_pinch(np.where(cB, roof_k[lab[np.ix_(ci, ci)]], -1).astype(np.int8), cB)
+    kC = class_no_pinch(np.where(cB, roof_k[lab[np.ix_(ci, ci)]] if roof_px is None else np.maximum(roof_px[np.ix_(ci, ci)], 0), -1).astype(np.int8), cB)
     kp = np.pad(kC, 1, constant_values=-1)
     q4 = np.stack((kp[:-1, :-1], kp[:-1, 1:], kp[1:, :-1], kp[1:, 1:]))
     k_edge = (q4.max(0) >= 0) & (np.where(q4 < 0, 99, q4).min(0) != q4.max(0))
@@ -1791,7 +2144,7 @@ def build(params, dst):
     q4d = np.stack((pd[:-1, :-1], pd[:-1, 1:], pd[1:, :-1], pd[1:, 1:]))
     # corners that touch only sunk cells go down (sharp banks), by the shallowest of them; only a railway's cells: up
     Zs = ZG - np.where(q4d.min(0) > 0, q4d.min(0), np.where(q4d.max(0) < 0, q4d.max(0), 0.0))
-    Ztop_house = np.maximum(Zr, Zg + 0.6)
+    Ztop_house = np.maximum(Zr, Zg + (G_["houses"]["rise"] if gen else 0.6))
     Ztop_tree = np.maximum(Zt, ZG + 0.3)
     # the decks: a level top from abutment to abutment, under it a slab DECK_SLAB thick where the passage is at least
     # DECK_CLEAR high (the ground, the lower way or the water runs through), a solid block down into the ground
@@ -1810,7 +2163,7 @@ def build(params, dst):
         und = Pc - DECK_SLAB
         ca4 = lambda Z: (Z[:-1, :-1] + Z[:-1, 1:] + Z[1:, :-1] + Z[1:, 1:]) / 4
         mn4 = lambda Z: np.minimum(np.minimum(Z[:-1, :-1], Z[:-1, 1:]), np.minimum(Z[1:, :-1], Z[1:, 1:]))
-        cOpen = cDk & (mn4(und - floor) >= DECK_CLEAR) & ~np.isin(cDid, [i_ for i_, dk in decks.items() if dk["edge"]]) & ~deck_post[np.ix_(ci, ci)]
+        cOpen = cDk & (mn4(und - floor) >= clear_least) & ~np.isin(cDid, [i_ for i_, dk in decks.items() if dk["edge"]]) & ~deck_post[np.ix_(ci, ci)]
         cOpen = ndimage.binary_opening(cOpen, two)
         lo_, _n = ndimage.label(cOpen)
         through = np.unique(lo_[ndimage.binary_dilation(~cDk, np.ones((3, 3), bool)) & cOpen])      # an opening reaches the deck's side
@@ -2315,12 +2668,14 @@ def build(params, dst):
         # share a filament on a printer with eight tools
         notes["detail"] = {"lines": fine, "widths_mm": widths, "least_mm": {"line": round(LINE, 2), "path": round(THIN, 2)}, "land": land_said,
                            "tools": share_tools([w_ for w_ in PARTS if w_ in design_parts_n], int(detail.get("tools") or 8)) if design_parts_n else []}
+    if gen:
+        notes["generalise"] = gen_said
     if spans_said:
         # the decks: where (mm on the plate), what they carry, whether the passage under them is open, its height and
         # length, the fins to snap off after the print and the piers that stay
         for s_ in spans_said:
             s_["at_mm"] = [round(s_["at_mm"][0] - x0, 1), round(s_["at_mm"][1] - y0, 1)]
-        notes["spans"] = {"slab_mm": DECK_SLAB, "least_clear_mm": DECK_CLEAR, "free_mm": SPAN_FREE, "fin_mm": [FIN_WIDE, FIN_GAP], "pier_mm": PIER_WIDE, "decks": spans_said}
+        notes["spans"] = {"slab_mm": DECK_SLAB, "least_clear_mm": clear_least, "free_mm": SPAN_FREE, "fin_mm": [FIN_WIDE, FIN_GAP], "pier_mm": PIER_WIDE, "decks": spans_said}
     if tile:
         notes["tile"] = {"label": str(tile.get("label") or ""), "cells": int(tile["cells"]), "halo_px": halo, "zero_m": round(g0, 3), "buildings": own_houses, "trees": own_trees, "side_mm": round((m - 2 * hc) * CELL, 3)}
     return {"ok": True, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)}, "volume_mm3": round(solid.volume(), 1),
