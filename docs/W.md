@@ -1121,7 +1121,7 @@ Na desce 250 mm je podrobná do 750 m, na 350 mm do 1 050 m. Díl složené mapy
 | polní cesty, pěšiny | slepé větve pod 25 mm pryč, zbytek sítě kratší než 40 mm (pěšiny 60 mm) pryč | žádné |
 | voda | potoky, které spolu drží a mají dohromady pod 15 mm, pryč (co teče do rybníka nebo z výřezu, zůstává); rybník pod 2 mm² pryč | 40 mm, 3 mm² |
 | pozemky | ploty nejsou; stupeň pozemku až od 60 mm²; zpevněná plocha v barvě až od 4 mm²; brázdy zůstávají | 120 mm², 12 mm²; brázdy zůstávají |
-| otevřené mosty | průjezd jen se světlostí aspoň 1,2 mm (6 vrstev) | žádné, mosty plné jako dřív; potrubí se nekreslí |
+| otevřené mosty | průjezd jen se světlostí aspoň 1,2 mm (6 vrstev) | průjezd jen od 0,8 mm (4 vrstvy), jinak plný, ale se správným pořadím nahoře/dole; potrubí se nekreslí |
 
 Brázdy zůstávají na všech úrovních: jsou to šrafy v milimetrech tisku (značka pole), ne detail místa, tisknou se stejně
 v každém měřítku a bez nich je pole od louky k nerozeznání (barva pole se při 8 nástrojích spojí se zemí jako první).
@@ -1156,6 +1156,18 @@ důležitost pěšiny data neříkají, rozhoduje jen délka; na složené mapě
 (`PreSliceQuote`) se pro zjednodušenou mapu nepřeměřoval; texty stránky a Maty o zjednodušení nevědí (přepínač je vypnutý).
 
 Test: `MapMeasuredTest::test_the_generalisation_is_a_switch_that_is_off_and_changes_nothing_at_a_fine_scale`.
+
+**Mosty a viadukty na zjednodušené mapě** (13. 12. 2026, Roman: „na modelu Plzně 2 km zjednodušeně nejsou viadukty?“).
+Rozpoznání mostovek (`find_decks`) běží na každé zjednodušené úrovni, takže kdo vede nahoře, se pozná vždy: i když se
+průjezd neotevře, je mostovka plná v barvě horní cesty ve změřené výšce a spodní cesta u ní končí (silniční most nad
+nádražím se nekreslí s kolejemi nahoře). Mostovka dlouhá aspoň `raise_long` (10 mm tisku na obou úrovních, tabulka `GEN`),
+jejíž skutečná světlost je pod nejmenší otevíratelnou (0,8 mm, na střední úrovni 1,2 mm), se zvedne jako zvýšené nízké domy
+(kartografické zveličení): nejméně tolik, aby pod prostředkem byl průjezd, nejvýš `RAISE_MOST` 1,6 mm, a zvednutí
+doběhne hladce (S-křivka přes 8 mm tisku nebo 45 % délky) na nulu u obou konců, takže cesta na zem navazuje bez schodu.
+Pak platí obvyklá pravidla (pilíře a žebra pod polem delším než 10 mm). Kratší mostovky, mostovky u okraje desky a díly
+složené mapy zůstávají plné. Poznámky: u mostovky `raised_mm`, u mapy `lines.decks_raised` a `generalise.decks_raised`.
+Vypnuté zjednodušení je výstup bajt po bajtu stejný jako dřív. Test
+`test_a_coarse_map_keeps_the_deck_and_lifts_a_long_low_deck_so_that_its_passage_opens`.
 
 ### Přepínače (`config/maps.php`, `measured`)
 

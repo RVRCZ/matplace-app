@@ -109,6 +109,8 @@ DECK_JOIN = 1.4          # m: the measured surface on the deck and on the ground
 DECK_SIDE = 12.0         # m: how far from a way's own strip the measured deck may reach to the side (a wide bridge with pavements)
 DECK_SLAB = 0.8          # mm: the deck's slab over an open passage (four layers: one bridged, three sound)
 DECK_CLEAR = 0.8         # mm: the least height of an open passage (four layers); lower and the span stays solid
+RAISE_MOST = 1.6         # mm: a long deck of a generalised map is lifted this much at most over what was measured (cartographic exaggeration)
+RAISE_RAMP = 8.0         # mm: the lift dies away to nothing over this length (or 45 % of the deck) toward both ends
 SPAN_FREE = 10.0         # mm: the longest opening the slab bridges alone (the farm's bridges: supports_tool.py, max_bridge_length 10)
 FIN_WIDE = 0.45          # mm: a fin under a long deck (one line of a 0.4 mm nozzle, snapped off after the print) …
 FIN_GAP = 0.2            # mm: … ends one layer under the slab
@@ -153,12 +155,12 @@ GEN = {
         "houses": {"gap": 0.9, "least": 1.2, "drop": 1.0, "up": 1.5, "up_most": 12.0, "roof_smooth": 0.2, "rise": 0.8},
         "trees": {"wide": 1.2, "wood": 4.0, "single": 1.5, "single_m": 10.0},
         "stub": {"other": 8.0, "street": 8.0, "track": 12.0, "field": 25.0, "foot": 25.0}, "net": {"field": 40.0, "foot": 60.0}, "drop": (),
-        "stream": 15.0, "pond": 2.0, "clear": 1.2, "paved": 4.0, "land": 60.0, "pipes": True, "furrow": True},
+        "raise_long": 10.0, "stream": 15.0, "pond": 2.0, "clear": 1.2, "paved": 4.0, "land": 60.0, "pipes": True, "furrow": True},
     2: {"name": "coarse",
         "houses": {"gap": 1.2, "least": 1.2, "drop": 0.5, "up": 2.0, "up_most": 12.0, "roof_smooth": 0.6, "rise": 0.8},
         "trees": {"wide": 1.5, "wood": 6.0, "single": 0.0, "single_m": 0.0},
         "stub": {"other": 20.0, "street": 20.0, "track": 40.0}, "net": {}, "drop": ("field", "foot"),
-        "stream": 40.0, "pond": 3.0, "clear": 0.0, "paved": 12.0, "land": 120.0, "pipes": False, "furrow": True},
+        "raise_long": 10.0, "stream": 40.0, "pond": 3.0, "clear": 0.0, "paved": 12.0, "land": 120.0, "pipes": False, "furrow": True},
 }
 DECK_PARTS = ("paved", "roads", "paths", "rail")      # what a deck's cells are painted as (the deck beside its ways is paved)
 DESIGN_MOST = 1500000    # triangles: the colour file stays under this (the site reads the colours of a 3MF up to 2 000 000)
@@ -1583,7 +1585,7 @@ def build(params, dst):
     # průjezd, bylo by to dobré i u mostů nad řekami"): the decks found by the measured surface (find_decks), each a
     # region of the picture with the strips of the ways it carries; what runs under it stays on the ground. A tile of a
     # composition keeps the solid spans: two neighbours must not decide differently about a deck on their common edge
-    opens = bool(fine and detail.get("spans") and detail.get("open_spans") and not tile and (not gen or G_["clear"] > 0))
+    opens = bool(fine and detail.get("spans") and detail.get("open_spans") and not tile)
     clear_least = max(DECK_CLEAR, G_["clear"]) if gen else DECK_CLEAR      # a generalised map opens only a passage worth its layers
     deck_all = np.zeros((N, N), bool)                    # the decks: everything that stands on one
     deck_post = np.zeros((N, N), bool)                   # where a footbridge with stairs stands on the ground (its ends)
@@ -1856,7 +1858,14 @@ def build(params, dst):
         res = np.zeros(ids.shape)
         for i_ in np.unique(ids[ids > 0]):
             dk, at_ = decks[int(i_)], ids == i_
-            res[at_] = mm(np.interp((col_[at_] - dk["c0"][0]) * dk["ax"][0] + (row_[at_] - dk["c0"][1]) * dk["ax"][1], dk["co"][0], dk["co"][1]))
+            t_ = (col_[at_] - dk["c0"][0]) * dk["ax"][0] + (row_[at_] - dk["c0"][1]) * dk["ax"][1]
+            res[at_] = mm(np.interp(t_, dk["co"][0], dk["co"][1]))
+            if dk.get("raise_mm"):
+                # a long deck of a generalised map is lifted so that its passage can open: most in the middle, nothing at the ends
+                t0_, t1_ = float(dk["co"][0].min()), float(dk["co"][0].max())
+                ramp_ = max(1e-6, min(0.45 * (t1_ - t0_), RAISE_RAMP * (M / MPM) ** -1))
+                u_ = np.clip(np.minimum(t_ - t0_, t1_ - t_) / ramp_, 0.0, 1.0)
+                res[at_] += dk["raise_mm"] * u_ * u_ * (3 - 2 * u_)
         return res
 
     if deck_all.any():
@@ -2158,8 +2167,26 @@ def build(params, dst):
     props, spans_said = [], []
     if cDk.any():
         ip = np.pad(cDid, 1)
-        Pc = deck_level(np.maximum(np.maximum(ip[:-1, :-1], ip[:-1, 1:]), np.maximum(ip[1:, :-1], ip[1:, 1:])), cc, rr)
+        ids4 = np.maximum(np.maximum(ip[:-1, :-1], ip[:-1, 1:]), np.maximum(ip[1:, :-1], ip[1:, 1:]))
         floor = np.maximum(ZG, Zs)
+        decks_raised = 0
+        if gen and G_.get("raise_long"):
+            # a long deck whose passage is lower than a layered print can open: lifted (like the raised low houses) so that
+            # the passage under its middle is the least openable height; short decks and decks cut by the plate stay solid
+            Pc0 = deck_level(ids4, cc, rr)
+            c4_ = lambda Z: (Z[:-1, :-1] + Z[:-1, 1:] + Z[1:, :-1] + Z[1:, 1:]) / 4
+            clr0 = c4_(Pc0) - DECK_SLAB - c4_(floor)
+            for i_, dk in decks.items():
+                dk["raise_mm"] = 0.0
+                mine_ = cDk & (cDid == i_)
+                len_mm = float(np.ptp(dk["co"][0])) * M / MPM
+                if dk["edge"] or not mine_.any() or len_mm < G_["raise_long"]:
+                    continue
+                need_ = max(clear_least, 0.0) + 0.1 - float(np.percentile(clr0[mine_], 90))
+                if need_ > 0.05:
+                    dk["raise_mm"] = round(min(need_, RAISE_MOST), 2)
+                    decks_raised += 1
+        Pc = deck_level(ids4, cc, rr)
         und = Pc - DECK_SLAB
         ca4 = lambda Z: (Z[:-1, :-1] + Z[:-1, 1:] + Z[1:, :-1] + Z[1:, 1:]) / 4
         mn4 = lambda Z: np.minimum(np.minimum(Z[:-1, :-1], Z[:-1, 1:]), np.minimum(Z[1:, :-1], Z[1:, 1:]))
@@ -2200,7 +2227,7 @@ def build(params, dst):
             op = cOpen & mine
             r_, c_ = np.nonzero(mine)
             said = {"at_mm": [round(float((c_.mean() + 0.5) * CELL), 1), round(float(SIDE - (r_.mean() + 0.5) * CELL), 1)], "carries": dk["kinds"], "by_map": dk["by_map"], "open": bool(op.any()),
-                    "rise_mm": round(float((top_c_ - fl_c)[mine].max()), 2), "edge": dk["edge"], "fins": 0, "piers": 0,
+                    "rise_mm": round(float((top_c_ - fl_c)[mine].max()), 2), "raised_mm": float(dk.get("raise_mm", 0.0)), "edge": dk["edge"], "fins": 0, "piers": 0,
                     "axis": [round(float(dk["ax"][0]), 3), round(float(-dk["ax"][1]), 3)], "long_mm": round(float(np.ptp(np.column_stack((c_, -r_)) @ np.array([dk["ax"][0], -dk["ax"][1]])) * CELL), 1)}
             spans_said.append(said)
             if not op.any():
@@ -2249,6 +2276,9 @@ def build(params, dst):
                     props.append(box_.as_original())
                     said["piers" if pier else "fins"] += 1
         info["decks"] = len(spans_said)
+        if gen:
+            info["decks_raised"] = decks_raised
+            gen_said["decks_raised"] = decks_raised
         info["open_spans"] = sum(1 for s_ in spans_said if s_["open"])
         info["span_supports"] = sum(s_["fins"] for s_ in spans_said)
         info["span_piers"] = sum(s_["piers"] for s_ in spans_said)

@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Support\CuzkCredit;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -646,7 +647,7 @@ class MapMeasuredTest extends TestCase
      * A river cut into the fixture (24 m wide, 6 m deep) with a street carried over it on a deck the survey measured, and a
      * footpath along the water under the deck. $files for fakeServices; the lines and the water are registered here.
      */
-    private function fakeRiverBridge(): array
+    private function fakeRiverBridge(float $drop = 6.0): array
     {
         $at = fn (float $x, float $y) => [round(self::PLACE['lon'] + $x / (111320 * cos(deg2rad(self::PLACE['lat']))), 7), round(self::PLACE['lat'] + $y / 111320, 7)];
         $line = fn (array $a, array $b, array $attributes = []) => ['type' => 'Feature', 'properties' => $attributes + ['objectid' => 1], 'geometry' => ['type' => 'LineString', 'coordinates' => [$at(...$a), $at(...$b)]]];
@@ -668,7 +669,7 @@ class MapMeasuredTest extends TestCase
         // the ground as a plain slope (no houses, no trees), the river's bed 6 m under it between the columns 170 and 218
         // (10 to 34 m east of the middle), and in the surface a deck 7 m wide from bank to bank where the street runs
         $code = 'import sys, numpy as np; from PIL import Image; from scipy import ndimage; d = sys.argv[1]; '
-            .'g = ndimage.gaussian_filter(np.array(Image.open(d + "/in_dmr.tif")).astype(np.float32), 8); r = g.copy(); r[:, 170:218] -= 6.0; s = r.copy(); '
+            .'g = ndimage.gaussian_filter(np.array(Image.open(d + "/in_dmr.tif")).astype(np.float32), 8); r = g.copy(); r[:, 170:218] -= '.$drop.'; s = r.copy(); '
             .'s[203:218, 170:218] = g[203:218, 169:170] + (g[203:218, 218:219] - g[203:218, 169:170]) * (np.arange(48)[None, :] + 1) / 49.0; '
             .'Image.fromarray(r).save(d + "/dmr.tif"); Image.fromarray(s).save(d + "/dmp.tif")';
         (new Process([(string) config('engines.python.bin'), '-c', $code, $dir]))->mustRun();
@@ -706,6 +707,52 @@ class MapMeasuredTest extends TestCase
         foreach (['roads', 'paths', 'water'] as $part) {
             $this->assertContains($part, array_column($notes['groups'], 'part'));
         }
+    }
+
+    /**
+     * "Na modelu Plzně 2 km zjednodušeně nejsou viadukty?" (Roman, 13 Dec 2026): a generalised map keeps who goes over
+     * (the deck is there at the coarse level too), and a long deck whose passage is lower than a print opens is lifted
+     * so that the passage opens.
+     */
+    public function test_a_coarse_map_keeps_the_deck_and_lifts_a_long_low_deck_so_that_its_passage_opens(): void
+    {
+        $this->needsPython();
+        $dir = MapData::root().'/generalise_bridge';
+        File::ensureDirectoryExists($dir);
+        $build = function (float $drop, ?string $level, float $ex = 1.5) use ($dir): array {
+            Http::swap(new Factory);        // the first stubs of a URL win: start again
+            File::deleteDirectory(MapData::root().'/cuzk');      // the survey is kept per window: this window has another surface now
+            $files = $this->fakeRiverBridge($drop);
+            $this->fakeServices(files: $files);
+            $clean = MapBuilder::clean(['monuments' => false, 'trees' => false] + self::PLACE);
+            $sources = app(MapCuzk::class)->sources((float) $clean['lat'], (float) $clean['lon'], (int) $clean['side']);
+            $params = MapBuilder::measuredOf($clean, $sources);
+            $params['params']['exaggeration'] = $ex;
+            if ($level !== null) {
+                $params['detail']['generalise'] = $level;
+            }
+
+            return app(MapBuilder::class)->buildMeasured($params, $dir.'/b'.(int) ($drop * 10).($level ?? 'off').(int) ($ex * 10).'.stl');
+        };
+        // a high bridge: the coarse map draws the deck with the street over, as the detailed one does
+        $off = $build(6.0, null);
+        $coarse = $build(6.0, 'coarse');
+        $this->assertSame(['roads'], $coarse['notes']['spans']['decks'][0]['carries']);
+        $this->assertSame($off['notes']['lines']['decks'], $coarse['notes']['lines']['decks']);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $coarse['notes']['mesh']);
+        $this->assertArrayNotHasKey('decks_raised', $off['notes']['lines'], 'the detailed map says nothing of lifts');
+        // a low bridge: solid on the detailed map, lifted and open on a coarse one
+        $low = $build(3.0, null, 0.3);
+        $lifted = $build(3.0, 'coarse', 0.3);
+        $this->assertFalse($low['notes']['spans']['decks'][0]['open'], json_encode($low['notes']['spans']['decks'][0]));
+        $this->assertSame(['roads'], $lifted['notes']['spans']['decks'][0]['carries']);
+        $deck = $lifted['notes']['spans']['decks'][0];
+        $this->assertGreaterThan(0.0, $deck['raised_mm']);
+        $this->assertLessThanOrEqual(1.6, $deck['raised_mm']);
+        $this->assertTrue($deck['open'], json_encode($deck));
+        $this->assertSame(1, $lifted['notes']['generalise']['decks_raised']);
+        $this->assertSame(['closed' => true, 'bad_edges' => 0, 'shells' => 1], $lifted['notes']['mesh']);
+        $this->assertSame([], $lifted['notes']['printable']['empty']);
     }
 
     public function test_with_open_spans_switched_off_the_bridge_is_the_solid_span_it_was(): void
