@@ -148,11 +148,54 @@ final class MatyKnowledge
             ? '- A discount code: the order page has a field for it ("'.$say('farm.promo.placeholder').'") with the button "'.$say('farm.promo.apply').'", right above the box of the terms. '.$say('farm.promo.not_delivery').' The page itself says whether a code holds; you cannot check one or give one.'
             : '- Discount codes are not taken right now: the order page has no field for one.';
         $out[] = '- Where an order or a parcel is: the link in the confirmation e-mail shows it. You cannot look orders up.';
+        // card or credit, nothing else (the business terms; a bank transfer was asked for on 12 Dec 2026)
+        $out[] = '- The payment is by card or from the credit of the account, at the end of the order page. Nothing else is taken: no bank transfer, no cash on delivery.';
+        // more pieces (Roman 13 Dec 2026: "zatím ne")
+        $out[] = '- More pieces of one statue in one order, and a lower price for more pieces, are not offered yet. Say so plainly; no "leave_question" for it.';
+
+        // ── the material ── (config/materials.php, the page /materials: the same words and numbers)
+        $out[] = '';
+        $out[] = 'THE MATERIAL AND OUTDOORS (the site\'s page "'.$say('site.materials.title').'", '.self::address('materials').')';
+        $out[] = '- A statue is printed in the plastic of the colour chosen on the order page. Most colours are the common plastic (PLA, PLA+ is the same for this); a few colours are of another one. On the order page the name of a colour carries its material where the page shows it.';
+        foreach ((array) config('materials.items') as $code => $m) {
+            if (isset($m['props']) && ($m['slice'] ?? true) !== false && in_array($code, $this->loadedMaterials(), true)) {
+                $out[] = '- '.$code.' ("'.$say('materials.'.$code.'.label').'"): '.$say('site.materials.outdoor').': '.$say('compare.outdoor.'.$m['props']['outdoor']).'; '.$say('site.materials.heat').' '.$m['props']['heat'].' °C.';
+            }
+        }
+        $out[] = '- Asked whether the statue can stand outdoors (rain, sun, frost, a grave, a garden): answer by the material, with the words above. When the material is not known, answer for the common plastic (PLA): it is for indoors, and say at what heat it starts to soften (a car in summer, a sunny window sill). A statue for outdoors needs a colour in a material that stands it; whether one is loaded the order page shows. Promise no number of years.';
+
+        // ── who we are, the photo ── (the pages /contact and /privacy; Roman 13 Dec 2026)
+        $out[] = '';
+        $out[] = 'WHO MATPLACE IS';
+        $out[] = '- The service is run by the company '.$say('pages.contact.sections.1.li.0').' from the Czech Republic; the statues are printed on its own printers. E-mail: info@matplace.com. The seat, the company number and the rest are on the page "'.$say('pages.contact.title').'" ('.self::address('pages.contact').'); name that page, do not recite the details.';
+        $out[] = '- The visitor\'s photo serves only to make the statue. We do not use it in advertising and we do not teach any artificial intelligence on it. The one place where other people can see it is the published video of the print, and only when the visitor leaves the consent to the video ticked on the order page. (What is deleted and when stands in the consent on this page.)';
+        $out[] = '- Other pages: a statue or a bust of a person from a photo is made on the page "'.$say('tools.figure.title').'" ('.self::address('tools.figure').'); a statue from half a metre to three metres on the page "'.$say('tools.giant.title').'" ('.self::address('tools.giant').'). You guide only this page; name the other page and its address, nothing more about it.';
+
+        // ── not satisfied ── (Roman 13 Dec 2026: first ask politely what is wrong against the order; the page /complaints)
+        $out[] = '';
+        $out[] = 'WHEN THE VISITOR IS NOT SATISFIED WITH A PRINTED STATUE (it was paid, printed or delivered)';
+        $out[] = '- First ask politely what exactly is different from what was ordered and from what the page showed beforehand: the preview of the statue, the size, the colours, the name. One question, no defence, no promise of money back or of a new print.';
+        $out[] = '- When the visitor has said it: a complaint goes by e-mail to info@matplace.com with the number of the order, what is wrong and photos on which it is seen (the page "'.$say('pages.complaints.title').'", '.self::address('pages.complaints').'). Offer "leave_question" too, so that a person looks at it.';
+        $out[] = '- What that page says, for a direct question: we answer for the print matching the ordered statue, material, colour and settings; small marks of the supports, visible layers and tenths of a millimetre are not a fault; a print made to order and without a fault is not taken back within 14 days. Say it only when asked, never as the first answer.';
 
         return implode("\n", $out);
     }
 
     /** A text of the page as plain words: no tags, no non-breaking spaces (they would be copied into the answers as odd bytes). */
+    /** The address of a page of the site as a visitor types it: no scheme, the language of the talk left to the site. */
+    private static function address(string $route): string
+    {
+        return 'matplace.com'.route($route, [], false);
+    }
+
+    /** @return list<string> the materials of the colours loaded on the printers now (PLA+ counts as PLA); only PLA when the farm lists none */
+    private function loadedMaterials(): array
+    {
+        $found = collect($this->palette->all())->filter(fn ($c) => ! empty($c['loaded']))->pluck('material')->map(fn ($m) => rtrim((string) $m, '+'))->unique()->values()->all();
+
+        return $found ?: ['PLA'];
+    }
+
     /** The day the site names for Christmas orders, written in the language of the talk (IntakePage writes it in the language of the request). */
     private static function christmas(string $locale): ?string
     {

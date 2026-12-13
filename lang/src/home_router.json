@@ -400,7 +400,7 @@
     "Pendientes de un dibujo"
   ],
   "router.deadline": [
-    "Do Vánoc stihneme objednávky přijaté do :date.",
+    "Do Vánoc stihneme objednávky přijaté do :date",
     "Orders received by :date arrive before Christmas.",
     "Los pedidos recibidos hasta el :date llegan antes de Navidad."
   ],

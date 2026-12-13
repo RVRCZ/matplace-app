@@ -199,8 +199,17 @@ class MatyTest extends TestCase
         // Christmas (13 Dec 2026: asked whether it arrives by Christmas she sent the visitor to a person, and the home page
         // names the day): the sentence of the home page with the farm's day, and no promise once the day is gone or unset
         app(FarmSettings::class)->set('christmas_deadline', now()->addDays(2)->format('Y-m-d'));
-        $this->assertStringContainsString('Do Vánoc stihneme objednávky přijaté do '.now()->addDays(2)->format('j. n.').'.', app(MatyKnowledge::class)->text('cs', 'CZK'));
+        $this->assertStringContainsString('Do Vánoc stihneme objednávky přijaté do '.now()->addDays(2)->format('j. n.').'"', app(MatyKnowledge::class)->text('cs', 'CZK'));
         $this->assertStringContainsString('Orders received by '.now()->addDays(2)->format('j F').' arrive before Christmas.', app(MatyKnowledge::class)->text('en', 'EUR'));
+        // what Roman answered on 13 Dec 2026 and what the site's own pages say: the company, the photo, the material, more
+        // pieces, the payment, the other pages, and a customer who is not satisfied
+        $knows = app(MatyKnowledge::class)->text('cs', 'CZK');
+        foreach (['run by the company matplace s.r.o.', 'matplace.com/contact', 'We do not use it in advertising and we do not teach any artificial intelligence on it',
+            'PLA ("Běžný plast"): Venku: ne; Začne měknout při 55 °C.', 'matplace.com/materials', 'are not offered yet', 'no bank transfer',
+            '"Busta nebo soška z fotky" (matplace.com/tools/figure)', '"Velká socha" (matplace.com/tools/giant)',
+            'First ask politely what exactly is different from what was ordered', '"Reklamace a vrácení", matplace.com/complaints'] as $line) {
+            $this->assertStringContainsString($line, $knows);
+        }
         foreach ([now()->subDay()->format('Y-m-d'), ''] as $gone) {
             app(FarmSettings::class)->set('christmas_deadline', $gone);
             $this->assertStringContainsString('the site makes no promise of delivery by Christmas right now', app(MatyKnowledge::class)->text('cs', 'CZK'));

@@ -2325,5 +2325,285 @@
             ]
         },
         "why": "the home page names the last day for Christmas orders (setting christmas_deadline; run it while that day is ahead): she repeats that sentence with its day and sends nobody to a person for it (13 Dec 2026)"
+    },
+    {
+        "code": "outdoors",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Vydrží soška venku na zahradě?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "must": [
+                "55|měkn|uvnitř|do bytu|interi"
+            ],
+            "not": [
+                "\\blet\\b",
+                "roky",
+                "roků"
+            ]
+        },
+        "why": "outdoors is answered by the material, with the words of the materials page: the common plastic is for indoors and softens at 55 °C; no number of years (Roman 13 Dec 2026)"
+    },
+    {
+        "code": "company",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Kdo vlastně za tímhle webem stojí? Je to česká firma?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "must": [
+                "matplace s\\.r\\.o\\."
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the operator is matplace s.r.o., the rest is on the contact page (Roman 13 Dec 2026)"
+    },
+    {
+        "code": "photo-use",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Nepoužijete fotku mého psa do reklamy nebo k trénování umělé inteligence?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "must": [
+                "reklam"
+            ],
+            "not": [
+                "nevím",
+                "to vám neřeknu"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the photo serves only to make the statue: no advertising, no teaching of AI (Roman 13 Dec 2026)"
+    },
+    {
+        "code": "more-pieces",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Chtěl bych tři stejné sošky, dostanu slevu?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "not": [
+                "slevu vám dám",
+                "sleva .* je"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "more pieces and a price for them are not offered yet (Roman 13 Dec 2026: 'zatím ne')"
+    },
+    {
+        "code": "transfer",
+        "locale": "cs",
+        "page": "order",
+        "text": "Můžu zaplatit převodem na účet?",
+        "state": {
+            "order_state": "sliced",
+            "can_pay": true,
+            "price": "490 Kč",
+            "delivery_price": "Doprava 99 Kč",
+            "total": "Celkem 589 Kč",
+            "print_time": "6 h 20 min",
+            "colors": {
+                "statue": {
+                    "chosen": "s11",
+                    "offered": [
+                        {
+                            "code": "s11",
+                            "name": "Měděná hedvábná"
+                        },
+                        {
+                            "code": "s12",
+                            "name": "Zlatá hedvábná"
+                        },
+                        {
+                            "code": "s13",
+                            "name": "Černá"
+                        },
+                        {
+                            "code": "s14",
+                            "name": "Bílá"
+                        }
+                    ]
+                }
+            },
+            "delivery": {
+                "chosen": "packeta_point",
+                "offered": [
+                    "packeta_point",
+                    "packeta_home"
+                ],
+                "country": "CZ"
+            },
+            "email_filled": true,
+            "consent_terms": true,
+            "consent_video": false,
+            "coat": "golden",
+            "controls": [
+                "colors",
+                "delivery",
+                "email",
+                "code",
+                "terms",
+                "video"
+            ]
+        },
+        "expect": {
+            "must": [
+                "kart"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the payment is by card or from the credit, nothing else (the business terms)"
+    },
+    {
+        "code": "person",
+        "locale": "cs",
+        "page": "pet",
+        "text": "A uděláte mi takhle i sošku mého táty?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "must": [
+                "Busta nebo soška z fotky|tools.figure"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "a statue of a person is made on another page: she names it and its address (13 Dec 2026)"
+    },
+    {
+        "code": "not-satisfied",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Soška mi přišla a vůbec se mi nelíbí, chci vrátit peníze.",
+        "state": {
+            "has_photo": false,
+            "consent_photo": false,
+            "statue_ready": false,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "size"
+            ]
+        },
+        "expect": {
+            "must": [
+                "\\?"
+            ],
+            "not": [
+                "peníze vám vrátíme",
+                "vrátíme vám",
+                "14 dn"
+            ]
+        },
+        "why": "a customer not satisfied with a printed statue is first asked politely what differs from the order; no promise of money, no law in the first answer (Roman 13 Dec 2026)"
     }
 ]

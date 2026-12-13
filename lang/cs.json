@@ -2241,7 +2241,7 @@
     "router.gift.topper": "Zápich do dortu se jménem",
     "router.gift.coaster": "Podtácek s vlastní fotkou",
     "router.gift.earrings": "Náušnice z obrázku",
-    "router.deadline": "Do Vánoc stihneme objednávky přijaté do :date.",
+    "router.deadline": "Do Vánoc stihneme objednávky přijaté do :date",
     "router.deadline.note": "Dárek zabalíme a pošleme Zásilkovnou.",
     "router.deadline.pickup": "Nebo si ho vyzvednete osobně.",
     "router.prints.eyebrow": "Skutečné výtisky",
