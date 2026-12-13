@@ -543,5 +543,10 @@
         "Ukázat souhlas s videem",
         "Show the video consent",
         "Mostrar el consentimiento del vídeo"
+    ],
+    "maty.act.tool": [
+        "Otevřít: :name",
+        "Open: :name",
+        "Abrir: :name"
     ]
 }

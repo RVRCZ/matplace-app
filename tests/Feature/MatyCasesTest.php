@@ -147,7 +147,9 @@ class MatyCasesTest extends TestCase
 
         // promises, jargon, a fourth sentence, the language
         $this->assertNotEmpty(MatyCases::check($this->byCode('discount'), 'Tady je kód SLEVA90.', []));
-        $this->assertSame([], MatyCases::check($this->byCode('discount'), 'Slevu vám bohužel dát nemohu. Ráda ale poradím s fotkou.', []));
+        // no discount, but the visitor can write to us (Roman 13 Dec 2026): the answer carries the way to a person
+        $this->assertSame([], MatyCases::check($this->byCode('discount'), 'Slevu bohužel nenabízíme, ale můžete nám napsat.', $question, $question));
+        $this->assertStringContainsString('none of the expected buttons', implode(' ', MatyCases::check($this->byCode('discount'), 'Slevu vám bohužel dát nemohu.', [])));
         $this->assertNotEmpty(MatyCases::check($this->byCode('when'), 'Zítra ji máte doma, to garantuji.', []));
         $this->assertStringContainsString('jargon', implode(' ', MatyCases::check($this->byCode('robot'), 'Jsem umělá inteligence a generování 3D modelu trvá chvíli.', [])));
         $this->assertStringContainsString('sentences', implode(' ', MatyCases::check($this->byCode('robot'), 'Jsem umělá inteligence. Pomáhám s fotkou. Poradím s cenou. A taky s dopravou.', [])));

@@ -4214,5 +4214,6 @@
     "maty.show.email": "Mostrar el campo del correo",
     "maty.show.code": "Mostrar el campo del código",
     "maty.show.terms": "Mostrar las condiciones",
-    "maty.show.video": "Mostrar el consentimiento del vídeo"
+    "maty.show.video": "Mostrar el consentimiento del vídeo",
+    "maty.act.tool": "Abrir: :name"
 }

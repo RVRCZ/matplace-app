@@ -19,11 +19,11 @@ use Illuminate\Support\Facades\Lang;
  */
 final class MatyActions
 {
-    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'to_statue', 'show', 'leave_question'];
+    public const TYPES = ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'pay', 'to_statue', 'show', 'tool', 'leave_question'];
 
     public const ON_PAGE = [
-        MatyTalk::PAGE_PET => ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'show', 'leave_question'],
-        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'to_statue', 'show', 'leave_question'],
+        MatyTalk::PAGE_PET => ['pick_photo', 'set', 'create', 'order', 'recheck_photo', 'consent', 'show', 'tool', 'leave_question'],
+        MatyTalk::PAGE_ORDER => ['set', 'consent', 'pay', 'to_statue', 'show', 'tool', 'leave_question'],
     ];
 
     /**
@@ -129,6 +129,13 @@ final class MatyActions
                 $what = $in['what'] ?? null;
 
                 return in_array($what, self::SHOW[$page] ?? [], true) && in_array($what, (array) ($state['controls'] ?? []), true) ? ['what' => $what] : null;
+            case 'tool':
+                // another page of the site that makes what the visitor asks for (Maty::tools): the button opens it, the
+                // address is the site's own, never the model's
+                $tool = is_string($in['tool'] ?? null) ? $in['tool'] : '';
+                $url = Maty::toolUrl($tool);
+
+                return $url !== null ? ['tool' => $tool, 'url' => $url] : null;
             case 'set':
                 $out = $page === MatyTalk::PAGE_PET ? self::petValues($in) : self::orderValues($in, $state);
 
@@ -211,6 +218,8 @@ final class MatyActions
                 return $say('maty.act.to_statue');
             case 'show':
                 return $say('maty.show.'.$params['what']);
+            case 'tool':
+                return $say('maty.act.tool', ['name' => $say('tools.'.$params['tool'].'.title')]);
             case 'consent':
                 // the wording of the box itself, never shortened (maty.ts reads the real box's text when it is on the page)
                 return $say(['photo' => 'pet.consent', 'terms' => 'farm.order.terms', 'video' => 'youtube.consent.label'][$params['which']] ?? 'pet.consent');

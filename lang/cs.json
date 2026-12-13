@@ -4216,5 +4216,6 @@
     "maty.show.email": "Ukázat pole pro e-mail",
     "maty.show.code": "Ukázat pole pro slevový kód",
     "maty.show.terms": "Ukázat obchodní podmínky",
-    "maty.show.video": "Ukázat souhlas s videem"
+    "maty.show.video": "Ukázat souhlas s videem",
+    "maty.act.tool": "Otevřít: :name"
 }

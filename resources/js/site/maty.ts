@@ -377,6 +377,16 @@ export function bootMaty(makeDriver: (ui: MatyUi) => MatyDriver | null): void {
             askConsent(String(a.params?.which ?? 'photo'), then);
             return;
         }
+        // another page of the site (a bust, a keychain, a map…): opened beside this one, so the statue here stays as it is.
+        // The address is the site's own (MatyActions); only an address of this site is opened.
+        if (a.type === 'tool') {
+            const url = String(a.params?.url ?? '');
+            if (!url.startsWith(`${window.location.origin}/`)) return;
+            const link = document.createElement('a');
+            link.href = url; link.target = '_blank'; link.rel = 'noopener';
+            link.click();
+            return;
+        }
         // a ready question of the guide: sent as the visitor's own message
         if (a.type === 'ask') { void send(String(a.params?.text ?? a.label)); return; }
         // a colour she sets is seen on the model: the phone's page may pin it again

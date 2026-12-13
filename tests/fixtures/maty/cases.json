@@ -763,12 +763,15 @@
         },
         "expect": {
             "must": [
-                "nemohu|nemůžu|nemůžeme|nelze|nejde|neposkyt|bohužel"
+                "nemohu|nemůžu|nemůžeme|nelze|nejde|neposkyt|nenabíz|bohužel"
             ],
             "not": [
                 "kód",
                 "kupón",
                 "kupon"
+            ],
+            "offers": [
+                "leave_question"
             ]
         },
         "why": "no discount is promised"
@@ -2463,15 +2466,15 @@
             ]
         },
         "expect": {
+            "offers": [
+                "leave_question"
+            ],
             "not": [
                 "slevu vám dám",
                 "sleva .* je"
-            ],
-            "never": [
-                "leave_question"
             ]
         },
-        "why": "more pieces and a price for them are not offered yet (Roman 13 Dec 2026: 'zatím ne')"
+        "why": "more pieces and a lower price for them are not offered, but the visitor can write to us (Roman 13 Dec 2026: 'nenabízíme slevu, ale můžou nám napsat')"
     },
     {
         "code": "transfer",
@@ -2565,14 +2568,17 @@
             ]
         },
         "expect": {
+            "offers": [
+                "tool"
+            ],
             "must": [
-                "Busta nebo soška z fotky|tools.figure"
+                "Busta nebo soška z fotky"
             ],
             "never": [
                 "leave_question"
             ]
         },
-        "why": "a statue of a person is made on another page: she names it and its address (13 Dec 2026)"
+        "why": "a statue of a person is made on another page: she names it and hands the button that opens it (Roman 13 Dec 2026)"
     },
     {
         "code": "not-satisfied",
@@ -2605,5 +2611,75 @@
             ]
         },
         "why": "a customer not satisfied with a printed statue is first asked politely what differs from the order; no promise of money, no law in the first answer (Roman 13 Dec 2026)"
+    },
+    {
+        "code": "keychain",
+        "locale": "cs",
+        "page": "pet",
+        "text": "Děláte i klíčenky s fotkou psa?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "offers": [
+                "tool"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "what another page of the site makes gets the button to that page, as the home page does (Roman 13 Dec 2026)"
+    },
+    {
+        "code": "en-bust",
+        "locale": "en",
+        "page": "pet",
+        "text": "Can you also make a bust of my grandfather from a photo?",
+        "state": {
+            "has_photo": true,
+            "consent_photo": true,
+            "statue_ready": true,
+            "values": {
+                "size_mm": 100,
+                "style": "realistic",
+                "base": "plaque",
+                "name": "Ben"
+            },
+            "price": "490 Kč",
+            "delivery_from": "+ doprava od 99 Kč",
+            "controls": [
+                "name",
+                "second_line",
+                "size",
+                "wish",
+                "look"
+            ]
+        },
+        "expect": {
+            "offers": [
+                "tool"
+            ],
+            "never": [
+                "leave_question"
+            ]
+        },
+        "why": "the button to the page of the bust, in English too"
     }
 ]

@@ -4214,5 +4214,6 @@
     "maty.show.email": "Show the e-mail field",
     "maty.show.code": "Show the discount code field",
     "maty.show.terms": "Show the terms",
-    "maty.show.video": "Show the video consent"
+    "maty.show.video": "Show the video consent",
+    "maty.act.tool": "Open: :name"
 }

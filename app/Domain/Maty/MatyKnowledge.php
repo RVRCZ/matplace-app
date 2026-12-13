@@ -151,7 +151,7 @@ final class MatyKnowledge
         // card or credit, nothing else (the business terms; a bank transfer was asked for on 12 Dec 2026)
         $out[] = '- The payment is by card or from the credit of the account, at the end of the order page. Nothing else is taken: no bank transfer, no cash on delivery.';
         // more pieces (Roman 13 Dec 2026: "zatím ne")
-        $out[] = '- More pieces of one statue in one order, and a lower price for more pieces, are not offered yet. Say so plainly; no "leave_question" for it.';
+        $out[] = '- More pieces of one statue in one order, and a lower price for more pieces, are not offered yet. No discount is offered either; the visitor can write to us about it ("leave_question").';
 
         // ── the material ── (config/materials.php, the page /materials: the same words and numbers)
         $out[] = '';
@@ -169,7 +169,13 @@ final class MatyKnowledge
         $out[] = 'WHO MATPLACE IS';
         $out[] = '- The service is run by the company '.$say('pages.contact.sections.1.li.0').' from the Czech Republic; the statues are printed on its own printers. E-mail: info@matplace.com. The seat, the company number and the rest are on the page "'.$say('pages.contact.title').'" ('.self::address('pages.contact').'); name that page, do not recite the details.';
         $out[] = '- The visitor\'s photo serves only to make the statue. We do not use it in advertising and we do not teach any artificial intelligence on it. The one place where other people can see it is the published video of the print, and only when the visitor leaves the consent to the video ticked on the order page. (What is deleted and when stands in the consent on this page.)';
-        $out[] = '- Other pages: a statue or a bust of a person from a photo is made on the page "'.$say('tools.figure.title').'" ('.self::address('tools.figure').'); a statue from half a metre to three metres on the page "'.$say('tools.giant.title').'" ('.self::address('tools.giant').'). You guide only this page; name the other page and its address, nothing more about it.';
+
+        // ── the other pages ── (the home page's own catalogue; Roman 13 Dec 2026: a button to the page that makes it)
+        $out[] = '';
+        $out[] = 'OTHER PAGES (what Matplace makes elsewhere; the button "tool" with the key opens the page. You guide only this page.)';
+        foreach (Maty::tools() as $key => $tool) {
+            $out[] = '- '.$key.' = "'.$say('tools.'.$key.'.title').'": '.$tool['makes'].'. When: '.$tool['when'].'.';
+        }
 
         // ── not satisfied ── (Roman 13 Dec 2026: first ask politely what is wrong against the order; the page /complaints)
         $out[] = '';

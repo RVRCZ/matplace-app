@@ -21,6 +21,7 @@ use App\Models\MatyTalk;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -206,7 +207,7 @@ class MatyTest extends TestCase
         $knows = app(MatyKnowledge::class)->text('cs', 'CZK');
         foreach (['run by the company matplace s.r.o.', 'matplace.com/contact', 'We do not use it in advertising and we do not teach any artificial intelligence on it',
             'PLA ("Běžný plast"): Venku: ne; Začne měknout při 55 °C.', 'matplace.com/materials', 'are not offered yet', 'no bank transfer',
-            '"Busta nebo soška z fotky" (matplace.com/tools/figure)', '"Velká socha" (matplace.com/tools/giant)',
+            '- figure = "Busta nebo soška z fotky": a bust or a whole figure', '- giant = "Velká socha": ', 'the visitor can write to us about it ("leave_question")',
             'First ask politely what exactly is different from what was ordered', '"Reklamace a vrácení", matplace.com/complaints'] as $line) {
             $this->assertStringContainsString($line, $knows);
         }
@@ -249,6 +250,20 @@ class MatyTest extends TestCase
         $this->assertSame(['which' => 'photo'], MatyActions::clean([['type' => 'consent', 'label' => 'x', 'params' => ['which' => 'photo', 'then' => 'create']]], ['page' => 'pet'], 'cs')[0]['params']);
         // "show" brings a control of the page into view (a walk as a customer, 12 Dec 2026: "the button will take you there" had
         // no button): only a control of that page, and only while the page's script says it is there
+        // another page of the site (Roman 13 Dec 2026: asked for a bust she should hand a button to the page that makes it):
+        // only a page of her list, never this one, and the address is the site's own
+        $tool = fn (string $key, string $page = 'pet') => MatyActions::clean([['type' => 'tool', 'label' => 'x', 'params' => ['tool' => $key, 'url' => 'https://evil.example/']]], ['page' => $page], 'cs');
+        $this->assertSame([['type' => 'tool', 'label' => 'Otevřít: Busta nebo soška z fotky', 'params' => ['tool' => 'figure', 'url' => route('tools.figure')]]], $tool('figure'));
+        $this->assertSame(route('tools.giant'), $tool('giant', 'order')[0]['params']['url']);
+        foreach (['pet', 'nothing', '../admin', ''] as $key) {
+            $this->assertSame([], $tool($key), $key);
+        }
+        $this->assertArrayNotHasKey('pet', Maty::tools());
+        foreach (array_keys(Maty::tools()) as $key) {
+            foreach (['cs', 'en', 'es'] as $l) {
+                $this->assertTrue(Lang::has('tools.'.$key.'.title', $l, false), "the title of $key in $l");
+            }
+        }
         $show = fn (string $what, array $state) => MatyActions::clean([['type' => 'show', 'label' => 'x', 'params' => ['what' => $what]]], $state, 'cs');
         $this->assertSame([['type' => 'show', 'label' => 'Ukázat druhý řádek pod jménem', 'params' => ['what' => 'second_line']]], $show('second_line', ['page' => 'pet', 'controls' => ['name', 'second_line']]));
         $this->assertSame([], $show('second_line', ['page' => 'pet', 'controls' => ['name']]));
