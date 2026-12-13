@@ -310,6 +310,11 @@
     /* a phone's order page pins the model to the top (farm.ts, data-pin); while she shows a control of the page under the open
        panel the model runs with the page, or nothing of the page would be left between the two */
     @media (max-width: 39.99rem) { html.maty-shows #farm-viewer-card > div { position: static !important; box-shadow: none !important; } }
+    /* a field of the panel has the phone's keyboard: the panel stands on the keys and fits what is left of the screen
+       (site/maty.ts aboveKeys). Its fields are 16 px on a phone (text-base sm:text-sm in the markup), or an iPhone zooms the
+       page in when one is tapped */
+    .maty-kb .maty-panel { bottom: calc(var(--maty-kb, 0px) + 0.25rem); max-height: calc(var(--maty-vvh, 100vh) - 0.5rem); }
+    .maty-kb .maty-note, .maty-kb .maty-quick { display: none; }
     .maty-head { display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--color-line); padding: 0.5rem 0.75rem; }
     .maty-log { display: flex; min-height: 5rem; flex: 1 1 auto; flex-direction: column; gap: 0.5rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; }
     .maty-line { max-width: 90%; border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.375; overflow-wrap: anywhere; }

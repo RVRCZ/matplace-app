@@ -36,7 +36,7 @@
             </div>
             <form id="maty-form" class="maty-form" autocomplete="off">
                 <label for="maty-input" class="sr-only">{{ __('maty.input') }}</label>
-                <input id="maty-input" type="text" class="field !mt-0 min-w-0 flex-1 text-sm" maxlength="{{ \App\Domain\Maty\MatyTalks::MAX_CHARS }}" placeholder="{{ __('maty.input') }}" enterkeyhint="send">
+                <input id="maty-input" type="text" class="field !mt-0 min-w-0 flex-1 text-base sm:text-sm" maxlength="{{ \App\Domain\Maty\MatyTalks::MAX_CHARS }}" placeholder="{{ __('maty.input') }}" enterkeyhint="send">
                 <button type="submit" class="tool-icon-btn !h-11 !w-11 shrink-0" aria-label="{{ __('maty.send') }}"><x-icon name="arrow-up" class="h-4 w-4" /></button>
             </form>
             <p class="maty-note">{{ __('maty.ai_note') }}</p>
