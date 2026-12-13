@@ -1075,6 +1075,22 @@ vodorovnou cestu ven. Umělý most přes řeku 24 m (test) má otvor 31,5 mm, pi
 žeber). Lávka nad silnicí jen na umělých datech, v Plzni žádná není. Mostovka v zatáčce má osu podle hlavního směru
 (výška i žebra se počítají podél přímky). Odhad času před řezem (`notes.print`) mostovky nepočítá.
 
+### Žehlení silnic na mapě v barvách (13. 12. 2026, `feature/map-open-spans`)
+
+Roman po tisku F26-000259: vršek silnic vyšel hrubý, „žehlení na silnicích ano“. Mapa v barvách (`map_colours`) se
+řeže jako projekt 3MF po dílech (`PaintedColors::project` → `colors_tool.py repaint`); repaint nově umí
+`part_settings` {jméno dílu: {klíč procesu: hodnota}} a zapíše je k dílu v `Metadata/model_settings.config`.
+`MapColours::partSettings` dává pro mapu `roads` → `ironing_type = top` (všechny horní plochy dílu; tok 10 %, rozteč
+0,15, rychlost 30 bere z profilu). Díl se v projektu jmenuje `roads` („Silnice“ je jen popisek na stránce); silnice
+na mostovce jsou týž díl. Kolej (čárky 1,8 mm) a pěšiny (čára 0,9 mm) se nežehlí: není co hladit. Kolej sdílí se
+silnicí nástroj, ale je to jiný díl, žehlení se jí netýká. Přepínač `maps.ironing_roads` (`MAP_IRON_ROADS`, výchozí
+zapnuto); platí při řezu, tedy i pro už postavené mapy při novém řezu, mapu není třeba stavět znovu.
+
+Ověřeno řezem Orca 2.5 CLI lokálně (profil Core One INDX 0,2 mm, 8 filamentů): nastavení dílu z 3MF CLI ctí, v G-code
+je `;TYPE:Ironing` jen s nástrojem silnic, ostatní typy tahů beze změny. Plzeň 500 m / 180 mm: 9 h 25 min 35 s →
+9 h 39 min 08 s (+13,5 min, +0,07 g, 19,3 m žehlicích tahů). Neověřeno: tisk; řez cestou farmy na serveru (stejný
+slicer, ale neproběhl); zákazníkova volba žehlení celého tisku (`PrintSettings`) platí dál pro ostatní díly.
+
 ### Přepínače (`config/maps.php`, `measured`)
 
 `detail` (`MAP_MEASURED_DETAIL`, výchozí zapnuto), `land_step` (`MAP_LAND_STEP`, 0), `land_levels`, `tools`

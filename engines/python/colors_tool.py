@@ -228,6 +228,9 @@ def repaint(src, dst, p):
     flush volumes, its layer heights and G-code): the farm's profiles decide. Orca then paints the layers itself.
     `copies`: offsets [dx, dy, dz] (mm, after `move`) of every piece on the plate; each build item is written once per
     offset, the same object placed again (Orca slices an object once and prints its instances).
+    `part_settings`: {part name: {process key: value}} written to the parts of that name in the slicer's settings of
+    the model (Orca keeps a part's own print settings there: ironing only on a map's roads); a part that already has
+    the key keeps the new value.
     """
     mapping = {int(k): int(v) for k, v in (p.get("map") or {}).items()}
     scale = float(p.get("scale", 1.0) or 1.0)
@@ -235,6 +238,8 @@ def repaint(src, dst, p):
     copies = [[float(v) for v in (list(c) + [0, 0, 0])[:3]] for c in (p.get("copies") or [[0, 0, 0]])]
     unknown = mapping.get(0)
     keep_project = bool(p.get("keep_project"))
+    part_settings = {str(k): {str(a): str(b) for a, b in (v or {}).items()} for k, v in (p.get("part_settings") or {}).items()}
+    key_ok = re.compile(r"^[a-z0-9_]+$")
 
     def f(st):
         if st == 0:
@@ -311,9 +316,20 @@ def repaint(src, dst, p):
                 text = re.sub(r'(<metadata key="extruder" value=")(\d+)(")', lambda m: m.group(1) + str(mapping.get(int(m.group(2)), unknown or int(m.group(2)))) + m.group(3), text)
                 # the plate's own record of what was sliced on it: Orca slices again on our plate
                 text = re.sub(r"<plate>.*?</plate>", "", text, flags=re.S)
+                if part_settings:
+                    def part(m):
+                        body = m.group(2)
+                        nm = re.search(r'<metadata key="name" value="([^"]*)"', body)
+                        for key, val in ((part_settings.get(nm.group(1)) if nm else None) or {}).items():
+                            if not key_ok.match(key) or '"' in val or "<" in val or "&" in val:
+                                continue
+                            body = re.sub(r'<metadata key="%s" value="[^"]*"\s*/>' % key, "", body) + '<metadata key="%s" value="%s"/>' % (key, val)
+                            changed.append(key)
+                        return m.group(1) + body + m.group(3)
+                    text = re.sub(r"(<part\b[^>]*>)(.*?)(</part>)", part, text, flags=re.S)
                 data = text.encode("utf-8")
             zout.writestr(info, data)
-    out({"ok": True, "out": dst, "painted": changed[0], "read": changed[1]})
+    out({"ok": True, "out": dst, "painted": changed[0], "read": changed[1], "part_settings": len(changed) - 2})
 
 
 class Model:

@@ -135,6 +135,20 @@ final class MapColours
         return $twin && ! in_array($twin->status, [ModelFile::STATUS_FAILED, ModelFile::STATUS_DELETED], true) ? $twin : null;
     }
 
+    /**
+     * Print settings of single parts of a map in its colours, by the part's name in the colour project (Orca keeps a
+     * part's own settings in Metadata/model_settings.config; colors_tool.py repaint writes them): the tops of the roads
+     * are ironed (Roman, 13 Dec 2026, after the print F26-000259 whose roads came out rough: "žehlení na silnicích ano"),
+     * with the profile's ironing flow, spacing and speed. Nothing else is: a railway is dashes 1.8 mm long and a footpath
+     * a line 0.9 mm wide, the iron has nothing to smooth there. Off with `maps.ironing_roads` (MAP_IRON_ROADS).
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function partSettings(ModelFile $file): array
+    {
+        return $file->origin === self::ORIGIN && config('maps.ironing_roads', true) ? ['roads' => ['ironing_type' => 'top']] : [];
+    }
+
     private static function projectPath(ModelFile $map): string
     {
         return Storage::disk(ModelFile::DISK)->path($map->storage_path).'.design.3mf';

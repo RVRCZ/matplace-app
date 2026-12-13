@@ -209,6 +209,8 @@ final class PaintedColors
         try {
             $r = $this->python->runScript('colors_tool.py', ['repaint', $file->absolutePath(), $out, (string) json_encode([
                 'map' => $map, 'scale' => $scale, 'move' => array_values($move), 'keep_project' => true,
+                // print settings of single parts (a map in its colours: ironing on the roads alone, MapColours::partSettings)
+                'part_settings' => (object) MapColours::partSettings($file),
                 'copies' => array_map(fn ($c) => array_map('floatval', array_values($c)), array_values($copies)),
             ])], (int) config('engines.colors.timeout', 180));
         } catch (\Throwable $e) {

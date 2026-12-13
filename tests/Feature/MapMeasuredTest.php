@@ -392,6 +392,30 @@ class MapMeasuredTest extends TestCase
         $own = array_filter(array_map(fn (string $hex) => MapColours::ownPart($hex), PaintedColors::printed($twin)));
         $this->assertGreaterThanOrEqual(2, count($own), 'the fixture has roads, paved ground or paths: '.json_encode(PaintedColors::printed($twin)));
 
+        // "žehlení na silnicích ano" (Roman, 13 Dec 2026): the project the farm slices irons the tops of the part "roads"
+        // and of no other part; the map's one-colour solid and a switched-off config iron nothing
+        $this->assertSame(['roads' => ['ironing_type' => 'top']], MapColours::partSettings($twin));
+        $this->assertSame([], MapColours::partSettings($map));
+        $every = [];
+        foreach (array_keys(PaintedColors::printed($twin)) as $k) {
+            $every['color_'.($k + 1)] = $k + 1;
+        }
+        $ironed = function () use ($twin, $every): array {
+            $out = MapData::root().'/ironing.3mf';
+            $this->assertTrue(app(PaintedColors::class)->project($twin, $out, 1.0, [0.0, 0.0, 0.0], $every));
+            $zip = new \ZipArchive;
+            $zip->open($out);
+            preg_match_all('~<part\b[^>]*>(.*?)</part>~s', (string) $zip->getFromName('Metadata/model_settings.config'), $parts);
+            $zip->close();
+            $this->assertGreaterThanOrEqual(4, count($parts[1]));
+
+            return array_values(array_filter(array_map(fn (string $part) => str_contains($part, '<metadata key="ironing_type" value="top"/>') && preg_match('~key="name" value="([^"]+)"~', $part, $m) ? $m[1] : null, $parts[1])));
+        };
+        $this->assertSame(['roads'], $ironed());
+        config(['maps.ironing_roads' => false]);
+        $this->assertSame([], $ironed());
+        config(['maps.ironing_roads' => true]);
+
         // the rule itself: two own parts on one spool, the later one takes the next nearest spool nobody has
         [$picks, $moved] = MapColours::separate(['color_1' => '#70a554', 'color_2' => '#a8a8a2', 'color_3' => '#e6d9b4', 'color_4' => '#5f5f64'],
             ['color_2' => 11, 'color_3' => 11, 'color_4' => 12], [10 => '#70a554', 11 => '#f4f4f0', 12 => '#7a7a7a', 13 => '#c8b88a'], 10);
