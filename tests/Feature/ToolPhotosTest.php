@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Tools\ToolPhotos;
 use App\Models\FarmOrder;
+use App\Support\ToolSeo;
 use Database\Seeders\FarmSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -45,7 +46,7 @@ final class ToolPhotosTest extends TestCase
         $this->printed('figure', false, '2026-10-24', 'F26-000412');
 
         $this->get('/')->assertOk()
-            ->assertSeeInOrder(['id="router-prints"', 'href="'.\App\Support\ToolSeo::url('figure').'"', 'F26-000411.webp', 'id="intake-form"'], false)
+            ->assertSeeInOrder(['id="router-prints"', 'href="'.ToolSeo::url('figure').'"', 'F26-000411.webp', 'id="intake-form"'], false)
             ->assertDontSee('F26-000412');
     }
 

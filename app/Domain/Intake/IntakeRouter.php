@@ -2,6 +2,7 @@
 
 namespace App\Domain\Intake;
 
+use App\Domain\Tools\ToolVisibility;
 use App\Engines\Ai\Assistant;
 use App\Models\AiCall;
 use App\Models\Intake;
@@ -149,7 +150,7 @@ final class IntakeRouter
         // A code must encode the exact payload. Never ask a shape generator to approximate it.
         $words = preg_replace('~https?://\S+~iu', '', (string) $text);
         if (! $hasPhoto && preg_match('~\bqr(?:[- ]?(?:k[oó]d\w*|code\w*))?\b~iu', $words)
-            && \App\Domain\Tools\ToolVisibility::isPublic('qr')) {
+            && ToolVisibility::isPublic('qr')) {
             return self::decide([
                 'route' => Intake::ROUTE_TOOL, 'tool_key' => 'qr', 'confidence' => 1,
                 'params' => IntakePrefill::complete([], $words, 'qr'),
