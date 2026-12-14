@@ -974,3 +974,32 @@ components is left alone.
 * 8 Dec 2026 (F26-000250): the silk rows of §23.4 became the Kobra X tuning (7 Dec) but a painted plate took the base's rows only;
   since `fix/silk-figure-supports` the plate takes every filament's rows (the one reaching highest wins) and silk supports stand
   two layers off on one top interface layer – docs/AL.md §10.14. Measured there: the 1.5 mm tips put an interface roof on every tip.
+
+## 25. The shoes back on top of the base: the cut bottom of the gallery given back, a thinner joint (13 Dec 2026, `fix/trophy-feet-cut`)
+
+The owner, a football goalkeeper of 120 mm on the round base: "na trofeji se mi zdají nohy příliš zabořené do podstavce". The base
+was not the cause: it reached 0.96 mm into the figure (§10). The gallery was. `trophy_gallery.build` cut the lowest 2 % of every
+figure flat so that it stands (§11), and the generator's figures already stand on flat soles: the goalkeeper's raw model stands on
+242 mm2 with 0.1 % cut and on 346 mm2 with 2 %. At 120 mm the cut took 2.4 mm and the joint 1 mm of a shoe that is 6-7 mm high.
+
+* **The gallery** (`scripts/trophy_feet.py`, the head of the file is the manual): every figure of `resources/trophy` is kept as it
+  is (sleeves, growing, joined balls, thinning) and gets back under it the slab of its raw model that the cut took, down to the
+  lowest level at which it still stands on 60 % of the face it stood on (`SHARE`), 0.3 mm above the raw model's lowest point at
+  the least (`LEAST`). The raw model is set under the figure by the best quarter turn and then by the scale and the shift that
+  bring the two surfaces together (the closest 70 % of the points decide); the median distance after it is 0.07-0.14 mm, the
+  grain of the measure. The figure is 100 mm high on z = 0 again, so it is 1.7 % smaller than it was.
+* **Done to 234 of the 246 figures**, 1.73 mm given back in the middle (0.31 to 1.76 mm at 100 mm). Left as they were: `cup`,
+  `cup_5` (grown all over: the slab would stand back behind a step), `ball_8`, `cup_4`, `cup_6`, `skier` (the raw model does not
+  lie under them closely enough), `hockey_3`, `hockey_7`, `hockey_goalie_5`, `skier_8` (they stand on the sleeve of a stick or a
+  ski that the raw model has not: they need the whole face), `hockey_6` (half of its face is a sleeve), `hockey_9` (cut by 0.6 %
+  only, §22). Where a sleeve round a foot reached the ground (38 figures, `inside` above 0.12 in the plan; the swimmers' bare
+  feet, `tennis_7`, `volleyball_6`), the raw model's foot goes on under the sleeve's rim: a welt 1.7 mm above the ground.
+  Files grew from 814 to 912 MB (the slab comes from the raw model, not thinned); 113 842 triangles at the most.
+* **The joint** (`mesh_tool.bottom_overlap`, `seat = bottom`): the base reaches 0.25 % of the size into the figure, 0.3 mm at the
+  least (0.3 mm at 120 mm, before 0.96 mm). A flat sole joins the base at any depth. A rounded bottom (a customer's own model, a
+  sphere) goes deeper in steps of 0.1 mm until the joint is 60 % of what the old depth gave, never past the old 0.8 %.
+* A trophy made before keeps its figure and its base until it is made again; "Změnit jen podstavec" takes the figure kept beside
+  it (`source.stl`), so only a new choice from the gallery has the whole shoes.
+
+Tests: `TrophyFeetTest` (the goalkeeper stands 0.3 mm in the base, a sphere deeper and never past the old depth; one closed body,
+150 mm). The pictures of the round: `C:\tmp\trofej_boty\` (not in git).

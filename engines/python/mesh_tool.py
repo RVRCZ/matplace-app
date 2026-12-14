@@ -836,6 +836,33 @@ def bottom_seat(m):
     return z0, cx, cy, r
 
 
+# How far the base reaches into a statuette that stands on its own bottom (extras "seat": "bottom"). The owner, 13 Dec 2026: "na
+# trofeji se mi zdají nohy příliš zabořené do podstavce": 0.8 % of the size (1 mm at 120 mm) is a sixth of a shoe. A flat sole
+# joins the base at any depth, so the base reaches in only BOTTOM_OVERLAP of the size (BOTTOM_MIN_OVERLAP mm at least); a rounded
+# bottom (a customer's own model, a ball) goes deeper in steps of 0.1 mm until the joint is BOTTOM_CONTACT of what the old depth
+# gave, never deeper than the old depth.
+BOTTOM_OVERLAP = 0.0025
+BOTTOM_MIN_OVERLAP = 0.3
+BOTTOM_CONTACT = 0.6
+
+
+def bottom_overlap(m, target):
+    """The depth (mm) the base reaches into a statuette on its own bottom: see BOTTOM_OVERLAP."""
+    deepest = max(0.6, target * 0.008)
+    overlap = min(deepest, max(BOTTOM_MIN_OVERLAP, BOTTOM_OVERLAP * target))
+    try:
+        if not m.is_watertight:
+            raise ValueError("open_body")
+        man = as_manifold(m)
+        z0 = float(m.bounds[0][2])
+        least = BOTTOM_CONTACT * float(man.slice(z0 + deepest).area())
+        while overlap < deepest - 1e-6 and float(man.slice(z0 + overlap).area()) < least:
+            overlap = min(deepest, overlap + 0.1)
+    except Exception:  # noqa: BLE001 - an open body cannot be sliced: the old depth
+        overlap = deepest
+    return overlap
+
+
 # A whole figure made of a photo (extras "seat": "feet", GenerateModel and PedestalChanger for kind "figure"; 9 Dec 2026, a sitting
 # puppy with only the white tips of its paws above the base): the base reaches into the figure only as far as the pet's base does
 # (pet_kind.stand, `sink`), enough to join a rounded paw or a shoe, far less than the 3.5 % that hides the generated chest of a bust.
@@ -3016,7 +3043,7 @@ def main(argv):
                 # how far the base reaches into the figure: a statuette on its own flat bottom needs only what joins the two
                 # (the owner, 3 Dec 2026: "boty zabořené do podstavce": 2 % of the height hid the soles of a player's shoes);
                 # a whole figure from a photo as much as the pet's paws (feet_seat, 9 Dec 2026: 3.5 % hid a sitting puppy's paws)
-                overlap = feet_overlap if on_feet else max(0.6, target * 0.008) if on_bottom else max(2.0, target * 0.035)
+                overlap = feet_overlap if on_feet else bottom_overlap(m, target) if on_bottom else max(2.0, target * 0.035)
                 if on_feet:
                     ped_note["overlap_mm"] = round(overlap, 2)
                 stab = {"base_grown_for_stability": False}

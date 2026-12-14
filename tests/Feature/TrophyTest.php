@@ -896,9 +896,10 @@ final class TrophyTest extends TestCase
         $this->assertEqualsWithDelta(30.0, (float) $p['pedestal_h_mm'], 1.5);
         // 120 mm of figure on 30 mm of base: the soles are not below the top of the base by more than a millimetre
         $this->assertEqualsWithDelta(150.0, (float) $file->bbox['z'], 1.5);
-        // the stance is 89 mm wide and 40 mm deep at this size: the plinth was 113 x 113 mm
+        // the stance is 88 mm wide and 40 mm deep at this size (89 mm before the cut bottom was given back, docs/AX.md §25: the
+        // figure with its soles is 1.7 % smaller at the same height): the plinth was 113 x 113 mm
         [$w, $d] = array_map('floatval', $p['plinth_mm']);
-        $this->assertGreaterThan(89.0, $w);
+        $this->assertGreaterThan(87.5, $w);
         $this->assertLessThan(100.0, $w);
         $this->assertLessThan(66.0, $d, 'no deeper than the feet and the weight need');
         $this->assertGreaterThanOrEqual(0.25 * 120.0, $d, 'and still a base that holds the figure: a quarter of its height at least');
