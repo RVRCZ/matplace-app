@@ -1,0 +1,132 @@
+{
+  "storefront.lead": [
+    "Vytiskneme v Česku a pošleme až domů.",
+    "Printed in Czechia, delivered to your door.",
+    "Imprimimos en Chequia y enviamos a domicilio."
+  ],
+  "storefront.pet.tab": [
+    "Dárek z fotky",
+    "Photo gift",
+    "Regalo con foto"
+  ],
+  "storefront.pet.title": [
+    "Soška vašeho mazlíčka",
+    "Your pet as a figurine",
+    "Una figura de su mascota"
+  ],
+  "storefront.pet.lead": [
+    "Stačí fotka celého psa nebo kočky. Náhled uvidíte ve 3D, sošku vytiskneme v jedné barvě.",
+    "Start with a full-body photo of your dog or cat. See a 3D preview and choose one colour for the print.",
+    "Suba una foto de cuerpo entero. Verá su mascota en 3D y la imprimiremos en un solo color."
+  ],
+  "storefront.pet.cta": [
+    "Chci náhled z fotky",
+    "Preview my pet",
+    "Ver mi mascota en 3D"
+  ],
+  "storefront.figure.tab": [
+    "Dárek z fotky",
+    "Photo gift",
+    "Regalo con foto"
+  ],
+  "storefront.figure.title": [
+    "Busta z vaší fotky",
+    "A bust from your photo",
+    "Un busto a partir de su foto"
+  ],
+  "storefront.figure.lead": [
+    "Nahrajte portrét a prohlédněte si bustu ze všech stran. Před tiskem si vyberete barvu.",
+    "Upload a portrait and view the bust from every angle. Choose a colour before printing.",
+    "Suba un retrato y vea el busto desde todos los ángulos. Elija un color antes de imprimir."
+  ],
+  "storefront.figure.cta": [
+    "Chci náhled busty",
+    "Preview my bust",
+    "Ver el busto en 3D"
+  ],
+  "storefront.part.tab": [
+    "Náhradní díl",
+    "Spare part",
+    "Repuesto"
+  ],
+  "storefront.part.title": [
+    "Chybí vám krytka nebo držák?",
+    "Need a new cap or bracket?",
+    "¿Necesita una tapa o un soporte?"
+  ],
+  "storefront.part.lead": [
+    "Vyfoťte díl nebo místo, kam patří. Ukážeme vám, které rozměry je potřeba přeměřit. Návrh si před tiskem upravíte.",
+    "Take a photo of the part or where it fits. We’ll show you what to measure. Adjust the design before printing.",
+    "Fotografíe la pieza o el lugar donde encaja. Le indicaremos qué medir. Podrá ajustar el diseño antes de imprimir."
+  ],
+  "storefront.part.cta": [
+    "Navrhnout vlastní díl",
+    "Design my part",
+    "Diseñar mi pieza"
+  ],
+  "storefront.qr.tab": [
+    "Pro firmu",
+    "Business",
+    "Empresas"
+  ],
+  "storefront.qr.title": [
+    "Vaše menu na každém stole",
+    "Your menu on every table",
+    "Su carta en cada mesa"
+  ],
+  "storefront.qr.lead": [
+    "Vložte odkaz na menu, přidejte název podniku a zvolte stojánek. Kód si před tiskem vyzkoušejte telefonem.",
+    "Turn a link to your menu into a tabletop QR sign. Add your restaurant’s name and scan the code with your phone.",
+    "Cree un cartel QR de sobremesa con el enlace a su carta. Añada el nombre del local y pruebe el código con el móvil."
+  ],
+  "storefront.qr.cta": [
+    "Navrhnout QR stojánek",
+    "Design a QR sign",
+    "Diseñar un cartel QR"
+  ],
+  "storefront.size": [
+    "Velikost a cena za kus",
+    "Size and price per piece",
+    "Tamaño y precio por unidad"
+  ],
+  "storefront.total": [
+    "Celkem od :price",
+    "Total from :price",
+    "Total desde :price"
+  ],
+  "storefront.piece": [
+    "Cena za kus bez dopravy",
+    "Price per piece before delivery",
+    "Precio por unidad sin envío"
+  ],
+  "storefront.preview": [
+    "Náhled zdarma bez registrace",
+    "Free preview without signing up",
+    "Vista previa gratis sin registrarse"
+  ],
+  "storefront.more": [
+    "Další možnosti",
+    "Other ways to start",
+    "Más opciones"
+  ],
+  "storefront.idea": [
+    "Mám jiný nápad",
+    "I have another idea",
+    "Tengo otra idea"
+  ],
+  "storefront.idea.title": [
+    "Co dalšího vám vyrobíme?",
+    "What else can we make for you?",
+    "¿Qué más podemos fabricar para usted?"
+  ],
+  "storefront.lead.local": [
+    "Vyberte si návrh. Vytiskneme ho v Česku.",
+    "Choose a design. We’ll print it in Czechia.",
+    "Elija un diseño. Lo imprimimos en Chequia."
+  ],
+  "storefront.delivery": [
+    "Doprava po ČR od :fee",
+    "Czech delivery from :fee",
+    "Envío en Chequia desde :fee"
+  ]
+}

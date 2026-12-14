@@ -1,11 +1,4 @@
-{{--
-    Homepage for customers. The first screen asks "Co chcete vyrobit?" (docs/AN.md §23, the router of §22 behind it):
-    words first, a photo as an addition, a 3D file as a small link → the assistant says which tool makes it, whether
-    a person has to look at it, or the calculator takes the file.
-    Under it the three ways it can go, the gifts made from a photo, the farm's photographed prints, the file's own
-    entrance (the calculator's drop zone, which its scripts need on the page), then the page as it was: the five ways in,
-    the tools people use most, the examples and the three steps. Everything here hides once a model is open.
---}}
+{{-- The storefront and the open-ended form share the calculator hero. Opening a model hides both. --}}
 @php
     // without the marketplace the copy speaks about downloading or printing on the farm, never about other printers
     $mp = (bool) config('features.marketplace');
@@ -21,6 +14,7 @@
     $hours = \App\Domain\Intake\IntakePage::hours();
     $christmas = \App\Domain\Intake\IntakePage::christmas();
     $gifts = \App\Domain\Intake\IntakePage::gifts(auth()->user(), (bool) ($config['generator'] ?? false));
+    $showcase = ! $closed && empty($initial) ? \App\Domain\Intake\IntakePage::showcase((bool) ($config['generator'] ?? false)) : [];
     $prints = \App\Domain\Intake\IntakePage::prints(3);
     // the examples under the field: the season's and the steady ones (config/home.php, /admin/intake/hints)
     $hints = \App\Domain\Intake\IntakeHints::chips();
@@ -47,11 +41,44 @@
 @endphp
 
 <section id="hero">
-    {{-- ── the first screen (docs/AN.md §23.1): the question, the field for words, the examples, the one action; a photo is an addition, a 3D file a small link ── --}}
-    <div class="mx-auto max-w-2xl pt-1 sm:pt-6 lg:pt-10" id="router">
-        @php $titleTag = empty($initial) ? 'h1' : 'p'; @endphp{{-- a calculation (/c/<code>) has the model's name as its h1 --}}
-        <{{ $titleTag }} class="break-words text-center text-[1.85rem] font-extrabold leading-[1.1] tracking-tight text-ink sm:text-5xl">{{ __('router.title') }}</{{ $titleTag }}>
+    @php $titleTag = empty($initial) ? 'h1' : 'p'; @endphp
+    <{{ $titleTag }} class="break-words pt-3 text-center text-[1.85rem] font-extrabold leading-[1.1] tracking-tight text-ink sm:pt-6 sm:text-5xl">{{ __('router.title') }}</{{ $titleTag }}>
+    @php $paused = \App\Domain\Farm\FarmState::isPaused(); @endphp
+    @if($paused)
+        @include('calculator._home_trust')
+        @include('farm._pause', ['class' => 'mt-3 text-center'])
+    @endif
+    @if($showcase)
+        @include('calculator._showcase')
+    @endif
 
+    {{-- ── the farm's photographed prints of these gifts (App\Domain\Tools\ToolPhotos): nothing until there are photos ── --}}
+    @if($prints && ! $closed)
+    @php $printLinks = array_column($gifts, 'url', 'key'); @endphp
+    <section class="mt-10" aria-labelledby="router-prints-title" id="router-prints">
+        <p class="{{ $eyebrow }}">{{ __('router.prints.eyebrow') }}</p>
+        <h2 id="router-prints-title" class="{{ $h2 }}">{{ __('router.prints.title') }}</h2>
+        <ul class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            @foreach($prints as $p)
+                @php $when = $p['at'] ? \Carbon\Carbon::parse($p['at'])->format(app()->getLocale() === 'cs' ? 'j. n. Y' : 'j M Y') : null; @endphp
+                <li class="card overflow-hidden">
+                    @isset($printLinks[$p['tool']])<a href="{{ $printLinks[$p['tool']] }}" class="block h-full hover:underline">@endisset
+                    <picture>
+                        @if(! empty($p['webp']))<source type="image/webp" srcset="{{ $p['webp'] }}">@endif
+                        <img src="{{ $p['url'] }}" alt="{{ trim(__('tools.photos.alt', ['tool' => __('tools.'.$p['tool'].'.title'), 'material' => $p['material'] ?? '', 'date' => $when ?? ''])) }}" width="600" height="450" loading="lazy" decoding="async" class="aspect-[4/3] w-full bg-studio object-cover">
+                    </picture>
+                    <p class="px-3 py-2 text-xs text-muted">{{ implode(' · ', array_filter([__('tools.'.$p['tool'].'.title'), $p['material'], $when])) }}</p>
+                    @isset($printLinks[$p['tool']])</a>@endisset
+                </li>
+            @endforeach
+        </ul>
+    </section>
+    @endif
+
+    <div class="mx-auto max-w-2xl {{ $showcase || ($prints && ! $closed) ? 'mt-12' : '' }}" id="router">
+        @if($showcase)
+            <h2 class="{{ $h2 }} text-center">{{ __('storefront.idea.title') }}</h2>
+        @endif
         <form id="intake-form" class="mt-3 grid gap-3 sm:mt-6" novalidate enctype="multipart/form-data" method="post" action="{{ route('intake.store') }}"
               data-url="{{ route('intake.store') }}" data-show-url="{{ route('intake.show', '__TOKEN__') }}" data-event-url="{{ route('intake.event') }}" data-max-mb="{{ \App\Domain\Intake\IntakeService::PHOTO_MB }}" data-i18n="{{ json_encode($routerTexts, JSON_UNESCAPED_UNICODE) }}">
             @csrf
@@ -65,7 +92,7 @@
             <div id="intake-box" class="rounded-2xl border-2 border-ink/60 bg-card shadow-sm transition focus-within:border-action">
                 <label class="sr-only" for="intake-text">{{ __('router.text_label') }}</label>
                 <textarea id="intake-text" name="text" maxlength="{{ \App\Domain\Intake\IntakeService::TEXT_MAX }}" rows="3" placeholder="{{ __('router.text_placeholder') }}"
-                          class="block min-h-[9.5rem] w-full resize-none sm:min-h-[7.5rem] rounded-t-2xl border-0 bg-transparent px-4 pb-1 pt-3 text-lg leading-relaxed text-ink placeholder:text-slate-400 focus:outline-none focus:ring-0"></textarea>
+                          class="block scroll-mt-24 min-h-[9.5rem] w-full resize-none sm:min-h-[7.5rem] rounded-t-2xl border-0 bg-transparent px-4 pb-1 pt-3 text-lg leading-relaxed text-ink placeholder:text-slate-400 focus:outline-none focus:ring-0"></textarea>
                 <div id="intake-preview" class="mx-3 mb-2 hidden items-center gap-3 rounded-xl bg-studio p-2 text-left">
                     <img id="intake-thumb" src="" alt="" class="hidden h-14 w-14 shrink-0 rounded-lg border border-line object-cover">
                     <div class="min-w-0 flex-1">
@@ -106,13 +133,9 @@
             <div id="intake-assist" class="hidden border-t border-line pt-4" aria-live="polite"></div>
         </form>
 
-        <ul class="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-muted" aria-label="{{ __('router.trust.preview') }}">
-            @foreach(array_filter(['preview' => $closed ? null : __('router.trust.preview'), 'no_signup' => __('router.trust.no_signup'), 'christmas' => $christmas ? __('router.trust.christmas', ['date' => $christmas]) : null, 'privacy' => __('router.privacy')]) as $k => $line)
-                <li class="flex items-center gap-1.5" data-trust="{{ $k }}"><svg class="h-3.5 w-3.5 shrink-0 text-ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 10.5l4 4 8-9"/></svg>{{ $line }}</li>
-            @endforeach
-        </ul>
-        {{-- a paused farm says so here, with the day printing starts again; a closed one that it takes no orders --}}
-        @include('farm._pause', ['class' => 'mt-3 text-center'])
+        @unless($paused)
+            @include('calculator._home_trust')
+        @endunless
         @if($closed)
             <p data-farm-closed class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-900" role="note">{{ __('farm.state.closed.note') }}</p>
         @endif
@@ -164,31 +187,12 @@
     </section>
     @endif
 
-    {{-- ── the farm's photographed prints of these gifts (App\Domain\Tools\ToolPhotos): nothing until there are photos ── --}}
-    @if($prints && ! $closed)
-    <section class="mt-14" aria-labelledby="router-prints-title" id="router-prints">
-        <p class="{{ $eyebrow }}">{{ __('router.prints.eyebrow') }}</p>
-        <h2 id="router-prints-title" class="{{ $h2 }}">{{ __('router.prints.title') }}</h2>
-        <ul class="mt-5 grid grid-cols-3 gap-3">
-            @foreach($prints as $p)
-                @php $when = $p['at'] ? \Carbon\Carbon::parse($p['at'])->format(app()->getLocale() === 'cs' ? 'j. n. Y' : 'j M Y') : null; @endphp
-                <li class="card overflow-hidden">
-                    <picture>
-                        @if(! empty($p['webp']))<source type="image/webp" srcset="{{ $p['webp'] }}">@endif
-                        <img src="{{ $p['url'] }}" alt="{{ trim(__('tools.photos.alt', ['tool' => __('tools.'.$p['tool'].'.title'), 'material' => $p['material'] ?? '', 'date' => $when ?? ''])) }}" width="600" height="450" loading="lazy" decoding="async" class="aspect-[4/3] w-full bg-studio object-cover">
-                    </picture>
-                    <p class="px-3 py-2 text-xs text-muted">{{ implode(' · ', array_filter([__('tools.'.$p['tool'].'.title'), $p['material'], $when])) }}</p>
-                </li>
-            @endforeach
-        </ul>
-    </section>
-    @endif
 
     {{-- ── a model of one's own: the calculator's entrance (its scripts bind to the ids inside: file-input, dropzone, search-form) ── --}}
-    <section class="card mt-14 p-4 sm:p-6" aria-labelledby="router-file-title" id="router-file" tabindex="-1">
+    <section class="card mt-14 scroll-mt-24 p-4 sm:p-6" aria-labelledby="router-file-title" id="router-file" tabindex="-1">
         <h2 id="router-file-title" class="{{ $h2 }}">{{ __('router.file.eyebrow') }}</h2>
         <p class="mt-1 text-lg font-semibold text-ink">{{ $cx('router.file.title') }}</p>
-        <p class="mt-1 max-w-3xl text-muted">{{ $cx('router.file.lead') }} <a href="#hero" class="font-medium text-ink underline underline-offset-4">{{ __('router.file.no_file') }}</a></p>
+        <p class="mt-1 max-w-3xl text-muted">{{ $cx('router.file.lead') }} <a href="#intake-text" class="font-medium text-ink underline underline-offset-4">{{ __('router.file.no_file') }}</a></p>
         <div class="mt-4">
             @include('calculator.inputs', ['centered' => false, 'fileOnly' => true])
         </div>

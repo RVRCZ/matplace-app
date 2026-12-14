@@ -5,12 +5,14 @@ namespace App\Domain\Intake;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
 use App\Domain\Farm\PriceCalculator;
+use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Tools\ToolPhotos;
 use App\Domain\Tools\ToolVisibility;
 use App\Models\User;
 use App\Support\Currency;
 use App\Support\Money;
+use App\Support\NextStep;
 use App\Support\ToolSeo;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Lang;
@@ -47,6 +49,50 @@ final class IntakePage
 
     /** The tools that need the generator of shapes from a photo (no generator, no card). */
     private const GENERATED = ['figure', 'pet'];
+
+    /** The three examples on the shop front respect the admin's home exclusions, even outside the gift grid. */
+    public static function showcase(bool $generator): array
+    {
+        if (NextStep::mode() !== NextStep::FARM) {
+            return [];
+        }
+
+        $tools = [];
+        foreach (['pet', 'figure', 'part', 'qr'] as $key) {
+            if (! ToolVisibility::isPublic($key) || ToolVisibility::refusedForHome($key)) {
+                continue;
+            }
+            if (in_array($key, self::GENERATED, true) && (! $generator || isset($tools['pet']))) {
+                continue;
+            }
+            $tools[$key] = ToolSeo::url($key);
+        }
+
+        return $tools;
+    }
+
+    /** Fixed-price examples for one piece. Omit sizes beyond the last exact tier and use the checkout currency. */
+    public static function statueExamples(): array
+    {
+        $tiers = app(StatuePrice::class)->tiers();
+        $shipping = app(Shipping::class)->cheapestHome(Currency::current());
+        $sizes = [];
+        foreach ([100, 120] as $mm) {
+            foreach ($tiers as [$limit, $czk]) {
+                if ($mm <= $limit) {
+                    $price = Money::price($czk);
+                    $sizes[$mm] = [
+                        'price' => $price->format(),
+                        'delivery' => $shipping?->format(),
+                        'total' => $shipping ? $price->plus($shipping)->format() : null,
+                    ];
+                    break;
+                }
+            }
+        }
+
+        return $sizes;
+    }
 
     /** Hours within which a person answers a request of the router (the farm's setting). */
     public static function hours(): int

@@ -144,20 +144,28 @@ final class IntakeRouter
 
     public function __construct(private readonly Assistant $assistant) {}
 
+    private static function qrDecision(?string $text, bool $hasPhoto, string $locale): ?array
+    {
+        // A code must encode the exact payload. Never ask a shape generator to approximate it.
+        $words = preg_replace('~https?://\S+~iu', '', (string) $text);
+        if (! $hasPhoto && preg_match('~\bqr(?:[- ]?(?:k[oó]d\w*|code\w*))?\b~iu', $words)
+            && \App\Domain\Tools\ToolVisibility::isPublic('qr')) {
+            return self::decide([
+                'route' => Intake::ROUTE_TOOL, 'tool_key' => 'qr', 'confidence' => 1,
+                'params' => IntakePrefill::complete([], $words, 'qr'),
+            ], false, $locale);
+        }
+
+        return null;
+    }
+
     /** Decides for an intake and writes the decision on it: the route, the tool, the parameters, the sentence, the cost. */
     public function route(Intake $intake): Intake
     {
         $started = microtime(true);
         $hasPhoto = $intake->hasPhoto();
 
-        // A code must encode the exact payload. Never ask a shape generator to approximate it.
-        $words = preg_replace('~https?://\S+~iu', '', (string) $intake->text);
-        if (! $hasPhoto && preg_match('~\bqr(?:[- ]?(?:k[oó]d\w*|code\w*))?\b~iu', $words)
-            && \App\Domain\Tools\ToolVisibility::isPublic('qr')) {
-            $decision = self::decide([
-                'route' => Intake::ROUTE_TOOL, 'tool_key' => 'qr', 'confidence' => 1,
-                'params' => IntakePrefill::complete([], $words, 'qr'),
-            ], false, $intake->locale);
+        if ($decision = self::qrDecision($intake->text, $hasPhoto, $intake->locale)) {
             $intake->fill($decision + ['model' => self::ENGINE_KEYWORDS])->save();
 
             return $intake;
@@ -349,6 +357,9 @@ final class IntakeRouter
      */
     public static function guess(?string $text, bool $hasPhoto, string $locale = 'cs'): array
     {
+        if ($decision = self::qrDecision($text, $hasPhoto, $locale)) {
+            return $decision;
+        }
         $t = mb_strtolower(trim((string) $text));
         foreach (self::WORDS as $target => $pattern) {
             if ($t !== '' && preg_match($pattern, $t)) {

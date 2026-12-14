@@ -82,7 +82,7 @@
     @endphp
     <header class="border-b border-slate-200 bg-white">
         <div class="mx-auto flex {{ empty($wide) ? 'max-w-6xl' : 'max-w-[1600px]' }} items-center justify-between gap-2 px-4 py-1 sm:py-2">
-            <a href="{{ route('home') }}" class="-ml-1 flex min-h-11 shrink-0 items-center px-1" aria-label="matplace"><img src="/img/logo-header.webp" alt="matplace" width="299" height="180" class="h-9 w-auto sm:h-12" fetchpriority="high"></a>
+            <a href="{{ route('home') }}" class="-ml-1 flex min-h-11 shrink-0 items-center px-1" aria-label="matplace"><img src="/img/logo-header.webp" alt="matplace" width="299" height="180" class="h-9 w-auto max-[350px]:h-7 sm:h-12" fetchpriority="high"></a>
             <nav id="site-nav" class="flex min-w-0 items-center justify-end text-sm text-slate-600 sm:gap-x-1" aria-label="{{ __('nav.main') }}">
                 {{-- the designers' catalogue leads the menu only once it has something to show (Z.md N7: it opened on "no model yet") --}}
                 @if($showModels)

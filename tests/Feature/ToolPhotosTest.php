@@ -39,6 +39,16 @@ final class ToolPhotosTest extends TestCase
         return $order;
     }
 
+    public function test_home_links_a_published_print_to_its_tool_and_keeps_private_photos_out(): void
+    {
+        $this->printed('figure', true, '2026-10-23', 'F26-000411');
+        $this->printed('figure', false, '2026-10-24', 'F26-000412');
+
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['id="router-prints"', 'href="'.\App\Support\ToolSeo::url('figure').'"', 'F26-000411.webp', 'id="intake-form"'], false)
+            ->assertDontSee('F26-000412');
+    }
+
     public function test_a_tool_page_shows_the_prints_made_with_it_with_consent_or_for_an_impersonal_tool(): void
     {
         // nothing photographed: no block

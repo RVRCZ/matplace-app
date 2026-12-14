@@ -4,6 +4,8 @@
     pet's own, handed to it under the keys it already asks for.
 --}}
 @php
+    $height = filter_var(request()->query('height'), FILTER_VALIDATE_INT);
+    $targetMm = $height >= 30 && $height <= 250 && $height % 5 === 0 ? $height : (int) config('ai.pet_target_mm', 100);
     $say = ['generating' => 'pet.generating', 'generating.button' => 'figure.generating.button', 'done' => 'pet.done', 'failed' => 'pet.failed', 'unfit' => 'pet.unfit', 'rejected' => 'pet.rejected', 'skipped_view' => 'figure.skipped_view',
         'view.left' => 'figure.view.left', 'view.back' => 'figure.view.back', 'view.right' => 'figure.view.right', 'limit' => 'figure.limit', 'limit.account' => 'figure.limit.account', 'limit.tomorrow' => 'figure.limit.tomorrow', 'global_limit' => 'figure.global_limit',
         'need_photo' => 'figure.need_photo', 'need_consent' => 'figure.need_consent', 'agree_create' => 'figure.agree_create', 'limit.register' => 'figure.limit.register', 'remove' => 'figure.remove', 'back' => 'pet.back', 'gone' => 'pet.gone', 'thin' => 'pet.thin', 'thin.ok' => 'pet.thin.ok',
@@ -100,12 +102,12 @@
     </x-tool-section>
 
     <x-tool-section id="base" :title="__('toolpage.section.base')">
-        <label class="lbl">{{ __('pet.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ (int) config('ai.pet_target_mm', 100) }} mm</span>
-            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ (int) config('ai.pet_target_mm', 100) }}" class="mt-1 w-full accent-ink">
+        <label class="lbl">{{ __('pet.size') }} <span id="figure-size-val" class="num font-normal text-muted">{{ $targetMm }} mm</span>
+            <input id="figure-size" name="target_mm" type="range" min="30" max="250" step="5" value="{{ $targetMm }}" class="mt-1 w-full accent-ink">
             <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.size.hint') }}</span>
             <span id="pet-owner-size" class="mt-1 hidden text-xs font-normal text-ink">{{ __('pet.owner.size') }}</span>
         </label>
-        @include('tools._statue_price', ['mm' => (int) config('ai.pet_target_mm', 100), 'tool' => 'pet'])
+        @include('tools._statue_price', ['mm' => $targetMm, 'tool' => 'pet'])
 
         <fieldset>
             <legend class="lbl">{{ __('pet.base') }}</legend>

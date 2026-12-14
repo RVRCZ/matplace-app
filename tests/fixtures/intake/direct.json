@@ -1,4 +1,5 @@
 [
+    {"text":"QR cedulka s odkazem na https://example.org/menu?ref=Table&lang=cs, velikost 85 mm.","photo":false,"tool":"qr","params":{"size_mm":85},"values":{"size":85,"content":"web","url":"https://example.org/menu?ref=Table&lang=cs","label":""},"got":["šířka 85 mm"]},
     {"text":"Busta mého táty z téhle fotky, asi 12 cm vysoká.","photo":true,"tool":"figure","params":{"size_mm":120},"values":{},"got":["výška 120 mm","vaše fotka"]},
     {"text":"Figurka našeho psa podle fotky, 10 cm, 2 kusy.","photo":true,"tool":"pet","params":{"size_mm":100,"copies":2},"values":{"_qty":"2"},"got":["výška 100 mm","počet kusů: 2","vaše fotka"]},
     {"text":"Přívěsek srdce se jmény Jana a Petr, 4 cm, 2 kusy.","photo":false,"tool":"charm","values":{"_qty":"2","width":40,"line1":"Jana a Petr","body":"heart","artwork":"","_plain":true},"got":["text „Jana a Petr“","šířka 40 mm","tvar: srdce","počet kusů: 2"]},
