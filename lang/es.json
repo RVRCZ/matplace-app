@@ -4245,5 +4245,9 @@
     "storefront.idea": "Tengo otra idea",
     "storefront.idea.title": "¿Qué más podemos fabricar para usted?",
     "storefront.lead.local": "Elija un diseño. Lo imprimimos en Chequia.",
-    "storefront.delivery": "Envío en Chequia desde :fee"
+    "storefront.delivery": "Envío en Chequia desde :fee",
+    "pet.sex": "¿Es macho o hembra?",
+    "pet.sex.male": "Macho",
+    "pet.sex.female": "Hembra",
+    "pet.sex.hint": "Opcional. Modelamos la figura según ello, aunque la foto no lo muestre."
 }

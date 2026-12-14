@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Generation\PhotoPrep;
+use App\Engines\Generator\FakeGenerator;
+use App\Engines\Repair\PythonTool;
+use App\Models\GenerationRequest;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+/**
+ * "A boy or a girl?" above the name on the pet page (Roman, 14 Dec 2026: the generator made a male of the female Meggy,
+ * request 579): a girl is drawn as a female in every picture the model is made of; a boy or nothing said changes nothing.
+ */
+class PetSexTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['engines.generator' => 'fake', 'ai.anthropic.api_key' => 'k', 'ai.daily_limits.generate_guest' => 20]);
+        Storage::fake('models');
+        Storage::fake('local');
+        FakeGenerator::$restyled = [];
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['ok' => true, 'subject' => 'pet', 'reason' => ''])]]])]);
+    }
+
+    private function make(array $more = [])
+    {
+        return $this->post('/api/generate', ['image' => UploadedFile::fake()->image('meggy.jpg', 800, 600), 'kind' => 'pet', 'consent' => 1] + $more, ['Accept' => 'application/json']);
+    }
+
+    public function test_the_page_asks_a_boy_or_a_girl_above_the_name_in_three_languages(): void
+    {
+        $cs = $this->get('/tools/pet-figurine')->assertOk()->getContent();
+        $this->assertStringContainsString('Je to kluk, nebo holka?', $cs);
+        $this->assertStringContainsString('name="sex" value="female"', $cs);
+        $this->assertLessThan(strpos($cs, 'name="pedestal_name"'), strpos($cs, 'name="sex"'));
+        $this->get('/en/tools/pet-figurine')->assertOk()->assertSee('A boy or a girl?');
+        $this->get('/es/tools/pet-figurine')->assertOk()->assertSee('¿Es macho o hembra?');
+    }
+
+    public function test_a_girl_is_drawn_as_a_female_and_a_boy_or_nothing_changes_nothing(): void
+    {
+        $words = PhotoPrep::instruction('pet', '', 'ears down', 'above', 'female');
+        $this->assertStringContainsString(PhotoPrep::FEMALE, $words);
+        // the customer's wish stays last
+        $this->assertLessThan(strpos($words, 'ears down'), strpos($words, PhotoPrep::FEMALE));
+        $this->assertStringContainsString(PhotoPrep::FEMALE, PhotoPrep::instruction('pet', '', '', '', 'female'));
+        foreach ([PhotoPrep::instruction('pet', '', '', 'above', 'male'), PhotoPrep::instruction('pet', '', '', '', ''),
+            PhotoPrep::instruction('pet', 'all', '', '', 'female'), PhotoPrep::instruction('figure', '', '', '', 'female')] as $plain) {
+            $this->assertStringNotContainsString('female', $plain);
+        }
+        // no anatomical word: Tripo's image model refused one (GenerateModel::KEEP_SEX)
+        $this->assertDoesNotMatchRegularExpression('/genital|penis|vulva|sheath|testic/i', PhotoPrep::FEMALE);
+    }
+
+    public function test_what_hangs_under_a_girls_belly_is_cut_off_and_the_tail_legs_and_a_lying_body_stay(): void
+    {
+        $py = <<<'PY'
+import json, sys
+import numpy as np, trimesh
+sys.path.insert(0, sys.argv[1])
+import pet_kind
+
+def animal(hanging=True, lying=False):
+    body_z = 3.0 if lying else 30.0
+    parts = [trimesh.creation.box(extents=[60, 22, 26], transform=trimesh.transformations.translation_matrix([0, 0, body_z + 13]))]
+    # the head, high at the front end
+    parts.append(trimesh.creation.box(extents=[16, 16, 18], transform=trimesh.transformations.translation_matrix([34, 0, body_z + 30])))
+    if not lying:
+        for x, y in [(-24, -8), (-24, 8), (24, -8), (24, 8)]:
+            leg = trimesh.creation.cylinder(radius=3.0, height=body_z + 2, sections=24)
+            leg.apply_translation([x, y, (body_z + 2) / 2])
+            parts.append(leg)
+    # a tail hanging from the rump behind the body
+    tail = trimesh.creation.cylinder(radius=2.0, height=16, sections=16)
+    tail.apply_translation([-31.5, 0, body_z + 16])
+    parts.append(tail)
+    if hanging:
+        # what the generator hangs under the belly, just in front of the hind legs
+        bit = trimesh.creation.cylinder(radius=2.6, height=9, sections=20)
+        bit.apply_translation([-12, 0, body_z - 3.5])
+        parts.append(bit)
+    return trimesh.boolean.union(parts, engine='manifold')
+
+def under(m, x0, x1, z1):
+    v = m.vertices
+    return int(((v[:, 0] > x0) & (v[:, 0] < x1) & (v[:, 2] < z1) & (np.abs(v[:, 1]) < 5)).sum())
+
+out, note = pet_kind.smooth_belly(animal())
+smooth = pet_kind.smooth_belly(animal(hanging=False))[1]
+lying = pet_kind.smooth_belly(animal(lying=True))[1]
+print(json.dumps({
+    'note': note.get('belly'), 'watertight': bool(out.is_watertight),
+    'hanging_left': under(out, -16, -8, 28.5),
+    'legs': int((out.vertices[:, 2] < 1).sum() > 0),
+    'tail': under(out, -34, -29, 46),
+    'share': note.get('belly_cut_share', 0),
+    'smooth': smooth.get('belly'), 'lying': lying.get('belly'),
+}))
+PY;
+        $script = tempnam(sys_get_temp_dir(), 'belly').'.py';
+        file_put_contents($script, $py);
+        $run = new Process([config('engines.python.bin', 'python'), $script, base_path('engines/python')]);
+        $run->setTimeout(240)->run();
+        @unlink($script);
+        if (! $run->isSuccessful()) {
+            $this->markTestSkipped('Python with trimesh, scipy and manifold3d is not here: '.mb_substr($run->getErrorOutput(), -300));
+        }
+        $got = json_decode(trim($run->getOutput()), true);
+        $this->assertSame(['cut', true, 0, 1], [$got['note'], $got['watertight'], $got['hanging_left'], $got['legs']], json_encode($got));
+        $this->assertGreaterThan(0, $got['tail'], 'the tail stays');
+        $this->assertLessThan(0.02, $got['share']);
+        $this->assertSame(['smooth', 'not_standing'], [$got['smooth'], $got['lying']]);
+    }
+
+    public function test_the_answer_goes_with_the_request_into_the_picture_the_model_is_made_of(): void
+    {
+        if (! app(PythonTool::class)->available()) {
+            $this->markTestSkipped('Python is not installed.');
+        }
+        // the cartoon is drawn by the generator's image model: the words it gets are seen here
+        $this->make(['style' => 'cartoon', 'sex' => 'female'])->assertCreated()->assertJsonPath('generation.options.sex', 'female');
+        $girl = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('female', $girl->description['sex']);
+        $this->assertStringContainsString(PhotoPrep::FEMALE, (string) end(FakeGenerator::$restyled));
+        // the finished model went through pet_kind.smooth_belly: what it did is kept with the request
+        $this->assertArrayHasKey('belly', $girl->description);
+
+        $this->make(['style' => 'cartoon', 'sex' => 'male'])->assertCreated();
+        $boy = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('male', $boy->description['sex']);
+        $this->assertArrayNotHasKey('belly', $boy->description);
+        $this->assertStringNotContainsString(PhotoPrep::FEMALE, (string) end(FakeGenerator::$restyled));
+
+        $this->make(['style' => 'cartoon'])->assertCreated();
+        $this->assertArrayNotHasKey('sex', GenerationRequest::latest('id')->firstOrFail()->description);
+
+        $this->make(['sex' => 'unicorn'])->assertStatus(422)->assertJsonValidationErrors('sex');
+    }
+}

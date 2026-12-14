@@ -421,6 +421,30 @@ two Tripo models of them with true bodies (`matplace:generator-trial --kind=figu
 and how often the vision calls a good photo bad. The risk is what the photo does not show (a tail, the coat's length): it is drawn
 "plain and natural for this animal".
 
+### 10.2 A boy or a girl (14 Dec 2026, Roman: "Meggy je fenka a vyšel pes")
+
+The generator (Tripo, image to model) gives a standing dog male parts whatever the picture shows: Meggy (requests 579, 580),
+Kobe (572, 573) and the standing dogs before them; a sitting dog hides them. Tripo takes no words with a picture. Tried the same
+evening (`matplace:generator-trial`, 4 × 40 cents): the pictures redrawn with `PhotoPrep::FEMALE` (a female, the belly smooth)
+gave Meggy twice without them, Kobe (his photo shows a male) twice with them. A four-view sheet of a female drawn by Gemini was
+no help either: it drew the male parts itself on the side view of Kobe, and drew no sides of Meggy.
+
+So the pet page asks above the name "Je to kluk, nebo holka?" (`sex` = male | female, not required; `PhotoPrep::SEXES`,
+texts `pet.sex*`, Maty knows it). A girl gets:
+
+- `PhotoPrep::FEMALE` in every picture the model is made of (`instruction(..., $sex)` and the words of GenerateModel: cartoon,
+  every side, the generator's own cleaning); not for several subjects (`subjects = all`) nor with the owner;
+- `pet_kind.smooth_belly` on the finished model (extras `"sex": "female"`, before the miniature is grown and the source is kept):
+  a level rising from the paws; below it the legs touch the ground and anything else hangs; a piece still small when the level
+  reaches where it joins the body, low under it, inside the outline of the paws and in the hind two thirds (the brisket stays) is
+  cut away (voxel block, manifold difference). A short tail hangs from high up and stays; a figure that does not stand on three or
+  four legs (sits, lies, a person beside it) is left as it is. What happened is kept in the request (`belly`: cut | smooth |
+  not_standing | skipped | failed, `belly_cut_share`). About 15 s.
+
+Tried on the four trial models: the hanging part under Kobe's belly is gone, what sat between his thighs is a small rest; the
+tails, the thighs and the chests are whole; the cut is a small flat face under the belly. Not verified: a print, cats, long-haired
+dogs, a girl whose belly the generator leaves alone (it should say `smooth`). Tests: `PetSexTest`.
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

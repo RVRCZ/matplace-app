@@ -1,0 +1,6 @@
+{
+    "pet.sex": ["Je to kluk, nebo holka?", "A boy or a girl?", "¿Es macho o hembra?"],
+    "pet.sex.male": ["Kluk", "Boy", "Macho"],
+    "pet.sex.female": ["Holka", "Girl", "Hembra"],
+    "pet.sex.hint": ["Nepovinné. Podle toho sošku vymodelujeme, i když to z fotky není poznat.", "Optional. We shape the statue by it, even when the photo does not show it.", "Opcional. Modelamos la figura según ello, aunque la foto no lo muestre."]
+}

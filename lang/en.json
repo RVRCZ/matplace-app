@@ -4245,5 +4245,9 @@
     "storefront.idea": "I have another idea",
     "storefront.idea.title": "What else can we make for you?",
     "storefront.lead.local": "Choose a design. We’ll print it in Czechia.",
-    "storefront.delivery": "Czech delivery from :fee"
+    "storefront.delivery": "Czech delivery from :fee",
+    "pet.sex": "A boy or a girl?",
+    "pet.sex.male": "Boy",
+    "pet.sex.female": "Girl",
+    "pet.sex.hint": "Optional. We shape the statue by it, even when the photo does not show it."
 }

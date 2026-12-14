@@ -33,10 +33,10 @@ final class PassLog
     public const MAX = 2000;
 
     /** What of a request's choices is kept as they came (codes and numbers; the typed texts have columns of their own). */
-    private const OPTIONS = ['kind', 'style', 'faces', 'roughness', 'pedestal', 'pedestal_h', 'name_side', 'with_person', 'subjects', 'target_mm', 'tool', 'page', 'describe', 'pay'];
+    private const OPTIONS = ['kind', 'style', 'faces', 'roughness', 'pedestal', 'pedestal_h', 'name_side', 'with_person', 'sex', 'subjects', 'target_mm', 'tool', 'page', 'describe', 'pay'];
 
     /** What of a generation's description goes to the row of its result. */
-    private const KEPT = ['kind', 'style', 'faces', 'roughness', 'pedestal', 'pedestal_h', 'name_side', 'with_person', 'subjects', 'trophy', 'stage', 'clean_failed', 'wish_unread', 'intake'];
+    private const KEPT = ['kind', 'style', 'faces', 'roughness', 'pedestal', 'pedestal_h', 'name_side', 'with_person', 'sex', 'subjects', 'trophy', 'stage', 'clean_failed', 'wish_unread', 'intake'];
 
     /** @var array<string, mixed> */
     private array $row;

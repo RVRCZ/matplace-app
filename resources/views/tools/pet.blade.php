@@ -118,6 +118,17 @@
             </div>
             {{-- the name under the choice of the base it stands on (Roman, 29 Nov 2026; asked with the photo before): a figurine
                  with the name is a gift; with a name the plinth that carries it is the base offered first. Not required. --}}
+            {{-- a boy or a girl, above the name (Roman, 14 Dec 2026: the generator made a male of the female Meggy, and the photo
+                 seldom shows it): a girl is drawn as one before the model is made (PhotoPrep::FEMALE). Not required. --}}
+            <fieldset class="mt-3">
+                <legend class="lbl">{{ __('pet.sex') }}</legend>
+                <div class="mt-2 grid grid-cols-2 gap-1.5 text-sm" role="radiogroup">
+                    @foreach(['male', 'female'] as $sex)
+                        <label class="{{ $choice }} px-2 py-1.5 text-center"><input type="radio" name="sex" value="{{ $sex }}" class="sr-only">{{ __('pet.sex.'.$sex) }}</label>
+                    @endforeach
+                </div>
+                <span class="mt-1 block text-xs text-muted">{{ __('pet.sex.hint') }}</span>
+            </fieldset>
             <label class="lbl mt-3">{{ __('pet.name') }}<input name="pedestal_name" maxlength="24" class="field" placeholder="{{ __('pet.name_ph') }}" autocomplete="off">
                 <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.name.first') }}</span>
             </label>

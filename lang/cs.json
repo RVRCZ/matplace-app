@@ -4245,5 +4245,9 @@
     "storefront.idea": "Mám jiný nápad",
     "storefront.idea.title": "Co dalšího vám vyrobíme?",
     "storefront.lead.local": "Vyberte si návrh. Vytiskneme ho v Česku.",
-    "storefront.delivery": "Doprava po ČR od :fee"
+    "storefront.delivery": "Doprava po ČR od :fee",
+    "pet.sex": "Je to kluk, nebo holka?",
+    "pet.sex.male": "Kluk",
+    "pet.sex.female": "Holka",
+    "pet.sex.hint": "Nepovinné. Podle toho sošku vymodelujeme, i když to z fotky není poznat."
 }

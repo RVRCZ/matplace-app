@@ -11,7 +11,8 @@ Mesh utility for matplace engines (trimesh, optional pymeshfix, optional cadquer
                                                           extras: {"pedestal": classic|classic_round|classic_stem|socle|antique|cut|round|square|hexagon|column|plaque|none, "name": "…", "dedication": "…", "font": path,
                                                                    "front": auto|keep|left|right|back, "turn_deg": 0-360 (a pet or a figure: the turn about Z that brings its front to -Y), "cut": "bust", "tidy": true (cut off loose strands), "sink": 0-0.4, "source_out": path of the figure without a base,
                                                                    "strip_pedestal": true, "cut_shift": -0.2..0.2 (moves the bust cut, + keeps more), "pitch": -15..15 degrees (+ leans the head to the front, needs a fixed front),
-                                                                   "full_out": path of the whole figure before the cut (kept for cut_shift/pitch later)}
+                                                                   "full_out": path of the whole figure before the cut (kept for cut_shift/pitch later),
+                                                                   "sex": "female" (a pet the owner calls a girl: what hangs under the belly is cut off, pet_kind.smooth_belly)}
                                                        -> millimetres (largest side = max_mm), Z-up, on the bed;
                                                           clean = drop dust fragments, pedestal = flat round base,
                                                           solid = close holes and union all parts into one watertight body
@@ -2891,6 +2892,15 @@ def main(argv):
                 import os
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 import pet_kind
+                if str(extras.get("sex", "")) == "female":
+                    # a girl (Roman, 14 Dec 2026): what the generator hangs under the belly goes, before anything is measured
+                    # or grown and before the source is kept, so another base later keeps her as she is
+                    try:
+                        m, belly = pet_kind.smooth_belly(m)
+                        ped_note.update(belly)
+                        T = moved(m, T, TM(-m.bounds[0]))
+                    except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
+                        ped_note["belly_error"] = str(e)[:120]
                 try:
                     if extras.get("style") == "miniature":
                         m, grown = pet_kind.thicken(m, target, int(extras.get("roughness", 2) or 2))

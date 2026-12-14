@@ -126,6 +126,8 @@ class GenerationController extends Controller
             'name_side' => ['nullable', Rule::in(PedestalChanger::PET_NAME_SIDES)],
             // a pet figurine together with its owner: "1" (the animal alone is the default, "0" or nothing)
             'with_person' => ['nullable', 'in:0,1'],
+            // a pet: a boy or a girl, as the owner says (Roman, 14 Dec 2026: the generator made a male of the female Meggy); nothing = not said
+            'sex' => ['nullable', Rule::in(PhotoPrep::SEXES)],
             // who of the photo is to be on the statuette (PhotoPrep, docs/X.md §10): "ask" from a page that can show the question,
             // then its answer (pet | main = the one subject, all = everybody on the photo); nothing = never asked, the one subject
             'subjects' => ['nullable', Rule::in(PhotoPrep::ANSWERS)],
@@ -287,7 +289,8 @@ class GenerationController extends Controller
                         'dedication' => PedestalChanger::lined($plain, $trophy) ? ($data['pedestal_dedication'] ?? null) : null,
                     ], array_diff_key($stored, ['front' => 1]), ($pet ? ['style' => $style, 'roughness' => $style === 'miniature' ? (int) ($data['roughness'] ?? 2) : null, 'name_side' => ($data['name_side'] ?? 'auto') !== 'auto' ? $data['name_side'] : null,
                         // the consent of this request is the one for a person in the figure (what the page showed with the choice)
-                        'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight]
+                        'with_person' => $withPerson ? true : null, 'consent_kind' => $withPerson ? 'person' : null, 'faces' => $faces, 'pedestal_h' => $baseHeight,
+                        'sex' => $data['sex'] ?? null]
                         : ['style' => $figureStyle, 'faces' => $faces, 'pedestal_h' => $baseHeight, 'trophy' => $trophy ? true : null]) + $wish
                         // the answer to "who is to be on the statuette": only "all" changes what the clean picture keeps
                         + ['subjects' => $subjects === 'all' ? 'all' : null, 'page' => ($data['page'] ?? null) === 'giant' ? 'giant' : null]
@@ -539,7 +542,7 @@ class GenerationController extends Controller
             'options' => isset($d['kind']) ? array_filter([
                 'kind' => $d['kind'], 'style' => $d['style'] ?? null, 'faces' => $d['faces'] ?? null, 'pedestal_h' => $d['pedestal_h'] ?? null, 'roughness' => $d['roughness'] ?? null, 'pedestal' => $d['pedestal'] ?? null,
                 'pedestal_name' => $d['pedestal_name'] ?? null, 'pedestal_dedication' => $d['pedestal_dedication'] ?? null, 'name_side' => $d['name_side'] ?? null,
-                'with_person' => ! empty($d['with_person']) ? '1' : null,
+                'with_person' => ! empty($d['with_person']) ? '1' : null, 'sex' => $d['sex'] ?? null,
                 // a pet's coat colour as the photo check saw it: the order's page advises the colours of the print by it (Maty)
                 'coat' => $d['coat'] ?? null,
             ], fn ($v) => $v !== null) : null,

@@ -164,6 +164,10 @@ class GenerateModel implements ShouldQueue
                 in_array($kind, ['pet', 'bust', 'figure'], true) && $photos >= 1 && $this->cleansPhoto($generator) => $clean(),
                 default => null,
             };
+            // a pet the owner calls a girl is drawn as one in every picture the model is made of (the owner's words included)
+            if ($redraw !== null && $kind === 'pet' && ($req->description['subjects'] ?? '') !== 'all') {
+                $redraw = PhotoPrep::sexed($redraw, $req->description['sex'] ?? null);
+            }
             if ($redraw !== null && $wish !== '') {
                 $redraw .= ' The customer also asks for this change: '.$wish.' Make exactly that change and keep everything else as described above.';
             }
@@ -380,13 +384,15 @@ class GenerateModel implements ShouldQueue
                 'person' => $kind === 'pet' && ! empty($req->description['with_person']) ? true : null,
                 'roughness' => $style === 'miniature' ? (int) ($req->description['roughness'] ?? 2) : null,
                 'name_side' => $kind === 'pet' ? ($req->description['name_side'] ?? null) : null,
+                // a girl: what the generator hangs under her belly is cut off (pet_kind.smooth_belly; Roman, 14 Dec 2026)
+                'sex' => $kind === 'pet' && ($req->description['sex'] ?? null) === 'female' && empty($req->description['with_person']) ? 'female' : null,
                 // every triangle's part (figure, base, name): the model goes to print in colours without painting (ModelPainter::auto)
                 'parts' => in_array($kind, ['bust', 'figure', 'pet'], true) && config('engines.paint.auto', true) ? true : null,
             ]));
             $normalized = $normalizer->report;
             // what was measured on a pet figurine stays with the request: the page warns about a thin leg or tail
             $measured = array_intersect_key($normalizer->report, array_flip(array_merge(
-                $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error', 'stumps'] : [],
+                $kind === 'pet' ? ['thinnest_mm', 'thinnest_before_mm', 'grown_mm', 'base_mm', 'pedestal', 'engraved_lines', 'stand_error', 'pet_error', 'stumps', 'belly', 'belly_cut_share', 'belly_error'] : [],
                 // the height of the base as made and the triangles of a faceted figure: the page's sliders start from them
                 in_array($kind, ['bust', 'figure', 'pet'], true) ? ['pedestal_h_mm', 'pedestal_auto_mm', 'lowpoly_faces', 'lowpoly_error', 'base_grown_for_stability'] : [],
                 // how deep a whole figure's feet stand in its base and by what section they join it (mesh_tool.feet_seat)

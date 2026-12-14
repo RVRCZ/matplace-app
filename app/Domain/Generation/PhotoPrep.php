@@ -88,6 +88,18 @@ final class PhotoPrep
         .'The head is no larger against the body, and the legs are no shorter, than they really are on this animal. '
         .'A part the photo does not show is drawn plain and natural for this animal, nothing striking is invented. ';
 
+    /** What the pet page may send as `sex`: the owner's answer to "a boy or a girl?" (not asked = nothing). */
+    public const SEXES = ['male', 'female'];
+
+    /**
+     * Said of a pet the owner calls a girl (Roman, 14 Dec 2026: the female Meggy, request 579, came out of the generator
+     * as a male; every standing dog of the days before did). The generator does not take words, only the picture: the
+     * picture must show her as a female, the belly seen smooth. No anatomical word (Tripo's own image model refused one,
+     * GenerateModel::KEEP_SEX). Tried on Meggy and on Kobe, a male photo, the same evening (docs/X.md §10.2).
+     */
+    public const FEMALE = 'This animal is a female (a girl): show her as a female of her kind. The line of her belly runs smooth from the chest to the hind legs, '
+        .'and under the belly and between the hind legs there is only plain smooth coat, nothing else; where that area is seen, it is clearly smooth.';
+
     /** The room added at a cut edge, as a share of the picture's size there. */
     private const ROOM = 0.6;
 
@@ -205,10 +217,10 @@ final class PhotoPrep
      *
      * @param  string  $subjects  all | anything else = the one main subject (the pet alone on the pet page)
      */
-    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = ''): string
+    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = '', string $sex = ''): string
     {
         if ($kind === 'pet' && $subjects !== 'all' && isset(self::VIEW_FAULT[$view])) {
-            return self::wished(self::levelled($view), $wish);
+            return self::wished(self::sexed(self::levelled($view), $sex), $wish);
         }
         $person = 'keep the face, its features and proportions, the expression, the age, the hair and everything the person wears precisely as they are; '
             .'add nothing, do not beautify, do not change the identity, keep the eyes exactly as they are, open or closed';
@@ -236,7 +248,13 @@ final class PhotoPrep
                 .self::SEAT.self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME,
         };
 
-        return self::wished($words, $wish);
+        return self::wished($kind === 'pet' && $subjects !== 'all' ? self::sexed($words, $sex) : $words, $wish);
+    }
+
+    /** The words of a pet's picture with what the owner said of its sex (self::FEMALE for a girl; a boy or nothing said: as they were). */
+    public static function sexed(string $words, ?string $sex): string
+    {
+        return $sex === 'female' ? rtrim($words).' '.self::FEMALE : $words;
     }
 
     /** The words with the customer's wish at their end (already in English, PhotoWish). */
@@ -279,7 +297,7 @@ final class PhotoPrep
         // a pet alone, in the words of this class: a photo taken from above, head-on or from behind is drawn anew from the pet's own height
         $view = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all' ? $this->view($abs, self::context($req)) : null;
         try {
-            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view), self::context($req), self::timeout());
+            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view, (string) ($d['sex'] ?? '')), self::context($req), self::timeout());
             if (@getimagesizefromstring($bytes) === false) {
                 throw new EngineException('the answer is not a picture');
             }

@@ -4,6 +4,7 @@ A pet figurine (the tool /tools/pet-figurine): what is done to the generated ani
     thinnest(m)                  the thinnest carrying place of the figure (a leg, the tail), in millimetres
     thicken(m, target, level)    the "tabletop miniature" look: everything a little fatter and smoother, like modelled clay
     stand(m, kind, extras, target)   the base under the paws, with the pet's name on it (or none: the sole cut flat)
+    smooth_belly(m)              a girl: what the generator hung under her belly is cut off
 
 All sizes are millimetres of the print. The animal comes from the generator standing on its feet. Its front (-Y) is
 the side the photo was taken from, which is not always where the head points: a dog photographed from the side shows
@@ -344,6 +345,97 @@ def stumps(m):
     if not any(r >= 1.0 for _, _, r in seen):
         return []
     return [[round(x, 1), round(y, 1)] for x, y, r in seen if r < 0.6]
+
+
+def smooth_belly(m):
+    """
+    A pet the owner calls a girl (extras "sex": "female"; Roman, 14 Dec 2026): what hangs under the belly and between the
+    hind legs is cut off where it meets the body. The generator gives a standing dog male parts whatever the picture shows
+    (the female Meggy, request 579, and four trial statues drawn as females the same evening, docs/X.md §10.2), so the
+    picture cannot help and the model is mended.
+
+    The figure is cut by a level that rises from the paws upwards. Below that level, what touches the ground are the legs;
+    any other piece hangs from above. A piece that is still small when it joins the body (the level reaches the belly) is a
+    part hanging under the body; the brisket and the belly themselves are wide when they join the legs and stay. Only pieces
+    inside the outline of the paws are judged (the head, the ears and a tail hanging behind are outside it). The pieces are
+    cut away (manifold). A figure that does not stand on three or four legs (it sits, it lies) is left as it is.
+    Returns (mesh, note).
+    """
+    from scipy import ndimage
+    from scipy.spatial import Delaunay
+    import trimesh
+
+    z0, h = float(m.bounds[0][2]), float(m.extents[2])
+    length = float(max(m.extents[0], m.extents[1]))
+    if h <= 0 or length <= 0 or not m.is_watertight:
+        return m, {"belly": "skipped"}
+    pitch = length / 200.0
+    grid, origin = _grid(m, pitch, 2)
+    nx, ny, nz = grid.shape
+    k_ground = max(1, int(np.ceil((z0 + 0.05 * h - origin[2]) / pitch)))
+    paws = grid[:, :, :k_ground].any(axis=2)
+    lab, n = ndimage.label(ndimage.binary_closing(paws, iterations=2))
+    sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)) if n else []
+    legs = [k + 1 for k, s in enumerate(sizes) if s >= 6]
+    if len(legs) not in (3, 4):
+        return m, {"belly": "not_standing"}
+    feet = np.argwhere(np.isin(lab, legs))
+    hull = Delaunay(feet).find_simplex(np.argwhere(np.ones((nx, ny), bool))).reshape(nx, ny) >= 0
+    hull = ndimage.binary_dilation(hull, iterations=max(1, int(round(0.03 * length / pitch))))
+    # the body's axis (along the paws), which end the head is at (where the top of the figure is), the hind pair of legs
+    centres = np.array([np.argwhere(lab == k).mean(axis=0) for k in legs])
+    mid = centres.mean(axis=0)
+    ax_u = np.linalg.eigh(np.cov((feet - mid).T))[1][:, 1]
+    upper = np.argwhere(grid[:, :, int(nz * 0.75):].any(axis=2))
+    if len(upper) and float(((upper - mid) @ ax_u).mean()) < 0:
+        ax_u = -ax_u
+    cu = (centres - mid) @ ax_u
+    hind = cu < np.median(cu) if len(legs) == 4 else cu < cu.mean()
+    if hind.sum() != 2:
+        return m, {"belly": "not_standing"}
+    u_hind, u_front = float(cu[hind].mean()), float(cu[~hind].max())
+    span = u_front - u_hind
+    if span <= 0:
+        return m, {"belly": "not_standing"}
+    ii, jj = np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij")
+    U = (ii - mid[0]) * ax_u[0] + (jj - mid[1]) * ax_u[1]
+    wide, tall = 0.2 * length / pitch, 0.2 * h / pitch
+    verdict = np.zeros(grid.shape, dtype=np.int8)          # 1 = a small hanging piece at its last level, 2 = a big one
+    top = min(nz, int(np.ceil((z0 + 0.75 * h - origin[2]) / pitch)))
+    # the brisket hangs between the front legs too, and stays: only the hind two thirds of the body are judged
+    rear = U <= u_hind + 0.65 * span
+    k_low, k_join = (z0 + 0.4 * h - origin[2]) / pitch, (z0 + 0.55 * h - origin[2]) / pitch
+    for kc in range(k_ground + 1, top + 1):
+        sub = grid[:, :, :kc]
+        lab3, n3 = ndimage.label(sub)
+        if n3 < 2:
+            continue
+        grounded = np.unique(lab3[:, :, :k_ground])
+        for k, sl in enumerate(ndimage.find_objects(lab3), start=1):
+            if sl is None or k in grounded:
+                continue
+            piece = lab3[sl] == k
+            dx, dy, dz = (s.stop - s.start for s in sl)
+            cx, cy = (sl[0].start + sl[0].stop) // 2, (sl[1].start + sl[1].stop) // 2
+            # low under the body, joined to it low: a short tail hangs from the rump, high up
+            low_enough = sl[2].start < k_low and kc <= k_join
+            small = max(dx, dy) <= wide and dz <= tall and low_enough and hull[cx, cy] and rear[cx, cy]
+            region = verdict[sl[0], sl[1], sl[2]]
+            region[piece] = 1 if small else 2
+    cut = verdict == 1
+    if cut.sum() < 8:
+        return m, {"belly": "smooth"}
+    cut = ndimage.binary_dilation(cut, iterations=1)
+    # marching cubes puts the centre of voxel (i, j, k) at (i, j, k); grid[i, j, k] covers origin + (i, j, k) * pitch
+    block = trimesh.voxel.ops.matrix_to_marching_cubes(cut)
+    block.apply_scale(pitch)
+    block.apply_translation(origin + 0.5 * pitch)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from mesh_tool import as_manifold, from_manifold
+    out = from_manifold(as_manifold(m) - as_manifold(block))
+    if not len(out.faces) or not out.is_watertight or out.volume < 0.97 * m.volume:
+        return m, {"belly": "failed"}
+    return out, {"belly": "cut", "belly_cut_share": round(1.0 - float(out.volume) / float(m.volume), 4)}
 
 
 def stand(m, kind, extras, target):

@@ -629,7 +629,7 @@ export function bootFigure(stage: Stage): void {
             const radio = value === undefined || value === null ? null : form.querySelector<HTMLInputElement>(`input[type=radio][name="${name}"][value="${String(value)}"]`);
             if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
         };
-        pick('kind', o.kind); pick('style', o.style); pick('roughness', o.roughness); pick('pedestal', o.pedestal); pick('with_person', o.with_person);
+        pick('kind', o.kind); pick('style', o.style); pick('roughness', o.roughness); pick('pedestal', o.pedestal); pick('with_person', o.with_person); pick('sex', o.sex);
         const write = (name: string, value: unknown): void => { const el = form.querySelector<HTMLInputElement>(`input[name="${name}"]`); if (el && typeof value === 'string') el.value = value; };
         write('pedestal_name', o.pedestal_name); write('pedestal_dedication', o.pedestal_dedication);
         const side = form.querySelector<HTMLSelectElement>('select[name="name_side"]');
