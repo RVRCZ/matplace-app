@@ -631,6 +631,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/farm')->name('admin.far
     Route::get('/maty/{talk}', [MatyAdminController::class, 'show'])->name('maty.talk');
     // the texts of every pass through the model tools (App\Domain\Generation\PassLog, docs/X.md §11)
     Route::get('/passes', GenerationPassesController::class)->name('passes');
+    // the customer's own front photo of a pass, kept a short time (App\Domain\Generation\KeptPhotos)
+    Route::get('/passes/photo/{name}', [GenerationPassesController::class, 'photo'])->where('name', '[0-9]{8}-[a-z0-9]{20}\.[a-z]{3,4}')->name('passes.photo');
     // inquiries for a giant statue above the inquiry line and the offer sent by one button (App\Domain\Tools\GiantInquiries)
     Route::get('/giant-inquiries', [GiantInquiryController::class, 'index'])->name('giant.inquiries');
     Route::post('/giant-inquiries/{inquiry}/offer', [GiantInquiryController::class, 'offer'])->name('giant.inquiries.offer');

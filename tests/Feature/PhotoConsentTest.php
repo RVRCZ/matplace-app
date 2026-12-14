@@ -118,7 +118,7 @@ class PhotoConsentTest extends TestCase
             }
         }
         app()->setLocale('cs');
-        $this->assertSame('Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu.', __('figure.consent'));
+        $this->assertSame('Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu a 14 dní uchováme.', __('figure.consent'));
     }
 
     public function test_the_privacy_page_names_the_generators_and_the_deletion_times(): void

@@ -1,18 +1,18 @@
 {
     "figure.consent": [
-        "Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu.",
-        "The photo is mine or I may use it, and I agree that we process it to create the model.",
-        "La foto es mía o puedo usarla, y acepto que la procesemos para crear el modelo."
+        "Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu a 14 dní uchováme.",
+        "The photo is mine or I may use it, and I agree that we process it to create the model and keep it for 14 days.",
+        "La foto es mía o puedo usarla, y acepto que la procesemos para crear el modelo y la guardemos 14 días."
     ],
     "pet.consent": [
-        "Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu.",
-        "The photo is mine or I may use it, and I agree that we process it to create the model.",
-        "La foto es mía o puedo usarla, y acepto que la procesemos para crear el modelo."
+        "Fotka je moje nebo ji smím použít a souhlasím, že ji zpracujeme k vytvoření modelu a 14 dní uchováme.",
+        "The photo is mine or I may use it, and I agree that we process it to create the model and keep it for 14 days.",
+        "La foto es mía o puedo usarla, y acepto que la procesemos para crear el modelo y la guardemos 14 días."
     ],
     "pet.consent.owner": [
-        "Na fotce jsem já, nebo mám souhlas fotografované osoby, a souhlasím, že fotku zpracujeme k vytvoření modelu.",
-        "The photo shows me, or I have the consent of the person photographed, and I agree that we process it to create the model.",
-        "En la foto salgo yo, o tengo el consentimiento de la persona fotografiada, y acepto que la procesemos para crear el modelo."
+        "Na fotce jsem já, nebo mám souhlas fotografované osoby, a souhlasím, že fotku zpracujeme k modelu a 14 dní uchováme.",
+        "The photo shows me or I have the consent of the person in it, and I agree that we process it for the model and keep it 14 days.",
+        "Salgo yo en la foto o tengo el permiso de quien sale, y acepto que la procesemos para el modelo y la guardemos 14 días."
     ],
     "figure.consent.given": [
         "Souhlas s fotkou udělen :date",

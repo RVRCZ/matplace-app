@@ -11,7 +11,8 @@
     $whoNames = ['all' => 'všichni', 'customers' => 'jen zákazníci', 'admin' => 'jen moje (admin)'];
     $badge = ['accepted' => 'bg-emerald-100 text-emerald-900', 'finished' => 'bg-emerald-100 text-emerald-900', 'refused' => 'bg-amber-100 text-amber-900',
         'failed' => 'bg-red-100 text-red-900', 'asked' => 'bg-sky-100 text-sky-900', 'step' => 'bg-slate-100 text-slate-700'];
-    $here = fn (array $change) => route('admin.farm.passes', array_filter($change + ['page_key' => $pageKey, 'outcome' => $outcome, 'who' => $who === 'all' ? null : $who, 'generation' => $token, 'session' => $session]));
+    $here = fn (array $change) => route('admin.farm.passes', array_filter($change + ['page_key' => $pageKey, 'outcome' => $outcome, 'who' => $who === 'all' ? null : $who, 'generation' => $token, 'session' => $session, 'photos' => $photos ? 1 : null]));
+    $keptName = fn ($p) => is_string(($p->options ?? [])['kept_photo'] ?? null) ? $p->options['kept_photo'] : null;
     $json = fn ($value) => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     $seconds = fn (?int $ms) => $ms === null ? null : ($ms < 10000 ? number_format($ms / 1000, 1, ',', ' ').' s' : round($ms / 1000).' s');
 @endphp
@@ -21,7 +22,12 @@
 
 <p class="mt-3 text-sm text-slate-700">
     Každý pokus o model z fotky nebo z textu a to, co po něm následovalo: co zákazník napsal, jak tomu čtečka porozuměla, proč kontrola fotku nebo přání odmítla a co jsme mu
-    na stránce řekli. Jsou tu i odmítnuté pokusy a vaše vlastní zkoušky. Neukládá se fotka, IP adresa ani e-mail; řádky mažeme po {{ \App\Models\GenerationPass::KEEP_DAYS }} dnech.
+    na stránce řekli. Jsou tu i odmítnuté pokusy a vaše vlastní zkoušky. Neukládá se IP adresa ani e-mail; řádky mažeme po {{ \App\Models\GenerationPass::KEEP_DAYS }} dnech.
+    @if($keepDays > 0)
+        Přední fotku sošky z fotky (mazlíček, busta, postava) tak, jak ji zákazník poslal, tu vidíte {{ $keepDays }} dní, i odmítnutou; pak ji smažeme. Ukazuje se jen vám.
+    @else
+        Fotky zákazníků se neukládají (AI_PHOTO_KEEP_DAYS=0).
+    @endif
     Dnes odmítnuto: <strong>{{ $refusedToday }}</strong>.
 </p>
 
@@ -42,6 +48,7 @@
     @foreach($whoNames as $key => $name)
         <a href="{{ $here(['who' => $key === 'all' ? null : $key]) }}" class="chip {{ $who === $key ? 'chip-on' : '' }}">{{ $name }}</a>
     @endforeach
+    <a href="{{ $here(['photos' => $photos ? null : 1]) }}" class="chip ml-3 {{ $photos ? 'chip-on' : '' }}">jen s fotkou</a>
 </div>
 @if($token || $session)
     <p class="mt-2 text-sm text-slate-700">
@@ -65,6 +72,7 @@
                         <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $badge[$p->outcome] ?? 'bg-slate-100 text-slate-700' }}">{{ $outcomes[$p->outcome] ?? $p->outcome }}</span>
                         @if($p->error || $p->reason_code)<code class="text-xs text-slate-700">{{ implode(' / ', array_filter([$p->error, $p->reason_code])) }}</code>@endif
                         @if($p->is_admin)<span class="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-semibold text-white">admin</span>@endif
+                        @if($keptName($p))<span class="text-xs text-slate-500" title="uložená fotka">📷</span>@endif
                         <span class="min-w-0 flex-1 truncate text-slate-600">{{ \Illuminate\Support\Str::limit((string) ($p->wish ?: $p->prompt ?: $p->reason_text ?: $p->message), 110) }}</span>
                         <span class="ml-auto flex shrink-0 flex-wrap items-baseline gap-x-2 text-xs text-slate-500">
                             @if($p->duration_ms !== null)<span class="tabular-nums">{{ $seconds($p->duration_ms) }}</span>@endif
@@ -76,6 +84,16 @@
                         </span>
                     </summary>
                     <dl class="grid gap-x-4 gap-y-2 border-t border-slate-100 bg-slate-50 px-4 py-3 md:grid-cols-[11rem_1fr]">
+                        @if($kept = $keptName($p))
+                            <dt class="text-xs font-semibold text-slate-600">Fotka, jak ji poslal</dt>
+                            <dd>
+                                @if(\App\Domain\Generation\KeptPhotos::path($kept))
+                                    <a href="{{ route('admin.farm.passes.photo', $kept) }}" target="_blank" rel="noopener"><img src="{{ route('admin.farm.passes.photo', $kept) }}" alt="" loading="lazy" class="max-h-64 rounded-lg border border-slate-200 bg-white"></a>
+                                @else
+                                    <span class="text-xs text-slate-500">už smazaná</span>
+                                @endif
+                            </dd>
+                        @endif
                         @foreach([
                             'Přání k fotce (jak ho napsal)' => $p->wish,
                             'Popis / pokyn (jak ho napsal)' => $p->prompt,

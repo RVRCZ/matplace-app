@@ -6,6 +6,7 @@ use App\Domain\Affiliate\Coupons;
 use App\Domain\Farm\Palette;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
+use App\Domain\Generation\KeptPhotos;
 use App\Domain\Generation\Refusals;
 use App\Domain\Intake\IntakePage;
 use App\Http\Controllers\Api\GenerationController;
@@ -113,7 +114,9 @@ final class MatyKnowledge
         foreach (Refusals::ON_PAGE['pet'] as $code) {
             $out[] = '- '.$code.': '.self::plain((string) Lang::get(Refusals::key('pet', $code), [], $locale));
         }
-        $out[] = 'A refused photo is deleted at once.';
+        $out[] = KeptPhotos::days() > 0
+            ? 'A refused photo is not used for anything. Like every photo sent for a statue, it is kept at most '.KeptPhotos::days().' days, seen only by Matplace to find out what went wrong, and then deleted.'
+            : 'A refused photo is deleted at once.';
 
         // ── limits ──
         $out[] = '';
@@ -168,7 +171,7 @@ final class MatyKnowledge
         $out[] = '';
         $out[] = 'WHO MATPLACE IS';
         $out[] = '- The service is run by the company '.$say('pages.contact.sections.1.li.0').' from the Czech Republic; the statues are printed on its own printers. E-mail: info@matplace.com. The seat, the company number and the rest are on the page "'.$say('pages.contact.title').'" ('.self::address('pages.contact').'); name that page, do not recite the details.';
-        $out[] = '- The visitor\'s photo serves only to make the statue. We do not use it in advertising and we do not teach any artificial intelligence on it. The one place where other people can see it is the published video of the print, and only when the visitor leaves the consent to the video ticked on the order page. (What is deleted and when stands in the consent on this page.)';
+        $out[] = '- The visitor\'s photo serves only to make the statue. We do not use it in advertising and we do not teach any artificial intelligence on it. The one place where other people can see it is the published video of the print, and only when the visitor leaves the consent to the video ticked on the order page. '.(KeptPhotos::days() > 0 ? 'Matplace keeps the front photo as it was sent at most '.KeptPhotos::days().' days, seen only by its own people to find out why a statue did not come out well, then deletes it. ' : '').'(What is deleted and when stands in the consent on this page.)';
 
         // ── the other pages ── (the home page's own catalogue; Roman 13 Dec 2026: a button to the page that makes it)
         $out[] = '';

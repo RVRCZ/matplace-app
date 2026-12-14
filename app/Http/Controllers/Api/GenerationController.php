@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Design\ScadDesigner;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\GenerationService;
+use App\Domain\Generation\KeptPhotos;
 use App\Domain\Generation\PassLog;
 use App\Domain\Generation\PedestalChanger;
 use App\Domain\Generation\PhotoPrep;
@@ -198,6 +199,10 @@ class GenerationController extends Controller
                     }
                     $rel = 'photos/figures/'.Str::uuid().'.'.(strtolower($request->file($field)->getClientOriginalExtension()) ?: 'jpg');
                     $disk->put($rel, file_get_contents($request->file($field)->getRealPath()));
+                    // the front photo as it came, kept a short time for the admin, whatever happens to it next (KeptPhotos)
+                    if ($view === 'front' && ($kept = app(KeptPhotos::class)->keep($disk->path($rel), $data['kind'] ?? null))) {
+                        $pass->option('kept_photo', $kept);
+                    }
                     $since = microtime(true);
                     $mode = match ($data['kind'] ?? null) {
                         'pet' => $subjects !== null ? 'pet_any' : ($withPerson ? 'pet_owner' : 'pet'), 'figure' => $subjects !== null ? 'figure_any' : 'figure', 'bust' => 'bust', default => null

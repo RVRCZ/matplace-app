@@ -111,6 +111,9 @@ return [
      *   3. the finished model turned so that the side the photo shows is its front
      *   4. the model compared with the picture: one more generation when it fails, no order when that fails too
      */
+    // the customer's own front photo of a statue from a photo, kept this many days for the admin (App\Domain\Generation\KeptPhotos,
+    // /admin/farm/passes; Roman 14 Dec 2026); 0 = kept nowhere, and what was kept is deleted by the next matplace:prune
+    'photo_keep_days' => (int) env('AI_PHOTO_KEEP_DAYS', 14),
     'photo_prep' => [
         'enabled' => (bool) env('AI_PHOTO_PREP', true),
         // who draws the clean picture: gemini (Google, a second outside processor of the photo), or tripo (the image model

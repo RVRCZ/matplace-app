@@ -516,3 +516,18 @@ answers the server builds; for each case the box had to be whole inside the wind
 
 **Not verified:** a real phone; Safari; the real photo check's wording (its sentences are sorted by keywords: a sentence sorted wrongly
 gets the page's general text, and its raw words are in the row); anything on production.
+
+### 11.4 The customer's own photo, kept 14 days (14 Dec 2026, Roman: "asi budeme muset na chvili ukladat i zdrojove fotky")
+
+A refused "Rex" (the check saw a person, nobody could look at the photo) and the deformed statues of 13 Dec could not be
+looked into: the photo was gone the moment the clean picture replaced it or the check refused it. Now
+`App\Domain\Generation\KeptPhotos` copies the front photo of a pet, a bust or a figure as it comes (GenerationController,
+before the check), for every outcome, to `storage/app/kept-photos/<Ymd>-<random>.<ext>` (outside `photos/`, so the tests that
+see `photos/` emptied still hold). Its name is the pass option `kept_photo`; `/admin/farm/passes` shows it in the pass
+(filter "jen s fotkou"), served by `admin.farm.passes.photo` only to the admin, only when the file is a picture, no-store.
+`matplace:prune` deletes it after `AI_PHOTO_KEEP_DAYS` (14) days; 0 keeps nothing and deletes what was kept. The texts say it:
+`pet.privacy`, `pet.privacy.owner`, `figure.privacy`, `maty.guide.consent`, the three consents (`figure.consent`,
+`pet.consent`, `pet.consent.owner`, "… a 14 dní uchováme"), the refusals of the pet with its owner ("Fotku jsme nepoužili"),
+the privacy policy (purpose with consent, art. 6(1)(a); the storage lines) and Maty's knowledge. A signed-in customer who
+ticked the consent before (`users.photo_consent_at`) is not asked again. Tests: `KeptPhotosTest`.
+
