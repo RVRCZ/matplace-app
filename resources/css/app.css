@@ -227,6 +227,11 @@
     #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer-card { position: sticky; top: var(--pin-top); z-index: 20; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
     #tool-page:not(:has(#tool-empty:not(.hidden))) #tool-viewer { height: 36vh; }
     #tool-view-toggle[aria-expanded='true'] svg:last-child { rotate: 180deg; }
+    /* the colours of the statuette under the pinned preview (tools/_print_look): one row that scrolls sideways and no note, so the
+       pinned card leaves room for the options (Roman, 14 Dec 2026: 28 dots in four rows and the note covered the whole phone) */
+    #figure-look-colours { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; flex: 1 1 100%; padding: 0.25rem 0.125rem; scrollbar-width: none; }
+    #figure-look-colours > * { flex: none; }
+    #figure-look > p { display: none; }
     #param-dims > div.text-muted { display: none; }
     #param-dims:not(:has(> dl)) { display: none; }
 }
