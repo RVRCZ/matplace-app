@@ -169,7 +169,7 @@
         <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             @foreach($gifts as $gift)
                 <a href="{{ $gift['url'] }}" data-gift="{{ $gift['key'] }}" class="card group flex flex-col overflow-hidden transition hover:border-ink">
-                    <span class="block overflow-hidden bg-studio">@include('tools.picture', ['key' => $gift['key'], 'sizes' => '(min-width: 1024px) 270px, (min-width: 640px) 45vw, 50vw'])</span>
+                    <span class="block overflow-hidden bg-studio">@include('tools.picture', ['key' => $gift['key'], 'homeArt' => true, 'sizes' => '(min-width: 1024px) 270px, (min-width: 640px) 45vw, 50vw'])</span>
                     <span class="flex flex-1 flex-col p-3">
                         <span class="font-semibold leading-tight text-ink group-hover:underline">{{ $gift['title'] }}</span>
                         {{-- "from": the first statue price tier or a measured example; without one the card says no price --}}
@@ -248,7 +248,7 @@
         </div>
         <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             @foreach($homeTools as $key => $tool)
-                @include('tools.card', ['key' => $key, 'tool' => $tool, 'badge' => in_array($key, (array) config('home.popular'), true) ? __('home.tools.popular') : null])
+                @include('tools.card', ['key' => $key, 'tool' => $tool, 'homeArt' => true, 'sizes' => '(min-width: 1024px) 270px, (min-width: 640px) 48vw, 100vw', 'badge' => in_array($key, (array) config('home.popular'), true) ? __('home.tools.popular') : null])
             @endforeach
             {{-- cards that do not fill the rows of four (Stella, 20 Nov 2026: seven left a hole): the way to all tools takes the last place --}}
             @if($homeTools->count() % 4 === 3)

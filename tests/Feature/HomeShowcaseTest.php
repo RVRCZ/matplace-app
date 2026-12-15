@@ -35,6 +35,11 @@ class HomeShowcaseTest extends TestCase
             $page->assertSee('action="'.ToolSeo::url('pet', $lang).'"', false)
                 ->assertSee('href="'.ToolSeo::url('part', $lang).'"', false)
                 ->assertSee('href="'.ToolSeo::url('qr', $lang).'"', false);
+            foreach (['pet', 'part', 'qr'] as $example) {
+                $page->assertSee('img/home/tools/'.$example.'-1200.webp', false)
+                    ->assertSee('alt="'.e(__('storefront.image.'.$example)).'"', false);
+            }
+            $page->assertSee(__('storefront.image.label'));
             $currency = $lang === 'cs' ? Money::CZK : Money::EUR;
             $delivery = app(Shipping::class)->cheapestHome($currency);
             foreach ([100 => 503, 120 => 705] as $mm => $amount) {
@@ -43,6 +48,34 @@ class HomeShowcaseTest extends TestCase
                     ->assertSee($price->format($lang))->assertSee($price->plus($delivery)->format($lang));
             }
         }
+    }
+
+    public function test_home_art_has_mobile_and_fallback_files_and_does_not_replace_catalogue_pictures(): void
+    {
+        foreach (['pet', 'figure', 'part', 'qr', 'trophy', 'charm', 'topper', 'coaster', 'organizer', 'cutter'] as $key) {
+            $picture = $this->view('tools.picture', ['key' => $key, 'homeArt' => true]);
+            foreach (['-480.webp', '-800.webp', '-800.jpg'] as $suffix) {
+                $path = 'img/home/tools/'.$key.$suffix;
+                $this->assertFileExists(public_path($path));
+                $picture->assertSee($path, false);
+            }
+            $this->view('tools.picture', ['key' => $key])->assertDontSee('img/home/tools/', false);
+        }
+        foreach (['pet', 'figure', 'part', 'qr'] as $key) {
+            $this->assertFileExists(public_path('img/home/tools/'.$key.'-1200.webp'));
+        }
+        $this->view('tools.picture', ['key' => 'headband', 'homeArt' => true])
+            ->assertSee('img/tools/headband-800.jpg', false);
+    }
+
+    public function test_featured_trophy_links_to_its_own_page_in_both_home_sections(): void
+    {
+        ToolFlag::create(['tool' => 'trophy', 'public' => true, 'home' => true]);
+        ToolFlag::create(['tool' => 'beads', 'public' => true, 'home' => false]);
+        $page = $this->get('/')->assertOk()->assertSee('data-gift="trophy"', false)
+            ->assertSee('data-key="trophy"', false)->assertDontSee('data-gift="beads"', false)
+            ->assertSee(ToolSeo::url('trophy'), false);
+        $this->assertSame(2, substr_count($page->getContent(), 'img/home/tools/trophy-800.jpg'));
     }
 
     public function test_pet_preserves_a_valid_size_and_ignores_out_of_range_or_off_step_values(): void

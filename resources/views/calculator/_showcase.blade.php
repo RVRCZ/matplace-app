@@ -12,8 +12,9 @@
                 {{ __('storefront.'.$key.'.tab') }}
             </label>
             <article id="example-{{ $key }}" aria-labelledby="example-{{ $key }}-title" class="storefront-example" data-example="{{ $key }}">
-                <div class="storefront-image max-md:[&_img]:aspect-[2/1]">
-                    @include('tools.picture', ['key' => $key, 'eager' => $loop->first, 'priority' => $loop->first, 'sizes' => '(min-width: 1024px) 530px, (min-width: 768px) 46vw, 100vw'])
+                <div class="storefront-image relative">
+                    @include('tools.picture', ['key' => $key, 'homeArt' => true, 'homeAlt' => __('storefront.image.'.$key), 'eager' => $loop->first, 'priority' => $loop->first, 'sizes' => '(min-width: 1024px) 530px, (min-width: 768px) 49vw, calc(100vw - 32px)'])
+                    <span class="absolute left-2 top-2 rounded-md bg-white/95 px-2 py-1 text-xs font-medium text-ink">{{ __('storefront.image.label') }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col justify-center">
                     <h2 id="example-{{ $key }}-title" class="text-2xl font-extrabold leading-tight tracking-tight text-ink lg:text-3xl">{{ __('storefront.'.$key.'.title') }}</h2>
@@ -31,7 +32,7 @@
                                     <div class="storefront-total" aria-live="polite">
                                         @if($size['total'])
                                             <span>{{ __('storefront.delivery', ['fee' => $size['delivery']]) }}</span>
-                                            <strong class="text-right text-lg tracking-tight text-ink sm:text-2xl">{{ __('storefront.total', ['price' => $size['total']]) }}</strong>
+                                            <strong class="text-right tracking-tight text-ink min-[351px]:text-lg sm:text-2xl">{{ __('storefront.total', ['price' => $size['total']]) }}</strong>
                                         @else
                                             <span>{{ __('storefront.piece') }}</span>
                                         @endif

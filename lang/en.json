@@ -4249,5 +4249,10 @@
     "pet.sex": "A boy or a girl?",
     "pet.sex.male": "Boy",
     "pet.sex.female": "Girl",
-    "pet.sex.hint": "Optional. We shape the statue by it, even when the photo does not show it."
+    "pet.sex.hint": "Optional. We shape the statue by it, even when the photo does not show it.",
+    "storefront.image.label": "Illustration",
+    "storefront.image.pet": "A dog photo beside a single-colour figurine with the name Max.",
+    "storefront.image.part": "A cracked cap beside its orange replacement.",
+    "storefront.image.qr": "A café table sign. The example code opens the QR sign designer.",
+    "storefront.image.figure": "A portrait next to a single-colour bust of the same man."
 }

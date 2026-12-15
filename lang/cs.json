@@ -4249,5 +4249,10 @@
     "pet.sex": "Je to kluk, nebo holka?",
     "pet.sex.male": "Kluk",
     "pet.sex.female": "Holka",
-    "pet.sex.hint": "Nepovinné. Podle toho sošku vymodelujeme, i když to z fotky není poznat."
+    "pet.sex.hint": "Nepovinné. Podle toho sošku vymodelujeme, i když to z fotky není poznat.",
+    "storefront.image.label": "Ilustrace",
+    "storefront.image.pet": "Fotka psa a jeho jednobarevná soška se jménem Max.",
+    "storefront.image.part": "Prasklá krytka vedle nové oranžové náhrady.",
+    "storefront.image.qr": "Stojánek na stole v kavárně. Ukázkový kód otevře návrhář QR cedulek.",
+    "storefront.image.figure": "Portrétní fotka vedle jednobarevné busty stejného muže."
 }

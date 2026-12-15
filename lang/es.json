@@ -4249,5 +4249,10 @@
     "pet.sex": "¿Es macho o hembra?",
     "pet.sex.male": "Macho",
     "pet.sex.female": "Hembra",
-    "pet.sex.hint": "Opcional. Modelamos la figura según ello, aunque la foto no lo muestre."
+    "pet.sex.hint": "Opcional. Modelamos la figura según ello, aunque la foto no lo muestre.",
+    "storefront.image.label": "Ilustración",
+    "storefront.image.pet": "Foto de un perro junto a su figura de un solo color con el nombre Max.",
+    "storefront.image.part": "Una tapa rota junto a su repuesto naranja.",
+    "storefront.image.qr": "Cartel en la mesa de una cafetería. El código de ejemplo abre el editor de carteles QR.",
+    "storefront.image.figure": "Un retrato junto a un busto del mismo hombre en un solo color."
 }

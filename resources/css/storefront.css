@@ -56,9 +56,6 @@
         overflow: hidden;
         background: var(--color-studio);
     }
-    .storefront-image img {
-        object-position: center 70%;
-    }
     .storefront-total {
         display: flex;
         align-items: center;
@@ -70,9 +67,18 @@
     }
     .storefront-tab:not(:has(:checked)) + .storefront-example,
     .storefront-size:not(:has(:checked)) + .storefront-total { display: none; }
+    /* Keep the whole 3:2 subject in view on short phones and leave room for the action. */
+    @media (max-width: 39.99rem) and (max-height: 46rem) {
+        .storefront-example { margin-top: .5rem; gap: .625rem; }
+        .storefront-image { width: min(100%, max(15rem, 43svh)); justify-self: center; }
+        .storefront-total { margin-top: .5rem; gap: .375rem; }
+    }
     @media (max-width: 21.875rem) {
-        .storefront-tab, .storefront-size { font-size: .8125rem; }
-        .storefront-example { gap: .75rem; }
+        .storefront-tab, .storefront-size, .storefront-total { font-size: .8125rem; }
+        .storefront-example { gap: .5rem; }
+        .storefront-image { max-width: 15rem; justify-self: center; width: 100%; }
+        .storefront-total { gap: .25rem; }
+        .storefront-total strong { font-size: .9375rem; line-height: 1.3; }
     }
     @media (min-width: 48rem) {
         .storefront-choices { column-gap: .75rem; }
