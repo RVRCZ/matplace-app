@@ -575,6 +575,47 @@ class PhotoPrepTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/designér|grafik|ručně|náš tým/iu', __('pet.unfit').__('figure.unfit'));
     }
 
+    public function test_a_second_tail_counted_on_the_model_is_a_part_too_many_even_when_the_comparison_saw_no_fault(): void
+    {
+        // the whippet Gumička (16 Dec 2026): two tails, the second lying flat on the ground, judged "no fault" twice
+        $this->python();
+        $counted = fn (int $tails, int $animals = 1) => ['animals' => $animals, 'heads' => 1, 'tails' => $tails, 'ears' => 2, 'legs' => 4] + self::fine();
+        $this->checks = [$counted(2), $counted(2)];
+        $this->make(['subjects' => 'pet'])->assertCreated();
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame('running', $req->status, 'the model with two tails is made once more, unseen');
+        $this->assertSame('extra_parts', $req->description['prep']['first_fault']);
+        $this->assertSame(2, $req->description['prep']['counts']['tails']);
+        $req = $this->again($req);
+        $this->assertSame(PhotoPrep::UNFIT, $req->error, 'two tails again: not offered, as any other part too many');
+
+        // two dogs with a tail each: counted for each animal on its own, no fault
+        $this->checks = [$counted(1, 2)];
+        $this->make(['subjects' => 'pet'])->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame('ok', GenerationRequest::latest('id')->firstOrFail()->description['prep']['check']);
+        $this->assertFalse(PhotoPrep::tooMany(['animals' => 2, 'heads' => 1, 'tails' => 1, 'ears' => 2, 'legs' => 4]));
+        $this->assertTrue(PhotoPrep::tooMany(['ears' => 3]));
+        $this->assertTrue(PhotoPrep::tooMany(['legs' => 5]));
+        $this->assertFalse(PhotoPrep::tooMany(null));
+    }
+
+    public function test_a_stick_out_of_the_mouth_makes_the_model_once_more_and_the_second_is_offered_all_the_same(): void
+    {
+        $this->python();
+        $this->checks = [self::faulty('loose_parts', 'a stick out of the mouth'), self::faulty('hanging_limb', 'a hind leg in the air')];
+        $this->make(['subjects' => 'pet'])->assertCreated();
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame('running', $req->status);
+        $this->assertSame('loose_parts', $req->description['prep']['first_fault']);
+        $req = $this->again($req);
+        $this->assertSame('done', $req->status, 'a soft fault never costs the customer the model');
+        $this->assertNotNull($req->result_model_file_id);
+        $this->assertSame('hanging_limb', $req->description['prep']['check']);
+        $this->assertSame('a hind leg in the air', $req->description['prep']['check_note']);
+        $this->assertSame(2, FakeGenerator::$models);
+        $this->assertSame(0, Event::where('type', 'photo_rejected')->count());
+    }
+
     public function test_with_the_switch_off_everything_is_as_it_was(): void
     {
         $this->python();

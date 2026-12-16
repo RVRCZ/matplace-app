@@ -363,10 +363,18 @@ models look to +X, so the viewer, which shows −Y, opened on a side. Nothing lo
    `preview_turns` (now a fraction of quarter turns, `color_model.ts previewFit`) turns the coloured preview the same way. Tripo's own
    direction (+X) gets a small bonus, so a round subject is not turned at random; when the picture's background is not plain the
    bonus alone decides (`matched = false`). Written to `prep.front {turn_deg, azimuth, matched, score, colour, flipped}`.
-4. **The check** (`judge()` → `compare()`, kind `photo_check`). One vision call gets the clean picture and one sheet of four views
-   (front, side, back, side) and answers `extra_parts`, `foreign_objects`, `missing_subject`, `incomplete` (+ which view is the picture's
-   side, + a note). A fault → the mesh is thrown away and the model is made once more of the same picture (`prep.retries = 1`,
-   `prep.first_fault`); a fault again → `PhotoPrep::reject`: status `failed`, error `photo_unfit`, no model, no order. The page says
+4. **The check** (`judge()` → `compare()`, kind `photo_check`). One vision call gets the clean picture and one sheet of eight views
+   (`front_tool.SHEET_VIEWS`: front, side, back, side nearly level; from above, back from above and both sides from above) and first
+   counts, for each animal of the model on its own, its heads, tails, ears and legs (`prep.counts`, the most any one animal has); more
+   than `PhotoPrep::MOST_PARTS` (1 head, 1 tail, 2 ears, 4 legs) is `extra_parts` whatever the rest of the answer says. Then it answers
+   `extra_parts`, `foreign_objects`, `missing_subject`, `incomplete`, and the soft faults `loose_parts` (a stick or spike out of the
+   mouth, a paw or the body, a loose piece beside it) and `hanging_limb` (a leg in the air where the picture shows it resting), + which
+   view is the picture's side, + a note. Why (16 Dec 2026): the whippet Gumička came out twice with two tails, a stick in the mouth and a
+   hind leg in the air, and the four level views with "when you are not sure, it is no fault" passed both; the second tail lay flat
+   behind the body. Tried on the 15 pets of 13–16 Dec: both whippets caught, the other 13 passed.
+   A fault → the mesh is thrown away and the model is made once more of the same picture (`prep.retries = 1`,
+   `prep.first_fault`); a soft fault again → the model is offered all the same and `prep.check` keeps the fault for the owner; any
+   other fault again → `PhotoPrep::reject`: status `failed`, error `photo_unfit`, no model, no order. The page says
    `pet.unfit` / `figure.unfit` ("… Zkuste prosím jinou fotku … Tento pokus se do denního limitu nepočítá." – failed requests are not
    counted by `GenerationRequest::usedToday`). The admin's activity stream shows a `photo_rejected` event with `step = check` and the
    fault (`ActivityStream::REASONS`). Never more than one retry (`min(1, ai.photo_prep.retries)`). When the vision is down the model goes

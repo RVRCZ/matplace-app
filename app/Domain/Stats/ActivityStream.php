@@ -159,6 +159,9 @@ class ActivityStream
         'foreign_objects' => 'v modelu jsou cizí věci z pozadí fotky',
         'missing_subject' => 'v modelu chybí postava nebo zvíře z fotky',
         'incomplete' => 'postava nebo zvíře v modelu není celé (useknuté tělo, díra)',
+        // soft faults (PhotoPrep::SOFT_FAULTS): one more model, the second is offered with them all the same
+        'loose_parts' => 'z tlamy, tlapky nebo těla trčí tyčka nebo hrot',
+        'hanging_limb' => 'noha visí ve vzduchu',
     ];
 
     private const VIEWS = ['check' => 'model nevyšel podle fotky ani napodruhé, objednat nejde', 'clean' => 'úprava fotky před modelem', 'left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu', 'part' => 'fotka dílu', 'place' => 'fotka místa, kam díl patří', 'ruler' => 'fotka dílu u pravítka'];
