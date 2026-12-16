@@ -4,6 +4,7 @@
 --}}
 @foreach($place as $key => $where)
     @continue($where !== $step)
+    @continue($kind === 'charm' && $key === 'flush')
     @if(isset($fields[$key]))
         @include('tools._num', ['key' => $key, 'f' => $fields[$key], 'label' => $label($key), 'unit' => $unit($key), 'when' => $whenOf($key)])
         @if(\Illuminate\Support\Facades\Lang::has('param.f.'.$kind.'.'.$key.'.hint'))<p class="hint !mt-1 !text-xs" {!! $whenOf($key) !!}>{{ __('param.f.'.$kind.'.'.$key.'.hint') }}</p>@endif

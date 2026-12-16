@@ -324,10 +324,10 @@ class DecorTest extends TestCase
 
     public function test_the_four_tools_show_the_same_panel(): void
     {
-        foreach (['cs' => ['', 'Zdobení'], 'en' => ['/en', 'Decoration'], 'es' => ['/es', 'Decoración']] as [$prefix, $title]) {
+        foreach (['cs' => ['', 'Zdobení'], 'en' => ['/en', 'Decoration'], 'es' => ['/es', 'Decoración']] as $locale => [$prefix, $title]) {
             foreach (['medallion', 'charm', 'ornament', 'coaster'] as $tool) {
                 $page = $this->get($prefix.'/tools/'.$tool)->assertOk();
-                $page->assertSee('id="decor-panel"', false)->assertSee('id="sec-decor"', false)->assertSee($title);
+                $page->assertSee('id="decor-panel"', false)->assertSee('id="sec-decor"', false)->assertSee($tool === 'charm' ? __('charm.back', [], $locale) : $title);
                 $this->assertStringNotContainsString('param.decor.', $page->getContent(), $tool);
             }
         }

@@ -7,7 +7,7 @@
         </select>
     </label>
     {{-- a giant statue is one statue: no number of pieces (docs/AW.md) --}}
-    @if(empty($noQty))
+    @if(empty($noQty) && !(($tool ?? '') === 'charm' && ($module ?? '') === 'param'))
     <label class="lbl">{{ __('calc.quantity') }}
         <input id="param-qty" type="number" inputmode="numeric" min="1" max="1000" value="1" class="field block !w-24">
     </label>

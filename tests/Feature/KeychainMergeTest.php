@@ -160,7 +160,7 @@ class KeychainMergeTest extends TestCase
         $only = $this->built('charm', ParametricGenerator::clean('charm', ['line1' => '', 'width' => 60, 'eyelet' => true, 'eye_at' => 'top', 'decor' => [$text('front')]]));
         $this->assertSame('front', $only['notes']['decor'][0]['face']);
         // the page shows the panel for the charm
-        $this->get('/tools/charm')->assertOk()->assertSee('id="decor-panel"', false)->assertSee(__('param.decor.title'));
+        $this->get('/tools/charm')->assertOk()->assertSee('id="decor-panel"', false)->assertSee(__('charm.back'));
     }
 
     public function test_the_two_starts_of_the_charm_and_the_bag_charm_build_without_warnings(): void
@@ -208,11 +208,14 @@ class KeychainMergeTest extends TestCase
         $charm = $this->postJson('/api/tools/param', ['kind' => 'charm', 'params' => ['line1' => 'Jana', 'body' => 'rect']])->assertCreated()->json('file.uuid');
         $this->get('/tools/keychain?from='.$charm)->assertStatus(301);
         $this->get('/tools/keychain?from=not-a-uuid')->assertStatus(301);
-        // the page it goes to opens with the two starts, the way to the composer and the name preset asked for
-        foreach (['cs' => ['', 'Z obrázku', 'Se jménem', 'Poskládat z vrstev'], 'en' => ['/en', 'From a picture', 'With a name', 'Build it from layers'], 'es' => ['/es', 'Desde una imagen', 'Con nombre', 'Componerlo con capas']] as [$prefix, $a, $b, $c]) {
-            $html = $this->get($prefix.'/tools/charm')->assertOk()->assertSee($a)->assertSee($b)->assertSee($c)->getContent();
+        // All three starts and the existing composer link are available in each language.
+        foreach (['cs' => ['', 'Poskládat z vrstev'], 'en' => ['/en', 'Build it from layers'], 'es' => ['/es', 'Componerlo con capas']] as $locale => [$prefix, $link]) {
+            $page = $this->get($prefix.'/tools/charm')->assertOk()->assertSee($link);
+            foreach (['image', 'name', 'both'] as $action) {
+                $page->assertSee(__('charm.'.$action, [], $locale))->assertSee('data-charm-start="'.$action.'"', false);
+            }
+            $html = $page->getContent();
             $this->assertStringContainsString('/tools/compose?preset=keyring', $html);
-            $this->assertStringContainsString('data-preset="name"', $html);
             $this->assertStringContainsString('preset: "matplace"', $html, 'a plain visit opens as the picture');
         }
         $this->get('/tools/charm?preset=name')->assertOk();

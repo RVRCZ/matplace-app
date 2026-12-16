@@ -20,6 +20,7 @@ import { icon } from '../site/icon';
 export interface ImgWinCfg { clean: boolean; clean_url: string; max_mb: number }
 export interface ImgWinOptions {
     stage: Stage;
+    explicit?: boolean;
     /** The tool takes the file itself (the relief's photo field); rejects with the words to show when it cannot. */
     take?: (file: File) => Promise<void>;
     /** The picture goes through the artwork upload; `apply` puts a picked (or cleaned) one into the tool. */
@@ -49,7 +50,7 @@ export function windowStep(tool: string, name: string): void {
  */
 export function openImageWindow(o: ImgWinOptions): void {
     const cfg = (o.stage.cfg as unknown as { imgwin?: ImgWinCfg | null }).imgwin;
-    if (!cfg || document.getElementById('imgwin') || (navigator as Navigator & { webdriver?: boolean }).webdriver) return;
+    if (!cfg || document.getElementById('imgwin') || (!o.explicit && navigator.webdriver)) return;
     const t = o.stage.t;
     const tool = o.stage.cfg.tool;
     const qtyField = document.getElementById('param-qty') as HTMLInputElement | null;
@@ -196,8 +197,10 @@ export function openImageWindow(o: ImgWinOptions): void {
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('border-ink'); void handle(e.dataTransfer?.files?.[0], 'pick'); };
 
     const qty = d.querySelector<HTMLInputElement>('[data-qty]')!;
+    if (o.explicit) qty.closest('label')!.hidden = true; // Already set next to the charm's start tiles.
+    if (qtyField) qty.max = qtyField.max || '1000';
     qty.onchange = () => {
-        const n = Math.max(1, Math.min(1000, Math.round(Number(qty.value) || 1)));
+        const n = Math.max(1, Math.min(Number(qty.max), Math.round(Number(qty.value) || 1)));
         qty.value = String(n);
         if (qtyField) { qtyField.value = String(n); qtyField.dispatchEvent(new Event('input', { bubbles: true })); }
         windowStep(tool, 'img_qty');

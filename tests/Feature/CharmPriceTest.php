@@ -210,7 +210,7 @@ class CharmPriceTest extends TestCase
         // the steps of the nav are the tiles; the folded settings are no step
         preg_match_all('/data-nav="([a-z]+)"/', $html, $nav);
         preg_match_all('/data-section="([a-z]+)"/', $html, $sections);
-        $this->assertSame(['input', 'eyelet', 'size', 'colors'], $nav[1]);
+        $this->assertSame(['input', 'decor', 'eyelet', 'size', 'colors'], $nav[1]);
         $this->assertSame($nav[1], $sections[1]);
         $this->assertSame(1, substr_count($html, 'id="tool-more"'), 'one folded block');
         $this->assertStringNotContainsString('<details id="tool-more" open', $html);
@@ -221,7 +221,18 @@ class CharmPriceTest extends TestCase
         // the folded settings are inside the fold, the size is not
         $fold = substr($html, strpos($html, 'id="tool-more"'));
         $this->assertStringContainsString('data-param="eye_pos"', $fold);
-        $this->assertStringContainsString('id="param-qty"', $fold);
+        $this->assertStringNotContainsString('id="param-qty"', $fold);
+        $this->assertStringNotContainsString('id="decor-panel"', $fold);
+        $this->assertSame(1, substr_count($html, 'id="param-qty"'));
+        $this->assertSame(1, substr_count($html, 'data-flag="flush"'));
+        $this->assertMatchesRegularExpression('/id="param-qty"[^>]+max="'.\App\Domain\Farm\PlateLayout::MAX_COPIES.'"/', $html);
+        $this->assertLessThan(strpos($html, 'id="param-form"'), strpos($html, 'id="param-qty"'));
+        foreach (['image', 'name', 'both'] as $action) {
+            $this->assertSame(1, substr_count($html, 'data-charm-start="'.$action.'"'));
+        }
+        $this->assertStringContainsString('id="charm-list"', $html);
+        $this->assertStringContainsString('name="charm-front" value="raised"', $html);
+        $this->assertStringContainsString('name="charm-front" value="flush"', $html);
         $this->assertStringNotContainsString('data-param="width"', $fold);
         // no band: the usual sentence only
         $this->assertStringNotContainsString('data-hint-priced', $html);

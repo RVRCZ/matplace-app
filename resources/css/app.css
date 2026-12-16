@@ -341,6 +341,40 @@
     @keyframes maty-point { 0%, 100% { outline-color: rgb(201 71 20 / 0.95); } 50% { outline-color: rgb(201 71 20 / 0.25); } }
 }
 
+/* Three entry points to the same charm editor. */
+.charm-start-tile {
+    @apply flex min-w-0 flex-col items-center justify-start gap-1 rounded-xl border border-slate-300 bg-white px-1 py-2 text-center text-xs font-semibold leading-tight text-ink hover:border-action focus-visible:outline-2 focus-visible:outline-action;
+}
+.charm-start-tile[aria-pressed="true"] { @apply border-ink bg-slate-50 ring-1 ring-ink; }
+#charm-start button:disabled { opacity: .38; }
+#charm-start [type=number] { appearance: textfield; }
+#charm-start input::-webkit-inner-spin-button { appearance: none; }
+#tool-panel > #charm-start { margin-right: .25rem; }
+#tool-panel > #charm-start + #tool-nav { margin-top: 0; }
+#tool-page[data-tool="charm"] .tool-choice:has(input:focus-visible) { outline: 2px solid var(--color-action); }
+#tool-page[data-tool="charm"] [data-decor-open] input:not([type=number]) { scroll-margin-block: 5rem; }
+#tool-page[data-tool="charm"] #tool-head h1 { font-size: 1.15rem; }
+#tool-page[data-tool="charm"] #tool-nav { gap: .15rem; }
+#tool-page[data-tool="charm"] .tool-nav-item { padding-inline: .35rem; }
+#tool-page[data-tool="charm"] .tool-nav-no { display: none; }
+#tool-page[data-tool="charm"] [data-section] { scroll-margin-top: calc(var(--charm-nav, 3rem) + .25rem); }
+#tool-page[data-tool="charm"] #tool-panel { scroll-padding-top: calc(var(--charm-nav, 3rem) + .25rem); }
+@media (width < 64rem) {
+    #tool-page[data-tool="charm"]:not(:has(#tool-empty:not(.hidden))) #tool-nav {
+        top: calc(var(--pin-top) + var(--charm-preview, 0px));
+    }
+    #tool-page[data-tool="charm"] [data-section] {
+        scroll-margin-top: calc(var(--pin-top) + var(--charm-preview, 0px) + var(--charm-nav, 3rem) + .25rem);
+    }
+    #tool-page[data-tool="charm"] .tool-nav-item { min-height: 2.5rem; }
+    #tool-page[data-tool="charm"] #tool-nav { flex-wrap: nowrap; overflow-x: auto; padding-block: .25rem; }
+    #tool-page[data-tool="charm"]:not(:has(#tool-empty:not(.hidden))) #tool-viewer { height: clamp(165px, 30vh, 300px); }
+}
+@media (width < 64rem) and (height < 510px) {
+    #tool-page[data-tool="charm"]:not(:has(#tool-empty:not(.hidden))) #tool-viewer-card { position: relative; top: auto; }
+    #tool-page[data-tool="charm"]:not(:has(#tool-empty:not(.hidden))) #tool-nav { top: 0; }
+    #tool-page[data-tool="charm"] [data-section] { scroll-margin-top: var(--charm-nav, 3rem); }
+}
 /* The first step is the trophy gallery. Editing and viewer controls appear with the model. */
 #tool-page[data-tool="trophy"]:has(#tool-empty:not(.hidden)) {
     #tool-viewer-card .pointer-events-none:has(#tool-viewbar),

@@ -680,6 +680,20 @@ export class Stage {
         mark(sections[0].dataset.section!);
         // a step switches its section inside the panel; the browser's own jump to the anchor (and the page) stays out of it
         links.forEach((l) => l.addEventListener('click', (e) => { e.preventDefault(); const id = l.dataset.nav!; document.getElementById(`sec-${id}`)?.closest('details')?.setAttribute('open', ''); revealIfHidden(document.getElementById(`sec-${id}`), 'start'); mark(id); }));
+        if (this.cfg.tool === 'charm') {
+            // The pinned preview and the wrapping dimensions change the top of the
+            // visible editor. Use the actual navigation bar on phone and desktop.
+            const nav = this.el('tool-nav');
+            const sync = () => {
+                const y = nav.getBoundingClientRect().bottom + 8;
+                const current = sections.find(s => s.getBoundingClientRect().bottom > y) ?? sections[sections.length - 1];
+                mark(current.dataset.section!);
+            };
+            this.el('tool-panel').addEventListener('scroll', sync, { passive: true });
+            window.addEventListener('scroll', sync, { passive: true });
+            new ResizeObserver(sync).observe(nav);
+            return;
+        }
         const seen = new Map<string, number>();
         const io = new IntersectionObserver((entries) => {
             entries.forEach((e) => seen.set((e.target as HTMLElement).dataset.section!, e.isIntersecting ? e.intersectionRatio : 0));

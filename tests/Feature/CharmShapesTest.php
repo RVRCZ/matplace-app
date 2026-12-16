@@ -32,6 +32,42 @@ class CharmShapesTest extends TestCase
         return PreviewMeta::whole($r->headers->get('X-Model-Meta'));
     }
 
+    public function test_a_raised_front_and_flush_back_share_one_60_mm_charm(): void
+    {
+        $params = [
+            'body' => 'rect', 'width' => 60, 'thickness' => 3, 'frame' => 2, 'eyelet' => true,
+            'artwork' => 'lib:colour/matplace', 'colors_n' => 1, 'relief' => 0.6, 'flush' => false,
+            'part_colors' => ['body' => '#ffffff', 'color_1' => '#1a1a1a'],
+            'decor' => [['kind' => 'text', 'face' => 'back', 'mode' => 'flush', 'size' => 76, 'depth' => 0.6,
+                'color' => '#1a1a1a', 'typeface' => 'sans', 'lines' => ['Štěpánka', '2027']]],
+        ];
+        $meta = $this->meta($params);
+        $parts = array_column($meta['parts'], 'bbox', 'name');
+        $this->assertEqualsWithDelta(60, $meta['bbox']['x'], 0.1);
+        $this->assertEquals([3, 3.6], [$parts['color_1'][2], $parts['color_1'][5]]);
+        $this->assertEquals([0, 0.6], [$parts['decor_1'][2], $parts['decor_1'][5]]);
+        $this->assertSame('flush', $meta['notes']['decor'][0]['mode']);
+
+        $path = app(ParametricGenerator::class)->zip('charm', $params);
+        $archive = new \ZipArchive;
+        $tmp = tempnam(sys_get_temp_dir(), 'charm-zip');
+        try {
+            $this->assertTrue($archive->open($path));
+            $this->assertSame(count($parts) + 1, $archive->numFiles);
+            $this->assertNotFalse($archive->locateName('charm.stl'));
+            foreach ($parts as $name => $bounds) {
+                $bytes = $archive->getFromName('charm-'.$name.'.stl');
+                $this->assertNotFalse($bytes);
+                file_put_contents($tmp, $bytes);
+                $this->assertEqualsWithDelta($bounds, array_merge(...StlFile::bounds($tmp)), 0.02, $name);
+            }
+        } finally {
+            $archive->close();
+            @unlink($tmp);
+            @unlink($path);
+        }
+    }
+
     /** What the farm makes of the model: the check that stops a print. */
     private function farm(array $params): array
     {

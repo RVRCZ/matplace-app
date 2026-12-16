@@ -43,6 +43,8 @@
             'background.keep', 'background.working', 'background.failed', 'background.hint', 'color.relief', 'text.more', 'text.lead', 'empty.pictures', 'drag.hint', 'side', 'side.front', 'side.back', 'print.many', 'print.plate', 'print.swap'])->mapWithKeys(fn ($k) => ['decor.'.$k => __('param.decor.'.$k)])->all();
         $i18n['param.part.decor'] = __('param.part.decor');
         if ($kind === 'charm') {
+            $i18n += collect(trans('charm'))->mapWithKeys(fn ($text, $key) => ['charm.'.$key => $text])->all();
+            $i18n['decor.text.more'] = __('charm.backText');
             $i18n['decor.text.lead'] = __('param.decor.text.lead.charm');      // its front is the picture or the name
         }
     }
@@ -79,12 +81,8 @@
         // the step "Decoration" comes right after what the product is made from
         $sections = array_merge(array_slice($sections, 0, $hasInput ? 1 : 0, true), ['decor' => __('param.decor.title')], array_slice($sections, $hasInput ? 1 : 0, null, true));
     }
-    // the charm follows the shared page pattern (docs/prompts/spolecny-vzor-peti-cest.md): shape, size, colours in view, the
-    // decoration, the material and the number of pieces in ONE folded "More settings" (closed; the steps still open it)
+    // Both sides stay visible. Only fine adjustments and material belong in the fold.
     $foldMore = $kind === 'charm' && $decorated;
-    if ($foldMore) {
-        $sections = array_merge(array_diff_key($sections, ['decor' => 1]), ['decor' => $sections['decor']]);
-    }
     // steps only this tool has (ParametricGenerator::SECTIONS: id → the step it follows), and its own names for the common ones
     $extra = \App\Domain\Tools\ParametricGenerator::SECTIONS[$kind] ?? [];
     if ($extra) {
@@ -97,9 +95,9 @@
         }
         $sections = $ordered;
     }
-    // the charm's steps in the nav are its tiles; the folded settings are no step
     if ($foldMore) {
-        $navSections = array_diff_key($sections, ['decor' => 1]);
+        $sections = ['input' => __('charm.front'), 'decor' => __('charm.back')] + $sections;
+        $navSections = ['input' => __('param.decor.face.front'), 'decor' => __('param.decor.face.back')] + $sections;
     }
     $firsts = (array) (\App\Domain\Tools\ParametricGenerator::FIRST[$kind] ?? []);      // the choices the first step opens with
     // fields, flags and choices that belong to one choice only: the script hides them for the others
@@ -123,7 +121,7 @@
     }
 @endphp
 
-@extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
+@extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => $foldMore ? __('charm.lead') : __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
 
 @if($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage())
     {{-- with a band price the sentence under the button must be true for it: the price is the print's, shipping is added in the order
@@ -175,7 +173,11 @@
     </div>
 @endif
     <div id="param-bom" class="card hidden p-4 text-sm"></div>
-    <p class="text-xs text-muted">{{ \App\Support\NextStep::text($own('tip')) }}</p>
+    @if($foldMore)
+        <p class="text-xs text-muted"><span id="charm-print"></span> {{ __('charm.ring') }}</p>
+    @else
+        <p class="text-xs text-muted">{{ \App\Support\NextStep::text($own('tip')) }}</p>
+    @endif
 @endsection
 
 @section('panel')
@@ -195,7 +197,7 @@
                 @if(\Illuminate\Support\Facades\Lang::has('param.c.'.$kind.'.'.$first.'.hint'))<p class="hint mt-1 !text-xs">{{ __('param.c.'.$kind.'.'.$first.'.hint') }}</p>@endif
             </fieldset>
         @endforeach
-        @if($presets)
+        @if($presets && !$foldMore)
             <fieldset>
                 <legend class="lbl">{{ \Illuminate\Support\Facades\Lang::has('param.presets.'.$kind) ? __('param.presets.'.$kind) : __('param.presets') }}</legend>
                 <div class="mt-2 flex flex-wrap gap-1.5">
@@ -207,6 +209,18 @@
             </fieldset>
         @endif
 
+        @if($foldMore)
+            <fieldset>
+                <legend class="lbl">{{ __('charm.style') }}</legend>
+                <div class="mt-1 grid grid-cols-2 gap-1.5">
+                    @foreach(['raised', 'flush'] as $finish)
+                        <label class="tool-choice justify-center"><input type="radio" name="charm-front" value="{{ $finish }}" class="sr-only" @checked($finish === 'raised')>{{ __('charm.'.$finish) }}</label>
+                    @endforeach
+                </div>
+                <input type="checkbox" hidden data-flag="flush">
+                <p id="charm-front-info" class="hint mt-2" role="status" hidden></p>
+            </fieldset>
+        @endif
         @if($family === 'shape' && $artwork)
             {{-- the picture comes first here: the three ways to one (upload, the library, my pictures), then what is done with it --}}
             <fieldset>
@@ -378,7 +392,7 @@
             {{-- the name lines, the second line and the symbols: with a picture they are an extra (closed), with "With a name" the line is
                  there at once (param.ts opens it when the picture goes away) --}}
             <details id="charm-name" class="text-sm">
-                <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('param.charm.name.add') }}</summary>
+                <summary class="cursor-pointer font-medium text-ink underline decoration-line underline-offset-4">{{ __('charm.frontName') }}</summary>
                 <div class="mt-3">{!! $textsHtml !!}</div>
             </details>
         @endif
@@ -412,7 +426,7 @@
             {{-- (the composer of this very address, or the composer's own page where that one is open to the visitor) --}}
             <p class="hint !text-xs">{{ \Illuminate\Support\Facades\Lang::has('param.compose.more.'.$tool) ? __('param.compose.more.'.$tool) : __('param.compose.more') }} <a href="{{ ($quickForm ?? null) === true ? url()->current() : route('tools.compose', ['preset' => $composeAs]) }}" class="font-semibold text-action-dark underline">{{ \Illuminate\Support\Facades\Lang::has('param.compose.open.'.$tool) ? __('param.compose.open.'.$tool) : __('param.compose.open') }}</a></p>
         @endif
-        @if($decorated)
+        @if($decorated && !$foldMore)
             {{-- every other text of the product is written here too, under the tool's own name: one place for text
                  (resources/js/calc/decor.ts lists the text decorations here; the photo and the logo stay in the step "Decoration") --}}
             <div id="decor-texts" class="space-y-2"></div>
@@ -420,6 +434,9 @@
     </x-tool-section>
     @endif
 
+    @if($foldMore)
+        @include('tools._charm_back')
+    @endif
     @foreach(array_keys($extra, 'input', true) as $step)
         @include('tools._section', ['step' => $step])
     @endforeach
@@ -617,12 +634,6 @@
             @include('tools._placed', ['step' => 'more'])
         </div>
         <div class="mt-3">
-    @endif
-    @if($decorated && $foldMore)
-    <x-tool-section id="decor" :title="$sections['decor']" :nav="false">
-        <p class="hint !text-xs">{{ __('param.decor.lead2') }}</p>
-        <div id="decor-panel" class="space-y-3"></div>
-    </x-tool-section>
     @endif
     {{-- 4 · the print, material and how many: the last step of every tool, drawn by tools/page.blade.php (which also closes the fold of the charm) --}}
 </form>

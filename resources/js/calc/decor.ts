@@ -19,6 +19,7 @@ export interface DecorItem {
     lines: string[]; typeface: string; image: string; image_name: string; invert: boolean; frame: 'circle' | 'rect'; contrast: number; smooth: number;
     background: 'keep' | 'remove';
     waiting?: boolean;          // its photo is on the way through the cut-out: the panel says so until the preview answers
+    autoInk?: boolean;          // new back lettering follows the logo until its own swatch is used
 }
 /**
  * What the engine says about a decoration it laid: how it was really made (a face on the bed takes nothing raised),
@@ -38,6 +39,7 @@ export interface DecorCfg {
     library: string; file: string;
 }
 export interface DecorPanel {
+    syncInk(): boolean;
     read(): Record<string, unknown>[];
     write(items: unknown): void;
     /** One more decoration, opened for the visitor to go on with (a photo handed over from the home page). */
@@ -57,6 +59,9 @@ export interface DecorPanel {
     drag(change: DecorChange, phase: 'move' | 'end', face: DecorFace): string;
 }
 export interface DecorOptions {
+    /** A two-sided charm starts with a contrasting inlay on the bed. */
+    backInk?: () => string;
+    raiseBack?: () => void;
     /** Where the texts are listed (the step the tool's own name is written in); without it they stay in the panel. */
     texts?: HTMLElement | null;
     /** The open decoration changed (another one, none, or its side): the preview shows that side and frames it. */
@@ -191,7 +196,14 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
         values.forEach((v) => {
             const label = document.createElement('label'); label.className = 'tool-choice inline-flex min-h-11 items-center !px-3.5';
             const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `decor-${key}`; radio.value = v; radio.className = 'sr-only'; radio.checked = d[key] === v;
-            radio.addEventListener('change', () => { d[key] = v; after?.(); });
+            radio.addEventListener('change', () => {
+                d[key] = v;
+                if (key === 'mode' && d.face === 'back' && opts.backInk) {
+                    if (d.mode === 'flush' && !d.color) d.color = opts.backInk();
+                    if (d.mode === 'raised') opts.raiseBack?.();
+                }
+                after?.();
+            });
             label.append(radio, t(`decor.${key}.${v}`));
             row.appendChild(label);
         });
@@ -229,7 +241,11 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
             const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'btn-quiet !min-h-10 gap-1.5 !px-3 !py-2 text-sm';
             pick.innerHTML = `${icon(d.kind === 'photo' ? 'camera' : 'image')}<span>${esc(t(`decor.${d.kind}.${d.image ? 'change' : 'choose'}`))}</span>`;
             const msg = document.createElement('p'); msg.className = 'hidden text-sm';
-            const took = (ref: string, name: string): void => { d.image = ref; d.image_name = name; d.waiting = d.kind === 'photo' && d.background === 'remove'; render(); changed(); };
+            const took = (ref: string, name: string): void => {
+                d.image = ref; d.image_name = name; d.waiting = d.kind === 'photo' && d.background === 'remove';
+                if (d.kind === 'photo' && d.face === 'back') opts.raiseBack?.();
+                render(); changed();
+            };
             if (d.kind === 'photo') {
                 // a photo is the visitor's own: straight from the phone's gallery or camera, no library in between
                 const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg,image/webp'; file.className = 'sr-only'; file.tabIndex = -1;
@@ -267,8 +283,8 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
             }
         }
         d.face = faceOf(d);
-        box.appendChild(choice(d, 'face', allowed(), () => { head(i); opened(); changed(); }));
-        if (allowed().length === 1) note(t('decor.note.back_only'));
+        if (!opts.backInk || allowed().length > 1) box.appendChild(choice(d, 'face', allowed(), () => { head(i); opened(); changed(); }));
+        if (allowed().length === 1 && !opts.backInk) note(t('decor.note.back_only'));
         box.appendChild(choice(d, 'mode', d.kind === 'photo' ? ['raised', 'engraved'] : ['raised', 'engraved', 'flush'], () => { render(); changed(); }));
         if (was && was.on_bed && was.mode !== d.mode) note(t(was.mode === 'flush' ? 'decor.note.inlaid' : 'decor.note.sunk'));
         if (d.kind === 'photo' && turned && d.face === 'front') note(t('decor.note.turned'));
@@ -297,14 +313,17 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
             swatch.dataset.decorColor = '1';
             paintSwatch(swatch, d.color);
             const name = document.createElement('span'); name.className = 'text-ink'; name.textContent = `${t('decor.color')}: ${d.color ? (colorOf(d.color)?.name ?? d.color) : t('decor.color.same')}`;
-            swatch.onclick = async () => { const got = await pickColor(d.color); if (got) { d.color = got; render(); changed(); } };
+            swatch.onclick = async () => { const got = await pickColor(d.color); if (got) { d.autoInk = false; d.color = got; render(); changed(); } };
             row.append(swatch, name);
-            if (d.color) {
+            if (d.color && !(opts.backInk && d.mode === 'flush')) {
                 const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'min-h-11 text-sm text-muted underline'; clear.textContent = t('decor.color.clear');
-                clear.onclick = () => { d.color = null; if (d.mode === 'flush') d.mode = 'raised'; render(); changed(); };
+                clear.onclick = () => { d.autoInk = false; d.color = null; if (d.mode === 'flush') d.mode = 'raised'; render(); changed(); };
                 row.appendChild(clear);
             }
-            box.appendChild(row);
+            if (opts.backInk && d.kind !== 'photo') {
+                const mode = box.querySelector('input[name="decor-mode"]')?.closest('fieldset');
+                mode?.after(row);
+            } else box.appendChild(row);
             if (d.mode === 'flush' && !d.color) note(t('decor.note.flush'));
             if (d.color && d.kind === 'photo') note(t('decor.color.relief'));
         }
@@ -322,7 +341,14 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
                 const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-quiet !min-h-11 gap-1.5 !px-3 !py-2 text-sm'; b.dataset.decorAdd = kind;
                 b.innerHTML = `${icon('plus')}${icon(ICON[kind])}<span>${esc(t(texts ? 'decor.text.more' : `decor.kind.${kind}`))}</span>`;
                 b.disabled = items.length >= cfg.max;
-                b.onclick = () => { items.push(fresh(kind)); open = items.length - 1; render(); opened(); openCard()?.querySelector<HTMLElement>('input.field, button.btn-quiet')?.focus(); };
+                b.onclick = () => {
+                    const item = fresh(kind);
+                    if (opts.backInk && item.face === 'back' && kind !== 'photo') {
+                        item.mode = 'flush'; item.color = opts.backInk(); item.autoInk = true;
+                    }
+                    items.push(item); open = items.length - 1; render(); opened();
+                    openCard()?.querySelector<HTMLElement>('input.field, button.btn-quiet')?.focus();
+                };
                 adders.appendChild(b);
             });
             list.replaceChildren();
@@ -349,6 +375,18 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
     render();
 
     return {
+        syncInk: () => {
+            if (!opts.backInk || !items.some(d => d.autoInk)) return false;
+            const ink = opts.backInk();
+            let updated = false;
+            for (const d of items) {
+                if (!d.autoInk || d.face !== 'back' || d.mode === 'engraved' || d.color === ink) continue;
+                d.color = ink;
+                updated = true;
+            }
+            if (updated && !inLists(document.activeElement)) render();
+            return updated;
+        },
         read: () => items.map((d) => ({
             kind: d.kind, face: faceOf(d), x: d.x, y: d.y, size: d.size, turn: d.turn, mode: d.mode, depth: d.depth, color: d.color,
             ...(d.kind === 'text' ? { lines: d.lines.map((l) => l.trim()).filter(Boolean), typeface: d.typeface } : { image: d.image || null, image_name: d.image_name, invert: d.invert }),
@@ -363,6 +401,7 @@ export function bootDecor(host: HTMLElement, cfg: DecorCfg, t: Words, nf: Intl.N
         add: (raw) => {
             const d = from_(raw, false);
             if (!d || items.length >= cfg.max) return;
+            if (opts.backInk && raw.autoInk === true) d.autoInk = true;
             d.waiting = d.kind === 'photo' && d.background === 'remove' && d.image !== '';
             items.push(d); open = items.length - 1; render(); opened();
         },

@@ -78,6 +78,9 @@
         </div>
         {{-- a closed farm: the sentence without the print with us, the download instead (ClosedText, docs/AL.md §23.9) --}}
         <p id="tool-lead" class="mt-1 text-sm text-muted">{{ \App\Support\ClosedText::text((string) $lead) }}</p>
+        @if($available && $tool === 'charm' && $module === 'param')
+            @include('tools._charm_start')
+        @endif
         @if($verified = config('tools.'.$tool.'.verified'))
             <p class="mt-2 inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-1 text-xs font-medium text-ok"><x-icon name="badge-check" class="h-3.5 w-3.5" />{{ __('toolpage.verified', ['date' => \Illuminate\Support\Carbon::parse($verified)->isoFormat('LL')]) }}</p>
         @endif
@@ -131,7 +134,7 @@
                             {{-- the photos go in right here (a tool's own @section('viewer-drop'): the bust, the pet) --}}
                             <div data-input-slot class="absolute inset-0 flex items-center justify-center p-4 pt-16">@yield('viewer-drop')</div>
                         @else
-                            <p class="absolute inset-x-3 bottom-3 mx-auto max-w-md rounded-lg bg-card/95 px-3 py-2 text-center text-sm text-ink shadow-sm"><span class="block text-xs text-muted">{{ __('toolpage.sample') }}</span>{{ $sample }}</p>
+                            <p class="absolute inset-x-3 bottom-3 mx-auto max-w-md rounded-lg bg-card/95 px-3 py-2 text-center text-sm text-ink shadow-sm"><span class="block text-xs text-muted">{{ __('toolpage.sample') }}</span>{{ $tool === 'charm' ? '' : $sample }}</p>
                         @endif
                     </div>
                 @else

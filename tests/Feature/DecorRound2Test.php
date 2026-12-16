@@ -221,12 +221,16 @@ class DecorRound2Test extends TestCase
         foreach (['', '/en', '/es'] as $prefix) {
             foreach (['medallion', 'charm', 'ornament', 'coaster'] as $tool) {
                 $html = $this->get($prefix.'/tools/'.$tool)->assertOk()->getContent();
-                // the place for the texts lies in the step "Input", before the step "Decoration"
+                // The charm groups all back designs in one step. Other tools group their texts in the input step.
                 $input = strpos($html, 'id="sec-input"');
                 $texts = strpos($html, 'id="decor-texts"');
                 $panel = strpos($html, 'id="sec-decor"');
                 $this->assertTrue($input !== false && $texts !== false && $panel !== false, $tool);
-                $this->assertTrue($input < $texts && $texts < $panel, $prefix.' '.$tool.': the texts are listed in the first step');
+                if ($tool === 'charm') {
+                    $this->assertTrue($input < $panel && $panel < $texts && $texts < strpos($html, 'id="sec-eyelet"'));
+                } else {
+                    $this->assertTrue($input < $texts && $texts < $panel, $prefix.' '.$tool.': the texts are listed in the first step');
+                }
                 $this->assertStringNotContainsString('param.decor.', $html, $prefix.' '.$tool.': every text of the panel has its words');
                 foreach (['decor.text.more', 'decor.background.keep', 'decor.background.working', 'decor.side.front', 'decor.side.back', 'decor.drag.hint', 'decor.print.plate', 'decor.print.swap', 'decor.print.many'] as $key) {
                     $this->assertStringContainsString($key.'\u0022:', $html, $tool.' '.$key);

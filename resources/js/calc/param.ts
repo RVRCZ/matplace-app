@@ -14,6 +14,7 @@ import { icon } from '../site/icon';
 import { modelMeta } from './api';
 import { partLabel as sharedPartLabel } from './parts';
 import { bootDecor, DecorCfg, DecorFace, DecorPlaced } from './decor';
+import { bootCharm, backInk } from './charm';
 
 interface Cfg {
     /** price bands of the charm in the visitor's currency, per number of pieces (App\Domain\Farm\CharmPrice::forPage); absent = no price shown */
@@ -96,11 +97,14 @@ export function bootParam(stage: Stage): void {
     let drawing = false; let pen = spoolCode('white');
     // decorations (a text, a relief from a photo, a logo on a face of the product): one panel for every tool that takes them
     const decorHost = document.getElementById('decor-panel');
+    let charm: ReturnType<typeof bootCharm> | undefined;
+    const charmInk = () => backInk(shapeCode('body'), shapeCode('color_1'));
     // a photo handed over from the home page with the wish "a relief of it" (the router's params.decor, or ?decor=photo in the address)
     let reliefWanted = (stage.cfg.intake?.params as { decor?: unknown } | undefined)?.decor === 'photo' || new URLSearchParams(location.search).get('decor') === 'photo';
     // (the texts are listed in the first step, under the tool's own name: every text of the product in one place)
     const decor = decorHost && cfg.decor ? bootDecor(decorHost, { ...cfg.decor, library: stage.cfg.artwork.library, file: stage.cfg.artwork.file }, (k, r) => t(k, r), stage.nf, () => soon(60),
         { texts: document.getElementById('decor-texts'), onOpen: () => decorOpened(),
+            ...(cfg.kind === 'charm' ? { backInk: charmInk, raiseBack: () => charm?.raiseBack() } : {}),
             // a charm's front belongs to its picture or its name (a raised text would sink into the colours): decorations go on the back
             faces: () => (cfg.kind === 'charm' && (artwork || ['line1', 'line2'].some((k) => (form.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.value ?? '').trim() !== ''))) ? ['back'] : ['front', 'back'] }) : null;
     let decorOpened: () => void = () => undefined;
@@ -172,7 +176,7 @@ export function bootParam(stage: Stage): void {
             if (why) why.textContent = real ? (msg ?? '') : '';
         }
         if (refused && real) stage.error(null);
-        stage.go({ disabled: !!msg, ...(refused && real && cfg.charmPrices ? { label: goWord } : {}) });
+        stage.go({ disabled: !!msg || !!(charm && (!charm.quantityOK() || !charm.checkContrast())), ...(refused && real && cfg.charmPrices ? { label: goWord } : {}) });
     };
 
     /** Facts the tool measured (outer and inner size, a cell, what it fits…): rows under the status line. */
@@ -232,6 +236,10 @@ export function bootParam(stage: Stage): void {
     };
 
     const renderPrice = (): void => {
+        if (charm && !charm.quantityOK()) {
+            stage.go({ disabled: true, label: goWord });
+            return;
+        }
         if (!lastMeta) return;
         const qty = Math.max(1, Math.min(1000, Number(($('param-qty') as HTMLInputElement).value) || 1));
         charmLabel(qty);
@@ -314,7 +322,9 @@ export function bootParam(stage: Stage): void {
         const tinted = ((m?.notes as { decor?: DecorPlaced[] } | undefined)?.decor ?? []).filter((d) => d.part).length;
         if (decor && m && tinted) {
             const sn = shapeNotes(); const spools = sn.filaments ?? 1; const most = cfg.config.max_colors ?? 4; const swaps = (sn.color_changes ?? []).length;
-            add('decor', spools > most ? t('decor.print.many', { c: spools, max: most }) : sn.multi_material ? t('decor.print.plate', { c: spools }) : t('decor.print.swap', { n: swaps }));
+            // A normal colour change is explained below the charm and in Colours.
+            if (spools > most) add('decor', t('decor.print.many', { c: spools, max: most }));
+            else if (!charm) add('decor', sn.multi_material ? t('decor.print.plate', { c: spools }) : t('decor.print.swap', { n: swaps }));
         }
         // a spool that is out of stock: the design keeps its colour, the visitor is told to pick another
         const used = [...form.querySelectorAll<HTMLInputElement>('[data-choice][data-color]')].map((i) => i.value).concat(Object.values(partColors), cfg.kind === 'modular' ? bins.map((b) => b.color) : []);
@@ -471,7 +481,18 @@ export function bootParam(stage: Stage): void {
         // with the INDX 8, a Kobra 4): a design of more different colours is told so (a colour may come back, that costs no spool)
         const spools = n.filaments ?? 1;
         const maxColors = cfg.config.max_colors ?? 4;
-        if (print) print.textContent = n.one_plate_required ? t(spools > maxColors ? 'shape.print.plate.many' : 'shape.print.plate', { c: spools, max: maxColors }) : n.multi_material ? t('shape.print.multi') : spools > maxColors ? t('shape.print.many', { n: swaps, c: spools, max: maxColors }) : swaps > 1 ? t('shape.print.swap', { n: swaps }) : swaps ? t('shape.print.swap1') : t('shape.print.one');
+        const detail = document.getElementById('charm-print');
+        const layered = swaps > 1 ? t('shape.print.swap', { n: swaps }) : swaps ? t('shape.print.swap1') : t('shape.print.one');
+        const method = n.multi_material ? t(detail ? 'charm.multi' : 'shape.print.multi') : layered;
+        // Above the farm limit, only the Colours panel gives the options for this model.
+        if (detail) detail.textContent = spools > maxColors ? '' : method;
+        if (print) {
+            if (n.one_plate_required && (!detail || spools > maxColors)) {
+                print.textContent = t(spools > maxColors ? 'shape.print.plate.many' : 'shape.print.plate', { c: spools, max: maxColors });
+            } else {
+                print.textContent = !n.multi_material && spools > maxColors ? t('shape.print.many', { n: swaps, c: spools, max: maxColors }) : method;
+            }
+        }
         renderRecent();
     };
 
@@ -597,15 +618,20 @@ export function bootParam(stage: Stage): void {
         d.open = !artwork || [...d.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
     };
 
-    const refresh = async (): Promise<void> => {
+    const refresh = async (recolour = true): Promise<void> => {
         syncName();
+        if (charm) decor?.syncInk();
+        charm?.sync();
         if (asking) {
             const worded = [...form.querySelectorAll<HTMLInputElement>('[data-text]')].some((i) => i.value.trim() !== '');
             if (!artwork && !worded) { valid = false; stage.go({ disabled: true }); showAsk(); return; }
             asking = false;
             document.getElementById('tool-ask')?.remove();
         }
-        if (!fieldsOk()) { valid = false; stage.go({ disabled: true }); return; }
+        if (!fieldsOk() || (charm && !charm.checkContrast())) {
+            ++seq; valid = false; stage.busy(false); stage.go({ disabled: true }); return;
+        }
+        if (charm) { valid = false; stage.go({ disabled: true }); }
         const mine = ++seq;
         stage.busy(true, undefined, true);
         try {
@@ -615,7 +641,12 @@ export function bootParam(stage: Stage): void {
             if (!res.ok) { valid = false; decor?.settle(); showError(await errorOf(res)); return; }
             // the model first: a big one (a relief is megabytes) must not wait behind the request for the rest of its notes
             const stl = await res.arrayBuffer();
-            lastMeta = await modelMeta<Meta>(res);
+            const meta = await modelMeta<Meta>(res);
+            if (mine !== seq) return;
+            lastMeta = meta;
+            // A replacement logo is colour-matched by the engine. Resolve any automatic
+            // back lettering against that palette once, before showing or exporting it.
+            if (charm && recolour && decor?.syncInk()) return refresh(false);
             // the colours of a QR sign go by height alone, so they hold for the sign and the stand shown on their own too
             const regions = viewPart === 'all' || cfg.kind === 'qr' ? ((lastMeta?.notes as { regions?: Region[] } | undefined)?.regions ?? null) : null;
             lastStl = stl; lastRegions = regions;
@@ -636,7 +667,11 @@ export function bootParam(stage: Stage): void {
             if (mine === seq) stage.busy(false);
         }
     };
-    const soon = (ms = 350): void => { window.clearTimeout(timer); timer = window.setTimeout(() => { void refresh().then(commit); }, ms); };
+    const soon = (ms = 350): void => {
+        if (charm) { ++seq; valid = false; stage.go({ disabled: true }); }
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { void refresh().then(commit); }, ms);
+    };
 
     /** One part (or the whole plate) as an STL, built from what the form says right now. */
     const downloadPart = async (part: string): Promise<void> => {
@@ -1501,7 +1536,7 @@ export function bootParam(stage: Stage): void {
         }
     });
     // (a wish being typed is no change of the design yet: the preview waits for what the designer makes of it)
-    form.addEventListener('input', (e) => { if ((e.target as HTMLElement).closest('#holes, #param-design')) return; applyWhen(); soon(); renderPrice(); });
+    form.addEventListener('input', (e) => { if ((e.target as HTMLElement).closest('#holes, #param-design, #charm-names')) return; applyWhen(); soon(); renderPrice(); });
     form.addEventListener('submit', (e) => e.preventDefault());
 
     // ── the design in the customer's own words: the designer answers with the values of the form ──
@@ -1592,7 +1627,7 @@ export function bootParam(stage: Stage): void {
 
     // the design is saved (our own geometry, free) and opens in the calculation; "download" opens the printer picker there
     const save = async (download: boolean): Promise<void> => {
-        if (!valid) return;
+        if (!valid || (charm && (!charm.quantityOK() || !charm.checkContrast()))) return;
         saving = true;
         const label = stage.el('tool-go-label').textContent ?? '';
         stage.go({ disabled: true, ...(download ? {} : { label: t('param.creating') }) });
@@ -1635,7 +1670,26 @@ export function bootParam(stage: Stage): void {
         }, offerSaved);
     };
     $('param-material').addEventListener('change', () => { renderPrice(); commit(); });
-    $('param-qty').addEventListener('input', () => { renderPrice(); commit(); });
+    $('param-qty').addEventListener('input', () => {
+        if (charm) stage.go({ disabled: saving || !valid || !charm.quantityOK() || !charm.checkContrast() });
+        renderPrice(); commit();
+    });
+
+    if (cfg.kind === 'charm' && decor && cfg.decor && document.getElementById('charm-start')) {
+        charm = bootCharm({
+            form, decor, presets: cfg.presets, text: t, apply: applyValues, ink: charmInk, base: () => shapeCode('body'),
+            lineLimit: cfg.decor.line, changed: () => { void refresh().then(commit); },
+            side: back => showSide(back),
+            upload: () => {
+                openImageWindow({ stage, explicit: true, artwork: { upload: uploadArtwork, apply: async picked => {
+                    if (!artwork && !decor.read().length) applyValues(cfg.presets.matplace);
+                    setArtwork(picked); showSide(false);
+                    await refresh().then(commit);
+                } } });
+                if (!document.getElementById('imgwin')) hiddenArt?.click();
+            },
+        });
+    }
 
     // reopen a stored design ("edit" from the calculator): same numbers, same artwork
     if (cfg.from && /^[0-9a-f-]{36}$/.test(cfg.from)) {
@@ -1679,7 +1733,7 @@ export function bootParam(stage: Stage): void {
         track(!preset && !Object.keys(typed).length && !Object.keys(wished).length);
         void refresh();
         // the picture window: a plain visit to a tool of pictures (no wish, no stored design, no texts in the address) asks for the picture first
-        if (!plain && !qs.get('preset') && !Object.keys(typed).length && !Object.keys(wished).length && !stage.cfg.intake && !asking && !qs.get('decor')) {
+        if (!charm && !plain && !qs.get('preset') && !Object.keys(typed).length && !Object.keys(wished).length && !stage.cfg.intake && !asking && !qs.get('decor')) {
             // what each tool does with the picture: the sign becomes the picture (style "picture"), the medal offers its two ways
             // (layers of colour, or a relief of the photo on its face), the cutter takes its outline, the others lay it in colours
             const medal = cfg.kind === 'medallion' && !!decor;

@@ -1082,15 +1082,38 @@ def main(argv):
             verts = np.asarray(mesh.vert_properties, dtype=np.float32)[:, :3]
             tris = np.asarray(mesh.tri_verts, dtype=np.int64)
             tri = verts[tris]
-        normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-        lens = np.linalg.norm(normals, axis=1, keepdims=True)
-        normals = np.divide(normals, lens, out=np.zeros_like(normals), where=lens > 0)
-        rec = np.zeros(len(tris), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
-        rec["n"], rec["v"] = normals, tri
-        with open(dst, "wb") as fh:
+        def write_stl(fh, triangles):
+            normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+            lens = np.linalg.norm(normals, axis=1, keepdims=True)
+            normals = np.divide(normals, lens, out=np.zeros_like(normals), where=lens > 0)
+            rec = np.zeros(len(triangles), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+            rec["n"], rec["v"] = normals, triangles
             fh.write(b"matplace parametric".ljust(80, b" "))
-            fh.write(np.uint32(len(tris)).tobytes())
+            fh.write(np.uint32(len(triangles)).tobytes())
             fh.write(rec.tobytes())
+
+        if kind == "charm" and len(argv) > 6 and argv[6] == "charm-zip":
+            import re
+            import zipfile
+            with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                # The single-colour model is fused. The colour meshes must keep their
+                # original X/Y offsets and heights when imported together in a slicer.
+                with archive.open("charm.stl", "w") as fh:
+                    write_stl(fh, tri)
+                for name in dict.fromkeys(notes.get("parts", [])):
+                    if not re.fullmatch(r"body|rim|color_[1-8]|decor_[1-6]", name):
+                        continue
+                    piece = parts[name]
+                    if piece.is_empty() or piece.status() != M.Error.NoError or piece.volume() <= 0:
+                        raise Invalid("empty_result")
+                    m = piece.translate([-x0, -y0, -z0]).to_mesh()
+                    piece_tri = np.asarray(m.vert_properties, dtype=np.float32)[:, :3][np.asarray(m.tri_verts, dtype=np.int64)]
+                    with archive.open(f"charm-{name}.stl", "w") as fh:
+                        write_stl(fh, piece_tri)
+            notes["charm_zip"] = True
+        else:
+            with open(dst, "wb") as fh:
+                write_stl(fh, tri)
         out({"ok": True, "kind": kind, "part": key, "bbox": {"x": round(x1 - x0, 2), "y": round(y1 - y0, 2), "z": round(z1 - z0, 2)},
              "volume_mm3": round(solid.volume(), 1), "area_mm2": round(solid.surface_area(), 1), "triangles": int(len(tris)), "notes": notes, **({"parts": listed} if with_parts else {})})
     except Invalid as e:

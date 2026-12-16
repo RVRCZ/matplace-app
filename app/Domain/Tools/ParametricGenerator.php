@@ -1104,6 +1104,12 @@ final class ParametricGenerator
      */
     public function build(string $kind, array $params, string $part = 'all', string $view = 'print', bool $pieces = false): array
     {
+        return $this->generate($kind, $params, $part, $view, $pieces ? 'parts' : '');
+    }
+
+    private function generate(string $kind, array $params, string $part, string $view, string $output): array
+    {
+        $pieces = $output === 'parts';
         if (! isset(self::FIELDS[$kind])) {
             throw new EngineException('Unknown product.');
         }
@@ -1112,13 +1118,16 @@ final class ParametricGenerator
         }
         $dir = storage_path('app/tmp/param');
         File::ensureDirectoryExists($dir);
-        $path = $dir.'/'.Str::uuid().'.stl';
+        $path = $dir.'/'.Str::uuid().($output === 'charm-zip' ? '.zip' : '.stl');
         $json = (string) json_encode($this->forTool($kind, self::clean($kind, $params)), JSON_UNESCAPED_UNICODE);
         // a drawing of many strokes is longer than a command line may be: the tool then reads it from a file
         $long = strlen($json) > 12000 ? $dir.'/'.Str::uuid().'.json' : null;
         $long && File::put($long, $json);
         try {
-            $r = $this->python->runScript('param_tool.py', [$kind, $path, $long ? '@'.$long : $json, $part, $view, ...($pieces ? ['parts'] : [])], 60);
+            $r = $this->python->runScript('param_tool.py', [$kind, $path, $long ? '@'.$long : $json, $part, $view, ...($output !== '' ? [$output] : [])], 60);
+        } catch (\Throwable $e) {
+            @unlink($path);
+            throw $e;
         } finally {
             $long && @unlink($long);
         }
@@ -1383,6 +1392,17 @@ final class ParametricGenerator
      */
     public function zip(string $kind, array $params): string
     {
+        // The picture and the lettering are expensive to trace. Export the fused STL and
+        // its colour meshes from a single build, all relative to the same plate.
+        if ($kind === 'charm') {
+            $archive = $this->generate($kind, $params, 'all', 'print', 'charm-zip');
+            if (empty($archive['meta']['notes']['charm_zip'])) {
+                @unlink($archive['path']);
+                throw new EngineException('The charm archive could not be written.');
+            }
+
+            return $archive['path'];
+        }
         $clean = self::clean($kind, $params);
         $whole = $this->build($kind, $clean);
         if (isset($whole['meta']['notes']['parts'])) {

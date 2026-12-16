@@ -130,8 +130,8 @@ class ToolPageTest extends TestCase
             preg_match_all('/data-nav="([a-z]+)" class="tool-nav-item"><span class="tool-nav-no">\d+<\/span>([^<]*)</', $html, $steps);
             preg_match_all('/data-section="([a-z]+)"/', $html, $sections);
             if ($key === 'charm') {
-                // the charm's steps are its tiles; material and pieces sit in the one folded "More settings" (CharmPriceTest)
-                $this->assertSame(['input', 'eyelet', 'size', 'colors'], $steps[1], $key);
+                // Copies are next to the start tiles, both sides have their own step.
+                $this->assertSame(['input', 'decor', 'eyelet', 'size', 'colors'], $steps[1], $key);
                 $this->assertStringContainsString('id="sec-print"', $html);
                 $this->assertGreaterThan(strpos($html, 'id="tool-more"'), strpos($html, 'id="sec-print"'), $key);
                 $seen++;
