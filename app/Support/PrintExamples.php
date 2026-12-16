@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domain\Farm\ProductPrice;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Tools\ToolVisibility;
 use Illuminate\Support\Collection;
@@ -18,10 +19,14 @@ final class PrintExamples
             ->map(function ($row) use ($tiers) {
                 if ($row['tool'] === 'figure') {
                     $row['price'] = [];
-                    foreach ($tiers as [$limit, $price]) {
-                        if ($row['mm'] <= $limit) {
-                            $row['price'][Money::CZK] = $price;
-                            break;
+                    if (ProductPrice::enabled()) {
+                        $row['price'][Money::CZK] = ProductPrice::total($row['grams']);
+                    } else {
+                        foreach ($tiers as [$limit, $price]) {
+                            if ($row['mm'] <= $limit) {
+                                $row['price'][Money::CZK] = $price;
+                                break;
+                            }
                         }
                     }
                 }

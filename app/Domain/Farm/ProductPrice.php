@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Domain\Farm;
+
+use App\Domain\Calculation\RoughEstimator;
+use App\Domain\Tools\TrophySeries;
+use App\Models\FarmOrder;
+use App\Models\ModelFile;
+use App\Support\NextStep;
+use App\Support\PricesShown;
+
+/** A finished product at a given size has one price, independent of printer, colour and subsequent slicing. */
+final class ProductPrice
+{
+    public const MINIMUM = 49;
+
+    public function __construct(private RoughEstimator $rough, private FarmSettings $settings, private StatuePrice $statues) {}
+
+    public static function enabled(): bool
+    {
+        return (bool) config('farm.product_pricing');
+    }
+
+    public static function shown(): bool
+    {
+        return self::enabled() && NextStep::mode() === NextStep::FARM && ! PricesShown::hidden();
+    }
+
+    /** Integer tenths. Each threshold adds one crown per gram only below that threshold. Round once per order. */
+    public static function total(float $grams): int
+    {
+        $weight = (int) round($grams * 10);
+        $tenths = 4 * $weight;
+        foreach ([10, 25, 50, 100, 150, 250] as $limit) {
+            $tenths += min($weight, 10 * $limit);
+        }
+
+        return max(self::MINIMUM, intdiv($tenths + 5, 10));
+    }
+
+    /** Same standard PLA geometry estimate as PreSliceQuote, with a fixed allowance for automatic supports. */
+    private function weight(float $volume, ?float $area, float $scale): float
+    {
+        $estimate = $this->rough->estimate($volume, $area, 'PLA', 'standard', $this->settings->infillFor('standard'), false, $scale);
+        $factor = 1 + ((float) config('pricing.rough.support_factor', 1.12) - 1) * (float) config('farm.quote.supports_unknown', 0.5);
+
+        return max(0.1, $estimate['grams'] * $factor);
+    }
+
+    /** Only product totals travel to the browser. Index zero is one piece. */
+    public function totals(float $volume, ?float $area, float $scale = 1): array
+    {
+        if ($volume <= 0) {
+            return [];
+        }
+        $grams = $this->weight($volume, $area, $scale);
+
+        return array_map(fn ($n) => self::total($grams * $n), range(1, PlateLayout::MAX_COPIES));
+    }
+
+    public function sizes(ModelFile $file): array
+    {
+        if (! $file->isReady() || ! self::shown() || ! in_array($this->statues->kindOf($file), ['pet', 'bust'], true)) {
+            return [];
+        }
+        $longest = max((array) $file->bbox ?: [0]);
+        if ($longest <= 0 || ! $file->volume_mm3) {
+            return [];
+        }
+        $prices = [];
+        foreach (range(30, 250, 5) as $mm) {
+            // figure.ts resized() and Stage.leave(): the exact scale sent to the order.
+            $scale = max(0.25, min(4, $mm / $longest));
+            $prices[$mm] = $this->totals($file->volume_mm3, $file->area_mm2, abs($scale - 1) < 0.005 ? 1 : round($scale, 3));
+        }
+
+        return $prices;
+    }
+
+    public function forOrder(FarmOrder $order): ?array
+    {
+        if (! self::enabled() || $order->isGiant() || ! $order->modelFile) {
+            return null;
+        }
+        if ($order->paid_at) {
+            return isset($order->price['statue']['product_grams']) ? $order->price['statue'] : null;
+        }
+
+        return $this->forFile($order->modelFile, $order->isSeries() ? TrophySeriesPrice::count($order) : (int) $order->copies,
+            (float) ($order->unit_scale ?: 1) * (float) ($order->scale ?: 1), $order->isSeries());
+    }
+
+    public function forFile(ModelFile $file, int $copies, float $scale = 1, bool $series = false): ?array
+    {
+        $source = TrophySeries::sourceOf($file);
+        $kind = $source->origin === 'tool' && $source->origin_ref === 'charm' ? 'charm' : $this->statues->kindOf($source);
+        if ($kind === 'figure' && $this->statues->trophyFigure($source) !== null) {
+            $kind = 'trophy';
+        }
+        if (! in_array($kind, ['charm', 'trophy', 'pet', 'bust'], true) || $source->volume_mm3 <= 0 || $scale <= 0) {
+            return null;
+        }
+        $copies = max(1, $copies);
+        $unit = $this->weight($source->volume_mm3, $source->area_mm2, $scale);
+        if ($series && $scale === 1.0 && isset($source->tool_params['trophy_piece']['series_unit_g'])) {
+            $unit = (float) $source->tool_params['trophy_piece']['series_unit_g'];
+        }
+        $grams = round($unit * $copies, 1);
+        $total = self::total($grams);
+
+        return ['kind' => $series ? 'trophy_series' : $kind, 'copies' => $copies, 'unit' => round($total / $copies, 2),
+            'size_mm' => round(max((array) $source->bbox ?: [0]) * $scale, 1), 'band_mm' => null,
+            'product_grams' => $grams, 'unit_grams' => $unit, 'total' => $total];
+    }
+}

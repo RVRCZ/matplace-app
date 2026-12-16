@@ -1,4 +1,5 @@
 export interface FileInfo {
+    product_prices?: Record<number, number[]>;
     uuid: string;
     name: string;
     ext: string;

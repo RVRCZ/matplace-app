@@ -68,7 +68,7 @@ final class CharmPrice
      */
     public function forPage(): ?array
     {
-        if (NextStep::mode() !== NextStep::FARM || ! ($tiers = $this->tiers())) {
+        if (ProductPrice::enabled() || NextStep::mode() !== NextStep::FARM || ! ($tiers = $this->tiers())) {
             return null;
         }
         $bands = [];

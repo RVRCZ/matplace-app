@@ -18,7 +18,7 @@
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
     // the participants' colours of the tournament set (docs/AX.md §20)
-    $bands = \App\Support\PricesShown::hidden() ? [] : app(\App\Domain\Farm\TrophySeriesPrice::class)->tiers();
+    $bands = \App\Support\PricesShown::hidden() || \App\Domain\Farm\ProductPrice::enabled() ? [] : app(\App\Domain\Farm\TrophySeriesPrice::class)->tiers();
     $others = \App\Domain\Tools\TrophyColors::others();
 @endphp
 
@@ -173,7 +173,7 @@
     <label class="lbl">{{ __('trophy.size') }} <span id="trophy-size-val" class="num font-normal text-muted">{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }} mm</span>
         <input id="trophy-size" type="range" min="{{ \App\Domain\Tools\TrophyMaker::MIN_MM }}" max="{{ \App\Domain\Tools\TrophyMaker::MAX_MM }}" step="5" value="{{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}" class="mt-1 w-full accent-ink">
     </label>
-    <p class="text-xs text-muted">{{ __('trophy.size.note') }}</p>
+    <p class="text-xs text-muted">{{ __(\App\Domain\Farm\ProductPrice::enabled() ? 'trophy.size.note.closed' : 'trophy.size.note') }}</p>
     <p id="trophy-regen" class="hidden rounded-lg bg-slate-50 p-2 text-xs text-ink"><span data-regen-text></span> <button type="button" id="trophy-regen-go" class="btn-secondary !min-h-8 mt-1 px-2 !py-1 text-xs">{{ __('trophy.regen.go') }}</button></p>
 </x-tool-section>
 
@@ -246,7 +246,7 @@
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
     <button type="button" class="mt-2 hidden text-sm underline" id="trophy-retry">{{ __('trophy.quick.retry') }}</button>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>
-    <p id="trophy-discount" class="num mt-1 hidden text-sm font-medium text-ok"></p>
+    <p id="trophy-discount" data-words="{{ json_encode(trans('product')) }}" class="num mt-1 hidden text-sm font-medium text-ok"></p>
     <p id="trophy-inquiry-note" class="mt-1 hidden text-sm font-medium text-ink"></p>
     <p class="mt-2 text-xs text-muted">{{ __('trophy.price.approval') }}</p>
 </div>

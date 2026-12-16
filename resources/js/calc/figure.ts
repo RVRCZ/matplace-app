@@ -12,6 +12,7 @@ import { submitLook, submitState, type SubmitState } from './figure_submit';
 import { focusCalm, isInView } from '../site/sticky';
 import type { Stage } from './tool_page';
 import { FileInfo } from './api';
+import { productPrice } from './product_price';
 import { startParticles, viewerBox, type Particles } from './particles';
 import { shrinkPhoto, overLimit } from './photo';
 import { bindCutControls, type CutControls } from './cut_controls';
@@ -144,8 +145,26 @@ export function bootFigure(stage: Stage): void {
     // The fixed price of a statue of the size on the slider (StatuePrice tiers, in the visitor's currency; the server leaves
     // the element out when the farm is not offered or the prices are off). The tier is the first whose limit holds the size.
     const priceBox = document.getElementById('figure-price');
+    const product = document.getElementById('product-price');
+    const quantity = document.getElementById('param-qty') as HTMLInputElement | null;
     const goWord = stage.el('tool-go-label').textContent ?? '';      // the button's own word ("Pokračovat"), for a size no tier prices
     const priced = (): void => {
+        if (product) {
+            const whole = made ? !made.product_prices && form.dataset.kind !== 'pet' && !made.generation?.pet
+                : form.querySelector<HTMLInputElement>('[name=kind]:checked')?.value === 'figure';
+            product.hidden = !!whole;
+            if (priceBox) priceBox.hidden = !whole;
+            if (!whole) {
+                const prices = made?.product_prices?.[Number(size.value)] ?? [];
+                if (quantity && prices.length) {
+                    quantity.max = String(prices.length);
+                    if (Number(quantity.value) > prices.length) quantity.value = quantity.max;
+                }
+                const price = productPrice(prices, stage.quantity(), [2, 3, 5, 10]);
+                if (stage.cfg.order) stage.go({ label: price ? product.dataset.buy!.replace(':price', price) : goWord });
+                return;
+            }
+        }
         if (!priceBox) return;
         const tiers = JSON.parse(priceBox.dataset.tiers ?? '[]') as [number, string][];
         if (!tiers.length) return;
@@ -160,6 +179,8 @@ export function bootFigure(stage: Stage): void {
     };
     const sized = (): void => { $('figure-size-val').textContent = `${size.value} mm`; priced(); resized(); };
     priced();      // the button names the price of the size the page opens with
+    quantity?.addEventListener('input', priced);
+    form.querySelectorAll('[name=kind]').forEach(r => r.addEventListener('change', priced));
     // After the model is made the slider still means what it says (Roman, 15 Nov 2026: a new size asked for a paid new
     // generation, while the note beside it said the size can be changed later): the model on the stage is shown in
     // that size, the status line and the badge say it, and the order is made with it (ToolPage.orderScale). The file
@@ -559,6 +580,7 @@ export function bootFigure(stage: Stage): void {
         printLook.fromFile(ready);
         document.getElementById('figure-lowpoly-failed')?.classList.toggle('hidden', !(ready.generation?.pet ?? ready.generation?.pedestal)?.lowpoly_error);
         sizeOf(ready);
+        priced();
         // a model opened by its address or made in another size than the slider says now: shown in the slider's size
         resized();
         // a bust or a figure can change its base without a new generation too (the pet's box is switched in measured())

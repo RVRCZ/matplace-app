@@ -6,6 +6,7 @@ use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\ProductPrice;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Farm\TrophySeriesPrice;
 use App\Domain\Generation\PedestalChanger;
@@ -324,7 +325,10 @@ final class TrophySeries
         $given = $color !== null && TrophyColors::spool($color) !== null ? $color : null;
         $place = mb_substr(trim((string) $place), 0, 24);
         $piece = $this->make($base, $name ?? $now['name'], $dedication ?? $now['dedication'], $plaqueW, $place, $side, $given, $seriesPlaced);
+        // A series has the preview's figure and base. Individual lettering does not change its quoted price.
+        $reference = ProductPrice::enabled() ? app(ProductPrice::class)->forFile($base, 1) : null;
         $this->mark($piece, $token, $name ?? $now['name'], $dedication ?? $now['dedication'],
+            ($reference ? ['series_unit_g' => $reference['unit_grams']] : []) +
             ($place !== '' ? ['place' => $place, 'place_side' => $side] : []) + ($given !== null ? ['color' => $given] : []) + ($color !== null && $given === null ? ['color_missing' => $color] : []));
 
         return $piece->refresh();
@@ -380,9 +384,7 @@ final class TrophySeries
     }
 
     /**
-     * What the series costs (docs/AX.md §19; the owner, 6 Dec 2026): one piece is the fixed price of its size (the trophy bands since
-     * 8 Dec 2026, through the order's own price function, StatuePrice::forOrder); two or more are pieces × the band of the figure's height (TrophySeriesPrice, `trophy_series_prices`),
-     * whatever the print computes to. A figure the bands do not reach (or no bands at all) has no price: `inquiry`, priced by hand.
+     * The total uses the preview model for all pieces. Height bands remain available for the legacy tariff.
      *
      * @param  list<int>  $copies  the pieces of each distinct line
      * @return array{count: int, total: float, unit: ?float, size_mm: ?float, band_mm: ?float, inquiry: bool, currency: string}|null null when the farm cannot name a price
@@ -396,6 +398,15 @@ final class TrophySeries
         $file = $twin->isReady() ? $twin : $file;
         if ($count < 1) {
             return null;
+        }
+        if (ProductPrice::enabled() && FarmGate::open($user) && ($user || $session?->id) && $file->isReady()) {
+            $pricing = app(ProductPrice::class);
+            $product = $pricing->forFile($file, $count, 1, $count > 1);
+            if ($product) {
+                return ['count' => $count, 'total' => $product['total'], 'unit' => $product['unit'], 'size_mm' => $product['size_mm'],
+                    'band_mm' => null, 'inquiry' => false, 'currency' => Money::CZK,
+                    'single' => ProductPrice::total($product['unit_grams']), 'three' => ProductPrice::total(3 * $product['unit_grams'])];
+            }
         }
         if ($count === 1) {
             $q = $this->orders->quoteForFile($file, $user, $session, 1, $material);

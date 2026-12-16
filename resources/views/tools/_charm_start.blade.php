@@ -46,4 +46,7 @@
     </div>
     <p hidden id="charm-qty-error" class="text-sm text-danger" role="alert">{{ __('charm.limit', ['max' => $maxCopies]) }}</p>
     <p id="charm-start-info" role="status" hidden class="rounded-xl bg-page p-2 text-sm text-ink"></p>
+    @if(\App\Domain\Farm\ProductPrice::shown())
+        @include('tools._product_price')
+    @endif
 </div>

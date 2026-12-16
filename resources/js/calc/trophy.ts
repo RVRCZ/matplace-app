@@ -25,7 +25,8 @@ import type { FileInfo } from './api';
 import { uploadFile } from './api';
 import { loadGeometryFromUrl, loadView } from './loaders';
 import { shrinkPhoto, overLimit } from './photo';
-import { price as money } from '../site/money';
+import { price as money, fromCzk, money as amountText } from '../site/money';
+import { average, offerWords } from './product_price';
 import { focusCalm, revealIfHidden } from '../site/sticky';
 import { paintGroups, type ColorGroup } from './painted';
 import { startParticles, viewerBox, type Particles } from './particles';
@@ -49,7 +50,7 @@ type ColorKey = 'gold' | 'silver' | 'bronze';
 const COLORS: ColorKey[] = ['gold', 'silver', 'bronze'];
 /** A colour of a placing as the farm has it now: its hex, whether a spool of it is loaded in a machine with a changer, and the spool's name. */
 interface ColorOffer { hex: string; available: boolean; spool: string | null }
-interface Quote { count: number; total: number; unit: number | null; size_mm: number | null; band_mm: number | null; inquiry: boolean; currency: string }
+interface Quote { count: number; total: number; unit: number | null; size_mm: number | null; band_mm: number | null; inquiry: boolean; currency: string; single?: number; three?: number }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null }
 interface LineFit { width_mm: number; fits: boolean }
 interface Plan { face_mm: number; plaque_w: number; face_max_mm: number; fits: boolean; lines: { name: LineFit; dedication: LineFit; place?: LineFit }[]; sides?: Record<string, { fits: boolean; width_mm: number[] }>; colors?: Record<ColorKey, ColorOffer>; others?: Others }
@@ -621,6 +622,17 @@ export function bootTrophy(stage: Stage): void {
         const badSide = sideBad();
         if (badSide) { amount.textContent = '–'; note.textContent = badSide.message; return; }
         if (!quote) { $('trophy-retry').classList.toggle('hidden', !file); amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
+        if (quote.single && quote.three) {
+            const total = fromCzk(quote.total);
+            const n = quote.count;
+            amount.textContent = amountText(total);
+            note.textContent = n === 1 ? offerWords(disc, 'trophy') : offerWords(disc, 'average', { n, unit: average(total, n) });
+            const batch = n === 1 ? fromCzk(quote.three) : total;
+            const savings = fromCzk(quote.single) * (n === 1 ? 3 : n) - batch;
+            disc.textContent = offerWords(disc, n === 1 ? 'three' : 'saved', { saving: amountText(savings), total: amountText(batch) });
+            disc.classList.toggle('hidden', savings < 0.005);
+            return;
+        }
         if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
         if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
         // pieces × the price of one piece by the height of the figure (docs/AX.md §19)

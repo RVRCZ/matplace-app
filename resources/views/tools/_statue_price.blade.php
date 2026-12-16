@@ -12,8 +12,11 @@
         $first = collect($shown)->first(fn ($t) => $mm <= $t[0] + 1e-6)[1] ?? $over;
     }
 @endphp
-@if($statueTiers)
-    <p id="figure-price" class="mt-2 text-sm text-ink" data-tiers="{{ json_encode($shown) }}" data-over="{{ $over }}" data-label="{{ __('figure.price', ['price' => ':price']) }}"
+@if(\App\Domain\Farm\ProductPrice::shown())
+    @include('tools._product_price')
+@endif
+@if($statueTiers && ($tool !== 'pet' || ! \App\Domain\Farm\ProductPrice::enabled()))
+    <p id="figure-price" @if(\App\Domain\Farm\ProductPrice::enabled()) hidden @endif class="mt-2 text-sm text-ink" data-tiers="{{ json_encode($shown) }}" data-over="{{ $over }}" data-label="{{ __('figure.price', ['price' => ':price']) }}"
         @if(\App\Support\NextStep::direct($tool ?? null)) data-buy="{{ __('param.go.buy', ['price' => ':price']) }}" @endif aria-live="polite">
         <span data-price-text class="font-semibold">{{ __('figure.price', ['price' => $first]) }}</span>
         <span class="block text-xs text-muted">{{ __('figure.price.note') }}</span>

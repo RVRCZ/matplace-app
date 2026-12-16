@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Farm\ProductPrice;
 use App\Domain\Tools\Artwork;
 use App\Domain\Tools\ArtworkCleaner;
 use App\Domain\Tools\ParametricGenerator;
@@ -133,6 +134,9 @@ class ToolsApiController extends Controller
             'Content-Type' => 'model/stl',
             'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$name.'"',
             'X-Model-Meta' => PreviewMeta::header($built['meta']),
+            ...($kind === 'charm' && $part === 'all' && ProductPrice::shown() ? [
+                'X-Product-Totals' => json_encode(app(ProductPrice::class)->totals($built['meta']['volume_mm3'], $built['meta']['area_mm2'] ?? null)),
+            ] : []),
             'Cache-Control' => 'no-store',
         ])->deleteFileAfterSend(true);
     }

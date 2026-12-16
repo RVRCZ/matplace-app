@@ -15,6 +15,7 @@ import { modelMeta } from './api';
 import { partLabel as sharedPartLabel } from './parts';
 import { bootDecor, DecorCfg, DecorFace, DecorPlaced } from './decor';
 import { bootCharm, backInk } from './charm';
+import { productPrice } from './product_price';
 
 interface Cfg {
     /** price bands of the charm in the visitor's currency, per number of pieces (App\Domain\Farm\CharmPrice::forPage); absent = no price shown */
@@ -223,7 +224,15 @@ export function bootParam(stage: Stage): void {
     let saving = false;      // the design is being saved: the button says so, the price label stays out of it
     // "Order for X" on the main button while a saved band prices the piece by its longest side (the same rule as the order:
     // up to the band's limit plus the tolerance); over the last band, or without bands, the label stays the page's own, the word of every tool ("Continue", docs/AN.md §29)
+    let totals: number[] = [];
     const charmLabel = (qty: number): void => {
+        if (charm && !saving && document.getElementById('product-price')) {
+            const price = productPrice(totals, qty, [5, 10, 20, 30, 50, 64]);
+            stage.go({ label: price && stage.cfg.order ? t('param.go.buy', { price }) : goWord });
+            document.querySelector<HTMLElement>('[data-hint-plain]')?.toggleAttribute('hidden', !!price);
+            document.querySelector<HTMLElement>('[data-hint-priced]')?.toggleAttribute('hidden', !price);
+            return;
+        }
         const bands = cfg.charmPrices;
         if (!bands || !lastMeta || saving) return;
         const size = Math.max(lastMeta.bbox.x, lastMeta.bbox.y, lastMeta.bbox.z);
@@ -237,6 +246,7 @@ export function bootParam(stage: Stage): void {
 
     const renderPrice = (): void => {
         if (charm && !charm.quantityOK()) {
+            productPrice([], 1, []);
             stage.go({ disabled: true, label: goWord });
             return;
         }
@@ -644,6 +654,7 @@ export function bootParam(stage: Stage): void {
             const meta = await modelMeta<Meta>(res);
             if (mine !== seq) return;
             lastMeta = meta;
+            if (charm && viewPart === 'all') totals = JSON.parse(res.headers.get('X-Product-Totals') ?? '[]');
             // A replacement logo is colour-matched by the engine. Resolve any automatic
             // back lettering against that palette once, before showing or exporting it.
             if (charm && recolour && decor?.syncInk()) return refresh(false);
@@ -668,6 +679,7 @@ export function bootParam(stage: Stage): void {
         }
     };
     const soon = (ms = 350): void => {
+        if (charm && totals.length) { totals = []; charmLabel(1); }
         if (charm) { ++seq; valid = false; stage.go({ disabled: true }); }
         window.clearTimeout(timer);
         timer = window.setTimeout(() => { void refresh().then(commit); }, ms);
@@ -1536,7 +1548,7 @@ export function bootParam(stage: Stage): void {
         }
     });
     // (a wish being typed is no change of the design yet: the preview waits for what the designer makes of it)
-    form.addEventListener('input', (e) => { if ((e.target as HTMLElement).closest('#holes, #param-design, #charm-names')) return; applyWhen(); soon(); renderPrice(); });
+    form.addEventListener('input', (e) => { if ((e.target as HTMLElement).closest('#holes, #param-design, #charm-names, #param-qty')) return; applyWhen(); soon(); renderPrice(); });
     form.addEventListener('submit', (e) => e.preventDefault());
 
     // ── the design in the customer's own words: the designer answers with the values of the form ──

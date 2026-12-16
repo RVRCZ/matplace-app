@@ -11,6 +11,17 @@ class StatuePricePageTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_product_prices_replace_the_old_promises_and_respect_closed_farm(): void
+    {
+        config(['farm.product_pricing' => true, 'farm.enabled' => true, 'farm.open' => true, 'farm.public' => true, 'features.marketplace' => false]);
+        foreach (['tools.figure', 'tools.pet', 'tools.charm'] as $name) {
+            $this->get(route($name))->assertOk()->assertSee('id="product-price"', false)->assertDontSee('má pevnou cenu podle velikosti')->assertDontSee('Kč/g');
+        }
+        $this->get(route('tools.trophy'))->assertOk()->assertDontSee('id="trophy-start-price"', false)->assertDontSee('má pevnou cenu podle výšky figury');
+        config(['farm.open' => false]);
+        $this->get(route('tools.pet'))->assertOk()->assertDontSee('id="product-price"', false);
+    }
+
     public function test_price_shows_only_with_tiers_and_an_open_farm(): void
     {
         config(['farm.enabled' => true, 'farm.open' => true, 'farm.public' => true, 'features.marketplace' => false]);

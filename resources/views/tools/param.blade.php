@@ -123,7 +123,7 @@
 
 @extends('tools.page', ['tool' => $tool ?? $kind, 'module' => 'param', 'lead' => $foldMore ? __('charm.lead') : __('param.'.($tool ?? $kind).(($quickForm ?? null) === true ? '.lead_form' : '.lead')), 'sections' => $sections, 'available' => $available])
 
-@if($kind === 'charm' && app(\App\Domain\Farm\CharmPrice::class)->forPage())
+@if($kind === 'charm' && (\App\Domain\Farm\ProductPrice::shown() || app(\App\Domain\Farm\CharmPrice::class)->forPage()))
     {{-- with a band price the sentence under the button must be true for it: the price is the print's, shipping is added in the order
          (param.ts shows the second one while a band prices the piece, the first one over the last band) --}}
     @section('price-note')<span data-hint-plain>{{ \App\Support\NextStep::text('param.go.hint', [], $tool ?? $kind) }}</span><span data-hint-priced hidden>{{ __('param.go.hint.priced') }}</span>@endsection

@@ -1190,9 +1190,11 @@ class OrderController extends Controller
         $parts = app(TrophySeriesPrints::class)->parts($order);
         $fixed = (array) ($order->price['series'] ?? []);
         $count = TrophySeriesPrice::count($order);
+        $average = isset($order->price['statue']['product_grams'], $fixed['total']) && $count > 0;
 
         return [
-            'count' => $count, 'unit' => isset($fixed['unit']) ? (float) $fixed['unit'] : null, 'unit_text' => isset($fixed['unit']) ? Money::price((float) $fixed['unit'])->format() : null,
+            'count' => $count, 'unit' => isset($fixed['unit']) ? (float) $fixed['unit'] : null, 'average' => $average,
+            'unit_text' => $average ? Money::price((float) $fixed['total'])->times(1 / $count)->format() : (isset($fixed['unit']) ? Money::price((float) $fixed['unit'])->format() : null),
             'done' => count(array_filter($parts, fn ($p) => $p['state'] === 'done')), 'printing' => count(array_filter($parts, fn ($p) => $p['state'] === 'printing')), 'paid' => $order->paid_at !== null,
             'pieces' => array_map(fn (array $p) => $p + ['color_text' => $p['color'] ? TrophyColors::label($p['color']) : __('trophy.series_order.default_colors'), 'hex' => TrophyColors::hex($p['color'])], $parts),
         ];

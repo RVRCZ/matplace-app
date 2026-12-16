@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domain\Farm\ProductPrice;
 use App\Models\Calculation;
 use App\Models\FarmVideo;
 
@@ -66,6 +67,20 @@ final class BlogEmbeds
     /** The numbers in braces written in ("{guest} bez účtu" → "3 bez účtu"); worked out only when the text names one. */
     public static function numbers(string $markdown): string
     {
+        // Published posts in the database predate the change. Leave the stored Markdown intact.
+        if (ProductPrice::enabled()) {
+            $markdown = strtr($markdown, [
+                'Busta má pevnou cenu podle velikosti (nejdelší strany), včetně modelu na míru:' => 'Cena zahrnuje model na míru.',
+                'Busta i soška mazlíčka mají pevnou cenu podle velikosti (nejdelší strany), včetně modelu na míru:' => 'Cena busty i sošky mazlíčka zahrnuje model na míru.',
+                'A bust has a fixed price by size (its longest side), the custom model included:' => 'The price includes your custom bust design.',
+                'Un busto tiene un precio fijo según el tamaño (su lado más largo), con el modelo a medida incluido:' => 'El precio incluye el diseño personalizado del busto.',
+                'busta nebo soška z fotky má pevnou cenu podle velikosti včetně modelu na míru, {statue_tiers}' => 'cenu busty nebo sošky z fotky uvidíte přímo u hotového modelu',
+                'Busty a sošky z fotky mají pevnou cenu podle velikosti včetně modelu na míru: {statue_tiers}' => 'Cenu busty nebo sošky z fotky uvidíte u modelu po výběru velikosti a počtu kusů',
+                'Bustu nebo sošku přímo z fotky u nás vytvoříte i s modelem za pevnou cenu od {statue_from}' => 'Cenu busty nebo sošky z fotky uvidíte u hotového modelu',
+                '[prices: statue]' => __('product.pending'),
+                '[prices: trophy]' => __('product.pending'),
+            ]);
+        }
         $numbers = null;
 
         return (string) preg_replace_callback(self::NUMBER, function (array $m) use (&$numbers) {

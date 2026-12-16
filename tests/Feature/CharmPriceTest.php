@@ -7,6 +7,7 @@ use App\Domain\Farm\CharmPrice;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\ProductPrice;
 use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
 use App\Models\ModelFile;
@@ -297,6 +298,43 @@ class CharmPriceTest extends TestCase
         return User::factory()->create(['email' => 'customer@example.com']);
     }
 
+    public function test_product_price_of_the_preview_matches_the_saved_charm_and_order(): void
+    {
+        config(['farm.product_pricing' => true, 'features.marketplace' => false, 'farm.open' => true]);
+        $user = $this->quoteWorld();
+        $input = ['kind' => 'charm', 'params' => [
+            'body' => 'rect', 'width' => 60, 'thickness' => 3, 'frame' => 2, 'eyelet' => true,
+            'artwork' => 'lib:colour/matplace', 'colors_n' => 1, 'relief' => 0.6, 'flush' => false,
+            'part_colors' => ['body' => '#ffffff', 'color_1' => '#1a1a1a'],
+            'decor' => [['kind' => 'text', 'face' => 'back', 'mode' => 'flush', 'size' => 76, 'depth' => 0.6,
+                'color' => '#1a1a1a', 'typeface' => 'sans', 'lines' => ['Jana', '2027']]],
+        ]];
+        $preview = $this->actingAs($user)->postJson('/api/tools/param/preview', $input + ['pieces' => true, 'view' => 'use'])->assertOk();
+        $prices = json_decode($preview->headers->get('X-Product-Totals'), true);
+        $uuid = $this->postJson('/api/tools/param', $input)->assertCreated()->json('file.uuid');
+        $r = $this->postJson('/farm/orders', ['file' => $uuid, 'copies' => 10])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertEquals($prices[9], $order->price['print_total']);
+    }
+
+    public function test_product_price_is_the_binding_quote_for_the_whole_batch_even_after_payment(): void
+    {
+        config(['farm.product_pricing' => true]);
+        $user = $this->quoteWorld();
+        $this->bands([[40, 149]]);
+        $order = $this->waitingCharm($user, true, 10);
+        $file = $order->modelFile;
+        $totals = app(ProductPrice::class)->totals($file->volume_mm3, $file->area_mm2);
+        $this->assertLessThan($totals[0] * 10, $totals[9]);
+        $state = $this->actingAs($user)->getJson("/farm/orders/{$order->token}/status")->assertOk()->json();
+        $this->assertTrue($state['quote']);
+        foreach ($state['colors'] as $color) {
+            $this->assertEquals($totals[9], $color['price']['print_total']);
+        }
+        $this->assertEquals($totals[9], $state['price']['print_total']);
+        $this->payAndSlice($user, $order, $state, $totals[9]);
+    }
+
     public function test_a_band_is_the_binding_price_before_the_slice_and_stays_through_payment_and_slicing(): void
     {
         $user = $this->quoteWorld();
@@ -310,6 +348,11 @@ class CharmPriceTest extends TestCase
         foreach ($state['colors'] as $c) {
             $this->assertEquals(298, $c['price']['print_total']);
         }
+        $this->payAndSlice($user, $order, $state, 298);
+    }
+
+    private function payAndSlice(User $user, FarmOrder $order, array $state, int $print): void
+    {
         $quoted = (float) $order->refresh()->price_total;
 
         // paid from credit with the quoted price, then sliced: the price paid stays
@@ -322,14 +365,14 @@ class CharmPriceTest extends TestCase
         $order->refresh();
         $this->assertNotNull($order->paid_at);
         $this->assertEquals($quoted, (float) $order->price_total);
-        $this->assertEquals(298, $order->price['print_total']);
+        $this->assertEquals($print, $order->price['print_total']);
 
         app()->call([new \App\Jobs\PrepareFarmOrder($order->id), 'handle']);
         $order->refresh();
         $this->assertSame(FarmOrder::STATUS_QUEUED, $order->status, (string) $order->error);
         $this->assertEquals($quoted, (float) $order->price_total, 'the slice does not move it');
-        $this->assertEquals(298, $order->price['print_total']);
-        $this->assertEquals(298, $order->price['sliced_print_total'], 'the band wins over the slice too');
+        $this->assertEquals($print, $order->price['print_total']);
+        $this->assertEquals($print, $order->price['sliced_print_total']);
     }
 
     public function test_with_no_band_the_quote_of_a_charm_is_the_quote_of_any_file(): void

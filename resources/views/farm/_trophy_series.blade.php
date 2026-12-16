@@ -6,7 +6,7 @@
 <section id="farm-series" class="mt-3 rounded-xl bg-slate-50 p-3" data-series>
     <div class="text-sm font-semibold text-slate-700">{{ __('trophy.series_order.title', ['n' => $series['count']]) }}</div>
     @if($series['unit_text'])
-        <p class="mt-1 text-sm text-slate-700" id="farm-series-price">{{ __('trophy.series_order.price', ['n' => $series['count'], 'unit' => $series['unit_text']]) }}</p>
+        <p class="mt-1 text-sm text-slate-700" id="farm-series-price">{{ __(! empty($series['average']) ? 'product.average' : 'trophy.series_order.price', ['n' => $series['count'], 'unit' => $series['unit_text']]) }}</p>
     @endif
     <p class="mt-1 text-xs text-slate-600">{{ __('trophy.series_order.note') }}</p>
     <p id="farm-series-progress" class="mt-1 hidden text-sm font-medium text-slate-700" aria-live="polite"></p>

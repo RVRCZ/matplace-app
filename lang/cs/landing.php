@@ -33,7 +33,7 @@ return [
 
     'figure' => [
         'order' => [
-            ['q' => 'Kolik stojí vytištěná busta a jak bude velká?', 'farm' => true, 'a' => 'Busta z fotky má pevnou cenu podle velikosti včetně modelu na míru: :statue_tiers (jeden kus, bez dopravy). Velikost změníte před objednáním a cena se podle ní upraví.'],
+            ['q' => 'Kolik stojí vytištěná busta a jak bude velká?', 'farm' => true, 'a' => \App\Domain\Farm\ProductPrice::enabled() ? 'Velikost si nastavíte od 30 do 250 mm. U hotového modelu uvidíte cenu včetně návrhu. Při změně velikosti nebo počtu kusů se přepočítá. Dopravu uvidíte zvlášť.' : 'Busta z fotky má pevnou cenu podle velikosti včetně modelu na míru: :statue_tiers (jeden kus, bez dopravy). Velikost změníte před objednáním a cena se podle ní upraví.'],
             ['q' => 'Jak dlouho trvá tisk a doručení?', 'farm' => true, 'a' => 'Model vzniká 2 až 4 minuty. Tisk busty 80 mm trvá asi hodinu, 150 mm necelé tři hodiny. Odesíláme v den, kdy tisk skončí, v pracovní dny, a Zásilkovna v Česku obvykle doručí do 1 až 2 pracovních dnů.'],
             ['q' => 'Z čeho a v jaké barvě se busta tiskne?', 'a' => 'Z jedné barvy plastu PLA nebo PLA+. Na sošky se hodí matné odstíny, na kterých jsou vrstvy tisku méně vidět.'],
             ['q' => 'Co když se mi model nelíbí?', 'a' => 'Model si nejdřív prohlédnete ve 3D. V rámci denního limitu (:guest bez účtu, :account s účtem) můžete zkusit jinou fotku; podstavec, jméno a věnování změníte i bez nového generování.'],

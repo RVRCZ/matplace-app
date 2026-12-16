@@ -27,6 +27,7 @@ return [
     // runs after the payment and the print starts by itself. Only with `slice_on_demand` on; off = the button
     // "Spočítat cenu" and payment after the slice, as before.
     'quote_before_slice' => (bool) env('FARM_QUOTE_BEFORE_SLICE', true),
+    'product_pricing' => (bool) env('FARM_PRODUCT_PRICING', true),
 
     'quote' => [
         // print minutes of one piece without a slice, fitted on 317 production orders (1 Dec 2026):

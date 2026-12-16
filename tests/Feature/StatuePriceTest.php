@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\ProductPrice;
 use App\Models\FarmOrder;
 use App\Models\FarmPrinter;
 use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -45,6 +47,23 @@ class StatuePriceTest extends TestCase
         $order->refresh();
 
         return app(OrderService::class)->priceFor($order, $order->printer, 'pickup', null, null, $currency);
+    }
+
+    public function test_product_price_matches_the_size_slider_for_pets_and_busts_only(): void
+    {
+        config(['farm.product_pricing' => true, 'farm.open' => true, 'farm.public' => true, 'farm.enabled' => true, 'features.marketplace' => false]);
+        foreach (['pet', 'bust'] as $kind) {
+            $file = $this->generated($kind);
+            $file->forceFill(['status' => 'ready', 'stl_path' => 'sample.stl', 'bbox' => ['x' => 83, 'y' => 52, 'z' => 100], 'volume_mm3' => 147000, 'area_mm2' => 28500])->save();
+            $prices = app(ProductPrice::class)->sizes($file);
+            $order = $this->order($file, 125, ['scale' => 1.25, 'copies' => 2]);
+            $this->assertEquals($prices[125][1], $this->price($order)['print_total']);
+            $this->assertLessThan(2 * $prices[125][0], $prices[125][1]);
+            $this->assertEquals(Money::czk($prices[125][1])->to('EUR')->amount, $this->price($order, 'EUR')['print_total']);
+        }
+        $this->assertEquals(990, $this->price($this->order($this->generated('figure'), 180))['print_total']);
+        $map = ModelFile::factory()->create(['origin' => 'tool', 'origin_ref' => 'map']);
+        $this->assertNull(app(ProductPrice::class)->forFile($map, 1));
     }
 
     public function test_the_tier_follows_the_largest_dimension_with_inclusive_boundaries(): void

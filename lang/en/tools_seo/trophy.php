@@ -6,7 +6,7 @@ return [
     'h1' => 'Custom trophy with a base and a name',
     'intro' => [
         'The tool puts a trophy together: the figure stands on a base with a name plate. The figure comes from a photo of a person or an animal, from our ready-made figures (ball, cup, star, medal, bicycle, runner) or from your own model. The faceted style is gold on a black base with a gold inscription.',
-        'Need more pieces? Write the names one under another, one line is one piece, a second line after a semicolon. The figure is made once, each name is only another base. One piece and every piece of a series has a fixed price by the height of its figure. When the figure is taller than the price list reaches, we send the price of the series individually within one working day.',
+        \App\Domain\Farm\ProductPrice::enabled() ? 'For a set, put each name on a separate line. Add a dedication to the base and order the whole set together.' : 'Need more pieces? Write the names one under another, one line is one piece, a second line after a semicolon. The figure is made once, each name is only another base. One piece and every piece of a series has a fixed price by the height of its figure. When the figure is taller than the price list reaches, we send the price of the series individually within one working day.',
     ],
     'steps' => [
         ['name' => 'Pick the figure', 'text' => 'Upload a photo, choose a ready-made figure, or upload your own model.'],
@@ -16,7 +16,7 @@ return [
         ['name' => 'Order', 'text' => 'The price is shown under the settings. A series with names is ordered and paid at once, with one delivery.'],
     ],
     'faq' => [
-        ['q' => 'How much does a trophy cost?', 'a' => 'One piece and every piece of a series has a fixed price by the height of the figure: :trophy_tiers (per piece, without delivery).'],
+        ['q' => 'How much does a trophy cost?', 'a' => \App\Domain\Farm\ProductPrice::enabled() ? 'The price beside the model includes the base. For a set you will see the total and average per trophy. Delivery is extra.' : 'One piece and every piece of a series has a fixed price by the height of the figure: :trophy_tiers (per piece, without delivery).'],
         ['q' => 'How many pieces at once?', 'a' => 'At most 50 pieces with names in one series.'],
         ['q' => 'What colours does the trophy have?', 'a' => 'A gold figure, a black base and a gold inscription. The colours are set by themselves.'],
         ['q' => 'What if the name is long?', 'a' => 'The page marks it red at once and blocks the order until you shorten it.'],

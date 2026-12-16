@@ -128,6 +128,28 @@ final class TrophySeriesOrderTest extends TestCase
 
     // ── one order for the whole series ──────────────────────────────────────────────────────────────
 
+    public function test_product_price_matches_the_personalised_trophy_series_at_checkout(): void
+    {
+        config(['farm.product_pricing' => true]);
+        $this->python();
+        $this->spools();
+        $base = $this->made(['figure' => 'chess_3', 'name' => 'Jan Novák', 'style' => 'smooth', 'target_mm' => 120]);
+        $q = $this->act()->getJson('/api/trophy/'.$base->uuid.'/quote?copies=1,2')->assertOk()->json('quote');
+        $this->assertEquals(3, $q['count']);
+        $this->assertLessThan(3 * $q['single'], $q['total']);
+        $token = 'series-token-'.uniqid();
+        $pieces = [];
+        foreach (['Petr', 'Anna Marie'] as $i => $name) {
+            $file = $this->piece($base, $token, ['name' => $name]);
+            $pieces[] = ['file' => $file->uuid, 'copies' => $i + 1];
+        }
+        $this->act()->postJson('/api/trophy/series/order', ['token' => $token, 'pieces' => $pieces])->assertCreated();
+        $order = FarmOrder::firstOrFail();
+        $this->assertEquals($q['total'], $order->price_total);
+        $this->assertEquals($q['total'], $order->price['series']['total']);
+        $this->assertEquals(3, $order->price['series']['pieces']);
+    }
+
     public function test_a_series_is_one_order_of_pieces_times_the_band_and_its_pieces_print_alone_in_their_colours(): void
     {
         $this->python();

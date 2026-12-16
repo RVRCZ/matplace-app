@@ -1135,7 +1135,10 @@ final class OrderService
             'weight_factor' => $printer->weight_factor,
             'currency' => Money::CZK,
         ]);
-        $price = $this->withRoyalty($order, $this->withSeriesPrice($order, $this->withCharmPrice($order, $this->withStatuePrice($order, $price))));
+        $product = app(ProductPrice::class)->forOrder($order);
+        $price = $this->withRoyalty($order, $product
+            ? $this->fixedPrint($price, $product)
+            : $this->withSeriesPrice($order, $this->withCharmPrice($order, $this->withStatuePrice($order, $price))));
         $parcel = $this->shipping->price($delivery, $country, $this->shipping->parcelGrams($order), $currency);
 
         // THE one place a price is made: a usable discount code takes its share off the print price here (App\Domain\Affiliate\Coupons),
@@ -1164,7 +1167,7 @@ final class OrderService
             return null;
         }
 
-        return ['pieces' => (int) $fixed['copies'], 'unit' => (float) $fixed['unit'], 'total' => (float) $fixed['total'], 'size_mm' => (float) $fixed['size_mm'], 'band_mm' => (float) $fixed['band_mm']];
+        return ['pieces' => (int) $fixed['copies'], 'unit' => (float) $fixed['unit'], 'total' => (float) $fixed['total'], 'size_mm' => (float) $fixed['size_mm'], 'band_mm' => $fixed['band_mm']];
     }
 
     /**
@@ -1286,6 +1289,12 @@ final class OrderService
         if (! $statue || (empty($statue['within']) && (float) $statue['total'] <= (float) $price['print_total'])) {
             return $price;
         }
+
+        return $this->fixedPrint($price, $statue);
+    }
+
+    private function fixedPrint(array $price, array $statue): array
+    {
         $total = (float) $statue['total'];
         $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
 
@@ -1308,17 +1317,8 @@ final class OrderService
     private function withCharmPrice(FarmOrder $order, array $price): array
     {
         $charm = $this->charms->forOrder($order);
-        if (! $charm) {
-            return $price;
-        }
-        $total = (float) $charm['total'];
-        $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
 
-        return [
-            'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
-            'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
-            'total' => round($total + (float) $price['shipping'], 2), 'statue' => $charm,
-        ] + $price;
+        return $charm ? $this->fixedPrint($price, $charm) : $price;
     }
 
     /**
@@ -1333,17 +1333,8 @@ final class OrderService
     private function withSeriesPrice(FarmOrder $order, array $price): array
     {
         $fixed = $this->seriesPrices->forOrder($order);
-        if (! $fixed) {
-            return $price;
-        }
-        $total = (float) $fixed['total'];
-        $net = round($total / (1 + (float) $price['inputs']['vat_percent'] / 100), 2);
 
-        return [
-            'fixed' => round($net - (float) $price['time'] - (float) $price['material'], 2), 'min_price_applied' => false,
-            'net' => $net, 'vat' => round($total - $net, 2), 'print_total' => $total, 'rounding_added' => 0.0,
-            'total' => round($total + (float) $price['shipping'], 2), 'statue' => $fixed,
-        ] + $price;
+        return $fixed ? $this->fixedPrint($price, $fixed) : $price;
     }
 
     /**
