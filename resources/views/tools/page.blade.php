@@ -20,6 +20,13 @@
 
 @php
     $available = $available ?? true;
+    // In-house samples, independent of the customer photos under the editor.
+    $printSamples = match ($tool) {
+        'charm' => ['front', 'back'],
+        'trophy' => ['rook', 'king'],
+        'pet' => ['max'],
+        default => [],
+    };
     $sampleDrop = ! empty($sample) && trim($__env->yieldContent('viewer-drop')) !== '';
     $next = \App\Support\NextStep::mode();
     // a closed farm for a visitor who is not an admin (PricesShown, docs/AL.md §23.9): no main button into the calculation or the
@@ -78,6 +85,17 @@
         </div>
         {{-- a closed farm: the sentence without the print with us, the download instead (ClosedText, docs/AL.md §23.9) --}}
         <p id="tool-lead" class="mt-1 text-sm text-muted">{{ \App\Support\ClosedText::text((string) $lead) }}</p>
+        @if($printSamples)
+            <button type="button" class="mt-1 flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-ink hover:underline" data-open-prints aria-haspopup="dialog" aria-controls="print-samples">
+                <span class="flex gap-1" aria-hidden="true">
+                    @foreach($printSamples as $item)
+                        <span class="print-frame print-{{ $item }} rounded-md"><img src="{{ asset('media/tool-prints/'.$item.'.webp') }}" alt="" decoding="async"></span>
+                    @endforeach
+                </span>
+                {{ __('prints.'.$tool.'.open') }}
+                <x-icon name="arrow-right" class="h-4 w-4 shrink-0" />
+            </button>
+        @endif
         @if($available && $tool === 'charm' && $module === 'param')
             @include('tools._charm_start')
         @endif
@@ -225,6 +243,9 @@
         @hasSection('stage')<div class="flex min-w-0 flex-col gap-3 max-lg:order-2 lg:contents">@yield('stage')</div>@endif
     </div>
 </div>
+@if($printSamples)
+    @include('tools._print_samples')
+@endif
 {{-- a phone: the way on in a bar fixed to the bottom, the status of the model as its second line (components/action-bar, docs/AN.md §18) --}}
 {{-- one button only, over the whole width: after a change of the design it is that change (ToolPage.secondary); no line of
      the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}

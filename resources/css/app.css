@@ -341,6 +341,30 @@
     @keyframes maty-point { 0%, 100% { outline-color: rgb(201 71 20 / 0.95); } 50% { outline-color: rgb(201 71 20 / 0.25); } }
 }
 
+/* Use the same framing on each thumbnail and in the print gallery. */
+.print-frame {
+    display: block; position: relative; overflow: hidden; width: 100%; aspect-ratio: 1;
+    background: #e8e9eb;
+}
+.print-frame[hidden] { display: none; }
+.print-frame img { position: absolute; width: 100%; max-width: none; top: 0; left: 0; }
+.print-front, .print-back { aspect-ratio: 1.65; }
+.print-front img, .print-back img, .print-king img, .print-rook img { filter: brightness(1.34) contrast(1.08); }
+.print-front img { width: 249%; left: -83%; top: -79%; }
+.print-back img { width: 249%; left: -81%; top: -75%; }
+.print-king, .print-rook { aspect-ratio: 25 / 32; }
+.print-king img { width: 251%; left: -90%; top: -1%; }
+.print-rook img { width: 310%; left: -114%; top: -27%; }
+#tool-head .print-frame { width: auto; height: 2rem; }
+#print-samples { max-width: min(46rem, 102vh); }
+#print-samples:has(.print-max) { max-width: min(31rem, 68vh); }
+#print-samples:has(.print-front) { max-width: 62rem; }
+#print-samples .print-max > span { left: .5rem; right: auto; }
+.print-grid { display: grid; gap: 1rem; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+@media (width < 44rem) {
+    #print-samples:has(.print-front) .print-grid { grid-auto-flow: row; }
+}
+html:has(#print-samples[open]) { overflow: hidden; }
 /* Three entry points to the same charm editor. */
 .charm-start-tile {
     @apply flex min-w-0 flex-col items-center justify-start gap-1 rounded-xl border border-slate-300 bg-white px-1 py-2 text-center text-xs font-semibold leading-tight text-ink hover:border-action focus-visible:outline-2 focus-visible:outline-action;
@@ -384,6 +408,7 @@
     #tool-empty [data-input-slot] { padding: .25rem; }
     #tool-panel { scroll-padding-top: .5rem; }
     @media (min-width: 64rem) {
+        #tool-head [data-open-prints] { display: none; }
         #trophy-start { display: block; margin-top: .75rem; }
     }
 }

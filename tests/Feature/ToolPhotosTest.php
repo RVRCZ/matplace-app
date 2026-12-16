@@ -27,6 +27,31 @@ final class ToolPhotosTest extends TestCase
         $this->seed(FarmSeeder::class);
     }
 
+    public function test_workshop_samples_are_scoped_to_their_tools_and_clips_wait_for_a_click(): void
+    {
+        $samples = ['charm' => ['front', 'back'], 'trophy' => ['rook', 'king'], 'pet-figurine' => ['max']];
+        foreach ($samples as $path => $items) {
+            $page = $this->get('/tools/'.$path)->assertOk()->assertSee('id="print-samples"', false);
+            $html = $page->getContent();
+            $this->assertSame(1, substr_count($html, 'id="print-samples"'));
+            foreach (array_merge(...array_values($samples)) as $item) {
+                $image = 'media/tool-prints/'.$item.'.webp';
+                $this->assertSame(in_array($item, $items, true), str_contains($html, $image));
+                $this->assertFileExists(public_path($image));
+            }
+            $this->assertSame($path === 'charm' ? 0 : count($items), substr_count($html, 'controls muted playsinline preload="none"'));
+            foreach ($path === 'charm' ? [] : $items as $item) {
+                $clip = 'media/tool-prints/'.$item.'.mp4';
+                $this->assertFileExists(public_path($clip));
+                $page->assertSee('data-src="'.asset($clip).'"', false)->assertDontSee(' src="'.asset($clip).'"', false);
+            }
+            if ($path === 'trophy') {
+                $page->assertSee('data-print-variant="chess_4"', false)->assertSee('data-print-variant="chess_2"', false);
+            }
+        }
+        $this->get('/tools/figure')->assertOk()->assertDontSee('id="print-samples"', false);
+    }
+
     /** A paid, finished order of a print made with the tool, photographed; the tool's kind on its file. */
     private function printed(string $tool, bool $consent, string $day, string $number): FarmOrder
     {

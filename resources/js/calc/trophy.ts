@@ -856,6 +856,26 @@ export function bootTrophy(stage: Stage): void {
     askName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askDed.focus(); } });
     askDed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void askDone(true); } });
     drop.querySelectorAll<HTMLButtonElement>('[data-sport]').forEach((b) => b.addEventListener('click', () => ask(() => { kind = 'figure'; void makeFrom({ figure: chosen }); }, b)));
+    // Start from the photographed figure only during selection. Keep the customer's own inscription.
+    const samples = document.querySelector<HTMLDialogElement>('#print-samples');
+    const chess = drop.querySelector<HTMLButtonElement>('[data-sport="chess"]');
+    if (samples && chess) {
+        const variants = JSON.parse(chess.dataset.variants ?? '[]') as { key: string }[];
+        const picking = () => !!pickEl.offsetWidth && !checking && !drop.closest('[inert]');
+        samples.querySelectorAll<HTMLButtonElement>('[data-print-variant]').forEach(button => {
+            const key = button.dataset.printVariant!;
+            if (!variants.some(v => v.key === key)) return;
+            document.querySelectorAll('[data-open-prints]').forEach(trigger =>
+                trigger.addEventListener('click', () => { button.hidden = !picking(); }));
+            button.onclick = () => {
+                if (!picking()) return;
+                samples.close();
+                chess.click();
+                pickVariant(key);
+                askEl.scrollIntoView({ block: 'nearest' });
+            };
+        });
+    }
     drop.querySelectorAll<HTMLButtonElement>('[data-open-way]').forEach((button) => button.addEventListener('click', () => {
         const animal = button.dataset.openWay === 'pet';
         const target = drop.querySelector<HTMLElement>(animal ? 'details[data-way="photo"]' : '[data-other-ways]');

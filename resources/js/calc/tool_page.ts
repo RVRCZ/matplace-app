@@ -788,7 +788,42 @@ export class Stage {
 
 export interface TrackIo { read: () => unknown; write: (state: Record<string, unknown>) => void }
 
+function bootPrintSamples(): void {
+    const box = document.querySelector<HTMLDialogElement>('#print-samples');
+    if (!box) return;
+    const videos = box.querySelectorAll('video');
+    document.querySelectorAll<HTMLButtonElement>('[data-open-prints]').forEach(button => {
+        button.onclick = () => {
+            box.showModal();
+            box.scrollTop = 0;
+        };
+    });
+    box.addEventListener('click', event => {
+        if (event.target !== box) return;
+        const rect = box.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) box.close();
+    });
+    videos.forEach(video => {
+        const cover = video.parentElement!.querySelector<HTMLButtonElement>('[data-play-print]')!;
+        cover.onclick = () => {
+            if (!video.src) video.src = video.dataset.src!;
+            cover.hidden = true;
+            video.hidden = false;
+            video.focus({ preventScroll: true });
+            void video.play().catch(() => { /* Keep native controls if the browser blocks playback. */ });
+        };
+        video.onplay = () => videos.forEach(other => { if (other !== video) other.pause(); });
+        box.addEventListener('close', () => {
+            video.pause();
+            if (video.readyState) video.currentTime = 0;
+            video.hidden = true;
+            cover.hidden = false;
+        });
+    });
+}
+
 export function bootToolPage(): void {
+    bootPrintSamples();
     const cfg = (window as unknown as { MP_TOOL?: ToolCfg }).MP_TOOL;
     const root = document.getElementById('tool-page');
     const canvas = document.getElementById('tool-viewer') as HTMLCanvasElement | null;

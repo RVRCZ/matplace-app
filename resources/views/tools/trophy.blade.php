@@ -51,14 +51,20 @@
 @endsection
 
 @section('panel')
-    <aside id="trophy-start" class="card hidden overflow-hidden">
-        <figure>
-            @include('tools.picture', ['key' => 'trophy', 'homeArt' => true, 'sizes' => '320px'])
-            <figcaption class="p-4">
-                <h2 class="font-semibold text-ink">{{ __('trophy.start.example') }}</h2>
-                <p class="mt-1 text-sm text-muted">{{ __('trophy.start.parts') }}</p>
-            </figcaption>
-        </figure>
+    <aside id="trophy-start" class="card hidden p-3">
+        <h2 class="font-semibold text-ink">{{ __('prints.trophy.title') }}</h2>
+        <div class="mt-2 grid grid-cols-2 gap-2">
+            @foreach(['rook', 'king'] as $piece)
+                <button type="button" data-open-prints aria-haspopup="dialog" aria-controls="print-samples" class="rounded-xl text-sm font-semibold text-ink hover:underline">
+                    <span class="print-frame print-{{ $piece }} mb-1 rounded-xl"><img src="{{ asset('media/tool-prints/'.$piece.'.webp') }}" alt="" decoding="async"></span>
+                    {{ __('prints.'.$piece.'.name') }}
+                </button>
+            @endforeach
+        </div>
+        <button type="button" class="btn-quiet mt-2 w-full gap-2 text-sm" data-open-prints aria-haspopup="dialog" aria-controls="print-samples">
+            <span aria-hidden="true">▶</span> {{ __('prints.trophy.open') }}
+        </button>
+        <p class="mt-2 text-sm text-muted">{{ __('trophy.start.parts') }}</p>
     </aside>
 {{-- step 1 (the owner, 3 Dec 2026: "až si zákazník vybere trofej, ještě neví, že si na ni může nechat něco napsat"): the lettering comes first; the window asks
      for it before the trophy is made and here it is changed afterwards. The examples are placeholders only: nothing is ever put on the model for the visitor. --}}
