@@ -126,7 +126,7 @@
                     {{-- with a window (data-input-window): on a phone the box is as tall as the window needs, the page scrolls and the
                          canvas gives way until the dots or the model come (one rule for every such tool, app.css; docs/AN.md §29) --}}
                     <div id="tool-empty" @if($sampleDrop) data-input-window @endif class="@unless($sampleDrop) pointer-events-none @endunless absolute inset-0 bg-studio">
-                        <div id="tool-sample" class="tool-sample h-full">@include('tools.picture', ['key' => $tool, 'eager' => true, 'sizes' => '(min-width: 1024px) 60vw, 100vw'])</div>
+                        <div id="tool-sample" class="tool-sample h-full">@if($tool !== 'trophy')@include('tools.picture', ['key' => $tool, 'eager' => true, 'sizes' => '(min-width: 1024px) 60vw, 100vw'])@endif</div>
                         @if($sampleDrop)
                             {{-- the photos go in right here (a tool's own @section('viewer-drop'): the bust, the pet) --}}
                             <div data-input-slot class="absolute inset-0 flex items-center justify-center p-4 pt-16">@yield('viewer-drop')</div>

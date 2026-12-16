@@ -362,7 +362,9 @@ final class TrophyTest extends TestCase
             }
             // the question every way ends with: two lines, go on, without lettering, "it can be changed later" (never after the order)
             $this->assertLessThan($at('id="trophy-ask"'), $at('id="trophy-pick"'), $lang);
-            $page->assertSee('id="trophy-ask-name"', false)->assertSee('id="trophy-ask-ded"', false)->assertSee('id="trophy-ask-go"', false)->assertSee('id="trophy-ask-skip"', false)
+            $page->assertSee('id="trophy-podium"', false)->assertSee(__('trophy.quick.podium'))
+                ->assertSee('id="trophy-ask-total"', false)->assertSee('id="trophy-retry"', false)
+                ->assertSee('id="trophy-ask-name"', false)->assertSee('id="trophy-ask-ded"', false)->assertSee('id="trophy-ask-go"', false)->assertSee('id="trophy-ask-skip"', false)
                 ->assertSee('id="trophy-variants"', false)->assertSee(__('trophy.ask.title'))->assertSee(__('trophy.ask.go'))->assertSee(__('trophy.ask.skip'))->assertSee(__('trophy.ask.later'))
                 ->assertSee(__('trophy.variants.pick'))->assertSee(__('trophy.text.included'));
             $this->assertMatchesRegularExpression('/id="trophy-ask-name"[^>]*maxlength="24"/', $html);

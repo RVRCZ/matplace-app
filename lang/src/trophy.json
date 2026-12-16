@@ -15,9 +15,9 @@
         "Crear un trofeo"
     ],
     "trophy.lead": [
-        "Vyberte figuru, napište jméno na cedulku a hned vidíte cenu. Od dvou kusů se cena počítá z tisku a ukážeme slevu proti pevné ceně.",
-        "Pick a figure, write the name on the plate and see the price at once. From two pieces the price is computed from the print and we show the discount against the fixed price.",
-        "Elige una figura, escribe el nombre en la placa y ve el precio al instante. Desde dos piezas el precio se calcula a partir de la impresión y mostramos el descuento frente al precio fijo."
+        "Vyberte motiv a přidejte nápis. Můžete vytvořit jednu trofej, stupně vítězů i celou sérii se jmény.",
+        "Pick a design and add your inscription. Make a single trophy, a podium set or a full series with individual names.",
+        "Elige un diseño y añade una inscripción. Crea un trofeo, un podio o una serie con nombres individuales."
     ],
     "trophy.sample": [
         "Zlatý medvěd na černém podstavci s nápisem",
@@ -325,9 +325,9 @@
         "Juan Pérez; capitán; 1.er puesto\nPedro Gómez; portero; 1.er puesto\nCarlos Ruiz; ; 2.º puesto"
     ],
     "trophy.series.hint": [
-        "Jeden řádek je jeden kus: jméno; druhý řádek; umístění. Stačí jen jméno. Umístění (třeba „1. místo“) se napíše vpředu nad jméno a určí barvu figury; jinou stranu lze zvolit pod řádky. Nic nepsat = stejné kusy podle počtu. Nejvýš :max kusů.",
-        "One line is one piece: name; second line; placing. The name alone is enough. The placing (such as “1st place”) is written on the front above the name and sets the colour of the figure; another side can be chosen under the lines. Write nothing = identical pieces by the count. At most :max pieces.",
-        "Una línea es una pieza: nombre; segunda línea; puesto. Basta con el nombre. El puesto (como «1.er puesto») se escribe delante encima del nombre y decide el color de la figura; se puede elegir otro lado debajo de las líneas. Si no escribes nada = piezas iguales según la cantidad. Como máximo :max piezas."
+        "Každý řádek je jeden kus. Stačí jméno, za středníky můžete doplnit druhý řádek a umístění. Nejvýš :max kusů.",
+        "One trophy per line. Enter a name, optionally followed by a second line and placing separated by semicolons. Up to :max pieces.",
+        "Un trofeo por línea. Escribe el nombre y, si quieres, una segunda línea y el puesto separados por punto y coma. Máximo :max unidades."
     ],
     "trophy.series.none": [
         "Nic nepíšete: kusy budou stejné podle počtu. Nejvýš :max kusů.",

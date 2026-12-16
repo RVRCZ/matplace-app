@@ -3,7 +3,7 @@
      The other three ways (a photo, a model file, a description in words) are compact cards under the gallery, each opening on a click.
      Whatever the way, the window then asks one thing before the trophy is made: what is to be written on it (#trophy-ask; for a ready-made figure the same step
      shows the sport's figures to choose from, the first one chosen). resources/js/calc/trophy.ts drives it; after the first model the window goes. --}}
-<div id="trophy-drop" class="flex w-full max-w-5xl scroll-mt-16 flex-col gap-3 lg:max-h-full lg:overflow-y-auto lg:overscroll-contain rounded-xl border-2 border-dashed border-slate-400 bg-card/95 px-3 py-3 text-left shadow-sm sm:px-4">
+<div id="trophy-drop" class="flex w-full max-w-5xl scroll-mt-16 flex-col gap-3 lg:max-h-full lg:overflow-y-auto lg:overscroll-contain rounded-xl bg-card px-3 py-3 text-left shadow-sm sm:px-4">
     {{-- step 1: what the trophy is made of --}}
     <div id="trophy-pick" class="flex flex-col gap-3">
         {{-- the ready-made figures of ours (no generator, no waiting): the main thing --}}
@@ -15,13 +15,22 @@
                 </div>
                 <input type="search" id="trophy-figure-find" class="field !mt-0 !min-h-9 w-full !py-1 text-sm sm:w-56" placeholder="{{ __('trophy.figure.find') }}" aria-label="{{ __('trophy.figure.find') }}" autocomplete="off">
             </div>
+            @if($bands && ($defaultBand = app(\App\Domain\Farm\TrophySeriesPrice::class)->bandFor(\App\Domain\Tools\TrophyMaker::DEFAULT_MM)))
+                <p class="text-sm font-semibold text-ink" id="trophy-start-price">{{ __('trophy.start.price', ['mm' => \App\Domain\Tools\TrophyMaker::DEFAULT_MM, 'price' => \App\Support\Money::price($defaultBand[1])->format()]) }}</p>
+            @endif
+            <div class="flex flex-wrap gap-2 text-sm">
+                @if($generator)
+                    <button type="button" class="chip" data-open-way="pet"><x-icon name="camera" class="h-4 w-4" />{{ __('trophy.quick.agility') }}</button>
+                @endif
+                <button type="button" class="chip" data-open-way="other">{{ __('trophy.quick.other') }} ↓</button>
+            </div>
             <span class="sr-only">{{ __('trophy.way.figure') }}</span>
             <div id="trophy-figures" class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                 @foreach($tiles as $tile)
                     <button type="button" data-sport="{{ $tile['key'] }}" data-label="{{ $tile['label'] }}" data-name="{{ mb_strtolower($tile['label']) }}" data-variants="{{ json_encode($tile['variants']) }}"
-                        class="relative overflow-hidden rounded-lg border border-line bg-white p-1.5 text-xs font-medium leading-tight text-ink hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-action sm:text-sm" aria-label="{{ $tile['label'] }}">
+                        class="relative overflow-hidden rounded-lg border border-line bg-white p-1.5 text-xs font-medium leading-tight text-ink hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-action sm:text-sm">
                         <img src="{{ $tile['image'] }}" alt="" width="150" height="150" loading="lazy" decoding="async" class="mx-auto block h-20 w-full object-contain sm:h-24 lg:h-16 2xl:h-24">{{ $tile['label'] }}
-                        @if(count($tile['variants']) > 1)<span class="num absolute right-1 top-1 rounded-full bg-slate-100 px-1.5 text-[11px] font-normal text-muted" aria-hidden="true">{{ count($tile['variants']) }}</span>@endif
+                        @if(count($tile['variants']) > 1)<span class="num absolute right-1 top-1 rounded-full bg-slate-100 px-1.5 text-[11px] font-normal text-muted">{{ count($tile['variants']) }}<span class="sr-only"> {{ __('trophy.quick.variants') }}</span></span>@endif
                     </button>
                 @endforeach
             </div>
@@ -29,7 +38,7 @@
         </section>
 
         {{-- the other three ways: smaller, under the gallery --}}
-        <div data-other-ways class="flex flex-col gap-2 border-t border-line pt-3">
+        <div data-other-ways tabindex="-1" class="flex flex-col gap-2 border-t border-line pt-3">
             <p class="text-center text-sm font-medium text-ink">{{ __('trophy.ways.other') }}</p>
             <div class="grid items-start gap-2 md:grid-cols-3">
                 {{-- a photo of a person or an animal (the figure generator) --}}
@@ -96,13 +105,19 @@
             <div id="trophy-ask-figure" class="hidden">
                 <h2 class="text-base font-semibold text-ink"><span id="trophy-ask-sport"></span></h2>
                 <p class="text-xs text-muted">{{ __('trophy.variants.pick') }}</p>
-                <div id="trophy-variants" class="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="{{ __('trophy.variants.pick') }}" data-item="{{ __('trophy.variants.item', ['n' => ':n']) }}"></div>
+                <div id="trophy-variants" class="mt-2 grid grid-cols-4 gap-2 md:grid-cols-3 xl:grid-cols-4" role="radiogroup" aria-label="{{ __('trophy.variants.pick') }}" data-item="{{ __('trophy.variants.item', ['n' => ':n']) }}"></div>
             </div>
             <div class="flex flex-col gap-2">
                 <h2 id="trophy-ask-title" class="text-lg font-semibold leading-tight text-ink">{{ __('trophy.ask.title') }}</h2>
                 <p class="text-xs text-muted">{{ __('trophy.text.included') }}</p>
                 {{-- the tournament set (docs/AX.md §20): these two lines are the gold (winner's) trophy; the participants' count may be said here
                      at once, silver, bronze and the participants' lines and colour follow in step 1 of the panel --}}
+                <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line p-2 text-sm font-medium text-ink has-[:checked]:border-ink has-[:checked]:bg-slate-50">
+                    <input type="checkbox" class="h-5 w-5 shrink-0 accent-ink" id="trophy-podium" aria-describedby="trophy-podium-note">
+                    {{ __('trophy.quick.podium') }}
+                </label>
+                <p class="hidden text-xs text-muted" id="trophy-podium-note">{{ __('trophy.quick.note') }}</p>
+                <p id="trophy-ask-colors" class="hidden text-xs font-medium text-danger" role="status"></p>
                 <p class="flex items-center gap-1.5 text-xs font-semibold text-ink"><span class="h-3 w-3 shrink-0 rounded-full border border-slate-300" style="background: {{ \App\Domain\Tools\TrophyColors::HEX['gold'] }}" aria-hidden="true"></span>{{ __('trophy.set.ask.gold') }}</p>
                 <label class="block text-sm font-medium text-ink">{{ __('trophy.text.name') }}
                     <input id="trophy-ask-name" type="text" maxlength="24" class="field !mt-1" placeholder="{{ __('trophy.text.name.ph') }}" autocomplete="off" enterkeyhint="next">
@@ -110,10 +125,11 @@
                 <label class="block text-sm font-medium text-ink">{{ __('trophy.text.dedication') }}
                     <input id="trophy-ask-ded" type="text" maxlength="40" class="field !mt-1" placeholder="{{ __('trophy.text.dedication.ph') }}" autocomplete="off" enterkeyhint="go">
                 </label>
-                <label class="block text-sm font-medium text-ink">{{ __('trophy.set.count') }}
-                    <input id="trophy-ask-count" type="number" min="0" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES - 1 }}" value="0" inputmode="numeric" class="field !mt-1 !w-24">
+                <label class="flex items-center justify-between gap-2 text-sm font-medium text-ink">{{ __('trophy.set.count') }}
+                    <input id="trophy-ask-count" type="number" step="1" min="0" max="{{ \App\Domain\Tools\TrophySeries::MAX_PIECES - 1 }}" value="0" inputmode="numeric" class="field !mt-1 !w-24">
                 </label>
                 <p class="text-xs text-muted">{{ __('trophy.set.ask.more') }}</p>
+                <p id="trophy-ask-total" class="text-sm font-semibold text-ink" role="status"></p>
                 <p id="trophy-ask-msg" class="hidden text-xs font-medium text-danger" role="alert"></p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" id="trophy-ask-go" class="btn-primary flex-1 text-sm">{{ __('trophy.ask.go') }}</button>

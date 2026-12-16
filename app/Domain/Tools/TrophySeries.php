@@ -274,7 +274,7 @@ final class TrophySeries
     {
         $out = [];
         foreach ($rows as $row) {
-            $key = mb_strtolower((string) $row['name']."\n".(string) $row['dedication']."\n".(string) ($row['place'] ?? '')."\n".(string) ($row['color'] ?? ''));
+            $key = (string) $row['name']."\n".(string) $row['dedication']."\n".(string) ($row['place'] ?? '')."\n".(string) ($row['color'] ?? '');
             $out[$key] ??= $row + ['copies' => 0];
             $out[$key]['copies']++;
         }

@@ -5,9 +5,9 @@
         "Trofeos para los ganadores"
     ],
     "trophy.set.medals.note": [
-        "Zlatá je zapnutá: jedna trofej je zlatá. Klepnutím přidáte stříbrnou a bronzovou, každou s vlastním nápisem.",
-        "Gold is on: one trophy is the gold one. Tap to add silver and bronze, each with its own inscription.",
-        "El dorado está activo: un trofeo es el dorado. Toque para añadir plateado y bronce, cada uno con su propia inscripción."
+        "Každá vybraná barva přidá jeden kus s vlastním nápisem.",
+        "Each selected colour adds one trophy with its own inscription.",
+        "Cada color elegido añade un trofeo con su propia inscripción."
     ],
     "trophy.set.medal.gold": [
         "Zlatá – nápis",
@@ -70,9 +70,9 @@
         "Ahora no tenemos ningún color para los participantes en la granja: las piezas saldrán en los colores habituales del trofeo."
     ],
     "trophy.set.total": [
-        "Kusů celkem: :n, jedna objednávka. Cenu za kus určuje počet všech kusů.",
-        "Pieces in all: :n, one order. The price per piece follows the number of all pieces.",
-        "Piezas en total: :n, un solo pedido. El precio por pieza depende del número de todas las piezas."
+        "Celkem :n ks v jedné objednávce.",
+        "Total of :n trophies in one order.",
+        "En total, :n trofeos en un pedido."
     ],
     "trophy.set.total.one": [
         "Jedna trofej.",
@@ -90,14 +90,14 @@
         "Las inscripciones trasera y laterales son comunes a todas las piezas."
     ],
     "trophy.set.ask.gold": [
-        "Zlatá trofej pro vítěze",
-        "Gold trophy for the winner",
-        "Trofeo dorado para el ganador"
+        "Trofej pro vítěze",
+        "Winner’s trophy",
+        "Trofeo del ganador"
     ],
     "trophy.set.ask.more": [
-        "Stříbrnou, bronzovou a nápis i barvu účastníků nastavíte hned potom v kroku Nápis.",
-        "Silver, bronze and the participants' inscription and colour are set right after in the Inscription step.",
-        "El plateado, el bronce y la inscripción y el color de los participantes se ajustan justo después en el paso Inscripción."
+        "Další kusy pro účastníky budou stejné. Nápisy a barvy upravíte v náhledu.",
+        "Extra participant trophies are identical. Edit inscriptions and colours in the preview.",
+        "Los trofeos para participantes serán iguales. Puedes editar textos y colores en la vista previa."
     ],
     "trophy.view.label": [
         "Náhled:",

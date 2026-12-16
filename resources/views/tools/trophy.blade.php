@@ -3,8 +3,8 @@
      the visitor's own, a description), then asks for the lettering; the tiles are the lettering, the style, the size and the base; under them the names of a series and the price (one piece = the fixed
      price of its figure's height, from two pieces × that same band: TrophySeriesPrice, docs/AX.md §19). resources/js/calc/trophy.ts drives it. --}}
 @php
-    $keys = ['trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
-        'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
+    $keys = ['trophy.quick.retry', 'trophy.quick.colors', 'trophy.quick.total', 'trophy.quick.estimate', 'trophy.quick.quantity', 'trophy.quick.gold', 'trophy.quick.silver', 'trophy.quick.bronze', 'trophy.quick.changed', 'trophy.need_photo', 'trophy.need_consent', 'trophy.photo.working', 'trophy.photo.failed', 'trophy.photo.rejected', 'trophy.upload.working', 'trophy.upload.failed', 'trophy.making', 'trophy.error.failed',
+        'trophy.error.name_too_long', 'trophy.error.too_many', 'trophy.series.long', 'trophy.series.count', 'trophy.series.none', 'trophy.series.hint', 'trophy.series.piece', 'trophy.price.one', 'trophy.price.series', 'trophy.price.discount',
         'trophy.price.none', 'trophy.price.working', 'trophy.inquiry.we_send', 'trophy.inquiry.sent', 'trophy.inquiry.failed', 'param.go.buy', 'trophy.go.inquiry', 'trophy.go.preparing', 'trophy.go.working', 'trophy.order.done',
         'trophy.describe.working', 'trophy.describe.failed', 'trophy.describe.need', 'trophy.done',
         'trophy.error.side_too_long', 'trophy.error.side_long', 'trophy.side.back.on', 'trophy.side.left.on', 'trophy.side.right.on', 'trophy.side.width', 'trophy.side.hint', 'trophy.side.hint.many',
@@ -18,10 +18,11 @@
     $choice = 'cursor-pointer rounded-lg border border-slate-300 bg-white text-center text-ink has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action';
     $bases = ['figure' => \App\Domain\Tools\TrophyMaker::OFFERED, 'pet' => ['plaque', 'oval', 'round', 'none']];
     // the participants' colours of the tournament set (docs/AX.md §20)
+    $bands = \App\Support\PricesShown::hidden() ? [] : app(\App\Domain\Farm\TrophySeriesPrice::class)->tiers();
     $others = \App\Domain\Tools\TrophyColors::others();
 @endphp
 
-@extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'barPrice' => 'trophy-price-amount', 'noQty' => true, 'barPrice' => 'trophy-price-amount',
+@extends('tools.page', ['tool' => 'trophy', 'module' => 'trophy', 'lead' => __('trophy.lead'), 'available' => true, 'sample' => __('trophy.sample'), 'more' => true, 'barPrice' => 'trophy-price-amount', 'noQty' => true,
     'sections' => ['text' => __('trophy.section.text'), 'style' => __('trophy.section.style'), 'base' => __('trophy.section.base'), 'series' => __('trophy.section.series')]])
 
 @push('head')
@@ -31,6 +32,7 @@
     {{-- the sentences of a model that was not started, in the words of this page (App\Domain\Generation\Refusals, resources/js/calc/refusal.ts) --}}
     window.MP_REFUSALS = @json(\App\Domain\Generation\Refusals::forPage('trophy'));
     window.MP_TROPHY = { api: @json(url('/api/trophy')), generate: @json(route('api.generate.store')), show: @json(url('/api/generate')), files: @json(url('/api/files')), home: @json(route('home')),
+        bands: @json($bands), tolerance: @json(\App\Domain\Farm\TrophySeriesPrice::TOLERANCE),
         maxMb: {{ \App\Http\Controllers\Api\GenerationController::PHOTO_MB }}, generator: @json($generator), min: {{ \App\Domain\Tools\TrophyMaker::MIN_MM }}, max: {{ \App\Domain\Tools\TrophyMaker::MAX_MM }},
         def: {{ \App\Domain\Tools\TrophyMaker::DEFAULT_MM }}, defBase: @json(\App\Domain\Tools\TrophyMaker::DEFAULT_TYPE), defHeight: {{ (int) \App\Domain\Tools\TrophyMaker::DEFAULT_PEDESTAL_MM }},
         named: @json(\App\Domain\Tools\TrophyMaker::NAMED), sides: @json(\App\Domain\Tools\TrophyMaker::SIDES), textMin: {{ \App\Domain\Tools\TrophyMaker::TEXT_MIN }}, textMax: {{ \App\Domain\Tools\TrophyMaker::TEXT_MAX }},
@@ -49,6 +51,15 @@
 @endsection
 
 @section('panel')
+    <aside id="trophy-start" class="card hidden overflow-hidden">
+        <figure>
+            @include('tools.picture', ['key' => 'trophy', 'homeArt' => true, 'sizes' => '320px'])
+            <figcaption class="p-4">
+                <h2 class="font-semibold text-ink">{{ __('trophy.start.example') }}</h2>
+                <p class="mt-1 text-sm text-muted">{{ __('trophy.start.parts') }}</p>
+            </figcaption>
+        </figure>
+    </aside>
 {{-- step 1 (the owner, 3 Dec 2026: "až si zákazník vybere trofej, ještě neví, že si na ni může nechat něco napsat"): the lettering comes first; the window asks
      for it before the trophy is made and here it is changed afterwards. The examples are placeholders only: nothing is ever put on the model for the visitor. --}}
 <x-tool-section id="text" :title="__('trophy.ask.title')">
@@ -227,6 +238,7 @@
 <div id="trophy-price" class="card mt-3 p-4 @if(\App\Support\PricesShown::hidden()) !hidden @endif">
     <div class="text-xs text-muted">{{ __('trophy.price.label') }}</div>
     <div class="num text-lg font-semibold text-ink" id="trophy-price-amount" aria-live="polite">–</div>
+    <button type="button" class="mt-2 hidden text-sm underline" id="trophy-retry">{{ __('trophy.quick.retry') }}</button>
     <p id="trophy-price-note" class="mt-1 text-xs text-muted"></p>
     <p id="trophy-discount" class="num mt-1 hidden text-sm font-medium text-ok"></p>
     <p id="trophy-inquiry-note" class="mt-1 hidden text-sm font-medium text-ink"></p>

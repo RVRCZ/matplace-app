@@ -32,6 +32,7 @@ import { startParticles, viewerBox, type Particles } from './particles';
 import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface Cfg {
+    bands: [number, number][]; tolerance: number;
     api: string; generate: string; show: string; files: string; home: string; maxMb: number; generator: boolean; min: number; max: number; def: number; defBase: string; defHeight: number; named: string[]; sides: Record<string, Side[]>; textMin: number; textMax: number; maxPieces: number;
     /** The least height (mm) of each base under a series whose front carries a placing over the name and the second line (TrophyMaker::MIN_HEIGHT_PLACED). */
     placedHeight: Record<string, number>;
@@ -104,7 +105,7 @@ export function bootTrophy(stage: Stage): void {
     let timer: number | undefined;
     let quoteTimer: number | undefined;
     let seq = 0;
-    let madeLook: { uuid: string; key: string } | null = null;        // the file on the stage and what of the lettering and the colour it was made with (lookOf)
+    let madeLook: { uuid: string; key: string; mm?: number } | null = null;        // the file on the stage and what of the lettering and the colour it was made with (lookOf)
     const coarse = (navigator.maxTouchPoints ?? 0) > 0 || window.matchMedia('(pointer: coarse)').matches;
     let fresh = false;                       // the next model on the stage is the first of its trophy: the hint about the lettering may come
     // the hint over the stage, at the base: "your lettering comes here". Only for a trophy made without a line; gone once one is typed or it is closed.
@@ -120,7 +121,19 @@ export function bootTrophy(stage: Stage): void {
     if (stageGoBar) stageGoBar.hidden = true;
     stage.go({ disabled: true });
 
-    const say = (s: string): void => { msgEl.textContent = s; msgEl.classList.toggle('hidden', s === ''); };
+    const say = (s: string): void => {
+        msgEl.textContent = s; msgEl.classList.toggle('hidden', s === '');
+        if (file) {
+            stage.error(s || null);
+            if (s) {
+                const error = $('tool-error');
+                // A sticky viewer covers the centre of a short phone screen.
+                if (getComputedStyle($('tool-viewer-card')).position === 'sticky') {
+                    error.scrollIntoView({ block: 'end', behavior: 'instant' });
+                } else revealIfHidden(error, 'center');
+            }
+        }
+    };
     const post = (url: string, body: BodyInit | null, json = false): Promise<Response> => fetch(url, {
         method: 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '', ...(json ? { 'Content-Type': 'application/json' } : {}) }, body,
@@ -303,7 +316,14 @@ export function bootTrophy(stage: Stage): void {
     const medalOn: Record<Medal, boolean> = { gold: true, silver: false, bronze: false };
     const medalName = (k: Medal): HTMLInputElement => (k === 'gold' ? nameEl : $(`trophy-name-${k}`) as HTMLInputElement);
     const medalDed = (k: Medal): HTMLInputElement => (k === 'gold' ? dedEl : $(`trophy-ded-${k}`) as HTMLInputElement);
-    const crowdCount = (): number => Math.max(0, Math.min(cfg.maxPieces - 1, Math.floor(Number(countEl.value) || 0)));
+    const crowdCount = (): number => Math.max(0, Math.min(cfg.maxPieces, Math.floor(Number(countEl.value) || 0)));
+    const quantityError = (): string => {
+        if (typedNames()) return rows().length > cfg.maxPieces ? t('trophy.error.too_many', { max: cfg.maxPieces }) : '';
+        if (!kinds().length) return t('trophy.set.last');
+        const max = cfg.maxPieces - MEDALS.filter((k) => medalOn[k]).length;
+        return countEl.validity.badInput || !Number.isInteger(Number(countEl.value)) || Number(countEl.value) < 0 || Number(countEl.value) > max
+            ? t('trophy.quick.quantity', { max }) : '';
+    };
     /** The participants' colour: the one ticked (the farm's spools, white from the start when loaded); null = the trophy's usual colours. */
     const crowdColor = (): string | null => radio('trophy_crowd_color') || null;
     /** Whether lines are typed in the series box: then they are the pieces and the set waits. */
@@ -324,7 +344,7 @@ export function bootTrophy(stage: Stage): void {
         const g = new Map<string, Group>();
         rs.forEach((r) => {
             const color = wantColor(r);
-            const k = `${(r.name ?? '\u0000').toLowerCase()}\n${(r.dedication ?? '\u0000').toLowerCase()}\n${(r.place ?? '').toLowerCase()}\n${color ?? ''}`;
+            const k = JSON.stringify([r.name, r.dedication, r.place, color]);
             const at = g.get(k);
             if (at) at.copies++; else g.set(k, { name: r.name, dedication: r.dedication, ...(r.place ? { place: r.place } : {}), ...(color ? { color } : {}), copies: 1 });
         });
@@ -359,7 +379,7 @@ export function bootTrophy(stage: Stage): void {
         return pieceColor(lead() ?? { name: null, dedication: null });
     }
     /** What of the lettering and the colour a file was made with: the stage is made again whenever this differs from what it shows. */
-    const lookOf = (o: Record<string, unknown>): string => JSON.stringify([o.name ?? '', o.dedication ?? '', o.place ?? '', o.figure_color ?? null, !!o.series_placed, o.sides ?? {}]);
+    const lookOf = (o: Record<string, unknown>): string => JSON.stringify([o.pedestal, o.pedestal_h, o.plaque_w, ...(kind === 'photo' ? [] : [o.target_mm, o.style, o.faces]), o.name ?? '', o.dedication ?? '', o.place ?? '', o.figure_color ?? null, !!o.series_placed, o.sides ?? {}]);
     /** Whether the trophy on the stage is what the page now says it is (the front fields or the first piece of the series, its colour, its base). */
     const looksMade = (): boolean => !!file && madeLook?.uuid === file.uuid && madeLook.key === lookOf(options());
     /** The set as it stands: the boxes of the winners that are on, the participants' lines and colour, the total, the switch over the stage; all of it waits while lines are typed in the series box. */
@@ -372,6 +392,7 @@ export function bootTrophy(stage: Stage): void {
             b?.querySelector('[data-medal-out]')?.classList.toggle('hidden', !!offer[k]?.available);
             document.querySelector(`[data-medal-box="${k}"]`)?.classList.toggle('hidden', !medalOn[k] || names);
         });
+        countEl.max = String(cfg.maxPieces - MEDALS.filter((k) => medalOn[k]).length);
         countEl.disabled = names; crowdNameEl.disabled = names; crowdDedEl.disabled = names;
         const crowd = crowdCount() > 0;
         $('trophy-crowd-box').classList.toggle('hidden', !crowd || names);
@@ -379,7 +400,10 @@ export function bootTrophy(stage: Stage): void {
         $('trophy-crowd-colors-box').classList.toggle('hidden', !crowd && !names);
         document.querySelectorAll<HTMLElement>('[data-crowd-legend]').forEach((el) => el.classList.toggle('hidden', (el.dataset.crowdLegend === 'names') !== names));
         const n = rows().length;
-        $('trophy-set-total').textContent = names ? '' : n > 1 ? t('trophy.set.total', { n }) : t('trophy.set.total.one');
+        const error = quantityError();
+        countEl.setAttribute('aria-invalid', String(!names && !!error));
+        $('trophy-set-total').textContent = names ? '' : error || (n > 1 ? t('trophy.set.total', { n }) : t('trophy.set.total.one'));
+        $('trophy-set-total').classList.toggle('text-danger', !!error);
         // the switch over the stage: the kinds the set has, when it has two or more
         const ks = names ? [] : kinds();
         const on = !!file && ks.length > 1;
@@ -483,7 +507,7 @@ export function bootTrophy(stage: Stage): void {
             });
         }
         const total = rs.length;
-        $('trophy-names-note').textContent = typed ? t('trophy.series.count', { n: total }) : t('trophy.series.none', { max: cfg.maxPieces });
+        $('trophy-names-note').textContent = typed ? quantityError() || t('trophy.series.count', { n: total }) : t('trophy.series.hint', { max: cfg.maxPieces });
         showPlaces();
         showSet();
         showLead(rs);
@@ -520,19 +544,24 @@ export function bootTrophy(stage: Stage): void {
     const fitNames = (): string => (typedNames() ? namesEl.value : rows().map((r) => `${(r.name ?? '').replace(/;/g, ',')}; ${(r.dedication ?? '').replace(/;/g, ',')}`).join('\n'));
     const planKey = (): string => JSON.stringify([fitNames(), nameEl.value.trim(), dedEl.value.trim(), sizeEl.value, radio('trophy_base'), sides(), placeSide()]);
     const refreshFit = async (): Promise<void> => {
+        if (quantityError()) return;
         const key = planKey();
         const q = new URLSearchParams({ target_mm: sizeEl.value, names: fitNames(), name: nameEl.value.trim(), dedication: dedEl.value.trim(), count: '1', pedestal: radio('trophy_base') || cfg.defBase });
         Object.entries(sides()).forEach(([k, two]) => { q.set(`sides[${k}][0]`, (two as [string, string])[0]); q.set(`sides[${k}][1]`, (two as [string, string])[1]); });
         const at = placeSide();
         if (at) q.set('place_side', at);
         const res = await get<Plan>(`${cfg.api}/fit?${q.toString()}`).catch(() => null);
-        if (!res?.ok || key !== planKey()) return;
+        if (key !== planKey()) return;
+        if (!res?.ok) { syncLook(); return; }
         plan = res.body; planFor = key;
         if (plan.colors) offer = plan.colors;
         if (plan.others) others = plan.others;
+        if (askRun) askSummary();
         $('trophy-text-limit').textContent = t('trophy.text.limit', { mm: Math.round(plan.face_max_mm) });
         renderList(); showPrice(); goState(); showSides();
-        soonPrice();
+        // A text measurement does not change the unit price or the quantity.
+        // In particular, do not overwrite a price request or a retry in progress.
+        if (quote && quote.count !== rows().length) soonPrice();
         syncLook();        // a colour the farm no longer has (or has again) changes what the stage is to show
     };
     let fitTimer: number | undefined;
@@ -540,35 +569,58 @@ export function bootTrophy(stage: Stage): void {
     const soonFit = (): void => { window.clearTimeout(fitTimer); fitTimer = window.setTimeout(() => { void refreshFit(); }, 300); };
 
     // ── the price and the button ────────────────────────────────────────────────────────────────────────────────
+    const sizeChanged = (): boolean => kind !== 'photo' && madeLook?.mm != null && madeLook.mm !== Number(sizeEl.value);
+    let pricing = false;
     const goState = (): void => {
         const rs = rows();
-        const bad = tooLong(rs) >= 0 || rs.length > cfg.maxPieces || sideBad() !== null;
-        const label = quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('param.go.buy', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
-        stage.go({ disabled: !file || working || bad, label, run: order });
+        const bad = !!quantityError() || tooLong(rs) >= 0 || sideBad() !== null;
+        const retry = !!file && !quote && !bad && !pricing && !working && stage.cfg.next === 'farm';
+        const label = retry ? t('trophy.quick.retry') : pricing ? t('trophy.price.working') : quote?.inquiry && rs.length > 1 ? t('trophy.go.inquiry') : quote ? t('param.go.buy', { price: money(quote.total) }) : (working ? t('trophy.go.working') : cfg.go);
+        stage.go({ disabled: !file || working || bad || pricing, label, run: retry ? retryQuote : order });
         if (stageGoBar) stageGoBar.hidden = !file;
     };
     const priceNow = async (): Promise<void> => {
         if (!file) return;
+        window.clearTimeout(quoteTimer);
         const mine = ++seq;
         const rs = rows();
-        if (tooLong(rs) >= 0) { quote = null; showPrice(); goState(); return; }
-        $('trophy-price-note').textContent = t('trophy.price.working');
+        if (sizeChanged() || quantityError() || tooLong(rs) >= 0) { pricing = false; quote = null; showPrice(); goState(); return; }
+        pricing = true; quote = null; showPrice(); goState();
         const copies = groups(rs).map((g) => g.copies).join(',');
         const res = await get<{ quote: Quote | null }>(`${cfg.api}/${file.uuid}/quote?copies=${copies}&material=${encodeURIComponent(stage.material())}`).catch(() => null);
         if (mine !== seq) return;
-        quote = res?.ok ? res.body.quote : null;
+        pricing = false;
+        quote = res?.ok && res.body?.quote?.count === rows().length ? res.body.quote : null;
         showPrice(); goState();
     };
-    const soonPrice = (): void => { window.clearTimeout(quoteTimer); quoteTimer = window.setTimeout(() => { void priceNow(); }, 500); };
+    const soonPrice = (): void => {
+        if (!file) return;
+        ++seq;
+        window.clearTimeout(quoteTimer);
+        quote = null; pricing = !quantityError() && tooLong(rows()) < 0;
+        showPrice(); goState();
+        if (pricing && !sizeChanged()) quoteTimer = window.setTimeout(() => { void priceNow(); }, 400);
+    };
+    const retryQuote = async (): Promise<void> => {
+        if (working || pricing) return;
+        // A retry can precede the text-fit response. Only a change of height
+        // requires a different file for pricing.
+        if (!sizeChanged()) await priceNow();
+        else { window.clearTimeout(timer); await remake(); }
+    };
+    $('trophy-retry').addEventListener('click', () => { void retryQuote(); });
     const showPrice = (): void => {
         const rs = rows();
         showSet();
         const amount = $('trophy-price-amount'); const note = $('trophy-price-note'); const disc = $('trophy-discount'); const inq = $('trophy-inquiry-note');
         disc.classList.add('hidden'); inq.classList.add('hidden');
+        $('trophy-retry').classList.add('hidden');
+        if (quantityError()) { amount.textContent = '–'; note.textContent = quantityError(); return; }
+        if (pricing) { amount.textContent = '–'; note.textContent = t('trophy.price.working'); return; }
         if (tooLong(rs) >= 0) { amount.textContent = '–'; note.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); return; }
         const badSide = sideBad();
         if (badSide) { amount.textContent = '–'; note.textContent = badSide.message; return; }
-        if (!quote) { amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
+        if (!quote) { $('trophy-retry').classList.toggle('hidden', !file); amount.textContent = '–'; note.textContent = file ? t('trophy.price.none') : ''; return; }
         if (rs.length === 1) { amount.textContent = money(quote.total); note.textContent = t('trophy.price.one'); return; }
         if (quote.inquiry) { amount.textContent = '–'; note.textContent = ''; inq.textContent = t('trophy.inquiry.we_send'); inq.classList.remove('hidden'); return; }
         // pieces × the price of one piece by the height of the figure (docs/AX.md §19)
@@ -623,7 +675,7 @@ export function bootTrophy(stage: Stage): void {
     };
     /** Another base, name or height: a new file from the closed figure, half a second after the last touch. */
     const remake = async (): Promise<boolean> => {
-        if (!file) return false;
+        if (!file || working || quantityError() || tooLong(rows()) >= 0) return false;
         if (sideBad()) { showSides(); goState(); return false; }        // a side that does not fit is not asked of the server again: the trophy on the stage stays
         const sent = sides();
         working = true; goState(); stage.busy(true, t('trophy.making'));
@@ -636,25 +688,34 @@ export function bootTrophy(stage: Stage): void {
             const body = options();
             const res = await post(`${cfg.api}/${file.uuid}/base`, JSON.stringify(body), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
-            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(body) };
+            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(body), mm: Number(body.target_mm) };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) {
                 // the lettering of a side (or the front with a placing) does not fit its real width: said at the side's fields and over the viewer; the trophy stays as it was
                 sideRefused = { side: b.side, text: refusedText(b.side, sent), message: b.message ?? t('trophy.error.failed') };
-                showSides(); showPrice(); remakeFailed(sideRefused.message); return false;
+                showSides(); showPrice(); say(sideRefused.message); return false;
             }
-            if (!res.ok || !b.file) { remakeFailed(b.message ?? t('trophy.error.failed')); return false; }
+            if (!res.ok || !b.file) { say(b.message ?? t('trophy.error.failed')); return false; }
             shown = await useFile(b.file);
-        } catch { remakeFailed(t('trophy.error.failed')); } finally { window.clearTimeout(long); stage.busy(false); if (mine && dots) await endWork(shown); working = false; goState(); }
+        } catch { say(t('trophy.error.failed')); } finally {
+            window.clearTimeout(long);
+            stage.busy(false);
+            if (mine && dots) await endWork(shown);
+            working = false;
+            if (!shown && sizeChanged()) { pricing = false; showPrice(); }
+            goState();
+        }
         // what was typed or chosen while it was being made: made too (only after a success, so that a failing make is not asked again and again)
         if (shown) syncLook();
         return shown;
     };
     /** The stage is made again (half a second after the last touch) when it does not show what the page now says: the front or the first piece, its colour, its base. */
-    function syncLook(): void { if (file && !working && !looksMade()) soonRemake(); }
-    /** A re-make failed: the model on the stage stays as it was, the reason goes over the viewer (the window with its own line is gone). */
-    const remakeFailed = (text: string): void => { say(text); stage.error(text); revealIfHidden($('tool-error'), 'center'); };
+    function syncLook(): void { if (file && !working && !quantityError() && !looksMade()) soonRemake(); }
     // any change asks the server anew: a side refused for its width may fit a bigger figure, a taller or a wider base
-    const soonRemake = (): void => { sideRefused = null; window.clearTimeout(timer); timer = window.setTimeout(() => { void remake(); }, 500); };
+    const soonRemake = (): void => {
+        sideRefused = null;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { if (!looksMade()) void remake(); }, 500);
+    };
 
     // ── the three ways in ───────────────────────────────────────────────────────────────────────────────────────
     /** A ready-made figure or a model of the visitor's own gets its base: the window gives way to the dots until the trophy stands on the stage (as for a photo). */
@@ -664,7 +725,7 @@ export function bootTrophy(stage: Stage): void {
             const sent = { ...options(), ...body };
             const res = await post(`${cfg.api}/make`, JSON.stringify(sent), true);
             const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string; error?: string; side?: PlaceSide };
-            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(sent) };
+            if (b.file) madeLook = { uuid: b.file.uuid, key: lookOf(sent), mm: Number(sent.target_mm) };
             if (res.status === 422 && b.error === 'side_too_long' && b.side) sideRefused = { side: b.side, text: refusedText(b.side, sides()), message: b.message ?? '' };
             if (!res.ok || !b.file) { failWork(b.message ?? t('trophy.error.failed')); showSides(); return; }
             if (await useFile(b.file)) { await endWork(true); syncLook(); } else failWork(t('trophy.upload.failed'));
@@ -676,8 +737,34 @@ export function bootTrophy(stage: Stage): void {
     const pickEl = $('trophy-pick');
     const askEl = $('trophy-ask');
     const askName = $('trophy-ask-name') as HTMLInputElement;
+    const podium = $('trophy-podium') as HTMLInputElement;
     const askDed = $('trophy-ask-ded') as HTMLInputElement;
     const askMsg = $('trophy-ask-msg');
+    let checking = false;
+    const askSummary = (): void => {
+        const podiumSize = podium.checked ? 3 : 1;
+        const max = cfg.maxPieces - podiumSize;
+        if (askCount) askCount.max = String(max);
+        const invalid = !!askCount && !askCount.validity.valid;
+        const n = podiumSize + Number(askCount?.value || 0);
+        const price = cfg.bands.find(([mm]) => Number(sizeEl.value) <= mm * (1 + cfg.tolerance) + 1e-6)?.[1];
+        const unavailable = MEDALS.slice(0, podiumSize).filter((k) => !colorAvailable(k));
+        const colors = $('trophy-ask-colors');
+        colors.textContent = unavailable.length ? t('trophy.quick.colors', { color: unavailable.map(colorName).join(', ') }) : '';
+        colors.classList.toggle('hidden', !unavailable.length);
+        const summary = $('trophy-ask-total');
+        summary.textContent = invalid ? '' : [t('trophy.quick.total', { n }),
+            price && !$('trophy-ask-figure').classList.contains('hidden') ? t('trophy.quick.estimate', { price: money(n * price) }) : '',
+        ].filter(Boolean).join(' · ');
+        askMsg.textContent = invalid ? t('trophy.quick.quantity', { max }) : '';
+        askMsg.classList.toggle('hidden', !invalid);
+        askCount?.setAttribute('aria-invalid', String(invalid));
+        $('trophy-podium-note').classList.toggle('hidden', !podium.checked);
+        for (const id of ['trophy-ask-go', 'trophy-ask-skip']) ($<HTMLButtonElement>(id)).disabled = checking || invalid;
+    };
+    podium.addEventListener('change', askSummary);
+    askCount?.addEventListener('input', askSummary);
+    sizeEl.addEventListener('input', () => { if (askRun) askSummary(); });
     const variantsEl = $('trophy-variants');
     let askRun: (() => void) | null = null;       // what goes on once the question is answered
     let chosen = '';                              // the ready-made figure chosen: the sport's first one, or the variant clicked
@@ -694,8 +781,12 @@ export function bootTrophy(stage: Stage): void {
     /** Shows the question; `sport` is the tile of a ready-made figure, whose figures are then offered beside it (the first one chosen). */
     const ask = (run: () => void, sport?: HTMLElement): void => {
         askRun = run; say(''); askMsg.classList.add('hidden');
-        askName.value = nameEl.value; askDed.value = dedEl.value;
-        if (askCount) askCount.value = String(crowdCount());
+        // Keep the draft when the visitor goes back to compare two sports.
+        if (!askName.dataset.started) {
+            askName.value = nameEl.value; askDed.value = dedEl.value;
+            if (askCount) askCount.value = String(crowdCount());
+            askName.dataset.started = 'true';
+        }
         $('trophy-ask-figure').classList.toggle('hidden', !sport);
         if (sport) {
             $('trophy-ask-sport').textContent = sport.dataset.label ?? '';
@@ -716,22 +807,48 @@ export function bootTrophy(stage: Stage): void {
             pickVariant(list[0]?.key ?? sport.dataset.sport ?? '');
         }
         showStep(true);
+        askSummary();
         if (!coarse) focusCalm(askName);          // no keyboard popping up on a phone
     };
     /** "Pokračovat" (with the lines typed) or "Bez nápisu": the lines go to the fields of the panel, are measured like there, and the way goes on. */
     const askDone = async (withText: boolean): Promise<void> => {
-        if (!askRun) return;
-        nameEl.value = withText ? askName.value.trim() : '';
-        dedEl.value = withText ? askDed.value.trim() : '';
-        // the participants said at once: their pieces join the set (their lines and colour in step 1 of the panel)
-        if (askCount) { countEl.value = String(Math.max(0, Math.min(cfg.maxPieces - 1, Math.floor(Number(askCount.value) || 0)))); if (crowdCount() > 0) view = 'gold'; }
-        if (nameEl.value !== '' || dedEl.value !== '') {
-            await refreshFit();
-            if (tooLong(rows()) >= 0) { askMsg.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) }); askMsg.classList.remove('hidden'); return; }
-        }
+        if (!askRun || checking || (askCount && !askCount.reportValidity())) return;
         const run = askRun;
-        askRun = null; fresh = true; showStep(false);
-        run();
+        checking = true;
+        askSummary();
+        const button = $('trophy-ask-go');
+        const label = button.textContent;
+        button.textContent = t('trophy.go.working');
+        askEl.setAttribute('aria-busy', 'true');
+        askEl.inert = true;
+        try {
+            const set = podium.checked;
+            medalOn.gold = true; medalOn.silver = set; medalOn.bronze = set;
+            view = 'gold';
+            for (const k of MEDALS) {
+                medalName(k).value = withText ? (k === 'gold' && askName.value.trim() ? askName.value.trim() : set ? t('trophy.quick.' + k) : '') : '';
+                medalDed(k).value = withText ? askDed.value.trim() : '';
+            }
+            if (askCount) countEl.value = String(Number(askCount.value || 0));
+            renderList();
+            window.clearTimeout(fitTimer);
+            if (nameEl.value || dedEl.value) {
+                await refreshFit();
+                if (tooLong(rows()) >= 0) {
+                    askMsg.textContent = t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) });
+                    askMsg.classList.remove('hidden');
+                    return;
+                }
+            }
+            askRun = null; fresh = true; showStep(false);
+            run();
+        } finally {
+            checking = false;
+            button.textContent = label;
+            askEl.removeAttribute('aria-busy');
+            askEl.inert = false;
+            for (const id of ['trophy-ask-go', 'trophy-ask-skip']) $<HTMLButtonElement>(id).disabled = false;
+        }
     };
     $('trophy-ask-go').addEventListener('click', () => { void askDone(true); });
     $('trophy-ask-skip').addEventListener('click', () => { void askDone(false); });
@@ -739,6 +856,17 @@ export function bootTrophy(stage: Stage): void {
     askName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askDed.focus(); } });
     askDed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void askDone(true); } });
     drop.querySelectorAll<HTMLButtonElement>('[data-sport]').forEach((b) => b.addEventListener('click', () => ask(() => { kind = 'figure'; void makeFrom({ figure: chosen }); }, b)));
+    drop.querySelectorAll<HTMLButtonElement>('[data-open-way]').forEach((button) => button.addEventListener('click', () => {
+        const animal = button.dataset.openWay === 'pet';
+        const target = drop.querySelector<HTMLElement>(animal ? 'details[data-way="photo"]' : '[data-other-ways]');
+        if (!target) return;
+        if (animal) {
+            target.setAttribute('open', '');
+            target.querySelector<HTMLInputElement>('input[value="pet"]')?.click();
+        }
+        focusCalm(target.querySelector<HTMLElement>('summary') ?? target);
+        target.scrollIntoView({ block: 'start' });
+    }));
     // the search over the figures: by the name as it reads, accents or not ("hokej", "sachy")
     const plain = (x: string): string => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     const findEl = document.getElementById('trophy-figure-find') as HTMLInputElement | null;
@@ -814,6 +942,8 @@ export function bootTrophy(stage: Stage): void {
     // the photo: a person or an animal, made into a figure by the generator of the figure page
     let photoFile: File | null = null;
     const generate = async (f: File): Promise<void> => {
+        kind = 'photo';
+        showBases();
         busyPhoto = true; say(''); clearRefusals(drop); stage.error(null); showWork(t('trophy.photo.working')); updateDescribe();
         try {
             const small = await shrinkPhoto(f);
@@ -836,7 +966,7 @@ export function bootTrophy(stage: Stage): void {
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
             // the generator knows the two lines of the front only: the placing, the colour, the series' base and the other sides come with a new base, at once
-            madeLook = { uuid: g.file.uuid, key: lookOf({ name: o.name, dedication: o.dedication }) };
+            madeLook = { uuid: g.file.uuid, key: lookOf({ ...o, sides: {}, place: '', figure_color: null, series_placed: false }) };
             const shown = await useFile(g.file);
             await endWork(shown);
             if (shown) syncLook();
@@ -867,7 +997,7 @@ export function bootTrophy(stage: Stage): void {
             const m = await made.json().catch(() => ({})) as { file?: FileInfo; message?: string };
             if (!made.ok || !m.file) { failWork(m.message ?? t('trophy.describe.failed')); return; }
             kind = 'file';
-            madeLook = { uuid: m.file.uuid, key: lookOf(sent) };
+            madeLook = { uuid: m.file.uuid, key: lookOf(sent), mm: Number(sent.target_mm) };
             const shown = await useFile(m.file);
             await endWork(shown);
             if (shown) syncLook();
@@ -930,7 +1060,10 @@ export function bootTrophy(stage: Stage): void {
 
     // ── the tiles ───────────────────────────────────────────────────────────────────────────────────────────────
     const changed = (needsFile: boolean): void => { showValues(); showBases(); stale(); if (needsFile) soonRemake(); };
-    sizeEl.addEventListener('input', () => { showValues(); stale(); });
+    sizeEl.addEventListener('input', () => {
+        showValues(); stale();
+        if (file && kind !== 'photo') soonPrice();
+    });
     sizeEl.addEventListener('change', () => { soonFit(); changed(kind !== 'photo'); });
     facesEl.addEventListener('input', showValues);
     facesEl.addEventListener('change', () => changed(kind !== 'photo'));
@@ -941,7 +1074,7 @@ export function bootTrophy(stage: Stage): void {
     // the colour of one trophy: the model is made again in it (the base and the lines as they are), "Jiná barva" brings the trophy's own colours back
     // ── the tournament set: a winner's tile on or off, the participants' count, lines and colour; the stage follows the kind being set ──
     /** The set changed: the list, the price, the measured lines and the stage (a kind gone from the set leaves the stage to the first one there is). */
-    const setChanged = (): void => { renderList(); goState(); soonFit(); soonPrice(); syncLook(); };
+    const setChanged = (): void => { renderList(); soonFit(); soonPrice(); syncLook(); };
     document.querySelectorAll<HTMLButtonElement>('[data-medal]').forEach((b) => b.addEventListener('click', () => {
         const k = b.dataset.medal as Medal;
         // the last piece of the set stays: a set without a winner's trophy needs a participant
@@ -952,10 +1085,10 @@ export function bootTrophy(stage: Stage): void {
     }));
     document.querySelectorAll<HTMLInputElement>('input[name="trophy_crowd_color"]').forEach((r) => r.addEventListener('change', () => { if (crowdCount() > 0 && !typedNames()) view = 'crowd'; showSet(); setChanged(); }));
     viewEl?.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.view as View; showSet(); syncLook(); }));
-    // typing a kind's lines (or its count) shows that kind on the stage
+    // Editing the inscription previews its piece. A quantity edit keeps the current view.
     document.querySelectorAll<HTMLInputElement>('#trophy-set [data-group]').forEach((el) => el.addEventListener('focus', () => {
         const k = el.dataset.group as View;
-        if (!typedNames() && kinds().includes(k) && view !== k) { view = k; showSet(); syncLook(); }
+        if (el !== countEl && !typedNames() && kinds().includes(k) && view !== k) { view = k; showSet(); syncLook(); }
     }));
     [crowdNameEl, crowdDedEl].forEach((el) => el.addEventListener('input', () => { view = 'crowd'; setChanged(); }));
     // the front fields: the stage shows them unless lines are typed in the series box (then its first piece stands there)
@@ -963,7 +1096,7 @@ export function bootTrophy(stage: Stage): void {
         if (el.value.trim() !== '') { hintOff = true; hint(false); }
         const k = (el.dataset.group ?? 'gold') as View;
         if (!typedNames()) view = k;
-        soonFit(); renderList(); syncLook();
+        soonFit(); renderList(); goState(); syncLook();
     }));
     // the other sides: the button opens their tile, the picker chooses whose two lines the fields hold, the model turns to the side being typed
     const sideAdd = $('trophy-side-add');
@@ -991,11 +1124,13 @@ export function bootTrophy(stage: Stage): void {
     $('trophy-side-clear').addEventListener('click', () => { side1.value = ''; side2.value = ''; sideTyped(); look('front'); });
     // the lines of the series: the stage follows their first piece (its text, colour and the series' base); the lines after it change only the list
     // and the price, so typing them makes nothing again
-    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); syncLook(); });
+    namesEl.addEventListener('input', () => { renderList(); goState(); soonFit(); soonPrice(); syncLook(); });
     // the colours by the placing on or off, the side of the placings: the list and the pieces change, the price is asked again
     byPlaceEl.addEventListener('change', () => { renderList(); goState(); soonPrice(); syncLook(); });
     placeSideEl.addEventListener('change', () => { renderList(); goState(); soonFit(); syncLook(); });
-    countEl.addEventListener('input', () => { if (crowdCount() > 0) view = 'crowd'; setChanged(); });
+    // Wait for the text measurement before comparing widths. An unchanged inscription
+    // should not rebuild the model just because the number of copies changed.
+    countEl.addEventListener('input', () => { renderList(); soonFit(); soonPrice(); });
     document.getElementById('param-material')?.addEventListener('change', soonPrice);
     showValues(); showBases(); renderList(); statusLine(); goState(); soonFit();
 
@@ -1006,9 +1141,27 @@ export function bootTrophy(stage: Stage): void {
         if (r.print_uuid) await stage.untilReady(await stage.fetchFile(r.print_uuid), 120);
         return r;
     };
+    let inquiryDesign = '';
+    const design = (): string => JSON.stringify([file?.uuid, groups(rows()), options(), placeSide(), typedNames(), stage.material()]);
+    const openInquiry = (): void => {
+        inquiryDesign = design();
+        $('trophy-inquiry').classList.remove('hidden');
+        $('trophy-inq-msg').textContent = '';
+        $<HTMLButtonElement>('trophy-inq-send').disabled = false;
+    };
     async function order(): Promise<void> {
-        if (!file || working) return;
+        if (!file || working || pricing || quantityError() || (!quote && stage.cfg.next === 'farm')) return;
         const rs = rows();
+        if (planFor !== planKey()) {
+            window.clearTimeout(fitTimer);
+            working = true; goState();
+            try { await refreshFit(); } finally { working = false; goState(); }
+            if (planFor !== planKey() || pricing || JSON.stringify(rs) !== JSON.stringify(rows())) {
+                say(t('trophy.quick.changed'));
+                syncLook();
+                return;
+            }
+        }
         if (tooLong(rs) >= 0) { say(t('trophy.error.name_too_long', { mm: Math.round(plan?.face_max_mm ?? 130) })); return; }
         const badSide = sideBad();
         if (badSide) { say(badSide.message); return; }
@@ -1018,6 +1171,7 @@ export function bootTrophy(stage: Stage): void {
             window.clearTimeout(timer);
             if (!(await remake()) || !file) return;
         }
+        if ((!quote && stage.cfg.next === 'farm') || !looksMade() || JSON.stringify(rs) !== JSON.stringify(rows())) { say(t('trophy.quick.changed')); return; }
         if (rs.length === 1) {
             // one piece: the fixed price of its size, the order of the figure page, in the colour it stands on the stage in (its line's, else the one under the price)
             const color = stageColor();
@@ -1036,13 +1190,18 @@ export function bootTrophy(stage: Stage): void {
             await stage.leave(`${cfg.home}?open=${file.print_uuid ?? file.uuid}`);
             return;
         }
+        const panel = $('tool-panel');
+        inquiryDesign = '';
+        $('trophy-inquiry').classList.add('hidden');
+        panel.inert = true;
+        if (viewEl) viewEl.inert = true;
         working = true; goState(); say(''); token = newToken();
         try {
             const gs = groups(rs);
             pieces = [];
             for (let i = 0; i < gs.length; i++) {
                 work(t('trophy.series.piece', { n: i + 1, m: gs.length }));
-                const body: Record<string, unknown> = { file: file.uuid, token, target_mm: Number(sizeEl.value), ...(plan && plan.plaque_w > plan.face_mm ? { plaque_w: plan.plaque_w } : {}) };
+                const body: Record<string, unknown> = { file: file.uuid, token, target_mm: Number(sizeEl.value), ...(plan && planFor === planKey() && plan.plaque_w > plan.face_mm ? { plaque_w: plan.plaque_w } : {}) };
                 if (gs[i].name !== null) { body.name = gs[i].name; body.dedication = gs[i].dedication; }
                 // a piece of the tournament set has its lines as they are: an empty one is none, not the lines of the trophy on the stage
                 if (!typedNames()) body.own_lines = true;
@@ -1054,27 +1213,36 @@ export function bootTrophy(stage: Stage): void {
                 body.series_placed = seriesPlaced();
                 const res = await post(`${cfg.api}/series/piece`, JSON.stringify(body), true);
                 const b = await res.json().catch(() => ({})) as { file?: FileInfo; message?: string };
-                if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); stage.error(b.message ?? t('trophy.error.failed')); return; }
+                if (!res.ok || !b.file) { work(''); say(b.message ?? t('trophy.error.failed')); return; }
                 const piece = await ready(b.file);
                 if (piece.status !== 'ready') { work(''); say(t('trophy.error.failed')); return; }
                 pieces.push({ file: piece.uuid, copies: gs[i].copies });
             }
             work(t('trophy.go.working'));
-            if (quote?.inquiry) { work(''); $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
+            if (quote?.inquiry) { work(''); openInquiry(); return; }
             const res = await post(`${cfg.api}/series/order`, JSON.stringify({ token, pieces, material: stage.material() }), true);
             const b = await res.json().catch(() => ({})) as { order?: { url: string; copies: number; note: string }; error?: string; message?: string };
             work('');
-            if (res.status === 422 && b.error === 'series_inquiry') { $('trophy-inquiry').classList.remove('hidden'); focusCalm($('trophy-inq-email')); return; }
+            if (res.status === 422 && b.error === 'series_inquiry') { openInquiry(); return; }
             if (!res.ok || !b.order) { say(b.message ?? t('trophy.error.failed')); return; }
             // ONE order for the whole series (docs/AX.md §19): its page shows the pieces, the price and the delivery, and is paid once
             const ul = $('trophy-orders'); ul.innerHTML = '';
             const li = document.createElement('li'); li.innerHTML = `<a class="underline" href="${esc(b.order.url)}">${esc(b.order.note)}</a>`; ul.appendChild(li);
             $('trophy-done').classList.remove('hidden');
             location.href = b.order.url;
-        } catch { work(''); say(t('trophy.error.failed')); } finally { working = false; goState(); }
+        } catch { work(''); say(t('trophy.error.failed')); } finally {
+            panel.inert = false;
+            if (inquiryDesign) focusCalm($('trophy-inq-email'));
+            if (viewEl) viewEl.inert = false;
+            working = false;
+            goState();
+        }
     }
     $('trophy-inq-send').addEventListener('click', async () => {
         const mail = $('trophy-inq-email') as HTMLInputElement; const out = $('trophy-inq-msg');
+        if (working || pricing || quantityError() || !inquiryDesign || inquiryDesign !== design()) {
+            out.className = 'text-xs text-danger'; out.textContent = t('trophy.quick.changed'); return;
+        }
         if (!mail.reportValidity()) return;
         const body = { token, pieces, material: stage.material(), email: mail.value.trim(), phone: ($('trophy-inq-phone') as HTMLInputElement).value.trim(), consent: ($('trophy-inq-consent') as HTMLInputElement).checked };
         try {
@@ -1091,6 +1259,6 @@ export function bootTrophy(stage: Stage): void {
     if (from && /^[0-9a-f-]{36}$/.test(from)) {
         showWork(t('trophy.upload.working'), null);
         // the file is taken as the page now says it is: it is made again only on the visitor's next change
-        void stage.fetchFile(from).then((f) => { kind = 'figure'; madeLook = { uuid: f.uuid, key: lookOf(options()) }; return useFile(f); }).then((shown) => (shown ? endWork(true) : failWork(t('trophy.upload.failed')))).catch(() => { failWork(t('trophy.upload.failed')); });
+        void stage.fetchFile(from).then((f) => { kind = 'figure'; madeLook = { uuid: f.uuid, key: lookOf(options()), mm: Number(sizeEl.value) }; return useFile(f); }).then((shown) => (shown ? endWork(true) : failWork(t('trophy.upload.failed')))).catch(() => { failWork(t('trophy.upload.failed')); });
     }
 }

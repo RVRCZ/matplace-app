@@ -160,6 +160,12 @@ final class TrophySeriesPlacesTest extends TestCase
         }
     }
 
+    public function test_only_identical_inscriptions_can_share_a_print_file(): void
+    {
+        $rows = TrophySeries::parse("Jan; Kapitán\nJAN; Kapitán\nJan; kapitán\nJan; Kapitán");
+        $this->assertSame([2, 1, 1], array_column(TrophySeries::groups($rows), 'copies'));
+    }
+
     public function test_a_team_shares_a_placing_and_the_same_row_twice_is_one_piece_with_two_copies(): void
     {
         $rows = TrophySeries::parse("Jan Novák; kapitán; 1. místo\nPetr Svoboda; ; 1. místo\nJan Novák; kapitán; 1. místo\nJan Novák; kapitán; 2. místo\nKarel Dvořák; ; 2. místo");

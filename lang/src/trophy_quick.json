@@ -1,0 +1,87 @@
+{
+    "trophy.start.example": [
+        "Ukázka trofeje s nápisem",
+        "Example of a personalised trophy",
+        "Ejemplo de trofeo personalizado"
+    ],
+    "trophy.start.price": [
+        "Figura :mm mm od :price za kus bez dopravy",
+        "A :mm mm figure from :price each, excluding shipping",
+        "Figura de :mm mm desde :price por unidad, sin envío"
+    ],
+    "trophy.start.parts": [
+        "Vyberte sport, přidejte nápis a prohlédněte si trofej ze všech stran. Velikost i podstavec můžete upravit.",
+        "Choose a sport, add an inscription and view the trophy from every angle. You can adjust the size and base.",
+        "Elige un deporte, añade una inscripción y mira el trofeo desde todos los ángulos. Puedes ajustar el tamaño y la base."
+    ],
+    "trophy.quick.podium": [
+        "Sada pro 1., 2. a 3. místo",
+        "Set for 1st, 2nd and 3rd place",
+        "Podio de 1.º, 2.º y 3.º puesto"
+    ],
+    "trophy.quick.note": [
+        "Doplníme všechna tři umístění a společný druhý řádek. Vlastní první řádek nahradí „1. místo“.",
+        "We’ll add all three places and a shared second line. Your own first line replaces “1st place”.",
+        "Añadiremos los tres puestos y una segunda línea común. Tu primera línea sustituye a «1.er puesto»."
+    ],
+    "trophy.quick.gold": [
+        "1. místo",
+        "1st place",
+        "1.er puesto"
+    ],
+    "trophy.quick.silver": [
+        "2. místo",
+        "2nd place",
+        "2.º puesto"
+    ],
+    "trophy.quick.bronze": [
+        "3. místo",
+        "3rd place",
+        "3.er puesto"
+    ],
+    "trophy.quick.total": [
+        "Celkem :n ks",
+        "Total quantity: :n",
+        "Total de unidades: :n"
+    ],
+    "trophy.quick.estimate": [
+        "Orientačně :price bez dopravy",
+        "Estimated :price excluding shipping",
+        "Precio estimado de :price sin envío"
+    ],
+    "trophy.quick.quantity": [
+        "Zadejte celý počet od 0 do :max.",
+        "Enter a whole number from 0 to :max.",
+        "Indica un número entero entre 0 y :max."
+    ],
+    "trophy.quick.other": [
+        "Vlastní motiv",
+        "Custom design",
+        "Diseño propio"
+    ],
+    "trophy.quick.agility": [
+        "Pes nebo agility z fotky",
+        "Dog or agility from a photo",
+        "Perro o agility a partir de una foto"
+    ],
+    "trophy.quick.retry": [
+        "Zkusit znovu",
+        "Try again",
+        "Reintentar"
+    ],
+    "trophy.quick.changed": [
+        "Návrh se změnil. Zkontrolujte náhled a cenu a pokračujte znovu.",
+        "Your design changed. Review the preview and price, then try again.",
+        "El diseño ha cambiado. Revisa la vista previa y el precio y vuelve a intentarlo."
+    ],
+    "trophy.quick.colors": [
+        "Nedostupné barvy (:color) nahradíme výchozími barvami modelu. Uvidíte je v náhledu.",
+        "Unavailable colours (:color) will use the default model colours shown in the preview.",
+        "Los colores no disponibles (:color) se sustituirán por los colores originales del modelo que verás en la vista previa."
+    ],
+    "trophy.quick.variants": [
+        "variant",
+        "variants",
+        "variantes"
+    ]
+}

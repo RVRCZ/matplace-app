@@ -1,8 +1,8 @@
 {
     "trophy.price.series": [
-        "Cena za :n kusů: :unit za kus podle výšky figury.",
-        "Price for :n pieces: :unit a piece by the height of the figure.",
-        "Precio de :n piezas: :unit por pieza según la altura de la figura."
+        "Celkem :n ks · :unit za kus podle výšky figury.",
+        "Total of :n pieces · :unit each based on figure height.",
+        "Total de :n piezas · :unit por pieza según la altura de la figura."
     ],
     "trophy.go.hint": [
         "Jedna figura jde rovnou do objednávky. Série se jmény je jedna objednávka: jedna platba a jedna zásilka.",

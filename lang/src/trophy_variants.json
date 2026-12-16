@@ -5,9 +5,9 @@
         "Elige tu trofeo"
     ],
     "trophy.window.pick.hint": [
-        "Klikněte na sport a vyberte figuru. Hned potom se zeptáme na nápis.",
-        "Click a sport and pick a figure. We ask about the inscription right after.",
-        "Haz clic en un deporte y elige una figura. Enseguida te preguntamos por la inscripción."
+        "Vyberte motiv a potom jeho provedení.",
+        "Pick a design, then choose a version.",
+        "Elige un motivo y después una variante."
     ],
     "trophy.ways.other": [
         "Nebo z fotky, z vlastního modelu, podle popisu",
@@ -30,9 +30,9 @@
         "¿Qué debe poner en el trofeo?"
     ],
     "trophy.ask.go": [
-        "Pokračovat",
-        "Continue",
-        "Continuar"
+        "Ukázat 3D náhled",
+        "Show 3D preview",
+        "Ver en 3D"
     ],
     "trophy.ask.skip": [
         "Bez nápisu",

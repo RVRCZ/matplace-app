@@ -340,3 +340,33 @@
     .maty-point { outline: 3px solid var(--color-action); outline-offset: 3px; border-radius: 0.5rem; animation: maty-point 1.3s ease-in-out 2; }
     @keyframes maty-point { 0%, 100% { outline-color: rgb(201 71 20 / 0.95); } 50% { outline-color: rgb(201 71 20 / 0.25); } }
 }
+
+/* The first step is the trophy gallery. Editing and viewer controls appear with the model. */
+#tool-page[data-tool="trophy"]:has(#tool-empty:not(.hidden)) {
+    #tool-viewer-card .pointer-events-none:has(#tool-viewbar),
+    #tool-go-card, #tool-status, #tool-nav, #sec-text, #sec-series,
+    #trophy-price, #sec-print, #tool-head [role="group"] { display: none; }
+    #tool-empty { background: white; }
+    #tool-empty [data-input-slot] { padding: .25rem; }
+    #tool-panel { scroll-padding-top: .5rem; }
+    @media (min-width: 64rem) {
+        #trophy-start { display: block; margin-top: .75rem; }
+    }
+}
+body:has(#tool-page[data-tool="trophy"] #tool-empty:not(.hidden)) [data-action-bar][data-for="tool-go"] { display: none; }
+#trophy-variants button[aria-checked="true"] { background: #f0f7f6; }
+#trophy-drop [data-other-ways], #trophy-drop [data-way="photo"] { scroll-margin-block-start: 5rem; }
+@media (max-width: 63.999rem) {
+    /* Keep the shipping amount visible below a full-width order button. */
+    body:has(#tool-page[data-tool="trophy"]) [data-for="tool-go"].action-bar-solo .action-bar-inner > div:has([data-bar-sub]:not([hidden])) {
+        flex: 0 0 100%;
+    }
+    #trophy-view {
+        position: static;
+        max-width: 100%;
+        justify-content: center;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+}
