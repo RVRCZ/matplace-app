@@ -8,11 +8,11 @@
     // the filter offers a category only when a listed tool is in it
     $cats = collect(['images', 'names', 'home', 'parts', 'toys', 'signs', 'craft', 'edit', 'sell'])->filter(fn ($c) => $all->contains(fn ($t) => in_array($c, $t['categories'], true)));
     $card = function (string $key, array $t) {
-        return view('tools.card', ['key' => $key, 'tool' => $t, 'input' => true])->render();
+        return view('tools.card', ['key' => $key, 'tool' => $t, 'input' => true, 'catalogue' => true])->render();
     };
     // "our picks" (Roman, 17 Oct 2026, the audit point 8): chosen by hand until there are data on what people use;
     // the ones that are not on offer here are left out
-    $picks = collect(['gifts', 'organizer', 'box', 'qr', 'figure'])->filter(fn ($k) => $all->has($k));
+    $picks = collect(['charm', 'trophy', 'pet', 'organizer', 'box', 'qr', 'figure', 'gifts'])->filter(fn ($k) => $all->has($k))->take(6);
     // what the visitor comes for (config/tool_intents.php): a chip with the keys of its tools, only intents with something behind them
     $aims = \App\Domain\Tools\ToolIntents::all($all->all());
     $sections = ['file' => 'have-file', 'create' => 'create', 'spare' => 'spare'];

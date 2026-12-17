@@ -67,6 +67,7 @@ final class ToolPhotosTest extends TestCase
 
     public function test_home_links_a_published_print_to_its_tool_and_keeps_private_photos_out(): void
     {
+        config(['home.print_samples' => []]);
         $this->printed('figure', true, '2026-10-23', 'F26-000411');
         $this->printed('figure', false, '2026-10-24', 'F26-000412');
 

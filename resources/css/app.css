@@ -356,6 +356,28 @@
 .print-king img { width: 251%; left: -90%; top: -1%; }
 .print-rook img { width: 310%; left: -114%; top: -27%; }
 #tool-head .print-frame { width: auto; height: 2rem; }
+
+/* Keep the same physical sample in view at both 3:2 (catalogue) and 6:5 (home). */
+.workshop-photo {
+    display: block; position: relative; overflow: hidden; aspect-ratio: 3 / 2;
+    background: linear-gradient(#bbbabe, #e6e3e7);
+}
+.workshop-gallery { aspect-ratio: 6 / 5; }
+.workshop-photo img {
+    position: absolute; max-width: none; height: auto;
+    transform: translate(-50%, -50%); top: 50%; left: 50%;
+    filter: brightness(1.34) contrast(1.08);
+}
+.workshop-front img { width: 248%; transform: translate(-53%, -56%); }
+.workshop-gallery.workshop-front img { width: 278%; }
+.workshop-rook img { width: 167%; transform: translate(-52%, -55.5%); }
+.workshop-gallery.workshop-rook img { width: 205%; }
+.workshop-king img { width: 135%; transform: translate(-62.8%, -46%); }
+.workshop-max img {
+    width: 80%; transform: translate(-50%, -59%); filter: brightness(1.12) contrast(1.08);
+    mask-image: linear-gradient(to right, transparent, black 5%, black 92%, transparent);
+}
+.workshop-gallery.workshop-max img { width: 100%; mask-image: none; }
 #print-samples { max-width: min(46rem, 102vh); }
 #print-samples:has(.print-max) { max-width: min(31rem, 68vh); }
 #print-samples:has(.print-front) { max-width: 62rem; }

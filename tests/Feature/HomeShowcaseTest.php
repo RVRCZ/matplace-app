@@ -25,6 +25,31 @@ class HomeShowcaseTest extends TestCase
         ]);
     }
 
+    public function test_workshop_photos_link_to_the_matching_tools_and_the_pet_price_waits_for_the_model(): void
+    {
+        config(['farm.product_pricing' => true]);
+        $home = $this->get('/')->assertOk();
+        $catalogue = $this->get('/tools')->assertOk();
+        $home->assertSee('id="router-prints"', false)->assertSee(__('product.pending'))
+            ->assertSee('name="height" class="sr-only" value="120"', false)
+            ->assertDontSee(Money::czk(503)->format())->assertDontSee(Money::czk(705)->format());
+        foreach (['charm' => 'front', 'trophy' => 'rook', 'pet' => 'max'] as $tool => $sample) {
+            $src = 'media/tool-prints/'.$sample.'.webp';
+            $home->assertSeeInOrder(['id="router-prints"', 'href="'.ToolSeo::url($tool).'"', $src, 'alt="'.e(__('prints.'.$sample.'.alt')).'"', 'id="intake-form"'], false);
+            $catalogue->assertSeeInOrder(['id="tool-picks"', 'data-key="'.$tool.'"', $src, 'id="tool-cats"'], false);
+        }
+        $catalogue->assertSee('media/tool-prints/king.webp', false)->assertSee('img/tools/giant-800.jpg', false)
+            ->assertSee('img/home/tools/organizer-480.webp', false);
+    }
+
+    public function test_workshop_gallery_respects_the_homepage_switches(): void
+    {
+        ToolFlag::create(['tool' => 'trophy', 'public' => true, 'home' => false]);
+        ToolFlag::create(['tool' => 'charm', 'public' => false, 'home' => true]);
+        $this->get('/')->assertOk()->assertDontSee('media/tool-prints/rook.webp', false)
+            ->assertDontSee('media/tool-prints/front.webp', false)->assertSee('media/tool-prints/max.webp', false);
+    }
+
     public function test_examples_lead_to_localized_tools_and_show_the_farm_price_including_domestic_shipping(): void
     {
         foreach (['cs' => '/', 'en' => '/en', 'es' => '/es'] as $lang => $path) {

@@ -1,11 +1,13 @@
 {{-- Product picture of a tool (3:2). Decorative: the card names the tool right below it, so the alt text stays empty. Falls back to the small drawing when a tool has no picture yet, so a new tool never shows a hole.
      `eager`: on the first screen, loaded at once; `priority` (default = eager): the one picture the browser fetches first, so one page asks it of one picture only (docs/AN.md §12.4). --}}
 @php
-    // Home illustrations are opt-in. Tools added in the admin keep their normal catalogue picture.
-    $illustrated = ! empty($homeArt) && is_file(public_path("img/home/tools/{$key}-800.jpg"));
-    $base = $illustrated ? 'img/home/tools/'.$key : 'img/tools/'.(['giant' => 'figure', 'trophy' => 'figure'][$key] ?? $key);
+    $photo = ! empty($catalogue) ? (['charm' => 'front', 'pet' => 'max', 'trophy' => ! empty($pick) ? 'rook' : 'king'][$key] ?? null) : null;
+    $illustrated = (! empty($homeArt) || ! empty($catalogue)) && is_file(public_path("img/home/tools/{$key}-800.jpg"));
+    $base = $illustrated ? 'img/home/tools/'.$key : 'img/tools/'.$key;
 @endphp
-@if(is_file(public_path($base.'-800.jpg')))
+@if($photo && is_file(public_path("media/tool-prints/{$photo}.webp")))
+    @include('tools._print_photo', ['gallery' => false])
+@elseif(is_file(public_path($base.'-800.jpg')))
     {{-- the files keep their names when a picture is redrawn and the browser keeps them for 30 days: the version
          in the address (the file's time) makes everybody see the new picture at once (13 Oct 2026) --}}
     @php $v = '?v='.filemtime(public_path($base.'-800.jpg')); @endphp

@@ -5,6 +5,7 @@ namespace App\Domain\Intake;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
 use App\Domain\Farm\PriceCalculator;
+use App\Domain\Farm\ProductPrice;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
 use App\Domain\Tools\ToolPhotos;
@@ -71,11 +72,14 @@ final class IntakePage
         return $tools;
     }
 
-    /** Fixed-price examples for one piece. Omit sizes beyond the last exact tier and use the checkout currency. */
+    /** A custom model has a known price only once it has geometry. Keep both starting sizes and the shipping hint. */
     public static function statueExamples(): array
     {
-        $tiers = app(StatuePrice::class)->tiers();
         $shipping = app(Shipping::class)->cheapestHome(Currency::current());
+        if (ProductPrice::enabled()) {
+            return array_fill_keys([100, 120], ['price' => null, 'delivery' => $shipping?->format(), 'total' => null]);
+        }
+        $tiers = app(StatuePrice::class)->tiers();
         $sizes = [];
         foreach ([100, 120] as $mm) {
             foreach ($tiers as [$limit, $czk]) {
@@ -130,6 +134,9 @@ final class IntakePage
             return null;
         }
         if (in_array($tool, ['figure', 'pet'], true)) {
+            if (ProductPrice::enabled()) {
+                return null;
+            }
             $tiers = app(StatuePrice::class)->tiers();
 
             return $tiers ? Money::price($tiers[0][1])->format() : null;

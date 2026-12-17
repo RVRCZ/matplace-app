@@ -27,10 +27,13 @@
                                     <label class="storefront-size">
                                         <input type="radio" name="height" class="sr-only" value="{{ $mm }}" @checked($loop->first)>
                                         <span>{{ $mm / 10 }} cm</span>
-                                        <span class="font-semibold">{{ $size['price'] }}</span>
+                                        @if($size['price'])<span class="font-semibold">{{ $size['price'] }}</span>@endif
                                     </label>
                                     <div class="storefront-total" aria-live="polite">
-                                        @if($size['total'])
+                                        @if(! $size['price'])
+                                            <span>{{ __('product.pending') }}</span>
+                                            @if($size['delivery'])<span class="text-right">{{ __('storefront.delivery', ['fee' => $size['delivery']]) }}</span>@endif
+                                        @elseif($size['total'])
                                             <span>{{ __('storefront.delivery', ['fee' => $size['delivery']]) }}</span>
                                             <strong class="text-right tracking-tight text-ink min-[351px]:text-lg sm:text-2xl">{{ __('storefront.total', ['price' => $size['total']]) }}</strong>
                                         @else

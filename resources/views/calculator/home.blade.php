@@ -15,7 +15,19 @@
     $christmas = \App\Domain\Intake\IntakePage::christmas();
     $gifts = \App\Domain\Intake\IntakePage::gifts(auth()->user(), (bool) ($config['generator'] ?? false));
     $showcase = ! $closed && empty($initial) ? \App\Domain\Intake\IntakePage::showcase((bool) ($config['generator'] ?? false)) : [];
-    $prints = \App\Domain\Intake\IntakePage::prints(3);
+    $prints = [];
+    $samples = (array) config('home.print_samples');
+    if (! $closed) {
+        foreach ($samples as $key => $sample) {
+            if (\App\Domain\Tools\ToolVisibility::isPublic($key) && ! \App\Domain\Tools\ToolVisibility::refusedForHome($key)
+                && ($key !== 'pet' || ! empty($config['generator'])) && is_file(public_path("media/tool-prints/{$sample}.webp"))) {
+                $prints[] = ['tool' => $key, 'sample' => $sample];
+            }
+        }
+        if (! $samples) {
+            $prints = \App\Domain\Intake\IntakePage::prints(3);
+        }
+    }
     // the examples under the field: the season's and the steady ones (config/home.php, /admin/intake/hints)
     $hints = \App\Domain\Intake\IntakeHints::chips();
     $pickup = in_array('pickup', (array) app(\App\Domain\Farm\FarmSettings::class)->get('delivery_modes'), true);
@@ -52,14 +64,26 @@
         @include('calculator._showcase')
     @endif
 
-    {{-- ── the farm's photographed prints of these gifts (App\Domain\Tools\ToolPhotos): nothing until there are photos ── --}}
+    {{-- The approved workshop photos link to the tools that made them. --}}
     @if($prints && ! $closed)
     @php $printLinks = array_column($gifts, 'url', 'key'); @endphp
     <section class="mt-10" aria-labelledby="router-prints-title" id="router-prints">
         <p class="{{ $eyebrow }}">{{ __('router.prints.eyebrow') }}</p>
         <h2 id="router-prints-title" class="{{ $h2 }}">{{ __('router.prints.title') }}</h2>
-        <ul class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <ul class="mt-5 grid grid-cols-1 gap-3 {{ count($prints) === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }}">
             @foreach($prints as $p)
+                @if(isset($p['sample']))
+                    <li class="card overflow-hidden">
+                        <a class="group block h-full" href="{{ \App\Support\ToolSeo::url($p['tool']) }}">
+                            @include('tools._print_photo', ['photo' => $p['sample'], 'gallery' => true])
+                            <span class="flex items-center justify-between gap-2 px-4 py-3 font-semibold text-ink group-hover:underline">
+                                {{ __('tools.'.$p['tool'].'.title') }}
+                                <x-icon name="arrow-right" class="h-4 w-4 shrink-0" />
+                            </span>
+                        </a>
+                    </li>
+                    @continue
+                @endif
                 @php $when = $p['at'] ? \Carbon\Carbon::parse($p['at'])->format(app()->getLocale() === 'cs' ? 'j. n. Y' : 'j M Y') : null; @endphp
                 <li class="card overflow-hidden">
                     @isset($printLinks[$p['tool']])<a href="{{ $printLinks[$p['tool']] }}" class="block h-full hover:underline">@endisset
