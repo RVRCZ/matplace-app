@@ -33,6 +33,13 @@
     // order, no phone bar, no price, no delivery line; the download is the one main action. An admin sees the page of an open farm
     $closedFarm = \App\Support\PricesShown::hidden();
     $bed = config('pricing.bed_mm');
+    $petBed = $tool === 'pet' && $next === \App\Support\NextStep::FARM && ! $closedFarm
+        ? app(\App\Domain\Farm\OrderService::class)->largestBed()?->toArray()
+        : null;
+    if ($petBed) {
+        $standardBed = $bed;
+        $bed = $petBed;
+    }
     // the last step of every tool is the same: the material and how many pieces (the tool names only its own steps)
     $materials = $config['materials'] ?? [];
     // `more`: a tool whose page keeps the last step folded under "More settings" (the part, docs/AV.md round 2) has no numbered step for it
@@ -57,6 +64,10 @@
         'intake' => request()->attributes->get('intake'),
         'i18n' => collect(\Illuminate\Support\Arr::dot(['toolpage' => trans('toolpage')]))->all() + collect(['imgwin.title', 'imgwin.lead', 'imgwin.drop', 'imgwin.formats', 'imgwin.choose', 'imgwin.camera', 'imgwin.paste', 'imgwin.tip', 'imgwin.qty', 'imgwin.clean', 'imgwin.clean_hint', 'imgwin.cleaning', 'imgwin.clean_failed', 'imgwin.use', 'imgwin.skip', 'imgwin.close', 'imgwin.sending', 'imgwin.failed', 'imgwin.not_image', 'imgwin.too_big', 'imgwin.mode_layers', 'imgwin.mode_relief'])->mapWithKeys(fn ($k) => [$k => __($k)])->all() + ['farm.finish' => collect((array) trans('farm.finish'))->all()],
     ];
+    if ($petBed) {
+        $shared['standardBed'] = $standardBed;
+        $shared['i18n']['toolpage.status.fits'] = __('product.fits');
+    }
 @endphp
 
 @push('head')

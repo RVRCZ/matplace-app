@@ -150,6 +150,11 @@
             <label class="{{ $lb }}">Předvolby pevnosti (JSON: klíč → infill %)<textarea name="strengths" rows="6" required class="{{ $in }} font-mono text-xs">{{ old('strengths', $json($settings['strengths'])) }}</textarea></label>
             @if(\App\Domain\Farm\ProductPrice::enabled())
                 <p class="text-sm font-medium">Přívěsky, trofeje, mazlíčci a busty mají společný ceník podle odhadované spotřeby celé zakázky. Minimum je 49 Kč. Zákazník vidí cenu výrobku. Z následujících tří polí se nyní používá jen první pro celé postavy.</p>
+                <p class="text-sm">U mazlíčků se použije nižší z ceny podle spotřeby a stropu za kus. Pak se započítá množstevní sleva. Stropy za kus jsou
+                    @foreach(\App\Domain\Farm\ProductPrice::PET_CAPS as $mm => $czk)
+                        {{ $loop->first ? 'do ' : '' }}{{ $mm / 10 }} cm za {{ $czk }} Kč{{ $loop->last ? '.' : ',' }}
+                    @endforeach
+                    Mezi velikostmi se strop mění plynule.</p>
             @endif
             <label class="{{ $lb }}">Pevné ceny sošek z fotky (JSON: [[do mm, cena Kč s DPH za kus], …]; [] = vypnuto)<textarea name="statue_prices" rows="3" required class="{{ $in }} font-mono text-xs">{{ old('statue_prices', json_encode($settings['statue_prices'])) }}</textarea></label>
             <label class="{{ $lb }}">Ceny trofejí podle výšky figury (jedna trofej i každý kus série; JSON: [[do mm výšky figury, cena Kč s DPH za kus], …]; [] = série jen na poptávku a jedna trofej má ceny sošek)<textarea name="trophy_series_prices" rows="2" required class="{{ $in }} font-mono text-xs">{{ old('trophy_series_prices', json_encode($settings['trophy_series_prices'])) }}</textarea></label>

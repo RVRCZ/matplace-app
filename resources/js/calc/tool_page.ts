@@ -33,6 +33,7 @@ import { preloadIntake, showUnderstood, IntakePayload } from './intake_preload';
 export interface ToolCfg {
     tool: string; module: string; locale: string; next: 'inquiry' | 'farm' | 'download'; home: string; files: string; tools: string; zip: string; shared?: string;
     bed: { x: number; y: number; z: number; margin: number };
+    standardBed?: { x: number; y: number; z: number };
     colors: PalettePayload;
     price: PriceConfig | null;
     artwork: { upload: string; library: string; mine: string; file: string };
@@ -277,6 +278,8 @@ export class Stage {
      * `each`: the sizes of the separately printed pieces: what has to fit the bed is every piece alone.
      */
     status(s: Status | null): void {
+        const largePrint = this.cfg.standardBed ? document.getElementById('pet-large-print') : null;
+        if (largePrint) largePrint.hidden = true;
         const el = this.el('tool-status');
         if (!s?.bbox) { el.innerHTML = `<span class="text-muted">${esc(this.t('toolpage.status.empty'))}</span>`; this.viewer.checkBed(true); return; }
         const dims = `${[s.bbox.x, s.bbox.y, s.bbox.z].map((v) => this.nf.format(v)).join(' × ')} mm`;
@@ -285,13 +288,20 @@ export class Stage {
         if ((s.colors ?? 0) > 1) bits.push(esc(this.count('toolpage.status.colors', s.colors!)));
         (s.extra ?? []).forEach((x) => bits.push(esc(x)));
         const bed = this.cfg.bed;
-        const usable = [bed.x - 2 * bed.margin, bed.y - 2 * bed.margin].sort((a, b) => b - a);
-        let worst = 0;
-        (s.each?.length ? s.each : [[s.bbox.x, s.bbox.y, s.bbox.z]]).forEach(([x, y, z]) => {
-            const flat = [x, y].sort((a, b) => b - a);
-            if (flat[0] > usable[0] + 0.05 || flat[1] > usable[1] + 0.05) worst = Math.max(worst, flat[0] > usable[0] ? flat[0] : flat[1]);
-            if (z > bed.z + 0.05) worst = Math.max(worst, z);
-        });
+        const pieces = s.each?.length ? s.each : [[s.bbox.x, s.bbox.y, s.bbox.z]];
+        const oversized = (area: { x: number; y: number; z: number }): number => {
+            const usable = [area.x - 2 * bed.margin, area.y - 2 * bed.margin].sort((a, b) => b - a);
+            let worst = 0;
+            pieces.forEach(([x, y, z]) => {
+                const flat = [x, y].sort((a, b) => b - a);
+                if (flat[0] > usable[0] + 0.05) worst = Math.max(worst, flat[0]);
+                if (flat[1] > usable[1] + 0.05) worst = Math.max(worst, flat[1]);
+                if (z > area.z + 0.05) worst = Math.max(worst, z);
+            });
+            return worst;
+        };
+        const worst = oversized(bed);
+        if (largePrint && this.cfg.standardBed && !worst) largePrint.hidden = !oversized(this.cfg.standardBed);
         // the viewer paints red what hangs over the bed only when the line below says so too
         this.viewer.checkBed(worst > 0);
         const size = `${this.nf.format(bed.x)} × ${this.nf.format(bed.y)}`;

@@ -14,6 +14,9 @@ final class ProductPrice
 {
     public const MINIMUM = 49;
 
+    /** CZK per pet by longest side, including base. At 99 CZK shipping, 349 + 99 < 90% of 499 and 709 + 99 < 90% of 899. */
+    public const PET_CAPS = [120 => 349, 150 => 690, 200 => 709, 250 => 1490];
+
     public function __construct(private RoughEstimator $rough, private FarmSettings $settings, private StatuePrice $statues) {}
 
     public static function enabled(): bool
@@ -47,20 +50,68 @@ final class ProductPrice
         return max(0.1, $estimate['grams'] * $factor);
     }
 
+    private static function petCap(float $mm): int
+    {
+        // The slider steps by 5 mm. An order leaves scale at 1 within 0.5% and otherwise rounds it to 3 decimals.
+        $step = round($mm / 5) * 5;
+        if (abs($step - $mm) <= max(0.15, $mm * 0.005)) {
+            $mm = $step;
+        }
+        $from = array_key_first(self::PET_CAPS);
+        $price = self::PET_CAPS[$from];
+        if ($mm <= $from) {
+            return $price;
+        }
+        foreach (self::PET_CAPS as $to => $next) {
+            if ($to === $from) {
+                continue;
+            }
+            // Continue the last slope if the order page scales beyond the tool's 250 mm slider.
+            if ($mm <= $to || $to === array_key_last(self::PET_CAPS)) {
+                return (int) round($price + ($next - $price) * ($mm - $from) / ($to - $from));
+            }
+            $from = $to;
+            $price = $next;
+        }
+
+        return $price;
+    }
+
+    /** Apply the limit before the quantity discount. The physical estimate still drives shipping and stock. */
+    private static function pricedUnit(float $grams, ?int $cap): float
+    {
+        if ($cap === null || self::total($grams) <= $cap) {
+            return $grams;
+        }
+        // Find the last tenth of a gram covered by this price, using the same rounding and tiers as total().
+        $low = 0;
+        $high = (int) round($grams * 10);
+        while ($high - $low > 1) {
+            $mid = intdiv($low + $high, 2);
+            if (self::total($mid / 10) <= $cap) {
+                $low = $mid;
+            } else {
+                $high = $mid;
+            }
+        }
+
+        return $low / 10;
+    }
+
     /** Only product totals travel to the browser. Index zero is one piece. */
-    public function totals(float $volume, ?float $area, float $scale = 1): array
+    public function totals(float $volume, ?float $area, float $scale = 1, ?int $cap = null): array
     {
         if ($volume <= 0) {
             return [];
         }
-        $grams = $this->weight($volume, $area, $scale);
+        $grams = self::pricedUnit($this->weight($volume, $area, $scale), $cap);
 
         return array_map(fn ($n) => self::total($grams * $n), range(1, PlateLayout::MAX_COPIES));
     }
 
     public function sizes(ModelFile $file): array
     {
-        if (! $file->isReady() || ! self::shown() || ! in_array($this->statues->kindOf($file), ['pet', 'bust'], true)) {
+        if (! $file->isReady() || ! self::shown() || ! in_array($kind = $this->statues->kindOf($file), ['pet', 'bust'], true)) {
             return [];
         }
         $longest = max((array) $file->bbox ?: [0]);
@@ -71,7 +122,9 @@ final class ProductPrice
         foreach (range(30, 250, 5) as $mm) {
             // figure.ts resized() and Stage.leave(): the exact scale sent to the order.
             $scale = max(0.25, min(4, $mm / $longest));
-            $prices[$mm] = $this->totals($file->volume_mm3, $file->area_mm2, abs($scale - 1) < 0.005 ? 1 : round($scale, 3));
+            $scale = abs($scale - 1) < 0.005 ? 1 : round($scale, 3);
+            $cap = $kind === 'pet' ? self::petCap($longest * $scale) : null;
+            $prices[$mm] = $this->totals($file->volume_mm3, $file->area_mm2, $scale, $cap);
         }
 
         return $prices;
@@ -106,10 +159,12 @@ final class ProductPrice
             $unit = (float) $source->tool_params['trophy_piece']['series_unit_g'];
         }
         $grams = round($unit * $copies, 1);
-        $total = self::total($grams);
+        $size = max((array) $source->bbox ?: [0]) * $scale;
+        $cap = ! $series && $kind === 'pet' && $size > 0 ? self::petCap($size) : null;
+        $total = self::total(self::pricedUnit($unit, $cap) * $copies);
 
         return ['kind' => $series ? 'trophy_series' : $kind, 'copies' => $copies, 'unit' => round($total / $copies, 2),
-            'size_mm' => round(max((array) $source->bbox ?: [0]) * $scale, 1), 'band_mm' => null,
+            'size_mm' => round($size, 1), 'band_mm' => null,
             'product_grams' => $grams, 'unit_grams' => $unit, 'total' => $total];
     }
 }

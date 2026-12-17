@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Farm\FarmSettings;
+use App\Models\FarmPrinter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -10,6 +11,22 @@ use Tests\TestCase;
 class StatuePricePageTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_pet_preview_uses_the_largest_enabled_farm_bed_only_for_farm_orders(): void
+    {
+        config(['farm.enabled' => true, 'farm.open' => true, 'farm.public' => true, 'features.marketplace' => false]);
+        $printer = FarmPrinter::create(['key' => 'test-max', 'name' => 'Max', 'model' => 'Kobra 3 Max', 'mode' => 'manual', 'enabled' => true,
+            'bed_x' => 420, 'bed_y' => 420, 'bed_z' => 500, 'nozzle_mm' => 0.4, 'machine_profile' => 'machine.json',
+            'process_profiles' => ['standard' => 'process_standard.json'], 'time_factor' => 1, 'weight_factor' => 1]);
+        $bed = __('toolpage.bed', ['x' => 420, 'y' => 420]);
+        $this->get(route('tools.pet'))->assertOk()->assertSee($bed)->assertSee('standardBed')->assertSee(__('product.large'));
+        $this->get(route('tools.figure'))->assertOk()->assertDontSee($bed);
+        config(['farm.open' => false]);
+        $this->get(route('tools.pet'))->assertOk()->assertDontSee($bed);
+        config(['farm.open' => true]);
+        $printer->update(['enabled' => false]);
+        $this->get(route('tools.pet'))->assertOk()->assertDontSee($bed);
+    }
 
     public function test_product_prices_replace_the_old_promises_and_respect_closed_farm(): void
     {

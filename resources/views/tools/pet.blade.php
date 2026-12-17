@@ -107,6 +107,7 @@
             <span class="mt-1 block text-xs font-normal text-muted">{{ __('pet.size.hint') }}</span>
             <span id="pet-owner-size" class="mt-1 hidden text-xs font-normal text-ink">{{ __('pet.owner.size') }}</span>
         </label>
+        <p hidden id="pet-large-print" role="status" class="text-sm text-muted">{{ __('product.large') }}</p>
         @include('tools._statue_price', ['mm' => $targetMm, 'tool' => 'pet'])
 
         <fieldset>

@@ -34,6 +34,7 @@ export function bootFigure(stage: Stage): void {
     const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const photo = $('figure-photo') as HTMLInputElement;
     const size = $('figure-size') as HTMLInputElement;
+    const sizeRange = { min: Number(size.min), max: Number(size.max), step: Number(size.step) };
     const msg = $('figure-msg');
     const bar = $('figure-bar');
     const btn = $('figure-submit') as HTMLButtonElement;
@@ -160,7 +161,16 @@ export function bootFigure(stage: Stage): void {
                     quantity.max = String(prices.length);
                     if (Number(quantity.value) > prices.length) quantity.value = quantity.max;
                 }
-                const price = productPrice(prices, stage.quantity(), [2, 3, 5, 10]);
+                const smaller = form.dataset.kind === 'pet' && Number(size.min) <= 150 && Number(size.value) > 150 && stage.quantity() === 1
+                    ? made?.product_prices?.[150]?.[0] : undefined;
+                const price = productPrice(prices, stage.quantity(), [2, 3, 5, 10], smaller ? {
+                    mm: 150, total: smaller, select: (mm) => {
+                        size.value = String(mm);
+                        size.dispatchEvent(new Event('input', { bubbles: true }));
+                        size.dispatchEvent(new Event('change', { bubbles: true }));
+                        size.focus({ preventScroll: true });
+                    },
+                } : undefined);
                 if (stage.cfg.order) stage.go({ label: price ? product.dataset.buy!.replace(':price', price) : goWord });
                 return;
             }
@@ -571,6 +581,19 @@ export function bootFigure(stage: Stage): void {
         try { await stage.fileResult(ready, { colored: true, flat: faceted }); } catch { return idle(t('figure.failed')); }
         await dots?.finish(); dots = null;
         made = ready;
+        // The order accepts 25–400% of the original. Only offer reachable steps on an existing pet.
+        if (form.dataset.kind === 'pet' && ready.bbox) {
+            const longest = Math.max(ready.bbox.x, ready.bbox.y, ready.bbox.z);
+            const { min, max, step } = sizeRange;
+            const lower = Math.max(min, Math.ceil(longest * 0.25 / step) * step);
+            const upper = Math.min(max, Math.floor(longest * 4 / step) * step);
+            if (lower <= upper) {
+                const wanted = Number(size.value);
+                size.min = String(lower);
+                size.max = String(upper);
+                size.value = String(Math.max(lower, Math.min(upper, wanted)));
+            }
+        }
         madeWith = sentWith ?? snapshot();
         sentWith = null; busy = false;
         doneText = done; panel = 'same';
@@ -580,9 +603,8 @@ export function bootFigure(stage: Stage): void {
         printLook.fromFile(ready);
         document.getElementById('figure-lowpoly-failed')?.classList.toggle('hidden', !(ready.generation?.pet ?? ready.generation?.pedestal)?.lowpoly_error);
         sizeOf(ready);
-        priced();
         // a model opened by its address or made in another size than the slider says now: shown in the slider's size
-        resized();
+        sized();
         // a bust or a figure can change its base without a new generation too (the pet's box is switched in measured())
         if (form.dataset.kind !== 'pet' && cfg.files) {
             const rebaseBox = document.getElementById('figure-rebase-box');

@@ -49,6 +49,43 @@ class StatuePriceTest extends TestCase
         return app(OrderService::class)->priceFor($order, $order->printer, 'pickup', null, null, $currency);
     }
 
+    public function test_pet_uses_the_lower_of_the_batch_price_and_interpolated_size_limit(): void
+    {
+        config(['farm.product_pricing' => true, 'farm.open' => true, 'farm.public' => true, 'farm.enabled' => true, 'features.marketplace' => false]);
+        $shape = ['status' => 'ready', 'stl_path' => 'sample.stl', 'bbox' => ['x' => 148.51, 'y' => 250, 'z' => 208.96],
+            'volume_mm3' => 1560886.353, 'area_mm2' => 141655.896];
+        $file = $this->generated('pet')->forceFill($shape);
+        $file->save();
+        $service = app(ProductPrice::class);
+        $prices = $service->sizes($file);
+        foreach ([80 => 217, 100 => 349, 120 => 349, 135 => 520, 150 => 690, 175 => 700, 200 => 709, 225 => 1100, 250 => 1490] as $mm => $expected) {
+            $this->assertSame($expected, $prices[$mm][0], "$mm mm");
+            $this->assertSame($expected, $service->forFile($file, 1, $mm / 250)['total']);
+        }
+        $this->assertSame(635, $prices[100][1]);
+        $this->assertSame(635, $prices[120][1]);
+        $this->assertLessThan(2980, $prices[250][1]);
+        foreach ($prices as $mm => $row) {
+            if ($mm <= 200) {
+                $this->assertLessThanOrEqual(0.9 * ($mm <= 120 ? 499 : 899), $row[0] + 99);
+            }
+            // Stage limits resizing of an existing file to 25–400% of its original size.
+            $this->assertSame($row[1], $service->forFile($file, 2, max(0.25, $mm / 250))['total'], "$mm mm");
+        }
+        $order = $this->order($file, 250, ['copies' => 1, 'scale' => 1]);
+        $this->assertEquals(1490, $this->price($order)['print_total']);
+        $this->assertEquals(Money::czk(1490)->to('EUR')->amount, $this->price($order, 'EUR')['print_total']);
+        $order->forceFill(['scale' => 0.48, 'copies' => 2])->save();
+        $this->assertEquals(635, $this->price($order)['print_total']);
+        $order->forceFill(['paid_at' => now(), 'price' => ['statue' => ['product_grams' => 434.5, 'total' => 2323]]])->save();
+        $this->assertSame(2323, $service->forOrder($order)['total']);
+        $bust = $this->generated('bust')->forceFill($shape);
+        $this->assertSame(2323, $service->sizes($bust)[250][0]);
+        $this->assertSame(2323, $service->forFile($bust, 1)['total']);
+        $light = $this->generated('pet')->forceFill(['volume_mm3' => 50000, 'area_mm2' => 15000] + $shape);
+        $this->assertLessThan(1490, $service->forFile($light, 1)['total']);
+    }
+
     public function test_product_price_matches_the_size_slider_for_pets_and_busts_only(): void
     {
         config(['farm.product_pricing' => true, 'farm.open' => true, 'farm.public' => true, 'farm.enabled' => true, 'features.marketplace' => false]);
