@@ -1,5 +1,5 @@
 """
-Which side of a generated statuette is its front, and what it looks like from all four sides (docs/X.md §10).
+Which side of a generated statuette is its front, and what it looks like from all sides (docs/X.md §10).
 
 A model made of a picture looks where the camera of that picture stood, but the generator hands it over at any turn
 about the upright axis (Tripo: usually facing +X). The figure is drawn from 24 sides and each drawing is laid over the
@@ -12,9 +12,9 @@ model has them, fit best is the front. The page, the order and the name plate th
                "light": "<path>"}     a thinned copy of the mesh with its texture, used when it is there
         -> {"ok": true, "azimuth": 0-359 (where the camera of the picture stood), "turn_deg": the turn about Z that brings
             that side to -Y (the front of our models), "matched": false when the picture gave no usable outline (the prior
-            is then the answer), "score", "prior_score", "colour": the model had colours, "sheet": the four views drawn}
+            is then the answer), "score", "prior_score", "colour": the model had colours, "sheet": the eight views drawn (SHEET_VIEWS)}
 
-    python front_tool.py sheet <mesh> <sheet.png> '<json>'      json as above plus "turn_deg": the four views only
+    python front_tool.py sheet <mesh> <sheet.png> '<json>'      json as above plus "turn_deg": the eight views only
     python front_tool.py picture <mesh> <out.png> '<json>'      one view on white, the camera at "azimuth" (tests, trials)
 
 One JSON object on stdout, like the other tools.
@@ -290,14 +290,25 @@ def find_front(P, N, C, picture, prior):
     return float(top), note
 
 
+# The views of the sheet: name, quarter turns from the front, height of the camera (degrees above level). The first row
+# is the four sides nearly level; the second looks down from above and from behind above, where a second tail lying on
+# the ground, a leg hanging in the air behind a lying animal or a loose piece beside the body show (16 Dec 2026: two
+# whippets with two tails each passed the four level views; their tails lay flat, hidden behind the body).
+SHEET_VIEWS = (("1 FRONT", 0, 8.0), ("2 SIDE", 1, 8.0), ("3 BACK", 2, 8.0), ("4 SIDE", 3, 8.0),
+               ("5 FROM ABOVE", 0, 80.0), ("6 BACK, FROM ABOVE", 2, 40.0), ("7 SIDE, FROM ABOVE", 1, 40.0), ("8 SIDE, FROM ABOVE", 3, 40.0))
+
+
 def sheet(P, N, C, turn_deg, path, tile=420):
-    """Front, the figure's right side as the viewer sees it on the right, back, left: one row, each on white with its number."""
+    """
+    The figure on white, each view with its number: the four sides in the first row (front, the figure's right side as
+    the viewer sees it on the right, back, left) and the same figure seen from above in the second (SHEET_VIEWS).
+    """
     import numpy as np
     from PIL import Image, ImageDraw
     front_az = (270.0 - turn_deg) % 360.0
     tiles = []
-    for k, name in enumerate(("1 FRONT", "2 SIDE", "3 BACK", "4 SIDE")):
-        seen, img = view(P, N, C, (front_az + 90.0 * k) % 360.0, tile, 8.0, tidy=True)
+    for name, quarter, elev in SHEET_VIEWS:
+        seen, img = view(P, N, C, (front_az + 90.0 * quarter) % 360.0, tile, elev, tidy=True)
         rgb = np.full((tile, tile, 3), 255, dtype=np.uint8)
         rgb[seen] = np.clip(img[seen], 0, 255).astype(np.uint8)
         # pinholes between the points take the colour of a neighbour
@@ -309,9 +320,9 @@ def sheet(P, N, C, turn_deg, path, tile=420):
         t = Image.fromarray(rgb)
         ImageDraw.Draw(t).text((8, 6), name, fill=(0, 0, 0))
         tiles.append(t)
-    img = Image.new("RGB", (tile * 4, tile), (255, 255, 255))
+    img = Image.new("RGB", (tile * 4, tile * 2), (255, 255, 255))
     for k, t in enumerate(tiles):
-        img.paste(t, (k * tile, 0))
+        img.paste(t, ((k % 4) * tile, (k // 4) * tile))
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     img.save(path)
     return path

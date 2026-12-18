@@ -40,6 +40,20 @@ final class PhotoPrep
     /** The faults the comparison knows, in the order they are named when there are several. */
     public const FAULTS = ['missing_subject', 'extra_parts', 'foreign_objects', 'incomplete'];
 
+    /**
+     * Faults of the finished model that make it once more but never cost the customer the model: a stick out of the mouth,
+     * a leg hanging in the air. The vision sees them less surely than the faults above, so a second model that has one is
+     * offered all the same and the fault stays in `description.prep.check` for the owner (16 Dec 2026, the whippet Gumička).
+     */
+    public const SOFT_FAULTS = ['loose_parts', 'hanging_limb'];
+
+    /**
+     * The most of each part one animal of the model may have; more is `extra_parts` whatever the comparison said. The
+     * comparison counts them on all eight views (16 Dec 2026: two whippets with two tails each were judged "no fault",
+     * the second tail lay flat on the ground behind the body). Arms of an animal that stands like a man are counted as legs.
+     */
+    public const MOST_PARTS = ['heads' => 1, 'tails' => 1, 'ears' => 2, 'legs' => 4];
+
     /** The error of a request whose model failed the comparison twice: the page has its own words for it (`pet.unfit`). */
     public const UNFIT = 'photo_unfit';
 
@@ -427,11 +441,14 @@ final class PhotoPrep
         $code = null;
         $check = 'skipped';
         $note = '';
+        $counts = null;
         if (! empty($front['ok']) && is_file($sheet)) {
             try {
                 $seen = $this->compareAgain($picture, $sheet, $req);
-                $faults = array_values(array_filter(self::FAULTS, fn (string $f) => ! empty($seen[$f])));
-                $code = $faults[0] ?? null;
+                $counts = self::counts($seen);
+                $faults = array_values(array_filter(self::FAULTS, fn (string $f) => ! empty($seen[$f]) || ($f === 'extra_parts' && self::tooMany($counts))));
+                $soft = array_values(array_filter(self::SOFT_FAULTS, fn (string $f) => ! empty($seen[$f])));
+                $code = $faults[0] ?? $soft[0] ?? null;
                 $check = $code ?? 'ok';
                 $note = mb_substr(trim((string) ($seen['note'] ?? '')), 0, 200);
                 // an outline that fits from the front and from behind alike (no colours to tell a face from a back): the
@@ -453,7 +470,14 @@ final class PhotoPrep
         }
         @unlink($sheet);
         $retries = (int) ($prep['retries'] ?? 0);
-        $verdict = $code === null ? 'ok' : ($retries < min(1, (int) config('ai.photo_prep.retries', 1)) ? 'retry' : 'reject');
+        $verdict = match (true) {
+            $code === null => 'ok',
+            $retries < min(1, (int) config('ai.photo_prep.retries', 1)) => 'retry',
+            // the second model with a stick or a hanging leg is offered: the customer sees it and decides
+            in_array($code, self::SOFT_FAULTS, true) => 'ok',
+            default => 'reject',
+        };
+        $prep['counts'] = $counts;
         $prep['front'] = array_filter(['turn_deg' => $turn, 'azimuth' => $front['azimuth'] ?? null, 'matched' => $front['matched'] ?? null,
             'score' => $front['score'] ?? null, 'colour' => $front['colour'] ?? null, 'flipped' => $front['flipped'] ?? null], fn ($v) => $v !== null);
         $prep['check'] = $check;
@@ -533,28 +557,73 @@ final class PhotoPrep
     }
 
     /**
-     * @return array{extra_parts?: bool, foreign_objects?: bool, missing_subject?: bool, incomplete?: bool, same_side_view?: int, note?: string}
+     * What the comparison counted on the model (null when it counted nothing): animals, and the most heads, tails, ears and
+     * legs that any one animal has.
+     *
+     * @param  array<string, mixed>  $seen
+     * @return ?array<string, int>
+     */
+    public static function counts(array $seen): ?array
+    {
+        $counts = [];
+        foreach (['animals', ...array_keys(self::MOST_PARTS)] as $k) {
+            if (isset($seen[$k]) && is_numeric($seen[$k])) {
+                $counts[$k] = max(0, (int) $seen[$k]);
+            }
+        }
+
+        return $counts ?: null;
+    }
+
+    /** @param  ?array<string, int>  $counts  an animal of the model has a part more than any animal has (MOST_PARTS) */
+    public static function tooMany(?array $counts): bool
+    {
+        foreach (self::MOST_PARTS as $part => $most) {
+            if (($counts[$part] ?? 0) > $most) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{extra_parts?: bool, foreign_objects?: bool, missing_subject?: bool, incomplete?: bool, loose_parts?: bool, hanging_limb?: bool, animals?: int, heads?: int, tails?: int, ears?: int, legs?: int, same_side_view?: int, note?: string}
      *
      * @throws \Throwable
      */
     private function compare(string $picture, string $sheet, GenerationRequest $req): array
     {
+        $faults = [...self::FAULTS, ...self::SOFT_FAULTS];
+        $counted = ['animals', ...array_keys(self::MOST_PARTS)];
+
         return $this->ask('photo_check',
             'You compare a 3D model with the picture it was generated from, for a service that 3D-prints statuettes made from photos. '
             .'Picture 1 is the reference: the subject or subjects the statuette is to show. '
-            .'Picture 2 shows the generated 3D model from four sides in one row, numbered 1 FRONT, 2 SIDE, 3 BACK, 4 SIDE (drawn in grey when the model has no colours). '
-            .'The generator had to invent the sides and the back, which the reference does not show, and it sometimes invents things that are not there. Look for gross faults only: '
-            .'"extra_parts": a subject has a body part too many, such as a second head or face (also on its back or side), an extra arm, leg or tail, or a second smaller copy of a subject growing out of it. '
+            .'Picture 2 shows the generated 3D model from eight sides, each view numbered: the first row nearly level, 1 FRONT, 2 SIDE, 3 BACK, 4 SIDE; '
+            .'the second row from above, 5 FROM ABOVE, 6 BACK FROM ABOVE, 7 and 8 the two SIDES FROM ABOVE (drawn in grey when the model has no colours). '
+            .'The generator had to invent the sides and the back, which the reference does not show, and it often invents things that are not there: '
+            .'a second tail lying on the ground, an extra leg, a third ear, a stick in the mouth. '
+            // counted first, on all eight views (16 Dec 2026: "no fault" for two whippets with two tails each)
+            .'First count. "animals": how many animals the model shows. Then, for each animal of the model on its own, putting all eight views together '
+            .'(a part seen in several views is still one part; look at every view, above all the views from above, where a tail or a leg lying flat on the ground shows), '
+            .'count its heads, tails, ears and legs (legs with their paws, arms included); "heads", "tails", "ears", "legs": the highest number that any one animal has. '
+            .'Count what the model has, not what the animal ought to have. When the model shows no animal, all counts are 0. '
+            .'Then look for gross faults: '
+            .'"extra_parts": a subject has a body part too many, such as a second head or face (also on its back or side), an extra arm, leg, ear or tail, or a second smaller copy of a subject growing out of it. '
             .'"foreign_objects": things that are not on the reference and belong to no person or animal, such as boxes, cables, straps, a bag or a backpack, pieces of furniture, slabs of wall, shapeless lumps on the back or the side. '
             .'NOT foreign: a plain block or seat under a sitting subject, a thin flat plate of ground under the feet, clothing, hair, a collar, and whatever a subject clearly holds or wears on the reference. '
+            .'"loose_parts": a thin stick, rod, strand, spike, blade or fin that sticks out of the mouth, the face, a paw, a leg or the body and is not on the reference '
+            .'(whiskers, a tongue, a collar and its tag are no loose parts), or a piece lying apart beside the body. '
+            .'"hanging_limb": a leg or a paw that hangs in the air, away from the ground and from the body, or is bent in a way no animal can bend, while the reference shows that leg resting. '
             .'"missing_subject": a person or an animal of the reference is missing in the model, or the model shows something else than the reference. '
             .'"incomplete": a person or an animal of the model is plainly not whole although the reference shows it whole: the body ends in a flat cut or an open hole, '
             .'a torso without its legs, a head or a limb missing. A subject the reference itself shows only in part is NOT incomplete for that part. '
-            .'A rough or simplified surface, plain fingers or fur, a slightly different pose, other colours and a back that simply continues the clothing or the coat are fine and are no faults. When you are not sure, it is no fault. '
-            .'"same_side_view": the number (1 to 4) of the view that shows the model from the same side as the reference. "note": a few English words on what is wrong, empty when nothing is.',
-            [$picture, $sheet], 'Picture 1 is the reference, picture 2 the four views of the model. Compare them.',
-            ['type' => 'OBJECT', 'properties' => ['extra_parts' => ['type' => 'BOOLEAN'], 'foreign_objects' => ['type' => 'BOOLEAN'], 'missing_subject' => ['type' => 'BOOLEAN'], 'incomplete' => ['type' => 'BOOLEAN'],
-                'same_side_view' => ['type' => 'INTEGER'], 'note' => ['type' => 'STRING']], 'required' => ['extra_parts', 'foreign_objects', 'missing_subject', 'incomplete', 'same_side_view', 'note']],
+            .'A rough or simplified surface, plain fingers or fur, a slightly different pose, other colours and a back that simply continues the clothing or the coat are fine and are no faults. '
+            .'"same_side_view": the number (1 to 4) of the view of the first row that shows the model from the same side as the reference. "note": a few English words on what is wrong, empty when nothing is.',
+            [$picture, $sheet], 'Picture 1 is the reference, picture 2 the eight views of the model. Count, then compare them.',
+            ['type' => 'OBJECT', 'properties' => array_fill_keys($counted, ['type' => 'INTEGER']) + array_fill_keys($faults, ['type' => 'BOOLEAN'])
+                + ['same_side_view' => ['type' => 'INTEGER'], 'note' => ['type' => 'STRING']], 'required' => [...$counted, ...$faults, 'same_side_view', 'note']],
             self::context($req));
     }
 
