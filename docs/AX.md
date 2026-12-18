@@ -974,3 +974,33 @@ components is left alone.
 * 8 Dec 2026 (F26-000250): the silk rows of §23.4 became the Kobra X tuning (7 Dec) but a painted plate took the base's rows only;
   since `fix/silk-figure-supports` the plate takes every filament's rows (the one reaching highest wins) and silk supports stand
   two layers off on one top interface layer – docs/AL.md §10.14. Measured there: the 1.5 mm tips put an interface roof on every tip.
+
+## 25. Combined supports: trees to the bed where they can, on the base only where they cannot (9 Dec 2026, `fix/combined-supports`)
+
+F26-000253 (the all-silk volleyball trophy with the walls/feet fix of docs/AL.md §10.15): the ankles held, but the base's top still
+showed oval footprints with gold crumbs where the tree feet had stood. Roman rejected supports from the bed only (they do not reach
+everywhere) and asked for both: trees go to the bed wherever they can, and only what cannot reach the bed stands on the base's top.
+The base's walls and cap stay free (the 6 Dec problem, §24).
+
+**Change.** `SupportBlocker::add($project, $baseTop, $margin)`: the box now covers **the base only** – the X/Y extent of the mesh's
+vertices under the base's top – plus `farm.support_blocker_margin_mm` (`FARM_SUPPORT_BLOCKER_MARGIN`, 3 mm). It still runs from under
+the bed to 0.6 mm under the base's top. Before, it reached beyond the whole model by max(15 mm, the figure's height), so every tree
+had to stand on the top. `support_on_build_plate_only` stays 0. With the bed free beside the base, Orca's organic trees take the bed
+where a branch can lean there; the rest still lands on the top, with the gap and sparse interface of §AL 10.15.
+
+**Measured** with the local Orca 2.5 CLI. V0 = prod today: blocker of §24, walls 4, solid 100, bottom gap 0.2, bottom spacing 1.
+Files: `C:	mp250\compare\combined\` (README, `C3_combined.png`, `CYC_NEW_combined.png`).
+
+| | volleyball V0 | volleyball, base + 3 mm | cyclist V0 | cyclist, base + 3 mm |
+| --- | --- | --- | --- | --- |
+| tree feet on the base's top | 4 feet, 828 mm², 778 mm of bottom interface | **2 feet (inner knees), 111 mm², 97 mm** | 7, 1 122 mm² | **159 mm²** |
+| trees on the bed | none | 3 trunks, 3.7 m of first layer, tallest 134.8 mm | none | 4 trunks, tallest 140.6 mm |
+| support at the base's walls/cap (≤ 1 mm, under its top) | 0 | **0** | 0 | **0** |
+| overhangs V0 props that are left without | – | **0 mm²** | – | 33 mm² (≈ 3 %: spots at the frame/legs and at the head; partly the 1 mm tolerance of the method) |
+| supports, total, time | 17.6 g, 160.4 g, 5 h 44 | 21.9 g, 164.7 g, 5 h 55 | 23.6 g, 192.8 g, 7 h 15 | 31.7 g, 200.7 g, 7 h 35 |
+
+A 2 mm margin gives the same result (115 mm² on the top, 0 at the walls). Nothing printed.
+
+**Open.** The trunks from the bed are tall again (135–141 mm). That is the shape of F26-000246's failure (§24): spaghetti at the
+tips. Since then the tips are thicker (1.5 / 3 mm silk rows) and the gaps are larger. Only a print shows whether it holds.
+
