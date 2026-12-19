@@ -77,6 +77,35 @@ final class ProductPrice
         return $price;
     }
 
+    /**
+     * A bust never costs more than the statue tier of its HEIGHT (`statue_prices`: 10 cm 490, 15 cm 690, 20 cm 990, 25 cm 1 490 Kč;
+     * Roman, 19 Dec 2026): its shoulders are wider than it is tall and it is heavy, so by weight a bust of 19 cm came to 2 700 Kč
+     * and nobody ordered one. Taller than the last tier: no limit, the weight decides. Null as well when no tiers are set.
+     */
+    private function bustCap(float $heightMm): ?int
+    {
+        foreach ($this->statues->tiers() as [$upTo, $price]) {
+            if ($heightMm <= $upTo * (1 + StatuePrice::TOLERANCE) + 1e-6) {
+                return (int) round($price);
+            }
+        }
+
+        return null;
+    }
+
+    /** The limit of one piece of this kind at this scale: a pet by its longest side, a bust by its height, nothing else. */
+    private function cap(string $kind, ModelFile $file, float $scale): ?int
+    {
+        $box = (array) $file->bbox;
+        $longest = max($box ?: [0]) * $scale;
+        if ($kind === 'pet') {
+            return $longest > 0 ? self::petCap($longest) : null;
+        }
+        $height = (float) ($box['z'] ?? 0) * $scale;
+
+        return $kind === 'bust' && $height > 0 ? $this->bustCap($height) : null;
+    }
+
     /** Apply the limit before the quantity discount. The physical estimate still drives shipping and stock. */
     private static function pricedUnit(float $grams, ?int $cap): float
     {
@@ -123,7 +152,7 @@ final class ProductPrice
             // figure.ts resized() and Stage.leave(): the exact scale sent to the order.
             $scale = max(0.25, min(4, $mm / $longest));
             $scale = abs($scale - 1) < 0.005 ? 1 : round($scale, 3);
-            $cap = $kind === 'pet' ? self::petCap($longest * $scale) : null;
+            $cap = $this->cap($kind, $file, $scale);
             $prices[$mm] = $this->totals($file->volume_mm3, $file->area_mm2, $scale, $cap);
         }
 
@@ -160,7 +189,7 @@ final class ProductPrice
         }
         $grams = round($unit * $copies, 1);
         $size = max((array) $source->bbox ?: [0]) * $scale;
-        $cap = ! $series && $kind === 'pet' && $size > 0 ? self::petCap($size) : null;
+        $cap = $series ? null : $this->cap((string) $kind, $source, $scale);
         $total = self::total(self::pricedUnit($unit, $cap) * $copies);
 
         return ['kind' => $series ? 'trophy_series' : $kind, 'copies' => $copies, 'unit' => round($total / $copies, 2),

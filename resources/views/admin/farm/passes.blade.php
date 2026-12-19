@@ -36,8 +36,7 @@
     <section class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
         <h2 class="font-bold text-ink">Čekají na nabídku ({{ $waiting->count() }})</h2>
         <p class="mt-1 text-slate-700">
-            Tito návštěvníci nechali při vytváření modelu kontakt a odkaz na hotový model už dostali. Prohlédněte si model a pošlete jednu nabídku: ceny sošky podle výšky
-            ({{ str_replace("\n", ', ', $offerPrices) ?: 'ceny sošek nejsou nastavené' }}), vaši poznámku a odkaz na stránku, kde si zvolí velikost a barvy a objedná.
+            Tito návštěvníci nechali při vytváření modelu kontakt a odkaz na hotový model už dostali. Prohlédněte si model a pošlete jednu nabídku: ceny právě té sošky v 10, 15, 20 a 25 cm, jak je ukazuje stránka, vaši poznámku a odkaz na stránku, kde si zvolí velikost a barvy a objedná.
             Po odeslání kontakt smažeme; bez nabídky ho smažeme sami {{ $offerDays }} dní po vytvoření modelu.
         </p>
         <ul class="mt-2 divide-y divide-amber-200">
@@ -48,6 +47,7 @@
                     <span class="font-medium">{{ $pageNames[$gKind] ?? 'model' }}</span>
                     <span class="break-all">{{ $g->notify_email ?: '+'.$g->notify_phone }}</span>
                     <a class="underline" href="{{ $gUrl }}" target="_blank" rel="noopener">prohlédnout model →</a>
+                    <span class="text-slate-600">{{ str_replace("\n", ', ', \App\Mail\GenerationReady::prices($g)) }}</span>
                     <a class="underline text-slate-600" href="{{ $here(['generation' => $g->token]) }}">kroky modelu</a>
                     <form method="post" action="{{ route('admin.farm.passes.offer', $g) }}" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                         @csrf

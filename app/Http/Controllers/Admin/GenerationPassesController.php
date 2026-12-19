@@ -51,7 +51,7 @@ class GenerationPassesController extends Controller
             // finished models whose visitor left a contact and has no offer yet: one button sends it (GenerationReady::offer)
             'waiting' => GenerationRequest::where('status', 'done')->whereNull('offered_at')
                 ->where(fn ($q) => $q->whereNotNull('notify_email')->orWhereNotNull('notify_phone'))->orderByDesc('id')->limit(50)->get(),
-            'offerDays' => GenerationReady::OFFER_DAYS, 'offerPrices' => GenerationReady::prices(),
+            'offerDays' => GenerationReady::OFFER_DAYS,
             'refusedToday' => GenerationPass::where('outcome', 'refused')->where('created_at', '>=', now()->startOfDay())->count(),
         ]);
     }

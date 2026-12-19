@@ -4279,7 +4279,7 @@
     "figure.mail.failed.subject": "No se pudo crear el modelo de su foto",
     "figure.mail.failed.body": "Hola:\n\nlo sentimos, no se pudo crear el modelo de su foto. Pruebe con otra foto: nítida, de frente y bien iluminada.\n\n:url\n\nEnviamos este correo una vez, a petición suya; hemos borrado su dirección tras enviarlo.\n\nmatplace",
     "figure.mail.offer.subject": "Una oferta para su figura",
-    "figure.mail.offer.body": "Hola:\n\nhemos revisado el modelo de su foto y se lo imprimimos con gusto. El precio de la figura según su altura:\n\n:prices\n\n:note\n\nPuede pedirla aquí. En la página elige el tamaño y los colores; el envío se añade en el pedido.\n\n:url\n\nEnviamos esta oferta una vez; hemos borrado su contacto tras enviarla.\n\nmatplace",
+    "figure.mail.offer.body": "Hola:\n\nhemos revisado el modelo de su foto y se lo imprimimos con gusto. El precio de la figura según su tamaño:\n\n:prices\n\n:note\n\nPuede pedirla aquí. En la página elige el tamaño y los colores; el envío se añade en el pedido.\n\n:url\n\nEnviamos esta oferta una vez; hemos borrado su contacto tras enviarla.\n\nmatplace",
     "figure.sms.failed": "matplace: lo sentimos, no se pudo crear el modelo de su foto. Pruebe con otra foto: :url",
     "figure.sms.offer": "matplace: imprimimos su figura con gusto, desde :price. Pedido y colores: :url"
 }

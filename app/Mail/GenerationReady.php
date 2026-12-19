@@ -2,8 +2,10 @@
 
 namespace App\Mail;
 
+use App\Domain\Farm\ProductPrice;
 use App\Domain\Farm\StatuePrice;
 use App\Models\GenerationRequest;
+use App\Models\ModelFile;
 use App\Support\Sms;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -69,8 +71,7 @@ class GenerationReady extends Mailable
             Mail::to($email)->locale($locale)->queue($mail->locale($locale));
         }
         if ($phone !== '') {
-            $tiers = app(StatuePrice::class)->tiers();
-            $text = __('figure.sms.'.$what, ['url' => $mail->url(), 'price' => $tiers ? self::money($tiers[0][1]) : ''], $locale);
+            $text = __('figure.sms.'.$what, ['url' => $mail->url(), 'price' => self::money((float) (array_values(self::sizes($generation))[0] ?? 0))], $locale);
             Sms::send($phone, $note !== null ? $text.' '.$note : $text);
         }
     }
@@ -84,13 +85,30 @@ class GenerationReady extends Mailable
         return route($route, $this->what === 'failed' ? [] : ['generation' => $this->generation->token]);
     }
 
-    /** The statue's prices by size, one per line ("10 cm – 490 Kč"), from the farm's settings (StatuePrice). */
-    public static function prices(): string
+    /**
+     * What one piece costs at 10, 15, 20 and 25 cm (the size on the page's slider), mm => CZK: this very model's prices as the
+     * page and the order charge them (ProductPrice::sizes, a pet and a bust), else the farm's tiers by size (StatuePrice).
+     *
+     * @return array<int, float>
+     */
+    public static function sizes(?GenerationRequest $generation = null): array
     {
-        return implode("\n", array_map(
-            fn (array $t) => rtrim(rtrim(number_format($t[0] / 10, 1, ',', ''), '0'), ',').' cm – '.self::money($t[1]),
-            app(StatuePrice::class)->tiers(),
-        ));
+        $file = $generation?->result_model_file_id ? ModelFile::find($generation->result_model_file_id) : null;
+        $own = $file ? app(ProductPrice::class)->sizes($file) : [];
+        $out = [];
+        foreach (app(StatuePrice::class)->tiers() as [$mm, $price]) {
+            $out[(int) $mm] = (float) ($own[(int) $mm][0] ?? $price);
+        }
+
+        return $out;
+    }
+
+    /** The same, one size per line ("10 cm – 490 Kč"). */
+    public static function prices(?GenerationRequest $generation = null): string
+    {
+        $sizes = self::sizes($generation);
+
+        return implode("\n", array_map(fn (int $mm, float $czk) => rtrim(rtrim(number_format($mm / 10, 1, ',', ''), '0'), ',').' cm – '.self::money($czk), array_keys($sizes), $sizes));
     }
 
     private static function money(float $czk): string
@@ -110,7 +128,7 @@ class GenerationReady extends Mailable
 
     public function content(): Content
     {
-        $text = __($this->key('body'), ['url' => $this->url(), 'prices' => self::prices(), 'note' => (string) $this->note]);
+        $text = __($this->key('body'), ['url' => $this->url(), 'prices' => self::prices($this->generation), 'note' => (string) $this->note]);
 
         return new Content(markdown: 'mail.plain', with: ['paragraphs' => array_values(array_filter(preg_split('/\n{2,}/', trim($text)) ?: [], fn ($p) => trim($p) !== ''))]);
     }

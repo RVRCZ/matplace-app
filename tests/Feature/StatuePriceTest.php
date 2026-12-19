@@ -80,8 +80,17 @@ class StatuePriceTest extends TestCase
         $order->forceFill(['paid_at' => now(), 'price' => ['statue' => ['product_grams' => 434.5, 'total' => 2323]]])->save();
         $this->assertSame(2323, $service->forOrder($order)['total']);
         $bust = $this->generated('bust')->forceFill($shape);
-        $this->assertSame(2323, $service->sizes($bust)[250][0]);
-        $this->assertSame(2323, $service->forFile($bust, 1)['total']);
+        // a bust never costs more than the statue tier of its HEIGHT (Roman, 19 Dec 2026): 209 mm tall is the tier up to 250 mm,
+        // though it is 250 mm across and 2 323 Kč by weight; at 240 on the slider it is 200.6 mm tall, the tier up to 200 mm
+        $busts = $service->sizes($bust);
+        $this->assertSame(1490, $busts[250][0]);
+        $this->assertSame(1490, $service->forFile($bust, 1)['total']);
+        $this->assertSame(990, $busts[240][0]);
+        $this->assertSame(990, $service->forFile($bust, 1, 0.96)['total']);
+        $this->assertLessThanOrEqual(490, $busts[100][0]);
+        $this->assertSame($busts[80][0], $service->forFile($this->generated('bust')->forceFill(['bbox' => ['x' => 148.51, 'y' => 250, 'z' => 900]] + $shape), 1, 0.32)['total'], 'under the tier the weight decides');
+        // taller than the last tier there is no limit
+        $this->assertSame(2323, $service->forFile($this->generated('bust')->forceFill(['bbox' => ['x' => 148.51, 'y' => 250, 'z' => 260]] + $shape), 1)['total']);
         $light = $this->generated('pet')->forceFill(['volume_mm3' => 50000, 'area_mm2' => 15000] + $shape);
         $this->assertLessThan(1490, $service->forFile($light, 1)['total']);
     }
