@@ -129,6 +129,11 @@ return [
         'view' => (bool) env('AI_PHOTO_PREP_VIEW', true),
         // new generations after a model that failed the comparison: one, never more (each costs the credits of a model)
         'retries' => 1,
+        // the least match of a coloured model's best side with its picture (front_tool's score: outline + colours); under
+        // it the model is made once more (PhotoPrep::weakMatch; Aki, request 620: 0.5, everything good before: 0.67+). 0 = off
+        'min_match' => (float) env('AI_PHOTO_PREP_MIN_MATCH', 0.6),
+        // the finished bust is looked at from eight sides: two faces, a face at the back or smeared (PhotoPrep::judgeBust)
+        'bust_check' => (bool) env('AI_PHOTO_PREP_BUST', true),
         // a comparison nobody answered (Gemini 503 "high demand", request 501, 7 Dec 2026: the cat came out a monster and
         // was offered unchecked) is asked again so many times, this many seconds apart, before the model goes on without it
         'check_tries' => (int) env('AI_PHOTO_PREP_CHECK_TRIES', 3),

@@ -251,7 +251,8 @@ class PhotoPrepTest extends TestCase
         $before = $this->calls['count'];
         $this->make(['subjects' => 'ask'], 'bust')->assertCreated();
         $this->assertSame($before, $this->calls['count']);
-        $this->assertArrayNotHasKey('prep', GenerationRequest::latest('id')->firstOrFail()->description);
+        // what is kept of it is only the look at the finished bust (judgeBust, 19 Dec 2026)
+        $this->assertSame([], array_diff(array_keys((array) (GenerationRequest::latest('id')->firstOrFail()->description['prep'] ?? [])), ['check', 'judge_ms', 'faces', 'face_view', 'check_note']));
     }
 
     public function test_a_pet_photographed_from_above_or_head_on_is_drawn_anew_from_its_own_height(): void
@@ -614,6 +615,90 @@ class PhotoPrepTest extends TestCase
         $this->assertSame('a hind leg in the air', $req->description['prep']['check_note']);
         $this->assertSame(2, FakeGenerator::$models);
         $this->assertSame(0, Event::where('type', 'photo_rejected')->count());
+    }
+
+    public function test_another_pose_makes_the_model_once_more_and_the_second_is_offered_all_the_same(): void
+    {
+        // Roman, 19 Dec 2026 (request 620): the sitting dog Aki came out standing and the comparison said "no fault"
+        $this->python();
+        $this->checks = [self::faulty('other_pose', 'standing instead of sitting'), self::faulty('other_pose', 'standing instead of sitting')];
+        $this->make(['subjects' => 'pet'])->assertCreated();
+        $req = GenerationRequest::firstOrFail();
+        $this->assertSame('running', $req->status);
+        $this->assertSame('other_pose', $req->description['prep']['first_fault']);
+        $req = $this->again($req);
+        $this->assertSame('done', $req->status, 'another pose never costs the customer the model');
+        $this->assertSame('other_pose', $req->description['prep']['check']);
+        $this->assertSame(2, FakeGenerator::$models);
+        $this->assertSame(0, Event::where('type', 'photo_rejected')->count());
+        $this->assertContains('other_pose', PhotoPrep::SOFT_FAULTS);
+        $this->assertStringContainsString('jiné póze', (new \ReflectionClassConstant(ActivityStream::class, 'REASONS'))->getValue()['other_pose']);
+    }
+
+    public function test_a_poor_match_of_a_coloured_model_is_measured_not_asked(): void
+    {
+        // Aki: 0.5 at azimuth 195; the 22 statuettes before it 0.67 and more, near the generator's front
+        $aki = ['matched' => true, 'colour' => true, 'score' => 0.5, 'azimuth' => 195.0];
+        $this->assertTrue(PhotoPrep::weakMatch($aki, 'tripo'));
+        $this->assertTrue(PhotoPrep::weakMatch(['score' => 0.9] + $aki, 'tripo'), 'the side of the picture found at the back of a Tripo model');
+        $this->assertFalse(PhotoPrep::weakMatch(['score' => 0.9] + $aki, 'meshy'), 'only Tripo\'s front is known');
+        $this->assertFalse(PhotoPrep::weakMatch(['score' => 0.67, 'azimuth' => 345.0] + $aki, 'tripo'));
+        $this->assertFalse(PhotoPrep::weakMatch(['score' => 0.70, 'azimuth' => 60.0] + $aki, 'tripo'));
+        $this->assertFalse(PhotoPrep::weakMatch(['colour' => false] + $aki, 'tripo'), 'a grey model is scored by its outline alone');
+        $this->assertFalse(PhotoPrep::weakMatch(['matched' => false] + $aki, 'tripo'));
+        config(['ai.photo_prep.min_match' => 0]);
+        $this->assertFalse(PhotoPrep::weakMatch($aki, 'tripo'), '0 switches it off');
+        $this->assertNotContains(PhotoPrep::WEAK_MATCH, PhotoPrep::FAULTS, 'a soft fault: the second model is offered');
+    }
+
+    public function test_a_bust_with_two_faces_is_made_once_more_and_then_not_offered(): void
+    {
+        // Roman, 19 Dec 2026 (request 621): the sculpted face at the back, the photo's face smeared over the back of the head
+        $this->python();
+        $twoFaces = ['faces' => 2, 'face_view' => 3, 'extra_parts' => true, 'bad_face' => false, 'missing_subject' => false, 'note' => 'head is backwards, a smeared face on view 1'];
+        $good = ['faces' => 1, 'face_view' => 1, 'extra_parts' => false, 'bad_face' => false, 'missing_subject' => false, 'note' => ''];
+        // a good bust: looked at once, offered
+        $this->checks = [$good];
+        $this->make([], 'bust')->assertCreated()->assertJsonPath('generation.status', 'done');
+        $bust = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('ok', $bust->description['prep']['check']);
+        $this->assertSame(1, $bust->description['prep']['faces']);
+        $this->assertSame(1, $this->calls['check']);
+        $this->assertSame(1, AiCall::where('kind', 'photo_check')->where('subject_id', $bust->id)->count());
+
+        // two faces, then a good one: the first is thrown away unseen, the second offered
+        $this->checks = [$twoFaces, $good];
+        $this->make([], 'bust')->assertCreated();
+        $bust = GenerationRequest::latest('id')->firstOrFail();
+        $this->assertSame('running', $bust->status);
+        $this->assertNull($bust->result_model_file_id);
+        $this->assertSame('extra_parts', $bust->description['prep']['first_fault']);
+        $this->assertSame(2, $bust->description['prep']['faces']);
+        $bust = $this->again($bust);
+        $this->assertSame('done', $bust->status);
+        $this->assertNotNull($bust->result_model_file_id);
+
+        // two faces twice: no order, the customer is told plainly
+        $this->checks = [$twoFaces, $twoFaces];
+        $this->make([], 'bust')->assertCreated();
+        $bust = $this->again(GenerationRequest::latest('id')->firstOrFail());
+        $this->assertSame('failed', $bust->status);
+        $this->assertSame(PhotoPrep::UNFIT, $bust->error);
+        $this->assertNull($bust->result_model_file_id);
+        $this->assertSame('extra_parts', Event::where('type', 'photo_rejected')->latest('id')->firstOrFail()->meta['code']);
+
+        // a face that is not at the generator's front is a fault of a Tripo bust only (nobody knows the fake's front)
+        $this->checks = [['faces' => 1, 'face_view' => 3] + $good];
+        $this->make([], 'bust')->assertCreated()->assertJsonPath('generation.status', 'done');
+        // nobody to ask: the bust goes on as before
+        $this->checks = ['down', 'down', 'down'];
+        $this->make([], 'bust')->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame('unavailable', GenerationRequest::latest('id')->firstOrFail()->description['prep']['check']);
+        // and with its own switch off nobody looks
+        config(['ai.photo_prep.bust_check' => false]);
+        $calls = $this->calls['check'];
+        $this->make([], 'bust')->assertCreated()->assertJsonPath('generation.status', 'done');
+        $this->assertSame($calls, $this->calls['check']);
     }
 
     public function test_with_the_switch_off_everything_is_as_it_was(): void

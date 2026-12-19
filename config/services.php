@@ -83,6 +83,15 @@ return [
         'inbox' => env('GMAIL_INBOX_EMAIL', 'info@matplace.com'),
     ],
 
+    // text messages (sms-sluzba.cz, App\Support\Sms): "your model is ready" to a phone. Without the login no page offers a phone
+    'sms' => [
+        'enabled' => (bool) env('SMS_ENABLED', true),
+        'login' => env('SMS_LOGIN'),
+        'password' => env('SMS_PASSWORD'),
+        'endpoint' => env('SMS_ENDPOINT', 'https://smsgateapi.sms-sluzba.cz/apilite30/sms'),
+        'timeout' => 8,
+    ],
+
     'packeta' => [
         'api_key' => env('PACKETA_API_KEY'),
         'api_password' => env('PACKETA_API_PASS'),

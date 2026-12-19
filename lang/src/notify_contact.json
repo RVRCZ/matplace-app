@@ -1,0 +1,8 @@
+{
+    "figure.notify.lead": ["Trvá to několik minut. Nechcete čekat? Nechte nám e-mail a pošleme vám odkaz na hotový model.", "It takes a few minutes. Rather not wait? Leave your e-mail and we send you the link to the finished model.", "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo y le enviamos el enlace al modelo terminado."],
+    "figure.notify.lead.sms": ["Trvá to několik minut. Nechcete čekat? Nechte nám e-mail nebo telefon a pošleme vám odkaz na hotový model.", "It takes a few minutes. Rather not wait? Leave your e-mail or phone number and we send you the link to the finished model.", "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo o su teléfono y le enviamos el enlace al modelo terminado."],
+    "figure.notify.contact": ["e-mail nebo telefon", "e-mail or phone", "correo o teléfono"],
+    "figure.notify.consent.sms": ["Jedna zpráva s odkazem, nic dalšího; kontakt po odeslání smažeme.", "One message with the link, nothing else; we delete the contact once it is sent.", "Un solo mensaje con el enlace, nada más; borramos el contacto después de enviarlo."],
+    "figure.notify.failed": ["Kontakt se nepodařilo uložit. Zkontrolujte ho a zkuste to znovu.", "The contact could not be saved. Check it and try again.", "No se pudo guardar el contacto. Compruébelo e inténtelo de nuevo."],
+    "figure.sms.ready": ["matplace: vas model z fotky je hotovy. Otevrete ho tady: :url", "matplace: the model from your photo is ready. Open it here: :url", "matplace: el modelo de su foto esta listo. Abralo aqui: :url"]
+}

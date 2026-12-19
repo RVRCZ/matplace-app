@@ -1857,12 +1857,12 @@
     "farm.order.step_material_hint": "Elija el color y los ajustes de impresión. Todavía no paga nada; tras un cambio recalcula el precio con el botón.",
     "farm.order.step_order_hint": "Elija la entrega y pague con tarjeta o con el crédito. La impresión empieza al pagar.",
     "home.benefit.farm_from": "O una impresión con nosotros desde :price",
-    "figure.notify.lead": "Tarda de 2 a 4 minutos. ¿No quiere esperar? Le enviamos el enlace al modelo terminado por correo.",
+    "figure.notify.lead": "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo y le enviamos el enlace al modelo terminado.",
     "figure.notify.email": "su correo",
     "figure.notify.send": "Enviar el enlace",
     "figure.notify.consent": "Un solo correo con el enlace, nada más; borramos la dirección después de enviarlo.",
     "figure.notify.sent": "Lo enviamos en cuanto el modelo esté listo.",
-    "figure.notify.failed": "No se pudo guardar el correo, inténtelo de nuevo.",
+    "figure.notify.failed": "No se pudo guardar el contacto. Compruébelo e inténtelo de nuevo.",
     "figure.mail.subject": "Su modelo está listo",
     "figure.mail.body": "Hola:\n\nel modelo de su foto está listo. Ábralo aquí:\n\n:url\n\nEn la página puede girarlo, ver el precio de imprimirlo con nosotros y descargarlo para su impresora. El enlace es solo suyo. Enviamos este correo una vez, a petición suya; hemos borrado su dirección tras enviarlo.\n\nmatplace",
     "site.feed.title": "matplace: nuevas herramientas y artículos sobre impresión 3D",
@@ -4271,5 +4271,9 @@
     "trophy.quick.retry": "Reintentar",
     "trophy.quick.changed": "El diseño ha cambiado. Revisa la vista previa y el precio y vuelve a intentarlo.",
     "trophy.quick.colors": "Los colores no disponibles (:color) se sustituirán por los colores originales del modelo que verás en la vista previa.",
-    "trophy.quick.variants": "variantes"
+    "trophy.quick.variants": "variantes",
+    "figure.notify.lead.sms": "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo o su teléfono y le enviamos el enlace al modelo terminado.",
+    "figure.notify.contact": "correo o teléfono",
+    "figure.notify.consent.sms": "Un solo mensaje con el enlace, nada más; borramos el contacto después de enviarlo.",
+    "figure.sms.ready": "matplace: el modelo de su foto esta listo. Abralo aqui: :url"
 }

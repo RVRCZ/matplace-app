@@ -322,8 +322,11 @@ class GenerateModel implements ShouldQueue
             }
             // before anything of the model is shown: which side is its front, and is it what the picture shows (PhotoPrep)
             $turn = null;
-            if ($prep) {
-                $judged = app(PhotoPrep::class)->judge($req, (string) $status->meshPath, $light);
+            // a bust is looked at too (two faces, a face at the back: request 621, 19 Dec 2026); its front stays the normaliser's
+            $bustCheck = $req->type === 'image' && PhotoPrep::checksBust($kind);
+            if ($prep || $bustCheck) {
+                $judged = $prep ? app(PhotoPrep::class)->judge($req, (string) $status->meshPath, $light)
+                    : app(PhotoPrep::class)->judgeBust($req, (string) $status->meshPath, $light);
                 $req->refresh();
                 if ($judged['verdict'] !== 'ok') {
                     @unlink((string) $status->meshPath);

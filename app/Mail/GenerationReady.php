@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\GenerationRequest;
+use App\Support\Sms;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -24,13 +25,20 @@ class GenerationReady extends Mailable
     /** Sends the mail once the model is done, if the visitor asked for it and it did not go out yet; then forgets the address. */
     public static function sendFor(GenerationRequest $generation): void
     {
-        if (! $generation->notify_email || $generation->notified_at || $generation->status !== 'done') {
+        if ((! $generation->notify_email && ! $generation->notify_phone) || $generation->notified_at || $generation->status !== 'done') {
             return;
         }
         $email = (string) $generation->notify_email;
+        $phone = (string) $generation->notify_phone;
         $locale = (string) ($generation->notify_locale ?: 'cs');
-        $generation->forceFill(['notified_at' => now(), 'notify_email' => null])->save();
-        Mail::to($email)->locale($locale)->queue((new self($generation))->locale($locale));
+        $generation->forceFill(['notified_at' => now(), 'notify_email' => null, 'notify_phone' => null])->save();
+        if ($email !== '') {
+            Mail::to($email)->locale($locale)->queue((new self($generation))->locale($locale));
+        }
+        if ($phone !== '') {
+            // one text message with the same link (App\Support\Sms; the number is already wiped above)
+            Sms::send($phone, __('figure.sms.ready', ['url' => (new self($generation))->url()], $locale));
+        }
     }
 
     /** The tool's page with this model on it: the pet's page for a pet, the figure's page for the rest. */

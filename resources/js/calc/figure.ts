@@ -685,26 +685,35 @@ export function bootFigure(stage: Stage): void {
         form.dispatchEvent(new Event('figure:filled'));
     };
 
-    // "send me the result": the e-mail form shows while the model is being made, with the token the mail will link to
+    // "send me the result": the form shows while the model is being made, with the token the message will link to. It sits
+    // right under the viewer, where the visitor watches the dots (Roman, 19 Dec 2026: in the panel nobody saw it, and it
+    // must cover nothing): a block of the stage on a computer, the block after the viewer's card on a phone
     const notify = document.getElementById('figure-notify');
     let notifyToken: string | null = null;
     const notifyBox = (token: string | null): void => { notifyToken = token; if (notify) notify.hidden = token === null; };
     if (notify) {
-        const mail = notify.querySelector('input[type=email]') as HTMLInputElement;
+        const card = document.getElementById('tool-viewer-card');
+        if (card) {
+            notify.classList.remove('mt-2', 'bg-slate-50', 'rounded-lg');
+            notify.classList.add('card', 'max-lg:order-2');
+            card.after(notify);
+        }
+        const mail = notify.querySelector('input') as HTMLInputElement;
+        const out = notify.querySelector('[data-notify-msg]') as HTMLElement;
+        const send = notify.querySelector('button') as HTMLButtonElement;
         const sendNotify = async (): Promise<void> => {
             if (!notifyToken || !mail.reportValidity()) return;
-            const email = mail.value.trim();
-            const out = notify.querySelector('[data-notify-msg]') as HTMLElement;
-            const send = notify.querySelector('button') as HTMLButtonElement;
+            const contact = mail.value.trim();
             try {
-                const res = await fetch(`${cfg.show}/${notifyToken}/notify`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email }) });
+                const res = await fetch(`${cfg.show}/${notifyToken}/notify`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ contact }) });
                 out.textContent = t(res.ok ? 'figure.notify.sent' : 'figure.notify.failed');
                 if (res.ok) send.disabled = true;
             } catch { out.textContent = t('figure.notify.failed'); }
         };
-        // the box lives inside the page's form: its button and Enter in its field send the e-mail, not the photos again
-        (notify.querySelector('button') as HTMLButtonElement).onclick = () => void sendNotify();
+        // its button and Enter in its field send the contact, never the photos again
+        send.onclick = () => void sendNotify();
         mail.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void sendNotify(); } });
+        mail.addEventListener('input', () => { send.disabled = false; out.textContent = ''; });
     }
 
     const address = (token: string | null): void => {

@@ -45,7 +45,18 @@ final class PhotoPrep
      * a leg hanging in the air. The vision sees them less surely than the faults above, so a second model that has one is
      * offered all the same and the fault stays in `description.prep.check` for the owner (16 Dec 2026, the whippet Gumička).
      */
-    public const SOFT_FAULTS = ['loose_parts', 'hanging_limb'];
+    public const SOFT_FAULTS = ['loose_parts', 'hanging_limb', 'other_pose'];
+
+    /**
+     * A soft fault nobody is asked about: it is measured (front_tool). The side of the model that fits the picture best
+     * fits it poorly, or lies behind the generator's own front. Roman, 19 Dec 2026: the sitting dog Aki (request 620)
+     * came out standing, another dog, with its back over the name; its match was 0.5 while the 22 statuettes before it
+     * had 0.67 and more, and the second model of the same picture sat as on the photo (0.94).
+     */
+    public const WEAK_MATCH = 'weak_match';
+
+    /** The faults of a bust (judgeBust): two faces, a face that is not at the front or is smeared, somebody else. */
+    public const BUST_FAULTS = ['extra_parts', 'bad_face', 'missing_subject'];
 
     /**
      * The most of each part one animal of the model may have; more is `extra_parts` whatever the comparison said. The
@@ -127,6 +138,34 @@ final class PhotoPrep
     public static function applies(?string $kind): bool
     {
         return self::enabled() && in_array($kind, self::KINDS, true);
+    }
+
+    /** The finished bust is looked at from eight sides too (judgeBust); its picture is still cleaned its own way. */
+    public static function checksBust(?string $kind): bool
+    {
+        return $kind === 'bust' && self::enabled() && (bool) config('ai.photo_prep.bust_check', true);
+    }
+
+    /**
+     * The match of the model's best side with the picture is too poor to be the same subject in the same pose, or that
+     * side lies behind where the generator puts its front. Only a coloured model is measured: the score of a grey one is
+     * the outline alone, on another scale. `ai.photo_prep.min_match` 0 = never.
+     *
+     * @param  array<string, mixed>  $front  what front_tool.py found
+     */
+    public static function weakMatch(array $front, ?string $engine): bool
+    {
+        $least = (float) config('ai.photo_prep.min_match', 0.6);
+        if ($least <= 0 || empty($front['matched']) || empty($front['colour']) || ! is_numeric($front['score'] ?? null)) {
+            return false;
+        }
+        if ((float) $front['score'] < $least) {
+            return true;
+        }
+        $az = fmod((float) ($front['azimuth'] ?? 0) + 360.0, 360.0);
+
+        // Tripo's front is at azimuth 0 (judge: prior): the picture's side found in the back half is a model that went wrong
+        return str_starts_with((string) $engine, 'tripo') && $az > 90.0 && $az < 270.0;
     }
 
     /** gemini = the clean picture is drawn here; tripo = by the generator's own image model, as before. */
@@ -469,12 +508,16 @@ final class PhotoPrep
             }
         }
         @unlink($sheet);
+        // measured, not asked: counts when nothing worse was seen, also when nobody answered the comparison
+        if ($code === null && self::weakMatch($front, $req->engine)) {
+            $code = $check = self::WEAK_MATCH;
+        }
         $retries = (int) ($prep['retries'] ?? 0);
         $verdict = match (true) {
             $code === null => 'ok',
             $retries < min(1, (int) config('ai.photo_prep.retries', 1)) => 'retry',
-            // the second model with a stick or a hanging leg is offered: the customer sees it and decides
-            in_array($code, self::SOFT_FAULTS, true) => 'ok',
+            // the second model with a stick, a hanging leg, another pose or a poor match is offered: the customer sees it and decides
+            in_array($code, [...self::SOFT_FAULTS, self::WEAK_MATCH], true) => 'ok',
             default => 'reject',
         };
         $prep['counts'] = $counts;
@@ -490,6 +533,74 @@ final class PhotoPrep
         $req->update(['description' => ['prep' => array_filter($prep, fn ($v) => $v !== null)] + $d]);
 
         return ['verdict' => $verdict, 'turn_deg' => $turn, 'code' => $code];
+    }
+
+    /**
+     * The finished bust, before anything of it is shown (Roman, 19 Dec 2026: request 621 had two faces, the real one at
+     * the back with a T-shirt nobody wore and the photo's face smeared over the back of the head, which the page showed as
+     * the front). Eight views drawn from the generator's own front (no matching: a head has the same outline from the
+     * front and from behind), then the vision counts the faces and says where the face is. A fault = one more model, a
+     * second fault = no order (BUST_FAULTS are all gross). Nobody to ask = the bust goes on, as before this step.
+     *
+     * @param  ?string  $light  the thinned coloured copy (GlbLight), when there is one
+     * @return array{verdict: string, turn_deg: null, code: ?string}
+     */
+    public function judgeBust(GenerationRequest $req, string $mesh, ?string $light = null): array
+    {
+        $d = (array) $req->description;
+        $prep = (array) ($d['prep'] ?? []);
+        $picture = Storage::disk('local')->path((string) $req->image_path);
+        if (! $req->image_path || ! is_file($picture) || ! is_file($mesh)) {
+            return ['verdict' => 'ok', 'turn_deg' => null, 'code' => null];
+        }
+        $sheet = sys_get_temp_dir().'/mp_prep_'.Str::random(10).'.png';
+        $began = microtime(true);
+        $code = null;
+        $check = 'skipped';
+        $note = '';
+        $seen = [];
+        try {
+            // Tripo's models look to +X (azimuth 0, a turn of 270 degrees): the view "1 FRONT" is where the page puts the face
+            $drawn = $this->python->runScript('front_tool.py', ['sheet', $mesh, $sheet, json_encode([
+                'yup' => str_ends_with(strtolower($mesh), '.glb'), 'light' => $light,
+                'turn_deg' => str_starts_with((string) $req->engine, 'tripo') ? 270.0 : 0.0,
+            ])], 150);
+            if (! empty($drawn['ok']) && is_file($sheet)) {
+                $seen = $this->compareBustAgain($picture, $sheet, $req);
+                $faces = isset($seen['faces']) && is_numeric($seen['faces']) ? (int) $seen['faces'] : null;
+                $at = isset($seen['face_view']) && is_numeric($seen['face_view']) ? (int) $seen['face_view'] : null;
+                $faults = array_values(array_filter(self::BUST_FAULTS, fn (string $f) => ! empty($seen[$f])
+                    || ($f === 'extra_parts' && $faces !== null && $faces > 1)
+                    // only Tripo's front is known for sure: a face seen in another view there is a bust that looks away
+                    || ($f === 'bad_face' && ($faces === 0 || ($at !== null && $at !== 1 && str_starts_with((string) $req->engine, 'tripo'))))));
+                $code = $faults[0] ?? null;
+                $check = $code ?? 'ok';
+                $note = mb_substr(trim((string) ($seen['note'] ?? '')), 0, 200);
+            }
+        } catch (\Throwable $e) {
+            $check = 'unavailable';
+            $note = mb_substr($e->getMessage(), 0, 200);
+            Log::warning('A generated bust was not looked at', ['id' => $req->id, 'error' => $note]);
+        }
+        @unlink($sheet);
+        $retries = (int) ($prep['retries'] ?? 0);
+        $verdict = match (true) {
+            $code === null => 'ok',
+            $retries < min(1, (int) config('ai.photo_prep.retries', 1)) => 'retry',
+            default => 'reject',
+        };
+        $prep['faces'] = isset($seen['faces']) && is_numeric($seen['faces']) ? (int) $seen['faces'] : null;
+        $prep['face_view'] = isset($seen['face_view']) && is_numeric($seen['face_view']) ? (int) $seen['face_view'] : null;
+        $prep['check'] = $check;
+        $prep['judge_ms'] = (int) round((microtime(true) - $began) * 1000);
+        $prep['check_note'] = $note !== '' ? $note : null;
+        if ($verdict === 'retry') {
+            $prep['retries'] = $retries + 1;
+            $prep['first_fault'] = $code;
+        }
+        $req->update(['description' => ['prep' => array_filter($prep, fn ($v) => $v !== null)] + $d]);
+
+        return ['verdict' => $verdict, 'turn_deg' => null, 'code' => $code];
     }
 
     /**
@@ -557,6 +668,54 @@ final class PhotoPrep
     }
 
     /**
+     * @return array<string, mixed>
+     *
+     * @throws \Throwable
+     */
+    private function compareBustAgain(string $picture, string $sheet, GenerationRequest $req): array
+    {
+        $tries = max(1, (int) config('ai.photo_prep.check_tries', 3));
+        for ($i = 1; ; $i++) {
+            try {
+                return $this->compareBust($picture, $sheet, $req);
+            } catch (\Throwable $e) {
+                if ($i >= $tries) {
+                    throw $e;
+                }
+                Log::warning('A generated bust was not looked at, asked again', ['id' => $req->id, 'try' => $i, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                sleep(max(0, (int) config('ai.photo_prep.check_wait', 20)));
+            }
+        }
+    }
+
+    /**
+     * @return array{faces?: int, face_view?: int, extra_parts?: bool, bad_face?: bool, missing_subject?: bool, note?: string}
+     *
+     * @throws \Throwable
+     */
+    private function compareBust(string $picture, string $sheet, GenerationRequest $req): array
+    {
+        return $this->ask('photo_check',
+            'You look at a 3D model of one person that was generated from a portrait photo, for a service that 3D-prints busts: only the head, the neck and the shoulders are printed, the model is cut across the chest later, so a body that reaches to the waist or the legs is fine. '
+            .'Picture 1 is the reference portrait. Picture 2 shows the generated model from eight sides, each view numbered: the first row nearly level, 1 FRONT, 2 SIDE, 3 BACK, 4 SIDE; '
+            .'the second row from above, 5 FROM ABOVE, 6 BACK FROM ABOVE, 7 and 8 the two SIDES FROM ABOVE. The names of the views are only where the camera stood: the model itself may look another way. '
+            .'The generator sometimes builds the head the wrong way round and paints the face of the photo over the back of the head as well, so that the head has two faces. '
+            .'"faces": how many faces the head of the model has, putting all eight views together. A face is eyes, a nose and a mouth, sculpted or only painted; '
+            .'a blurred or smeared face painted on the back of the head counts as a face too. A normal head has 1, a head with a face at the front and another at the back has 2, a head without any face has 0. '
+            .'"face_view": the number (1 to 4) of the view of the first row in which the true, sculpted face with its nose is seen straight from the front; 0 when no view shows it. '
+            .'"extra_parts": the model has a second face or head, an extra ear or nose, or a second smaller head growing out of it. '
+            .'"bad_face": the face of the model is plainly ruined: smeared or blurred so that the eyes, the nose or the mouth are missing, melted, or without any features. A simplified or slightly different face is NOT bad. '
+            .'"missing_subject": the model shows no person, or plainly somebody else than the reference (another sex, another age group, an animal or a thing). '
+            .'Other clothing, a neck or shoulders the reference does not show, a simplified surface and hair that differs a little are fine and are no faults. '
+            .'"note": a few English words on what is wrong, empty when nothing is.',
+            [$picture, $sheet], 'Picture 1 is the reference portrait, picture 2 the eight views of the bust. Count the faces, then say where the face is and what is wrong.',
+            ['type' => 'OBJECT', 'properties' => ['faces' => ['type' => 'INTEGER'], 'face_view' => ['type' => 'INTEGER']]
+                + array_fill_keys(self::BUST_FAULTS, ['type' => 'BOOLEAN']) + ['note' => ['type' => 'STRING']],
+                'required' => ['faces', 'face_view', ...self::BUST_FAULTS, 'note']],
+            self::context($req));
+    }
+
+    /**
      * What the comparison counted on the model (null when it counted nothing): animals, and the most heads, tails, ears and
      * legs that any one animal has.
      *
@@ -616,10 +775,13 @@ final class PhotoPrep
             .'"loose_parts": a thin stick, rod, strand, spike, blade or fin that sticks out of the mouth, the face, a paw, a leg or the body and is not on the reference '
             .'(whiskers, a tongue, a collar and its tag are no loose parts), or a piece lying apart beside the body. '
             .'"hanging_limb": a leg or a paw that hangs in the air, away from the ground and from the body, or is bent in a way no animal can bend, while the reference shows that leg resting. '
+            // 19 Dec 2026, request 620: the sitting dog of the reference came out standing and was judged "no fault"
+            .'"other_pose": a subject of the model is in a plainly different posture than on the reference: it stands where the reference sits or lies, '
+            .'sits where the reference stands or lies, or lies where the reference stands or sits. A head turned another way, a paw, an arm or a tail held differently are NOT another posture. '
             .'"missing_subject": a person or an animal of the reference is missing in the model, or the model shows something else than the reference. '
             .'"incomplete": a person or an animal of the model is plainly not whole although the reference shows it whole: the body ends in a flat cut or an open hole, '
             .'a torso without its legs, a head or a limb missing. A subject the reference itself shows only in part is NOT incomplete for that part. '
-            .'A rough or simplified surface, plain fingers or fur, a slightly different pose, other colours and a back that simply continues the clothing or the coat are fine and are no faults. '
+            .'A rough or simplified surface, plain fingers or fur, a slightly different pose in the same posture, other colours and a back that simply continues the clothing or the coat are fine and are no faults. '
             .'"same_side_view": the number (1 to 4) of the view of the first row that shows the model from the same side as the reference. "note": a few English words on what is wrong, empty when nothing is.',
             [$picture, $sheet], 'Picture 1 is the reference, picture 2 the eight views of the model. Count, then compare them.',
             ['type' => 'OBJECT', 'properties' => array_fill_keys($counted, ['type' => 'INTEGER']) + array_fill_keys($faults, ['type' => 'BOOLEAN'])

@@ -162,6 +162,10 @@ class ActivityStream
         // soft faults (PhotoPrep::SOFT_FAULTS): one more model, the second is offered with them all the same
         'loose_parts' => 'z tlamy, tlapky nebo těla trčí tyčka nebo hrot',
         'hanging_limb' => 'noha visí ve vzduchu',
+        'other_pose' => 'model je v jiné póze než na fotce (stojí místo aby seděl)',
+        'weak_match' => 'model se s fotkou shoduje slabě nebo je k ní otočený zády',
+        // a bust (PhotoPrep::judgeBust)
+        'bad_face' => 'busta má rozmazaný obličej nebo ho nemá vpředu',
     ];
 
     private const VIEWS = ['check' => 'model nevyšel podle fotky ani napodruhé, objednat nejde', 'clean' => 'úprava fotky před modelem', 'left' => 'boční fotka zleva', 'right' => 'boční fotka zprava', 'back' => 'fotka zezadu', 'part' => 'fotka dílu', 'place' => 'fotka místa, kam díl patří', 'ruler' => 'fotka dílu u pravítka'];

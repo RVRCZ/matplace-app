@@ -453,6 +453,39 @@ Tried on the four trial models: the hanging part under Kobe's belly is gone, wha
 tails, the thighs and the chests are whole; the cut is a small flat face under the belly. Not verified: a print, cats, long-haired
 dogs, a girl whose belly the generator leaves alone (it should say `smooth`). Tests: `PetSexTest`.
 
+### 10.3 Another pose, a poor match, and the bust looked at too (19 Dec 2026, Roman: "generujeme mnoho šrotu", branch feature/model-quality)
+
+Two models of 18 Dec were offered although they were scrap. Request 620, the sitting dog Aki: the model stood, was a
+heavier dog and showed its back over the name; the check counted its parts, noted "standing instead of sitting" and
+said ok. Request 621, a bust: two faces, the sculpted one at the back, the photo's face smeared over the back of the
+head, and that side shown as the front; a bust was never looked at. Of the 31 finished pictures of the 46 statuettes
+before them, the other pets and figures looked right from the page's own view.
+
+- **`other_pose`** (asked, a soft fault): a subject stands where the reference sits or lies, and so on. A turned head or
+  a paw held differently is no other posture.
+- **`weak_match`** (measured, a soft fault, `PhotoPrep::weakMatch`): the score of front_tool for a coloured model is
+  under `ai.photo_prep.min_match` (0.6; `AI_PHOTO_PREP_MIN_MATCH`, 0 = off), or the best side of a Tripo model lies in
+  the back half. Aki had 0.5 at azimuth 195; the 22 checked statuettes before had 0.67 to 1.12 near azimuth 0. Counts
+  also when nobody answered the comparison.
+- Both are soft: one more model, and the second is offered whatever it has (the customer sees it; the fault stays in
+  `prep.check`). Tried on Aki, 19 Dec: the second model of the same clean picture sat, tongue out, match 0.94.
+- **The bust** (`PhotoPrep::judgeBust`, `ai.photo_prep.bust_check`, `AI_PHOTO_PREP_BUST`): eight views drawn from the
+  generator's own front (`front_tool.py sheet`, turn 270 for Tripo; no matching, a head has one outline from the front
+  and from behind), then one question: `faces`, `face_view` (the view of the first row with the sculpted face),
+  `extra_parts`, `bad_face`, `missing_subject`. More than one face, no face, or a face not in view 1 of a Tripo bust is
+  a fault; all are gross: one more model, then `photo_unfit`. Kept in `prep.faces`, `prep.face_view`, `prep.check`.
+  Tried on the real models: 621 answered faces 2, face_view 3 twice; the good bust 606 faces 1, face_view 1 twice.
+- Not done: turning a bust whose only face is at the back (it is made once more instead), and nothing tells the
+  customer who left a contact that a model was refused.
+
+### 10.4 "Send me the result" under the viewer, by e-mail or text message (19 Dec 2026)
+
+The box of docs/AN.md §12.5 was in the panel, where nobody watching the viewer saw it. `figure.ts` moves it right after
+`#tool-viewer-card` (a block of the stage on a computer, the next block on a phone: it covers nothing). It takes an
+e-mail or, when `services.sms` has a login (`SMS_LOGIN`, `SMS_PASSWORD`; `App\Support\Sms`, sms-sluzba.cz API LITE),
+a Czech or international mobile number: `generation_requests.notify_phone`, wiped with the address once the one
+message went out (`GenerationReady::sendFor`, text `figure.sms.ready`). Without the login the page offers the e-mail only.
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

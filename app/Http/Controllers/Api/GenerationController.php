@@ -20,6 +20,7 @@ use App\Engines\Vision\VisionDescriber;
 use App\Http\Controllers\Controller;
 use App\Models\GenerationRequest;
 use App\Support\Money;
+use App\Support\Sms;
 use App\Support\Track;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -550,21 +551,27 @@ class GenerationController extends Controller
     }
 
     /**
-     * POST /api/generate/{generation}/notify {email} — "send me the result": a model from a photo takes 2 to 4 minutes, so
-     * the visitor may leave and get one e-mail with the link when it is done, with no account (App\Mail\GenerationReady,
-     * docs/AN.md §12.5). A model already done says so, the page shows it anyway.
+     * POST /api/generate/{generation}/notify {contact | email} — "send me the result": a model from a photo takes minutes
+     * (twice as long when the first one fails its check), so the visitor may leave and get one message with the link when
+     * it is done, with no account (App\Mail\GenerationReady, docs/AN.md §12.5). `contact` is an e-mail or, when the text
+     * gate is set up (App\Support\Sms), a mobile number. A model already done says so, the page shows it anyway.
      */
     public function notify(Request $request, GenerationRequest $generation): JsonResponse
     {
-        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:190']]);
+        $contact = trim((string) ($request->input('contact') ?? $request->input('email') ?? ''));
+        $phone = ! str_contains($contact, '@') && Sms::configured() ? Sms::number($contact) : null;
+        if ($phone === null) {
+            $request->merge(['email' => $contact]);
+        }
+        $data = $phone !== null ? ['email' => null] : $request->validate(['email' => ['required', 'email:rfc', 'max:190']]);
         if ($generation->status === 'done') {
             return response()->json(['done' => true]);
         }
         if ($generation->status === 'failed') {
             return response()->json(['failed' => true], 410);
         }
-        $generation->forceFill(['notify_email' => $data['email'], 'notify_locale' => app()->getLocale()])->save();
-        Track::event('notify', $generation, ['kind' => 'generation']);
+        $generation->forceFill(['notify_email' => $data['email'], 'notify_phone' => $phone, 'notify_locale' => app()->getLocale()])->save();
+        Track::event('notify', $generation, ['kind' => 'generation', 'step' => $phone !== null ? 'sms' : 'mail']);
 
         return response()->json(['ok' => true]);
     }

@@ -169,12 +169,14 @@
             <button id="figure-rebase" type="button" class="btn-quiet w-full">{{ __('figure.rebase') }}</button>
             <p class="mt-1 text-xs text-muted">{{ __('figure.rebase.hint') }}</p>
         </div>
-        {{-- "send me the result": a model takes 2 to 4 minutes; one e-mail with the link, nothing else (docs/AN.md §12.5) --}}
+        {{-- "send me the result": a model takes minutes; one message with the link, nothing else (docs/AN.md §12.5). While a model
+             is made figure.ts shows this box right under the viewer, where the visitor looks (Roman, 19 Dec 2026) --}}
         {{-- a block, not a form: a form inside the page's form is dropped by the browser and the box then showed all the time --}}
         <div id="figure-notify" class="mt-2 rounded-lg bg-slate-50 p-3 text-sm" hidden>
-            <label for="figure-notify-email" class="block text-xs text-muted">{{ __('figure.notify.lead') }}</label>
-            <div class="mt-1 flex gap-2"><input id="figure-notify-email" type="email" required maxlength="190" autocomplete="email" placeholder="{{ __('figure.notify.email') }}" class="field !mt-0 min-w-0 flex-1 text-sm"><button type="button" class="btn-secondary !min-h-11 px-3 text-sm">{{ __('figure.notify.send') }}</button></div>
-            <p class="mt-1 text-xs text-muted">{{ __('figure.notify.consent') }}</p>
+            @php $notifySms = \App\Support\Sms::configured(); @endphp
+            <label for="figure-notify-email" class="block text-sm font-medium text-ink">{{ __($notifySms ? 'figure.notify.lead.sms' : 'figure.notify.lead') }}</label>
+            <div class="mt-1 flex gap-2"><input id="figure-notify-email" @if($notifySms) type="text" inputmode="email" autocapitalize="off" data-phone="1" @else type="email" @endif required maxlength="190" autocomplete="email" placeholder="{{ __($notifySms ? 'figure.notify.contact' : 'figure.notify.email') }}" class="field !mt-0 min-w-0 flex-1 text-sm"><button type="button" class="btn-secondary !min-h-11 px-3 text-sm">{{ __('figure.notify.send') }}</button></div>
+            <p class="mt-1 text-xs text-muted">{{ __($notifySms ? 'figure.notify.consent.sms' : 'figure.notify.consent') }}</p>
             <p class="mt-1 text-xs" data-notify-msg aria-live="polite"></p>
         </div>
     </x-tool-section>
