@@ -88,7 +88,7 @@ class AuditWeb2Test extends TestCase
         $this->assertSame('jana@example.com', $running->notify_email);
         $this->assertSame('en', $running->notify_locale);
         $this->assertSame(1, Event::where('type', 'notify')->count());
-        // nothing goes out before the model is done; then one mail with the pet's page and the token, in the visitor's language, and the address is forgotten
+        // nothing goes out before the model is done; then one mail with the pet's page and the token, in the visitor's language; the address waits for the farm's one offer
         GenerationReady::sendFor($running);
         Mail::assertNothingQueued();
         $running->update(['status' => 'done']);
@@ -99,7 +99,7 @@ class AuditWeb2Test extends TestCase
             return $mail->hasTo('jana@example.com') && str_contains($url, '/en/') && str_contains($url, 'tools/pet') && str_contains($url, 'generation=tok123running');
         });
         $running->refresh();
-        $this->assertNull($running->notify_email);
+        $this->assertSame('jana@example.com', $running->notify_email);
         $this->assertNotNull($running->notified_at);
         GenerationReady::sendFor($running);
         Mail::assertQueuedCount(1);

@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Generation\KeptPhotos;
 use App\Domain\Generation\Refusals;
 use App\Http\Controllers\Controller;
+use App\Mail\GenerationReady;
 use App\Models\GenerationPass;
+use App\Models\GenerationRequest;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -45,8 +48,31 @@ class GenerationPassesController extends Controller
             'passes' => $passes,
             'pageKey' => $page, 'outcome' => $outcome, 'who' => $who, 'token' => $token, 'session' => $session, 'photos' => $photos,
             'keepDays' => KeptPhotos::days(),
+            // finished models whose visitor left a contact and has no offer yet: one button sends it (GenerationReady::offer)
+            'waiting' => GenerationRequest::where('status', 'done')->whereNull('offered_at')
+                ->where(fn ($q) => $q->whereNotNull('notify_email')->orWhereNotNull('notify_phone'))->orderByDesc('id')->limit(50)->get(),
+            'offerDays' => GenerationReady::OFFER_DAYS, 'offerPrices' => GenerationReady::prices(),
             'refusedToday' => GenerationPass::where('outcome', 'refused')->where('created_at', '>=', now()->startOfDay())->count(),
         ]);
+    }
+
+    /** "Poslat nabídku": the one offer with the prices and the link to the order, to the contact left under the viewer; the contact is wiped with it. */
+    public function offer(Request $request, GenerationRequest $generation): RedirectResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
+        $to = (string) ($generation->notify_email ?: $generation->notify_phone);
+
+        return GenerationReady::offer($generation, $data['note'] ?? null)
+            ? back()->with('status', 'Nabídka odeslána na '.$to.'. Kontakt je smazaný.')
+            : back()->with('error', 'Nabídku nejde poslat: kontakt už není uložený nebo nabídka už odešla.');
+    }
+
+    /** "Zahodit": the model is not worth an offer; the contact is wiped and nothing is sent. */
+    public function drop(GenerationRequest $generation): RedirectResponse
+    {
+        $generation->forceFill(['notify_email' => null, 'notify_phone' => null])->save();
+
+        return back()->with('status', 'Kontakt smazán, nic jsme neposlali.');
     }
 
     /** A kept photo of a pass, for the admin's eyes only: never cached, never sniffed into anything but a picture. */

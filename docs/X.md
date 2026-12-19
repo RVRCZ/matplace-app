@@ -486,6 +486,20 @@ e-mail or, when `services.sms` has a login (`SMS_LOGIN`, `SMS_PASSWORD`; `App\Su
 a Czech or international mobile number: `generation_requests.notify_phone`, wiped with the address once the one
 message went out (`GenerationReady::sendFor`, text `figure.sms.ready`). Without the login the page offers the e-mail only.
 
+### 10.5 A failed model says so, and the farm's one offer (19 Dec 2026)
+
+Roman, 19 Dec 2026: the visitor who left a contact hears when the model could not be made, and the farm, after it
+looked at the finished model, sends one concrete offer with the link to the order. `App\Mail\GenerationReady` now
+carries three messages (`what`): `ready` (as before, but the contact STAYS), `failed` (sent by the model's `updated`
+hook whenever `status` turns `failed`, wherever in the run; the link is the tool's page without the model; the contact
+is wiped) and `offer` (`GenerationReady::offer`: the statue's prices by height from `StatuePrice::tiers()`, the admin's
+optional note, the link to the tool's page with the model, where the size and colours are chosen and the order made;
+a text message names the lowest price). `generation_requests.offered_at` says the offer went; the contact is wiped
+with it. `/admin/farm/passes` lists the waiting contacts on top ("Čekají na nabídku") with "Poslat nabídku" and
+"zahodit" (wipes, sends nothing). Without an offer `matplace:prune` wipes the contact `OFFER_DAYS` (14) days after
+the request was made. The consent line under the field, the ready mail and the privacy page (sections 2 and 8) say so.
+SMS is on in production since 19 Dec 2026 (`SMS_ENABLED`, the old site's login).
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

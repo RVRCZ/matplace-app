@@ -1860,11 +1860,11 @@
     "figure.notify.lead": "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo y le enviamos el enlace al modelo terminado.",
     "figure.notify.email": "su correo",
     "figure.notify.send": "Enviar el enlace",
-    "figure.notify.consent": "Un solo correo con el enlace, nada más; borramos la dirección después de enviarlo.",
+    "figure.notify.consent": "Le enviamos el enlace al modelo terminado y, en su caso, una oferta con el precio de la impresión. Después borramos la dirección, a más tardar en 14 días.",
     "figure.notify.sent": "Lo enviamos en cuanto el modelo esté listo.",
     "figure.notify.failed": "No se pudo guardar el contacto. Compruébelo e inténtelo de nuevo.",
     "figure.mail.subject": "Su modelo está listo",
-    "figure.mail.body": "Hola:\n\nel modelo de su foto está listo. Ábralo aquí:\n\n:url\n\nEn la página puede girarlo, ver el precio de imprimirlo con nosotros y descargarlo para su impresora. El enlace es solo suyo. Enviamos este correo una vez, a petición suya; hemos borrado su dirección tras enviarlo.\n\nmatplace",
+    "figure.mail.body": "Hola:\n\nel modelo de su foto está listo. Ábralo aquí:\n\n:url\n\nEn la página puede girarlo, ver el precio de imprimirlo con nosotros y descargarlo para su impresora. El enlace es solo suyo.\n\nEnviamos este correo a petición suya. Puede que le enviemos a la misma dirección una oferta con el precio de la impresión; después la borramos, a más tardar en 14 días.\n\nmatplace",
     "site.feed.title": "matplace: nuevas herramientas y artículos sobre impresión 3D",
     "site.feed.description": "Novedades de matplace: herramientas para un modelo a partir de una foto, un nombre o unas medidas, y artículos sobre impresión 3D.",
     "site.footer.rss": "RSS",
@@ -4274,6 +4274,12 @@
     "trophy.quick.variants": "variantes",
     "figure.notify.lead.sms": "Tarda unos minutos. ¿No quiere esperar? Déjenos su correo o su teléfono y le enviamos el enlace al modelo terminado.",
     "figure.notify.contact": "correo o teléfono",
-    "figure.notify.consent.sms": "Un solo mensaje con el enlace, nada más; borramos el contacto después de enviarlo.",
-    "figure.sms.ready": "matplace: el modelo de su foto esta listo. Abralo aqui: :url"
+    "figure.notify.consent.sms": "Le enviamos el enlace al modelo terminado y, en su caso, una oferta con el precio de la impresión. Después borramos el contacto, a más tardar en 14 días.",
+    "figure.sms.ready": "matplace: el modelo de su foto esta listo. Abralo aqui: :url",
+    "figure.mail.failed.subject": "No se pudo crear el modelo de su foto",
+    "figure.mail.failed.body": "Hola:\n\nlo sentimos, no se pudo crear el modelo de su foto. Pruebe con otra foto: nítida, de frente y bien iluminada.\n\n:url\n\nEnviamos este correo una vez, a petición suya; hemos borrado su dirección tras enviarlo.\n\nmatplace",
+    "figure.mail.offer.subject": "Una oferta para su figura",
+    "figure.mail.offer.body": "Hola:\n\nhemos revisado el modelo de su foto y se lo imprimimos con gusto. El precio de la figura según su altura:\n\n:prices\n\n:note\n\nPuede pedirla aquí. En la página elige el tamaño y los colores; el envío se añade en el pedido.\n\n:url\n\nEnviamos esta oferta una vez; hemos borrado su contacto tras enviarla.\n\nmatplace",
+    "figure.sms.failed": "matplace: lo sentimos, no se pudo crear el modelo de su foto. Pruebe con otra foto: :url",
+    "figure.sms.offer": "matplace: imprimimos su figura con gusto, desde :price. Pedido y colores: :url"
 }

@@ -1860,11 +1860,11 @@
     "figure.notify.lead": "It takes a few minutes. Rather not wait? Leave your e-mail and we send you the link to the finished model.",
     "figure.notify.email": "your e-mail",
     "figure.notify.send": "Send the link",
-    "figure.notify.consent": "One e-mail with the link, nothing else; we delete the address once it is sent.",
+    "figure.notify.consent": "We send the link to the finished model and perhaps one offer with the price of the print. Then we delete the address, within 14 days at the latest.",
     "figure.notify.sent": "We send it as soon as the model is done.",
     "figure.notify.failed": "The contact could not be saved. Check it and try again.",
     "figure.mail.subject": "Your model is ready",
-    "figure.mail.body": "Hello,\n\nthe model from your photo is ready. Open it here:\n\n:url\n\nOn the page you can turn it, see the price of printing with us and download it for your own printer. The link is yours alone. We send this e-mail once, at your request; we deleted your address once it went out.\n\nmatplace",
+    "figure.mail.body": "Hello,\n\nthe model from your photo is ready. Open it here:\n\n:url\n\nOn the page you can turn it, see the price of printing with us and download it for your own printer. The link is yours alone.\n\nWe send this e-mail at your request. We may send one more offer with the price of the print to the same address; then we delete it, within 14 days at the latest.\n\nmatplace",
     "site.feed.title": "matplace: new tools and articles on 3D printing",
     "site.feed.description": "What is new on matplace: tools for a model from a photo, a name or sizes, and articles on 3D printing.",
     "site.footer.rss": "RSS",
@@ -4274,6 +4274,12 @@
     "trophy.quick.variants": "variants",
     "figure.notify.lead.sms": "It takes a few minutes. Rather not wait? Leave your e-mail or phone number and we send you the link to the finished model.",
     "figure.notify.contact": "e-mail or phone",
-    "figure.notify.consent.sms": "One message with the link, nothing else; we delete the contact once it is sent.",
-    "figure.sms.ready": "matplace: the model from your photo is ready. Open it here: :url"
+    "figure.notify.consent.sms": "We send the link to the finished model and perhaps one offer with the price of the print. Then we delete the contact, within 14 days at the latest.",
+    "figure.sms.ready": "matplace: the model from your photo is ready. Open it here: :url",
+    "figure.mail.failed.subject": "The model from your photo could not be made",
+    "figure.mail.failed.body": "Hello,\n\nwe are sorry, the model from your photo could not be made. Please try another photo: sharp, from the front and well lit.\n\n:url\n\nWe send this e-mail once, at your request; we deleted your address once it went out.\n\nmatplace",
+    "figure.mail.offer.subject": "An offer for your statue",
+    "figure.mail.offer.body": "Hello,\n\nwe have looked at the model from your photo and will gladly print it for you. The price of the statue by its height:\n\n:prices\n\n:note\n\nYou can order it here. On the page you choose the size and the colours; shipping is added in the order.\n\n:url\n\nWe send this offer once; we deleted your contact once it went out.\n\nmatplace",
+    "figure.sms.failed": "matplace: sorry, the model from your photo could not be made. Please try another photo: :url",
+    "figure.sms.offer": "matplace: we will gladly print your statue, from :price. Order and colours: :url"
 }

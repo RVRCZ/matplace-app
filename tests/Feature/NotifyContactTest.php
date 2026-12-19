@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\GenerationReady;
 use App\Models\Event;
 use App\Models\GenerationRequest;
+use App\Models\User;
 use App\Support\Sms;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -77,7 +78,7 @@ class NotifyContactTest extends TestCase
         $this->assertStringContainsString('generation=tok123running', $sent[0]['text']);
         $this->assertStringContainsString('hotovy', $sent[0]['text']);
         $this->assertSame($sent[0]['text'], Str::ascii($sent[0]['text']), 'no diacritics for the gate');
-        $this->assertNull($running->notify_phone, 'the number is forgotten once the message went out');
+        $this->assertSame('420777123456', $running->notify_phone, 'the number waits for the one offer');
         $this->assertNotNull($running->notified_at);
         Mail::assertNothingQueued();
     }
@@ -98,7 +99,7 @@ class NotifyContactTest extends TestCase
         $running->update(['status' => 'done']);
         GenerationReady::sendFor($running);
         Mail::assertQueued(GenerationReady::class, fn (GenerationReady $m) => $m->hasTo('petr@example.com'));
-        $this->assertNull($running->notify_email);
+        $this->assertSame('petr@example.com', $running->notify_email);
         // a gate that refuses or does not answer never breaks the run
         $this->gate();
         Http::fake(['smsgateapi.sms-sluzba.cz/*' => Http::response('402 Nedostatecny kredit', 200)]);
@@ -120,6 +121,109 @@ class NotifyContactTest extends TestCase
                 $this->assertNotSame($key, __($key, [], $locale), $key.' '.$locale);
             }
             $this->assertLessThanOrEqual(160, mb_strlen(__('figure.sms.ready', ['url' => 'https://matplace.com/en/tools/pet-figurine?generation=abcdefghijkl'], $locale)), 'one text message');
+        }
+    }
+
+    public function test_a_model_that_failed_says_so_once_and_forgets_the_contact(): void
+    {
+        Mail::fake();
+        $this->gate();
+        $sent = [];
+        Http::fake(['smsgateapi.sms-sluzba.cz/*' => function (Request $r) use (&$sent) {
+            $sent[] = $r->data();
+
+            return Http::response('200 OK', 200);
+        }]);
+        $mail = GenerationRequest::create(['token' => 'tokfailmail01', 'type' => 'image', 'status' => 'running', 'description' => ['kind' => 'pet'], 'notify_email' => 'jana@example.com', 'notify_locale' => 'cs']);
+        $text = GenerationRequest::create(['token' => 'tokfailtext01', 'type' => 'image', 'status' => 'running', 'description' => ['kind' => 'bust'], 'notify_phone' => '420777123456', 'notify_locale' => 'cs']);
+        // wherever the run fails, the status alone sends the message
+        $mail->update(['status' => 'failed', 'error' => 'photo_unfit']);
+        $text->update(['status' => 'failed', 'error' => 'timeout']);
+        $mail->update(['error' => 'again']);
+        Mail::assertQueuedCount(1);
+        Mail::assertQueued(GenerationReady::class, function (GenerationReady $m) {
+            $body = $m->render();
+
+            return $m->hasTo('jana@example.com') && $m->what === 'failed' && ! str_contains($m->url(), 'generation=') && str_contains($m->url(), 'tools/pet')
+                && str_contains($body, 'nepodařilo vytvořit') && $m->envelope()->subject === __('figure.mail.failed.subject');
+        });
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('nepodarilo', $sent[0]['text']);
+        $this->assertStringNotContainsString('generation=', $sent[0]['text']);
+        foreach ([$mail, $text] as $g) {
+            $g->refresh();
+            $this->assertNull($g->notify_email);
+            $this->assertNull($g->notify_phone);
+            $this->assertNotNull($g->notified_at);
+        }
+        $this->assertFalse(GenerationReady::offer($mail), 'no offer for a model that failed');
+    }
+
+    public function test_the_farm_sends_one_offer_from_the_passes_page_and_the_contact_is_wiped(): void
+    {
+        Mail::fake();
+        $admin = User::factory()->create();
+        $admin->setRole(User::ROLE_ADMIN, true);
+        $g = GenerationRequest::create(['token' => 'tokoffer00001', 'type' => 'image', 'status' => 'running', 'description' => ['kind' => 'pet'], 'notify_email' => 'jana@example.com', 'notify_locale' => 'cs']);
+        $this->assertFalse(GenerationReady::offer($g), 'no offer before the model is done');
+        $g->update(['status' => 'done']);
+        GenerationReady::sendFor($g);
+        $this->post('/admin/farm/passes/offer/tokoffer00001')->assertRedirect();
+        $this->assertNull($g->refresh()->offered_at, 'only the admin sends offers');
+
+        $this->actingAs($admin)->get('/admin/farm/passes')->assertOk()->assertSee('Čekají na nabídku')->assertSee('jana@example.com')->assertSee('generation=tokoffer00001', false);
+        $this->actingAs($admin)->post('/admin/farm/passes/offer/tokoffer00001', ['note' => 'Ocásek kvůli tisku trochu zesílíme.'])->assertRedirect()->assertSessionHas('status');
+        $g->refresh();
+        $this->assertNotNull($g->offered_at);
+        $this->assertNull($g->notify_email);
+        Mail::assertQueued(GenerationReady::class, function (GenerationReady $m) {
+            if ($m->what !== 'offer') {
+                return false;
+            }
+            $body = $m->render();
+
+            return $m->hasTo('jana@example.com') && str_contains($body, '10 cm – 490 Kč') && str_contains($body, '25 cm – 1 490 Kč') && str_contains($body, 'Ocásek kvůli tisku')
+                && str_contains($body, 'generation=tokoffer00001') && $m->envelope()->subject === __('figure.mail.offer.subject');
+        });
+        // never a second one, and the list is empty again
+        $this->actingAs($admin)->post('/admin/farm/passes/offer/tokoffer00001')->assertSessionHas('error');
+        Mail::assertQueuedCount(2);
+        $this->actingAs($admin)->get('/admin/farm/passes')->assertOk()->assertDontSee('Čekají na nabídku');
+
+        // by a text message: the lowest price and the link; "zahodit" sends nothing
+        $this->gate();
+        $sent = [];
+        Http::fake(['smsgateapi.sms-sluzba.cz/*' => function (Request $r) use (&$sent) {
+            $sent[] = $r->data();
+
+            return Http::response('200 OK', 200);
+        }]);
+        $t = GenerationRequest::create(['token' => 'tokoffer00002', 'type' => 'image', 'status' => 'done', 'description' => ['kind' => 'bust'], 'notify_phone' => '420777123456', 'notify_locale' => 'cs', 'notified_at' => now()]);
+        $this->assertTrue(GenerationReady::offer($t));
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('490 Kc', $sent[0]['text']);
+        $this->assertStringContainsString('generation=tokoffer00002', $sent[0]['text']);
+        $this->assertLessThanOrEqual(160, mb_strlen($sent[0]['text']), 'one text message');
+        $d = GenerationRequest::create(['token' => 'tokoffer00003', 'type' => 'image', 'status' => 'done', 'description' => ['kind' => 'pet'], 'notify_email' => 'petr@example.com']);
+        $this->actingAs($admin)->post('/admin/farm/passes/offer/tokoffer00003/drop')->assertRedirect();
+        $this->assertNull($d->refresh()->notify_email);
+        $this->assertNull($d->offered_at);
+        Mail::assertQueuedCount(2);
+    }
+
+    public function test_a_contact_without_an_offer_is_wiped_after_fourteen_days(): void
+    {
+        $old = GenerationRequest::create(['token' => 'tokold0000001', 'type' => 'image', 'status' => 'done', 'notify_email' => 'jana@example.com', 'notify_phone' => '420777123456']);
+        $old->forceFill(['created_at' => now()->subDays(GenerationReady::OFFER_DAYS + 1)])->saveQuietly();
+        $new = GenerationRequest::create(['token' => 'toknew0000001', 'type' => 'image', 'status' => 'done', 'notify_email' => 'petr@example.com']);
+        $this->artisan('matplace:prune')->assertSuccessful();
+        $this->assertNull($old->refresh()->notify_email);
+        $this->assertNull($old->notify_phone);
+        $this->assertSame('petr@example.com', $new->refresh()->notify_email);
+        foreach (['cs', 'en', 'es'] as $locale) {
+            foreach (['figure.mail.failed.subject', 'figure.mail.failed.body', 'figure.mail.offer.subject', 'figure.mail.offer.body', 'figure.sms.failed', 'figure.sms.offer'] as $key) {
+                $this->assertNotSame($key, __($key, [], $locale), $key.' '.$locale);
+            }
         }
     }
 }

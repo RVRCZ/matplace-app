@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Generation\PassLog;
+use App\Mail\GenerationReady;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
@@ -13,16 +14,18 @@ class GenerationRequest extends Model
         'paid_credit',
         'token', 'owner_user_id', 'anonymous_session_id', 'ip', 'type', 'prompt', 'image_path', 'views', 'description', 'engine',
         'external_id', 'status', 'cost_cents', 'result_model_file_id', 'error', 'image_sha256', 'target_mm', 'progress', 'source_request_id',
-        'notify_email', 'notify_phone', 'notify_locale', 'notified_at',   // "send me the result": one mail with the link when done (App\Mail\GenerationReady)
+        'notify_email', 'notify_phone', 'notify_locale', 'notified_at', 'offered_at',   // "send me the result": the link when done, then one offer (App\Mail\GenerationReady)
     ];
 
-    protected $casts = ['description' => 'array', 'views' => 'array', 'target_mm' => 'int', 'progress' => 'int', 'cost_cents' => 'int', 'notified_at' => 'datetime'];
+    protected $casts = ['description' => 'array', 'views' => 'array', 'target_mm' => 'int', 'progress' => 'int', 'cost_cents' => 'int', 'notified_at' => 'datetime', 'offered_at' => 'datetime'];
 
     /** Every step of the photo's preparation and the end of the generation leave a row with their texts (PassLog, docs/X.md §11). */
     protected static function booted(): void
     {
         static::created(fn (GenerationRequest $g) => PassLog::generationSaved($g, true));
         static::updated(fn (GenerationRequest $g) => PassLog::generationSaved($g, false));
+        // a model that failed tells the visitor who left a contact, wherever it failed (App\Mail\GenerationReady)
+        static::updated(fn (GenerationRequest $g) => $g->wasChanged('status') && $g->status === 'failed' ? GenerationReady::sendFor($g) : null);
     }
 
     /** Every stored photo of this request: front (image_path) plus the extra sides, view → relative path on the local disk. */

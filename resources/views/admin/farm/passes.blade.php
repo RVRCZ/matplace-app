@@ -31,6 +31,36 @@
     Dnes odmítnuto: <strong>{{ $refusedToday }}</strong>.
 </p>
 
+@if($waiting->isNotEmpty())
+    {{-- the contacts left under the viewer ("Nechcete čekat?") of finished models: look at the model, then one offer (Roman, 19 Dec 2026) --}}
+    <section class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+        <h2 class="font-bold text-ink">Čekají na nabídku ({{ $waiting->count() }})</h2>
+        <p class="mt-1 text-slate-700">
+            Tito návštěvníci nechali při vytváření modelu kontakt a odkaz na hotový model už dostali. Prohlédněte si model a pošlete jednu nabídku: ceny sošky podle výšky
+            ({{ str_replace("\n", ', ', $offerPrices) ?: 'ceny sošek nejsou nastavené' }}), vaši poznámku a odkaz na stránku, kde si zvolí velikost a barvy a objedná.
+            Po odeslání kontakt smažeme; bez nabídky ho smažeme sami {{ $offerDays }} dní po vytvoření modelu.
+        </p>
+        <ul class="mt-2 divide-y divide-amber-200">
+            @foreach($waiting as $g)
+                @php $gKind = $g->description['kind'] ?? null; $gUrl = (new \App\Mail\GenerationReady($g))->url(); @endphp
+                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
+                    <time class="tabular-nums text-slate-500">{{ $g->created_at->timezone(config('app.timezone'))->format('j. n. H:i') }}</time>
+                    <span class="font-medium">{{ $pageNames[$gKind] ?? 'model' }}</span>
+                    <span class="break-all">{{ $g->notify_email ?: '+'.$g->notify_phone }}</span>
+                    <a class="underline" href="{{ $gUrl }}" target="_blank" rel="noopener">prohlédnout model →</a>
+                    <a class="underline text-slate-600" href="{{ $here(['generation' => $g->token]) }}">kroky modelu</a>
+                    <form method="post" action="{{ route('admin.farm.passes.offer', $g) }}" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        @csrf
+                        <input type="text" name="note" maxlength="500" placeholder="poznámka do nabídky (nepovinná)" class="field !mt-0 min-w-40 flex-1 text-sm">
+                        <button class="btn-primary text-sm">Poslat nabídku</button>
+                    </form>
+                    <form method="post" action="{{ route('admin.farm.passes.offer.drop', $g) }}" onsubmit="return confirm('Smazat kontakt a nic neposlat?')">@csrf<button class="text-xs underline">zahodit</button></form>
+                </li>
+            @endforeach
+        </ul>
+    </section>
+@endif
+
 <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
     <span class="text-slate-500">Stránka:</span>
     <a href="{{ $here(['page_key' => null]) }}" class="chip {{ $pageKey === null ? 'chip-on' : '' }}">všechny</a>

@@ -1860,11 +1860,11 @@
     "figure.notify.lead": "Trvá to několik minut. Nechcete čekat? Nechte nám e-mail a pošleme vám odkaz na hotový model.",
     "figure.notify.email": "váš e-mail",
     "figure.notify.send": "Poslat odkaz",
-    "figure.notify.consent": "Jeden e-mail s odkazem, nic dalšího; adresu po odeslání smažeme.",
+    "figure.notify.consent": "Pošleme odkaz na hotový model a případně jednu nabídku s cenou tisku. Adresu pak smažeme, nejpozději do 14 dnů.",
     "figure.notify.sent": "Pošleme, jakmile bude model hotový.",
     "figure.notify.failed": "Kontakt se nepodařilo uložit. Zkontrolujte ho a zkuste to znovu.",
     "figure.mail.subject": "Váš model je hotový",
-    "figure.mail.body": "Dobrý den,\n\nmodel z vaší fotky je hotový. Otevřete ho tady:\n\n:url\n\nNa stránce ho otočíte, uvidíte cenu tisku u nás a můžete ho stáhnout pro svou tiskárnu. Odkaz je jen váš. Tento e-mail posíláme jednou, na vaši žádost; vaši adresu jsme po odeslání smazali.\n\nmatplace",
+    "figure.mail.body": "Dobrý den,\n\nmodel z vaší fotky je hotový. Otevřete ho tady:\n\n:url\n\nNa stránce ho otočíte, uvidíte cenu tisku u nás a můžete ho stáhnout pro svou tiskárnu. Odkaz je jen váš.\n\nTento e-mail posíláme na vaši žádost. Na stejnou adresu vám můžeme poslat ještě jednu nabídku s cenou tisku; pak ji smažeme, nejpozději do 14 dnů.\n\nmatplace",
     "site.feed.title": "matplace: nové nástroje a články o 3D tisku",
     "site.feed.description": "Co je nového na matplace: nástroje na model z fotky, jména nebo rozměrů a články o 3D tisku.",
     "site.footer.rss": "RSS",
@@ -4274,6 +4274,12 @@
     "trophy.quick.variants": "variant",
     "figure.notify.lead.sms": "Trvá to několik minut. Nechcete čekat? Nechte nám e-mail nebo telefon a pošleme vám odkaz na hotový model.",
     "figure.notify.contact": "e-mail nebo telefon",
-    "figure.notify.consent.sms": "Jedna zpráva s odkazem, nic dalšího; kontakt po odeslání smažeme.",
-    "figure.sms.ready": "matplace: vas model z fotky je hotovy. Otevrete ho tady: :url"
+    "figure.notify.consent.sms": "Pošleme odkaz na hotový model a případně jednu nabídku s cenou tisku. Kontakt pak smažeme, nejpozději do 14 dnů.",
+    "figure.sms.ready": "matplace: vas model z fotky je hotovy. Otevrete ho tady: :url",
+    "figure.mail.failed.subject": "Model z vaší fotky se nepodařilo vytvořit",
+    "figure.mail.failed.body": "Dobrý den,\n\nmodel z vaší fotky se nám bohužel nepodařilo vytvořit. Zkuste to prosím s jinou fotkou: nejlépe ostrou, zepředu a dobře osvětlenou.\n\n:url\n\nTento e-mail posíláme jednou, na vaši žádost; vaši adresu jsme po odeslání smazali.\n\nmatplace",
+    "figure.mail.offer.subject": "Nabídka na vaši sošku",
+    "figure.mail.offer.body": "Dobrý den,\n\nmodel z vaší fotky jsme si prohlédli a rádi vám ho vytiskneme. Cena sošky podle výšky:\n\n:prices\n\n:note\n\nObjednat ji můžete tady. Na stránce si zvolíte velikost a barvy; doprava se připočte v objednávce.\n\n:url\n\nTuto nabídku posíláme jednou; váš kontakt jsme po odeslání smazali.\n\nmatplace",
+    "figure.sms.failed": "matplace: model z vasi fotky se nam bohuzel nepodarilo vytvorit. Zkuste prosim jinou fotku: :url",
+    "figure.sms.offer": "matplace: vasi sosku radi vytiskneme, cena od :price. Objednavka a volba barev: :url"
 }

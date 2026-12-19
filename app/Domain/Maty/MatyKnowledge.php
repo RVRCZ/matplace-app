@@ -93,7 +93,7 @@ final class MatyKnowledge
         $out[] = 'HOW LONG IT TAKES (never promise a date)';
         $out[] = '- Making the statue from the photo: '.$say('pet.wait');
         // 19 Dec 2026: the box right under the viewer while the statue is made; a phone only when the text gate is set up
-        $out[] = '- Not waiting for it: while the statue is made, a box right under the 3D window takes '.(Sms::configured() ? 'an e-mail or a mobile number' : 'an e-mail').' and one message with the link to the finished statue is sent there, nothing else; the contact is deleted once it went out. A statue that came out wrong is made once more by itself first, which can double the wait.';
+        $out[] = '- Not waiting for it: while the statue is made, a box right under the 3D window takes '.(Sms::configured() ? 'an e-mail or a mobile number' : 'an e-mail').' and one message with the link to the finished statue is sent there (or one saying the statue could not be made). After looking at the statue the farm may send one offer there with the prices and the link to the order; then the contact is deleted, within 14 days at the latest. A statue that came out wrong is made once more by itself first, which can double the wait.';
         $out[] = '- Printing: the order page shows the print time of this statue once its price is calculated. Printing starts when a printer is free.';
         $out[] = '- Dispatch: '.$say('farm.order.tl.dispatch');
         $out[] = '- Delivery: '.$say('farm.order.tl.parcel');

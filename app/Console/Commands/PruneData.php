@@ -11,6 +11,7 @@ use App\Domain\Generation\SourcePhotos;
 use App\Domain\Intake\IntakeService;
 use App\Domain\Tools\Artwork;
 use App\Jobs\BuildFarmTimelapse;
+use App\Mail\GenerationReady;
 use App\Models\FarmOrder;
 use App\Models\GenerationPass;
 use App\Models\GenerationRequest;
@@ -131,6 +132,10 @@ class PruneData extends Command
         $this->line("source photos removed: {$sources}");
         // the customer's own photos kept for the admin (KeptPhotos): after AI_PHOTO_KEEP_DAYS days, all of them when it is 0
         $this->line('kept photos removed: '.app(KeptPhotos::class)->prune($dry));
+        // a contact left under the viewer waits OFFER_DAYS days for the farm's offer, then it is wiped (App\Mail\GenerationReady)
+        $contacts = GenerationRequest::where(fn ($q) => $q->whereNotNull('notify_email')->orWhereNotNull('notify_phone'))
+            ->where('created_at', '<', now()->subDays(GenerationReady::OFFER_DAYS));
+        $this->line('notify contacts wiped: '.($dry ? $contacts->count() : $contacts->update(['notify_email' => null, 'notify_phone' => null])));
 
         // uploaded artwork and half-built tool previews live for a day (a created model keeps its own copy)
         $temp = 0;
