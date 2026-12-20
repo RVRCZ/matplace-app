@@ -15,7 +15,7 @@
     "Una figura de su mascota"
   ],
   "storefront.pet.lead": [
-    "Stačí fotka celého psa nebo kočky. Náhled uvidíte ve 3D, sošku vytiskneme v jedné barvě.",
+    "Stačí fotka celého psa nebo kočky. Model uvidíte ve 3D, sošku vytiskneme v jedné barvě.",
     "Start with a full-body photo of your dog or cat. See a 3D preview and choose one colour for the print.",
     "Suba una foto de cuerpo entero. Verá su mascota en 3D y la imprimiremos en un solo color."
   ],
@@ -40,7 +40,7 @@
     "Suba un retrato y vea el busto desde todos los ángulos. Elija un color antes de imprimir."
   ],
   "storefront.figure.cta": [
-    "Chci náhled busty",
+    "Chci model busty",
     "Preview my bust",
     "Ver el busto en 3D"
   ],
@@ -100,7 +100,7 @@
     "Precio por unidad sin envío"
   ],
   "storefront.preview": [
-    "Náhled zdarma bez registrace",
+    "Model zdarma bez registrace",
     "Free preview without signing up",
     "Vista previa gratis sin registrarse"
   ],
