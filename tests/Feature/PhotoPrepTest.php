@@ -45,6 +45,9 @@ class PhotoPrepTest extends TestCase
     /** The words the picture model was asked with, and how many times each service was called. */
     private array $cleaned = [];
 
+    /** The words each comparison of a model with its picture was asked with. */
+    private array $checked = [];
+
     private array $calls = ['count' => 0, 'clean' => 0, 'check' => 0, 'moderate' => 0, 'view' => 0];
 
     private array $moderated = [];
@@ -96,6 +99,7 @@ class PhotoPrepTest extends TestCase
                     $answer = array_shift($this->views) ?? ['view' => 'level'];
                 } else {
                     $this->calls['check']++;
+                    $this->checked[] = $system;
                     $answer = array_shift($this->checks) ?? self::fine();
                 }
                 if ($answer === 'down') {
@@ -236,6 +240,10 @@ class PhotoPrepTest extends TestCase
         // nothing a person wears is named (GenerateModel::CLEAN_BUST_PROMPT: "the glasses" drew glasses)
         $this->assertDoesNotMatchRegularExpression('/\b(glasses|hat|jacket|beard)\b/i', $words);
         $this->assertSame('1', $this->getJson('/api/generate/'.$all->token)->json('generation.options.with_person'));
+        // the comparison knows that all of them were wanted (request 638: three cats judged "two extra cats"); the pet alone is not told so
+        $this->assertStringContainsString('asked for ALL the people and animals', end($this->checked));
+        $this->assertStringContainsString('NO extra part and NO copy', end($this->checked));
+        $this->assertStringNotContainsString('asked for ALL', $this->checked[0]);
 
         // two dogs and nobody else: the same question; a person and a dog on the figure page: the main figure or everybody
         $this->assertSame(['options' => ['pet', 'all'], 'default' => 'pet', 'people' => 0, 'animals' => 2], PhotoPrep::question('pet', ['people' => 0, 'animals' => 2]));

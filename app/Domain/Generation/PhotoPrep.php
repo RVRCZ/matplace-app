@@ -755,10 +755,17 @@ final class PhotoPrep
     {
         $faults = [...self::FAULTS, ...self::SOFT_FAULTS];
         $counted = ['animals', ...array_keys(self::MOST_PARTS)];
+        // "Všichni na fotce" (request 638, 21 Dec 2026: three cats of the photo, three cats of the model, judged "two extra cats")
+        $several = (((array) $req->description)['subjects'] ?? '') === 'all'
+            ? 'The customer asked for ALL the people and animals of the reference on one statuette, so the reference may show several of them, also several that look alike. '
+                .'Count the subjects of the reference and those of the model: a whole separate person or animal of the model that stands for one of the reference is wanted, '
+                .'it is NO extra part and NO copy, however much it resembles another one. Only a whole subject MORE than the reference shows is "extra_parts". '
+            : '';
 
         return $this->ask('photo_check',
             'You compare a 3D model with the picture it was generated from, for a service that 3D-prints statuettes made from photos. '
             .'Picture 1 is the reference: the subject or subjects the statuette is to show. '
+            .$several
             .'Picture 2 shows the generated 3D model from eight sides, each view numbered: the first row nearly level, 1 FRONT, 2 SIDE, 3 BACK, 4 SIDE; '
             .'the second row from above, 5 FROM ABOVE, 6 BACK FROM ABOVE, 7 and 8 the two SIDES FROM ABOVE (drawn in grey when the model has no colours). '
             .'The generator had to invent the sides and the back, which the reference does not show, and it often invents things that are not there: '
