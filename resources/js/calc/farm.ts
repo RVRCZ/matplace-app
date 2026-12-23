@@ -73,7 +73,7 @@ interface FarmState {
     quality: string; strength: string; copies: number; max_copies: number | null; plates: number; plates_done: number; giant?: GiantState | null; series?: SeriesState | null; plate_layout: number[]; plate_now: number | null;
     /** the copies of one plate of parts in a grid [columns, rows] (the parts of a design with flush colours, a painted 3MF); null otherwise */
     copies_grid?: [number, number] | null;
-    scale: number; raw_bbox: { x: number; y: number; z: number } | null; slot: number | null; printer: { name: string; bed: string } | null;
+    scale: number; min_scale?: number | null; raw_bbox: { x: number; y: number; z: number } | null; slot: number | null; printer: { name: string; bed: string } | null;
     unit: string; unit_guess: { unit: string; confident: boolean } | null; second_slot?: number | null; changes?: Change[]; first_label?: string | null; first_hex?: string | null; max_colors?: number; colors_over?: { text: string; link: string; url: string | null } | null; by_parts?: boolean; parts?: Part[]; part_count?: number; one_plate?: boolean; filament_changes?: number; one_plate_required?: boolean; painted_colors?: boolean; painted_file?: boolean; painted_auto?: boolean; offer_one_color?: boolean; repeatable?: boolean;
     settings?: Record<string, number> | null; admin_overrides?: Record<string, string> | null;
     dims: { x: number; y: number; z: number } | null; warnings: string[]; orientation_changed: boolean; supports: boolean; supports_mode: string; color_change_mm: number | null; second_color: { name: string; hex: string } | null;
@@ -525,12 +525,21 @@ export function bootFarmOrder(): void {
             if (el && document.activeElement !== el) el.value = n ? String(Math.round(n[axis] * wanted.scale * 10) / 10) : '';
         });
         const pct = $('farm-size-pct'); if (pct) pct.textContent = n ? `${Math.round(wanted.scale * 100)} %` : '';
-        show($('farm-size-reset'), !!n && Math.abs(wanted.scale - 1) > 0.0005);
+        show($('farm-size-reset'), !!n && Math.abs(wanted.scale - leastScale()) > 0.0005);
+        // a figure with a thin leg or neck: the smallest size it is printed in, said under the fields
+        const least = $('farm-size-min');
+        if (least) {
+            const held = !!n && (state.min_scale ?? 0) > 0;
+            if (held) least.textContent = (least.dataset.text ?? '').replace(':mm', String(Math.ceil(Math.max(n!.x, n!.y, n!.z) * state.min_scale! - 0.05)));
+            show(least, held);
+        }
     };
-    $('farm-size-reset')?.addEventListener('click', () => { wanted.scale = 1; render(); });
+    // the original size, or the smallest one a figure with thin legs is printed in (FigureMinSize)
+    const leastScale = (): number => Math.max(1, state.min_scale ?? 0);
+    $('farm-size-reset')?.addEventListener('click', () => { wanted.scale = leastScale(); render(); });
     (['x', 'y', 'z'] as const).forEach((axis) => $(`farm-size-${axis}`)?.addEventListener('change', (e) => {
         const n = nativeMm(); const v = Number((e.target as HTMLInputElement).value);
-        if (n && n[axis] > 0 && v > 0) wanted.scale = Math.round(clampScale(v / n[axis], 4) * 1000) / 1000;
+        if (n && n[axis] > 0 && v > 0) wanted.scale = Math.round(Math.max(state.min_scale ?? 0, clampScale(v / n[axis], 4)) * 1000) / 1000;
         render();
     }));
 

@@ -334,6 +334,8 @@
                         </label>
                     @endforeach
                 </div>
+                {{-- a figure with a thin leg or neck is not printed smaller than it holds (FigureMinSize): farm.ts fills the size in --}}
+                <p id="farm-size-min" class="mt-1 hidden text-xs text-slate-600" data-text="{{ __('farm.size.min', ['mm' => ':mm']) }}"></p>
                 <label class="mt-4 block text-sm font-semibold text-slate-700">{{ __('farm.copies.label') }}
                     <input id="farm-copies" type="number" inputmode="numeric" min="1" max="{{ \App\Domain\Farm\PlateLayout::MAX_COPIES }}" class="mt-1 w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                 </label>

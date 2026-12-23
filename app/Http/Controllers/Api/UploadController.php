@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Calculation\BigModel;
+use App\Domain\Farm\FigureMinSize;
 use App\Domain\Farm\Palette;
 use App\Domain\Farm\ProductPrice;
 use App\Domain\Files\PaintedColors;
@@ -171,6 +172,8 @@ class UploadController extends Controller
             'bbox' => $f->bbox,
             'volume_mm3' => $f->volume_mm3,
             ...($f->origin === 'generated' && ($sizes = app(ProductPrice::class)->sizes($f)) ? ['product_prices' => $sizes] : []),
+            // a figure with a thin leg or neck is offered from the size where it holds (the longest side in mm; FigureMinSize)
+            ...(($least = FigureMinSize::mm($f)) !== null ? ['min_size_mm' => $least, 'thin_mm' => FigureMinSize::thinMm($f)] : []),
             'area_mm2' => $f->area_mm2,
             'triangles' => $f->triangles ?? (BigModel::triangles($f) ?: null),   // right after the upload: the binary STL header
             // millions of triangles (thinned before the slice, docs/AL.md §10.11) or a slice that took over a minute last time: the

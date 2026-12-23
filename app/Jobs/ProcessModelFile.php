@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Farm\FigureMinSize;
 use App\Domain\Farm\OrderFlow;
 use App\Domain\Files\PaintedColors;
 use App\Engines\Contracts\MeshRepair;
@@ -100,7 +101,8 @@ class ProcessModelFile implements ShouldQueue
             $file->volume_mm3 = $report->volumeMm3;
             $file->area_mm2 = $report->areaMm2;
             $file->triangles = $report->triangles;
-            $file->mesh_report = $report->toArray();
+            // a figure made from a photo: its thinnest carrying place, by which the smallest size is offered (FigureMinSize, docs/AL.md §10.16)
+            $file->mesh_report = $report->toArray() + $clock->measure('thin', fn () => app(FigureMinSize::class)->measured($file, $stlAbs));
             $file->status = ModelFile::STATUS_READY;
             $file->error = null;
             $file->timings = $clock->note('triangles', $report->triangles)->note('mb', round(filesize($stlAbs) / 1048576, 1))->note('ext', $file->ext)

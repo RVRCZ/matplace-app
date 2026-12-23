@@ -4281,5 +4281,7 @@
     "figure.mail.offer.subject": "An offer for your statue",
     "figure.mail.offer.body": "Hello,\n\nwe have looked at the model from your photo and will gladly print it for you. The price of the statue by its size:\n\n:prices\n\n:note\n\nYou can order it here. On the page you choose the size and the colours; shipping is added in the order.\n\n:url\n\nWe send this offer once; we deleted your contact once it went out.\n\nmatplace",
     "figure.sms.failed": "matplace: sorry, the model from your photo could not be made. Please try another photo: :url",
-    "figure.sms.offer": "matplace: we will gladly print your statue, from :price. Order and colours: :url"
+    "figure.sms.offer": "matplace: we will gladly print your statue, from :price. Order and colours: :url",
+    "figure.min_size": "This model has thin legs or a thin neck that would break in print at a smaller size. We offer it from :mm mm.",
+    "farm.size.min": "This model has thin legs or a thin neck. We do not print it smaller than :mm mm (longest side): it would break."
 }

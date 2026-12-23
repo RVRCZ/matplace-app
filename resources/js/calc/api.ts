@@ -1,5 +1,7 @@
 export interface FileInfo {
     product_prices?: Record<number, number[]>;
+    /** a figure with a thin leg or neck: the smallest longest side it is offered in, mm (FigureMinSize) */
+    min_size_mm?: number;
     uuid: string;
     name: string;
     ext: string;

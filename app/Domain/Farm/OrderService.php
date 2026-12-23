@@ -100,6 +100,8 @@ final class OrderService
         if (! $largest) {
             throw new FarmRefusal('no_printer');
         }
+        // a figure with a thin leg is never ordered smaller than it holds (FigureMinSize; the page offers no smaller size)
+        $scale = FigureMinSize::held($file, $scale);
         // numbers that cannot be millimetres (0.12 = metres, 1.5 = inches): start from the likely unit, the customer can change it
         $raw = is_array($file->bbox) ? Dimensions::fromArray($file->bbox) : null;
         if ($unit === null && $raw && ! $giant) {
@@ -423,7 +425,7 @@ final class OrderService
             'quality' => $quality, 'strength' => $this->knownStrength($strength),
             'supports' => $supports === null ? $order->supports : ($supports === 'off' ? 'off' : 'auto'),
             'copies' => $copies === null ? $order->copies : max(1, min(PlateLayout::MAX_COPIES, $copies)),
-            'scale' => $scale === null ? $order->scale : round(max(0.25, min((float) config('pricing.max_scale', 4), $scale)), 3),
+            'scale' => $scale === null ? $order->scale : round(FigureMinSize::held($order->modelFile, max(0.25, min((float) config('pricing.max_scale', 4), $scale))), 3),
             'unit_scale' => ModelValidator::UNITS[$unit] ?? $order->unit_scale,
             'print_settings' => $settings === null ? $order->print_settings : PrintSettings::clean($settings),
             'price' => null, 'price_total' => null,

@@ -514,7 +514,8 @@ export function bootFigure(stage: Stage): void {
         const pet = file.generation?.pet ?? null;
         const calmLine = document.getElementById('figure-thin-ok');
         const thin = pet?.thinnest_mm ?? null;
-        const risky = pet !== null && thin !== null && thin < pet.safe_mm;
+        // a figure held to a larger size says so under the slider (figure-min-size): the advice to choose a larger one is not repeated
+        const risky = pet !== null && thin !== null && thin < pet.safe_mm && !file.min_size_mm;
         // beside a person the thin place may be the leash or a hand, and the miniature is not there to be advised
         const warns: string[] = [];
         if (risky) warns.push(t(pet!.with_person && cfg.i18n['figure.thin.owner'] ? 'figure.thin.owner' : 'figure.thin', { mm: stage.nf.format(thin!) }));
@@ -594,6 +595,24 @@ export function bootFigure(stage: Stage): void {
                 size.value = String(Math.max(lower, Math.min(upper, wanted)));
             }
         }
+        // A figure with a thin leg or neck is offered from the size where it holds (FigureMinSize): the slider starts there and a line says why.
+        if (form.dataset.kind !== 'pet') size.min = String(sizeRange.min);
+        const least = Math.min(Number(size.max), ready.min_size_mm ?? 0);
+        if (least > Number(size.min)) {
+            size.min = String(least);
+            if (Number(size.value) < least) size.value = String(least);
+        }
+        let leastNote = document.getElementById('figure-min-size');
+        if (least > sizeRange.min && cfg.i18n['figure.min_size']) {
+            if (!leastNote) {
+                leastNote = document.createElement('p');
+                leastNote.id = 'figure-min-size';
+                leastNote.className = 'mt-1 text-sm font-medium text-ink';
+                size.closest('label')?.after(leastNote);
+            }
+            leastNote.textContent = t('figure.min_size', { mm: least });
+            leastNote.classList.remove('hidden');
+        } else leastNote?.classList.add('hidden');
         madeWith = sentWith ?? snapshot();
         sentWith = null; busy = false;
         doneText = done; panel = 'same';

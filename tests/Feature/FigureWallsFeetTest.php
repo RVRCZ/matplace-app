@@ -104,6 +104,17 @@ final class FigureWallsFeetTest extends TestCase
         $this->assertSame('0.8', $feet(0.2)['support_bottom_interface_spacing']);
     }
 
+    public function test_the_trees_let_go_of_the_figure_two_standard_layers_above_and_farther_from_its_sides(): void
+    {
+        // F26-000280 (20 Dec 2026): a horse's legs of 2–4 mm snapped with the supports
+        $free = fn (float $layer, float $nozzle = 0.4) => PrepareFarmOrder::figureSupportRelease($layer, $nozzle);
+        $this->assertSame(['support_top_z_distance' => '0.4', 'support_object_xy_distance' => '0.8'], $free(0.2));
+        $this->assertSame('0.24', $free(0.12)['support_top_z_distance'], 'fine layers keep their two layers');
+        $this->assertSame('0.28', $free(0.28)['support_top_z_distance']);
+        config(['farm.figure_support_gap_mm' => 0, 'farm.figure_support_xy_mm' => 0]);
+        $this->assertSame([], $free(0.2), 'both switched off: as before');
+    }
+
     public function test_a_trophy_gets_four_walls_and_feet_that_stand_off_its_base(): void
     {
         $this->python();
@@ -114,6 +125,8 @@ final class FigureWallsFeetTest extends TestCase
         $this->assertSame('100', $process['minimum_sparse_infill_area'], 'thin cross-sections solid');
         $this->assertSame('0.2', $process['support_bottom_z_distance']);
         $this->assertSame('1', $process['support_bottom_interface_spacing']);
+        $this->assertSame('0.4', $process['support_top_z_distance'], 'two layers above the trees at 0.2 mm');
+        $this->assertSame('0.8', $process['support_object_xy_distance']);
         $this->assertSame('0', $process['support_on_build_plate_only']);
         $this->assertArrayNotHasKey('support_interface_bottom_layers', $process, 'the bottom interface stays: Orca keeps the gap only under one');
         $this->assertArrayNotHasKey('tree_support_auto_brim', $process, 'the tree brim never reached the base (measured)');

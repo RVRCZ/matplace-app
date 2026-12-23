@@ -101,6 +101,16 @@ return [
     // … and every cross-section of it smaller than this (mm²) prints solid (Orca minimum_sparse_infill_area; 0 = the profile's 15)
     'figure_solid_area_mm2' => (float) env('FARM_FIGURE_SOLID_AREA', 100),
     'figure_support_bottom_spacing' => (float) env('FARM_FIGURE_SUPPORT_BOTTOM_SPACING', 1.0),
+    // … and its trees let go of the figure itself (F26-000280, 20 Dec 2026: a horse's legs of 2–4 mm snapped with the supports): the
+    // model lies whole layers of at least this many mm above them, and they keep this far from its sides (mm; 0 = the key is left alone).
+    // Measured on that horse (slice only): 16.4 → 15.3 g of supports, contact under the legs −16 %, beside them −24 %, −2 min
+    'figure_support_gap_mm' => (float) env('FARM_FIGURE_SUPPORT_GAP', 0.24),
+    'figure_support_xy_mm' => (float) env('FARM_FIGURE_SUPPORT_XY', 0.8),
+    // … and a figure made from a photo is offered and ordered only in sizes where its thinnest carrying place (a leg under the body, a
+    // neck under the head; engines/python/thin_tool.py) is at least this thick, mm (0 = no size is held back). That horse: 1.9 mm at
+    // 100 mm, so from 215 mm; a sitting dog 5.6 mm: no limit; two standing dogs 3.6 mm: from 115 mm
+    'figure_min_section_mm' => (float) env('FARM_FIGURE_MIN_SECTION', 4.0),
+    'figure_min_section_timeout' => (int) env('FARM_FIGURE_MIN_SECTION_TIMEOUT', 60),
 
     // The outer wall of a figure made from a photo, mm/s (0 = the profile's own). Measured on the test dog, Kobra X,
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.

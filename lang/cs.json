@@ -4281,5 +4281,7 @@
     "figure.mail.offer.subject": "Nabídka na vaši sošku",
     "figure.mail.offer.body": "Dobrý den,\n\nmodel z vaší fotky jsme si prohlédli a rádi vám ho vytiskneme. Cena sošky podle velikosti:\n\n:prices\n\n:note\n\nObjednat ji můžete tady. Na stránce si zvolíte velikost a barvy; doprava se připočte v objednávce.\n\n:url\n\nTuto nabídku posíláme jednou; váš kontakt jsme po odeslání smazali.\n\nmatplace",
     "figure.sms.failed": "matplace: model z vasi fotky se nam bohuzel nepodarilo vytvorit. Zkuste prosim jinou fotku: :url",
-    "figure.sms.offer": "matplace: vasi sosku radi vytiskneme, cena od :price. Objednavka a volba barev: :url"
+    "figure.sms.offer": "matplace: vasi sosku radi vytiskneme, cena od :price. Objednavka a volba barev: :url",
+    "figure.min_size": "Tento model má tenké nohy nebo krk, v menší velikosti by se při tisku zlomily. Nabízíme ho proto od :mm mm.",
+    "farm.size.min": "Tento model má tenké nohy nebo krk. Menší než :mm mm (nejdelší strana) ho netiskneme, zlomil by se."
 }

@@ -1131,6 +1131,40 @@ admin vyhrává, vypnuté podpěry (stěny ano, nohy ne) a config 0 (nic), běž
 Větev `feature/order-flow-big` (z `main` b74f733), 25. 10. 2026. Zadání `docs/prompts/flow-objednavky.md`; první stránku
 kalkulace dělá session 3 (`feature/calc-estimate-range`). Nemergováno, nenasazeno.
 
+### 10.16 Figurka z fotky: nejtenčí nosné místo a volnější podpěry (větev `feature/model-quality`, 23. 12. 2026)
+
+**Proč.** F26-000280 (20. 12. 2026): cválající kůň 100 mm, PLA, 0,2 mm, Kobra X. Při odlamování podpěr se ulomily nohy, přestože byly
+tištěné plné (§10.15). Nohy měly v nejtenčím místě asi 2 mm a prostor mezi nimi byl plný stromů (16,4 g podpěr z 54 g).
+
+**1. Nejmenší velikost podle nejtenčího nosného místa** (`engines/python/thin_tool.py`, `App\Engines\Mesh\ThinSection`,
+`App\Domain\Farm\FigureMinSize`). Model se vyplní voxely (nejdelší strana = 320 kroků, parita podél Z) a čte se po vrstvách od
+vrchu podstavce. Každá vrstva se rozpadne na ostrovy; ostrov je tak tlustý, jak velký kruh se do něj vejde. Počítá se ostrov, na
+který se dá dojít ze země směrem nahoru (visící ocas ne) a na kterém stojí aspoň 3 % figurky (špička ucha ne). Co stojí na více
+ostrovech jedné vrstvy, dělí se mezi ně podle plochy: čtyři nohy se dělí o tělo, čelist vedle krku nenese skoro nic. Výsledek je
+medián tří nejtenčích takových vrstev.
+
+- Měří `ProcessModelFile` u každého souboru `origin=generated` druhu pet / bust / figure, výsledek je v `mesh_report.thin`
+  (`mm`, `z`, `longest`). Když měření selže, nic se neomezuje.
+- `FigureMinSize::mm()` = nejmenší nejdelší strana, při které má to místo `farm.figure_min_section_mm` (4 mm, `FARM_FIGURE_MIN_SECTION`,
+  0 = vypnuto), zaokrouhleno nahoru na krok posuvníku 5 mm, nejvýš 250 mm. Obarvené dvojče se řídí svým zdrojem.
+- Stránka (figure.ts) dostane `min_size_mm` se souborem: posuvník velikosti začíná tam a řádek pod ním říká proč (`figure.min_size`).
+- Objednávka (`OrderService`, vytvoření i přepočet) menší měřítko zvedne na nejmenší povolené (`FigureMinSize::held`).
+- Naměřeno 23. 12. 2026 na 23 soškách z produkce: kůň 1,89 mm při 100 mm → od 215 mm; sedící pes 5,6 mm → bez omezení; dva stojící psi
+  3,6 mm → od 115 mm; busty 12–36 mm a postavy 5,6–36 mm → bez omezení. Měření trvá 3 s na PC, 5–15 s na serveru.
+- Starší varování stránky mazlíčka (`thinnest_mm`, pod 2,5 mm, pet_kind.py) zůstává; u sošky s omezenou velikostí se neukazuje.
+
+**2. Volnější podpěry figurky na vlastním podstavci** (`PrepareFarmOrder::figureSupportRelease`): model leží nad stromy o celé vrstvy,
+aspoň `farm.figure_support_gap_mm` (0,24 mm: 0,24 při vrstvě 0,12 jako dosud, 0,4 při 0,2, 0,28 při 0,28), a stromy se drží
+`farm.figure_support_xy_mm` (0,8 mm místo 0,35 z profilu) od boků. Řádek tiskárny, zákazník i admin, kteří klíč jmenují, vyhrávají.
+
+| kůň F26-000280, jen řez | podpěry | dotyk pod nohama | podpěry těsně u nohou | čas |
+|---|---|---|---|---|
+| dosud (úhel 32, xy 0,35, mezera 0,2) | 16,4 g | 297 mm² | 1 166 | 2 h 38 m |
+| nově (úhel 32, xy 0,8, mezera 0,4) | 15,3 g | 248 mm² | 886 | 2 h 35 m |
+| úhel 20 k tomu (nepoužito) | 12,6 g | 160 mm² | 795 | 2 h 24 m |
+
+Úhel zůstává 32°: při 25° se psovi prověsilo břicho (F26-000171) a 32 zvolil Roman 16. 11. 2026. Tiskem ověřeno není nic z toho.
+
 ## 11. Co se děje
 
 ### 11.1 Malý a velký model

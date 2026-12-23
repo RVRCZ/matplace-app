@@ -645,6 +645,12 @@ class PrepareFarmOrder implements ShouldQueue
         if ($onOwnBase && ! $noSupports && ($overrides['process']['enable_support'] ?? null) !== '0') {
             $overrides['process'] += self::figureFeetRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
         }
+        // … and they let go of the figure itself more easily: a thin leg wrapped in trees snaps when they are broken off (F26-000280,
+        // 20 Dec 2026: a galloping horse, legs of 2–4 mm). The trees keep farther from its sides and the model lies two standard
+        // layers above them (docs/AL.md §10.16). Before the silk's own gap, which is never larger
+        if ($onOwnBase && ! $noSupports && ($overrides['process']['enable_support'] ?? null) !== '0') {
+            $overrides['process'] += self::figureSupportRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
+        }
         $silk = $plate !== null ? $plate['silk'] : $order->material?->finish === 'silk';
         if ($silk && ! $order->isTest() && ($overrides['process']['enable_support'] ?? null) !== '0') {
             $overrides['process'] += self::silkSupportRelease((float) ($overrides['process']['layer_height'] ?? $layer), (float) ($printer->nozzle_mm ?: 0.4));
@@ -1017,11 +1023,31 @@ class PrepareFarmOrder implements ShouldQueue
         return ['support_bottom_z_distance' => self::supportGap($layer, $nozzle), 'support_bottom_interface_spacing' => (string) (float) config('farm.figure_support_bottom_spacing', 1.0)];
     }
 
-    /** The smallest whole number of layers that is at least farm.silk_support_gap_mm (for a 0.4 nozzle, in proportion for another), mm. */
-    private static function supportGap(float $layer, float $nozzle): string
+    /**
+     * How the trees of a figure on its own base let go of the figure (F26-000280, docs/AL.md §10.16): the model lies whole layers of at
+     * least farm.figure_support_gap_mm above them (0.24: 0.24 at 0.12 mm as before, 0.4 at 0.2 mm, 0.28 at 0.28 mm) and the trees keep
+     * farm.figure_support_xy_mm away from its sides (0.8 instead of the profile's 0.35). Either number 0 = that key is left alone.
+     *
+     * @return array<string, string>
+     */
+    public static function figureSupportRelease(float $layer, float $nozzle = 0.4): array
+    {
+        $out = [];
+        if ((float) config('farm.figure_support_gap_mm', 0.24) > 0) {
+            $out['support_top_z_distance'] = self::supportGap($layer, $nozzle, (float) config('farm.figure_support_gap_mm', 0.24));
+        }
+        if (($xy = (float) config('farm.figure_support_xy_mm', 0.8)) > 0) {
+            $out['support_object_xy_distance'] = (string) $xy;
+        }
+
+        return $out;
+    }
+
+    /** The smallest whole number of layers that is at least $least mm (farm.silk_support_gap_mm when not given; for a 0.4 nozzle, in proportion for another), mm. */
+    private static function supportGap(float $layer, float $nozzle, ?float $least = null): string
     {
         $layer = $layer > 0 ? $layer : 0.2;
-        $least = (float) config('farm.silk_support_gap_mm', 0.2) * ($nozzle > 0 ? $nozzle : 0.4) / 0.4;
+        $least = ($least ?? (float) config('farm.silk_support_gap_mm', 0.2)) * ($nozzle > 0 ? $nozzle : 0.4) / 0.4;
         $layers = max(1, (int) ceil($least / $layer - 1e-6));
 
         return (string) round($layers * $layer, 3);

@@ -3,6 +3,7 @@
 namespace App\Domain\Maty;
 
 use App\Domain\Affiliate\Coupons;
+use App\Domain\Farm\FigureMinSize;
 use App\Domain\Farm\Palette;
 use App\Domain\Farm\Shipping;
 use App\Domain\Farm\StatuePrice;
@@ -47,6 +48,7 @@ final class MatyKnowledge
             $out[] = $say('farm.state.closed.note');
             $out[] = 'No order can be made and the pages show no prices: you know no price and no delivery price, so name none. A statue can still be made from a photo and looked at. For everything about ordering offer "leave_question".';
             $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm.';
+            $out[] = self::thinRule();
         } else {
             // ── sizes and prices ──
             $tiers = $this->statues->tiers();
@@ -60,6 +62,7 @@ final class MatyKnowledge
                 $out[] = '- no fixed prices are set right now: the order page shows the price once it is calculated.';
             }
             $out[] = 'The page offers sizes from '.Maty::SIZE_MIN.' mm to '.Maty::SIZE_MAX.' mm in steps of '.Maty::SIZE_STEP.' mm; it opens at '.(int) config('ai.pet_target_mm', 100).' mm. A size between two rows costs the price of the next larger row. A statue larger than '.Maty::SIZE_MAX.' mm cannot be ordered from this page.';
+            $out[] = self::thinRule();
             $out[] = 'The price the page shows for the chosen size is in the page state ("price"); on the order page the exact price, the delivery and the total are in the page state.';
 
             // ── delivery ──
@@ -225,5 +228,17 @@ final class MatyKnowledge
     private static function plain(string $text): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', strip_tags($text))));
+    }
+
+    /** A finished statue with a thin leg or neck is offered from a larger size only (FigureMinSize, docs/AL.md §10.16). */
+    private static function thinRule(): string
+    {
+        $limit = FigureMinSize::limit();
+
+        return $limit > 0
+            ? 'A finished statue whose legs or neck are thin is offered only from a larger size: the slider then starts at that size and a line under it says so. '
+                .'At a smaller size those parts would be thinner than '.rtrim(rtrim(number_format($limit, 1, '.', ''), '0'), '.').' mm and break in print, so it cannot be ordered smaller. '
+                .'What helps: the larger size, or another photo with the animal sitting or lying.'
+            : 'No size of a finished statue is held back.';
     }
 }

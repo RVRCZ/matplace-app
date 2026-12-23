@@ -1,0 +1,12 @@
+{
+    "figure.min_size": [
+        "Tento model má tenké nohy nebo krk, v menší velikosti by se při tisku zlomily. Nabízíme ho proto od :mm mm.",
+        "This model has thin legs or a thin neck that would break in print at a smaller size. We offer it from :mm mm.",
+        "Este modelo tiene patas o cuello finos que se romperían al imprimirlo en un tamaño menor. Lo ofrecemos desde :mm mm."
+    ],
+    "farm.size.min": [
+        "Tento model má tenké nohy nebo krk. Menší než :mm mm (nejdelší strana) ho netiskneme, zlomil by se.",
+        "This model has thin legs or a thin neck. We do not print it smaller than :mm mm (longest side): it would break.",
+        "Este modelo tiene patas o cuello finos. No lo imprimimos más pequeño que :mm mm (lado más largo): se rompería."
+    ]
+}

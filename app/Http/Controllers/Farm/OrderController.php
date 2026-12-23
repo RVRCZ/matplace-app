@@ -12,6 +12,7 @@ use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmRefusal;
 use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\FarmState;
+use App\Domain\Farm\FigureMinSize;
 use App\Domain\Farm\GiantMap;
 use App\Domain\Farm\GiantPlan;
 use App\Domain\Farm\GiantPrints;
@@ -23,6 +24,7 @@ use App\Domain\Farm\Palette;
 use App\Domain\Farm\PlateLayout;
 use App\Domain\Farm\PrintSettings;
 use App\Domain\Farm\Shipping;
+use App\Domain\Farm\StatuePrice;
 use App\Domain\Farm\TrophySeriesPrice;
 use App\Domain\Farm\TrophySeriesPrints;
 use App\Domain\Farm\Wallet;
@@ -630,7 +632,7 @@ class OrderController extends Controller
             // … and so is the link of a statue made from a photo (a bust, a figure, a pet; ?generation=…): whoever got it may order
             // the print, the model stays its maker's (Roman 10 Dec 2026: a dog bust made for a Facebook enquiry; before, the
             // stranger's "Objednat" fell back to the old calculator). Its uuid is only known through the link
-            $sharedStatue = ! $calc && ! $this->ownsFile($request, $file) && app(\App\Domain\Farm\StatuePrice::class)->kindOf($file) !== null;
+            $sharedStatue = ! $calc && ! $this->ownsFile($request, $file) && app(StatuePrice::class)->kindOf($file) !== null;
             if ((! $calc || $this->ownsFile($request, $file)) && ! $sharedStatue) {
                 $this->claim($request, $file);
             }
@@ -1554,6 +1556,8 @@ class OrderController extends Controller
             'strength' => $order->strength,
             'copies' => $order->copies,
             'scale' => (float) ($order->scale ?: 1),
+            // a figure with a thin leg or neck: the smallest scale it is printed in (FigureMinSize; null = no limit)
+            'min_scale' => FigureMinSize::scale($order->modelFile),
             'raw_bbox' => $order->modelFile?->bbox,
             'slot' => $order->farm_printer_slot_id,
             'printer' => $order->printer ? ['name' => $order->printer->name, 'bed' => (int) $order->printer->bed_x.' × '.(int) $order->printer->bed_y.' × '.(int) $order->printer->bed_z.' mm'] : null,
