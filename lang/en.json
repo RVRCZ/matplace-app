@@ -4285,5 +4285,9 @@
     "figure.min_size": "This model has thin legs or a thin neck that would break in print at a smaller size. We offer it from :mm mm.",
     "farm.size.min": "This model has thin legs or a thin neck. We do not print it smaller than :mm mm (longest side): it would break.",
     "check.thin_carry": "The thinnest place that carries the rest of the model is :t mm (at a height of :z mm)",
-    "check.thin_carry.impact": "A leg, neck or post this thin breaks easily during the print or when its supports are removed. Order the model larger, or thicken that place to at least :min mm."
+    "check.thin_carry.impact": "A leg, neck or post this thin breaks easily during the print or when its supports are removed. Order the model larger, or thicken that place to at least :min mm.",
+    "router.ways.file": "I have a finished model",
+    "router.ways.idea": "I have a photo or an idea",
+    "router.ways.ai": "We also print models made with ChatGPT, Claude and other AI. Upload :formats and you will see the price in a moment.",
+    "router.ways.ai.closed": "We also check models made with ChatGPT, Claude and other AI. Upload :formats and you will see the print time and the material needed."
 }

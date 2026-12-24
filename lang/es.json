@@ -4285,5 +4285,9 @@
     "figure.min_size": "Este modelo tiene patas o cuello finos que se romperían al imprimirlo en un tamaño menor. Lo ofrecemos desde :mm mm.",
     "farm.size.min": "Este modelo tiene patas o cuello finos. No lo imprimimos más pequeño que :mm mm (lado más largo): se rompería.",
     "check.thin_carry": "El punto más fino que sostiene el resto del modelo mide :t mm (a :z mm de altura)",
-    "check.thin_carry.impact": "Una pata, un cuello o un poste tan finos se rompen con facilidad durante la impresión o al quitar los soportes. Pida el modelo más grande o refuerce ese punto hasta al menos :min mm."
+    "check.thin_carry.impact": "Una pata, un cuello o un poste tan finos se rompen con facilidad durante la impresión o al quitar los soportes. Pida el modelo más grande o refuerce ese punto hasta al menos :min mm.",
+    "router.ways.file": "Tengo un modelo listo",
+    "router.ways.idea": "Tengo una foto o una idea",
+    "router.ways.ai": "También imprimimos modelos creados con ChatGPT, Claude y otras IA. Suba :formats y verá el precio en un momento.",
+    "router.ways.ai.closed": "También revisamos modelos creados con ChatGPT, Claude y otras IA. Suba :formats y verá el tiempo de impresión y el material necesario."
 }
