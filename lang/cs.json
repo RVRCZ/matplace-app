@@ -4283,5 +4283,7 @@
     "figure.sms.failed": "matplace: model z vasi fotky se nam bohuzel nepodarilo vytvorit. Zkuste prosim jinou fotku: :url",
     "figure.sms.offer": "matplace: vasi sosku radi vytiskneme, cena od :price. Objednavka a volba barev: :url",
     "figure.min_size": "Tento model má tenké nohy nebo krk, v menší velikosti by se při tisku zlomily. Nabízíme ho proto od :mm mm.",
-    "farm.size.min": "Tento model má tenké nohy nebo krk. Menší než :mm mm (nejdelší strana) ho netiskneme, zlomil by se."
+    "farm.size.min": "Tento model má tenké nohy nebo krk. Menší než :mm mm (nejdelší strana) ho netiskneme, zlomil by se.",
+    "check.thin_carry": "Nejtenčí místo, které nese zbytek modelu, měří :t mm (ve výšce :z mm)",
+    "check.thin_carry.impact": "Tak tenká noha, krk nebo sloupek se při tisku nebo při odlamování podpěr snadno zlomí. Objednejte model větší, nebo to místo zesilte aspoň na :min mm."
 }

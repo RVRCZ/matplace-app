@@ -4,9 +4,11 @@
 @php
     $mc = $order->modelFile && $order->modelFile->origin === 'upload' ? \App\Domain\Tools\ModelCheck::report($order->modelFile) : null;
     $mcTone = ['error' => 'text-red-800', 'advice' => 'text-amber-800', 'ok' => 'text-ok'];
+    // the thinnest carrying place is measured on the queue after the file is ready (MeasureCarry): a page opened sooner asks once more
+    $mcWaits = $mc && \App\Jobs\MeasureCarry::wanted($order->modelFile) && $order->modelFile->updated_at?->gt(now()->subMinutes(3));
 @endphp
 @if($mc && $mc['items'])
-    <details id="farm-model-check" data-status="{{ $mc['status'] }}" class="border-t border-slate-100 px-4 py-3 text-sm" @if($mc['status'] === 'error') open @endif>
+    <details id="farm-model-check" data-status="{{ $mc['status'] }}" @if($mcWaits) data-pending @endif class="border-t border-slate-100 px-4 py-3 text-sm" @if($mc['status'] === 'error') open @endif>
         <summary class="cursor-pointer font-semibold {{ $mcTone[$mc['status']] ?? 'text-slate-700' }}">{{ __('check.head.'.$mc['status']) }}</summary>
         @foreach(['error', 'advice', 'ok'] as $level)
             @php $rows = array_values(array_filter($mc['items'], fn ($i) => $i['level'] === $level)); @endphp
@@ -26,4 +28,25 @@
         @endforeach
         <p class="mt-3 text-xs text-slate-600">{{ __('check.disclaimer') }}</p>
     </details>
+    @if($mcWaits)
+        {{-- the block as the server draws it a moment later, put in place of this one (twice at most, then it stays as it is) --}}
+        <script>
+            (function () {
+                var tries = 0;
+                function again() {
+                    fetch(location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+                        var now = document.getElementById('farm-model-check');
+                        var next = html ? new DOMParser().parseFromString(html, 'text/html').getElementById('farm-model-check') : null;
+                        if (now && next && !next.hasAttribute('data-pending')) {
+                            if (now.open || next.getAttribute('data-status') !== now.getAttribute('data-status')) { next.open = true; }
+                            now.replaceWith(next);
+                        } else if (++tries < 2) {
+                            setTimeout(again, 20000);
+                        }
+                    }).catch(function () {});
+                }
+                setTimeout(again, 12000);
+            })();
+        </script>
+    @endif
 @endif

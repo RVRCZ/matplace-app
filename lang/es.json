@@ -4283,5 +4283,7 @@
     "figure.sms.failed": "matplace: lo sentimos, no se pudo crear el modelo de su foto. Pruebe con otra foto: :url",
     "figure.sms.offer": "matplace: imprimimos su figura con gusto, desde :price. Pedido y colores: :url",
     "figure.min_size": "Este modelo tiene patas o cuello finos que se romperían al imprimirlo en un tamaño menor. Lo ofrecemos desde :mm mm.",
-    "farm.size.min": "Este modelo tiene patas o cuello finos. No lo imprimimos más pequeño que :mm mm (lado más largo): se rompería."
+    "farm.size.min": "Este modelo tiene patas o cuello finos. No lo imprimimos más pequeño que :mm mm (lado más largo): se rompería.",
+    "check.thin_carry": "El punto más fino que sostiene el resto del modelo mide :t mm (a :z mm de altura)",
+    "check.thin_carry.impact": "Una pata, un cuello o un poste tan finos se rompen con facilidad durante la impresión o al quitar los soportes. Pida el modelo más grande o refuerce ese punto hasta al menos :min mm."
 }

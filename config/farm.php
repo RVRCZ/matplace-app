@@ -111,6 +111,10 @@ return [
     // 100 mm, so from 215 mm; a sitting dog 5.6 mm: no limit; two standing dogs 3.6 mm: from 115 mm
     'figure_min_section_mm' => (float) env('FARM_FIGURE_MIN_SECTION', 4.0),
     'figure_min_section_timeout' => (int) env('FARM_FIGURE_MIN_SECTION_TIMEOUT', 60),
+    // A customer's own file (a CAD part, a figure from an AI chat) is measured the same way after it is ready, on the queue, so the
+    // price never waits for it (MeasureCarry). Nothing is held back: the check at the order only advises when the thinnest carrying
+    // place is under this, mm (0 = not measured). 14 uploads of Nov–Dec 2026: parts, logos and reliefs 4–41 mm, one figure 1.4 mm.
+    'upload_carry_advice_mm' => (float) env('FARM_UPLOAD_CARRY_ADVICE', 2.5),
 
     // The outer wall of a figure made from a photo, mm/s (0 = the profile's own). Measured on the test dog, Kobra X,
     // 0.2 mm: 200 and 80 → 238 min, 60 → 243, 45 → 250, 35 → 261.

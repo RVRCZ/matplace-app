@@ -1,0 +1,12 @@
+{
+    "check.thin_carry": [
+        "Nejtenčí místo, které nese zbytek modelu, měří :t mm (ve výšce :z mm)",
+        "The thinnest place that carries the rest of the model is :t mm (at a height of :z mm)",
+        "El punto más fino que sostiene el resto del modelo mide :t mm (a :z mm de altura)"
+    ],
+    "check.thin_carry.impact": [
+        "Tak tenká noha, krk nebo sloupek se při tisku nebo při odlamování podpěr snadno zlomí. Objednejte model větší, nebo to místo zesilte aspoň na :min mm.",
+        "A leg, neck or post this thin breaks easily during the print or when its supports are removed. Order the model larger, or thicken that place to at least :min mm.",
+        "Una pata, un cuello o un poste tan finos se rompen con facilidad durante la impresión o al quitar los soportes. Pida el modelo más grande o refuerce ese punto hasta al menos :min mm."
+    ]
+}
