@@ -326,6 +326,27 @@ def build(src, dst, p, added_path):
          "specks": {"count": int(specks), "mm2": round(speck_area, 3)}, "height": round(float(hi[2] - lo[2]), 3)})
 
 
+def by_ranges(n, runs):
+    """The filament (1-based) of each of `n` triangles from [from, to, filament] ranges that cover them all."""
+    import numpy as np
+    filaments = np.zeros(n, dtype=np.int64)
+    for a, b, f in runs:
+        filaments[int(a):int(b)] = int(f)
+    if not n or (filaments < 1).any():
+        raise Invalid("bad_record", "ranges")
+    return filaments
+
+
+def ranges(src, dst, p):
+    """An STL ordered by colour as a painted 3MF for OrcaSlicer: `runs` as in by_ranges, `hexes` the filaments' colours."""
+    import numpy as np
+    tri = read_stl(src)
+    filaments = by_ranges(len(tri), p["runs"])
+    V, F = weld(tri)
+    write_3mf(dst, V, F, filaments, [str(h).upper() for h in p["hexes"]], int(np.bincount(filaments).argmax()), "model")
+    out({"ok": True, "out": dst, "triangles": int(len(F))})
+
+
 def sample(dst, triangles):
     """A bumpy ball of about `triangles` triangles: something to paint and to measure with."""
     import numpy as np
@@ -355,6 +376,8 @@ def main(argv):
                 with open(raw[1:], encoding="utf-8") as fh:
                     raw = fh.read()
             build(argv[2], argv[3], json.loads(raw or "{}"), argv[5] if len(argv) > 5 else None)
+        if len(argv) >= 5 and argv[1] == "ranges":
+            ranges(argv[2], argv[3], json.loads(argv[4]))
         if len(argv) >= 4 and argv[1] == "sample":
             sample(argv[2], int(argv[3]))
         out({"ok": False, "code": "usage", "error": "usage"})

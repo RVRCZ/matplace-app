@@ -93,7 +93,10 @@ final class OrcaProjectExporter implements ProjectExporter
         $work = $this->workDir('project');
         try {
             $mesh = $stlPath;
-            if (abs($params->scale - 1.0) > 1e-6) {
+            $colours = $hints['colours'] ?? null;
+            if ($colours && $colours['project']) {
+                $mesh = $colours['project'];   // scaled already, by its build item
+            } elseif (abs($params->scale - 1.0) > 1e-6) {
                 $mesh = $work.'/model.stl';
                 StlFile::scale($stlPath, $mesh, $params->scale);
             }
@@ -110,11 +113,30 @@ final class OrcaProjectExporter implements ProjectExporter
                 throw new EngineException('Settings bundle failed: '.($r['error'] ?? 'unknown'));
             }
 
+            if ($colours && ! $colours['project']) {
+                $r = $this->python->runScript('paint_tool.py', ['ranges', $mesh, $work.'/painted.3mf', (string) json_encode(['runs' => $colours['runs'], 'hexes' => $colours['hexes']])], 120);
+                if (empty($r['ok'])) {
+                    throw new EngineException('Colours could not be written: '.($r['error'] ?? 'unknown'));
+                }
+                $mesh = $work.'/painted.3mf';
+            }
+            $filaments = [$work.'/set/filament.json'];
+            if ($colours) {
+                // the same filament once per colour: Orca maps the painted triangles onto them by their order
+                $base = (array) json_decode((string) File::get($filaments[0]), true);
+                $filaments = [];
+                foreach ($colours['hexes'] as $i => $hex) {
+                    $filaments[] = $path = $work.'/set/filament_'.($i + 1).'.json';
+                    // Orca refuses a second filament (-5) when the vendor's preset does not say whether it is for supports (Kobra S1)
+                    File::put($path, (string) json_encode(['filament_colour' => [strtoupper($hex)]] + $base + ['filament_is_support' => ['0']]));
+                }
+            }
+
             $out = $work.'/project.3mf';
             $cmd = array_merge($this->config['xvfb'] ? ['xvfb-run', '-a'] : [], [
                 $this->config['bin'], '--datadir', $work.'/data', '--orient', '0', '--arrange', '1',
                 '--load-settings', $work.'/set/machine.json;'.$work.'/set/process.json',
-                '--load-filaments', $work.'/set/filament.json',
+                '--load-filaments', implode(';', $filaments),
                 '--export-3mf', $out, $mesh,
             ]);
             File::ensureDirectoryExists($work.'/data');

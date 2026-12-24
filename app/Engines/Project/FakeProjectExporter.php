@@ -30,7 +30,7 @@ final class FakeProjectExporter implements ProjectExporter
         $out = sys_get_temp_dir().'/mp_project_'.uniqid().'.3mf';
         $zip = new \ZipArchive;
         $zip->open($out, \ZipArchive::CREATE);
-        $zip->addFromString('Metadata/project_settings.config', json_encode(['printer' => $printerId] + OrcaProjectExporter::overrides($params, $hints) + $params->toArray()));
+        $zip->addFromString('Metadata/project_settings.config', json_encode(['printer' => $printerId, 'filament_colour' => $hints['colours']['hexes'] ?? null] + OrcaProjectExporter::overrides($params, $hints) + $params->toArray()));
         $zip->close();
 
         return $out;

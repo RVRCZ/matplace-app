@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Generation\BustStyles;
 use App\Domain\Generation\PedestalChanger;
+use App\Domain\Tools\MapColours;
 use App\Domain\Tools\ModelPainter;
 use App\Domain\Tools\ModelRepair;
 use App\Domain\Tools\MoldGenerator;
@@ -18,6 +19,7 @@ use App\Models\ModelFile;
 use App\Support\MeshResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -41,7 +43,7 @@ class ModelFileController extends Controller
     }
 
     /** GET /api/files/{uuid}/project.3mf?printer=…&material=…&quality=…&infill=…&supports=…&scale=… */
-    public function project(Request $request, ModelFile $modelFile, ProjectExporter $exporter): BinaryFileResponse|JsonResponse
+    public function project(Request $request, ModelFile $modelFile, ProjectExporter $exporter, PaintedColors $painted): BinaryFileResponse|JsonResponse
     {
         abort_unless($modelFile->isReady(), 404);
         $data = $request->validate([
@@ -57,8 +59,22 @@ class ModelFileController extends Controller
         $supports = $data['supports'] ?? 'auto';
         $data['supports'] = in_array($supports, ['auto', '', null], true) ? (int) ($hints['supports'] ?? false) : (int) (bool) $supports;
         $params = SliceParams::fromArray(['tree' => $modelFile->wantsTreeSupports(), 'vase' => (bool) ($hints['vase'] ?? false)] + $data);
+        // a painted file, and a statue or a map with its coloured twin, open in their colours (the STL beside is the one-colour way)
+        $source = self::inColours($modelFile);
+        $work = sys_get_temp_dir().'/mp_painted_'.Str::random(12).'.3mf';
         try {
-            $path = $exporter->export($modelFile->absoluteStlPath(), $data['printer'], $params, ['kind' => $modelFile->kind()]);
+            $colours = $source ? $painted->forProject($source, $work, (float) $params->scale) : null;
+            $hints = ['kind' => $modelFile->kind()];
+            $path = null;
+            if ($colours) {
+                try {
+                    $path = $exporter->export($source->absoluteStlPath(), $data['printer'], $params, $hints + ['colours' => $colours]);
+                } catch (EngineException $e) {
+                    // a printer whose presets do not take several filaments: better the model in one colour than none
+                    Log::warning('Project in colours failed, exported in one colour', ['file' => $source->id, 'printer' => $data['printer'], 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                }
+            }
+            $path ??= $exporter->export($modelFile->absoluteStlPath(), $data['printer'], $params, $hints);
             // a plate with a code or a text on it: the project stops the printer for the second colour above the plate
             // (a picture in colours stops once for every colour that lies higher)
             if ($changes = $modelFile->colorChanges((float) $params->scale)) {
@@ -66,10 +82,24 @@ class ModelFileController extends Controller
             }
         } catch (EngineException $e) {
             return response()->json(['error' => 'export_failed', 'message' => $e->getMessage()], 422);
+        } finally {
+            @unlink($work);
         }
         $name = Str::slug(pathinfo($modelFile->original_name, PATHINFO_FILENAME)) ?: 'model';
 
         return response()->download($path, $name.'-'.$data['printer'].'.3mf', ['Content-Type' => 'model/3mf'])->deleteFileAfterSend(true);
+    }
+
+    /** The file that holds the colours of this one: itself when painted, else its coloured twin (ModelPainter, MapColours). */
+    private static function inColours(ModelFile $file): ?ModelFile
+    {
+        foreach ([$file, ModelPainter::twinOf($file), MapColours::twinOf($file)] as $f) {
+            if ($f && $f->isReady() && PaintedColors::painted($f) && is_file((string) $f->absoluteStlPath())) {
+                return $f;
+            }
+        }
+
+        return null;
     }
 
     /**

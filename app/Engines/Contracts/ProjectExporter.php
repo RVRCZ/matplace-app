@@ -18,7 +18,7 @@ interface ProjectExporter
     public function printers(): array;
 
     /**
-     * @param  array<string, mixed>  $hints  tool-specific wishes (kind: lithophane | generated | …)
+     * @param  array<string, mixed>  $hints  tool-specific wishes (kind: lithophane | generated | …; colours: PaintedColors::forProject, a filament per colour)
      * @return string absolute path of the 3MF (caller sends and may delete it)
      */
     public function export(string $stlPath, string $printerId, SliceParams $params, array $hints = []): string;

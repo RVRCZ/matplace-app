@@ -8,10 +8,14 @@ use App\Domain\Farm\GcodeSlot;
 use App\Domain\Farm\OrderService;
 use App\Domain\Farm\PriceCalculator;
 use App\Domain\Files\PaintedColors;
+use App\Engines\Contracts\ProjectExporter;
 use App\Engines\Contracts\Slicer;
 use App\Engines\Converter\ThreeMfConverter;
 use App\Engines\DTO\ConvertOptions;
+use App\Engines\DTO\SliceParams;
+use App\Engines\Exceptions\EngineException;
 use App\Engines\Mesh\StlFile;
+use App\Engines\Project\FakeProjectExporter;
 use App\Engines\Repair\PythonTool;
 use App\Models\FarmAgent;
 use App\Models\FarmColor;
@@ -197,6 +201,87 @@ final class ThreeMfColorsTest extends TestCase
         $this->assertSame(2400, $file->triangles);
         $this->assertSame('failed', $file->colors['status']);
         $this->assertArrayHasKey('convert_s', $file->timings);
+    }
+
+    /** The slicer project for a printer at home opens in the file's colours, a filament for each (Roman, 24 Dec 2026). */
+    public function test_the_project_download_keeps_the_painted_colours_and_a_statue_takes_its_twins(): void
+    {
+        $colours = function (string $uuid): ?array {
+            $r = $this->get("/api/files/{$uuid}/project.3mf?printer=bbl-a1-mini&scale=1.5")->assertOk();
+
+            return json_decode($this->zipEntry($r->baseResponse->getFile()->getPathname(), 'Metadata/project_settings.config'), true)['filament_colour'];
+        };
+        $twin = ModelFile::where('uuid', $this->upload()['uuid'])->firstOrFail();
+        $this->assertSame(['#80ff80', '#e53935', '#ffff00'], $colours($twin->uuid));
+
+        $stl = sys_get_temp_dir().'/mp_plain_'.uniqid().'.stl';
+        MeshFixtures::cubeStl($stl, 20);
+        $plain = $this->actingAs($this->user)->postJson('/api/uploads', ['file' => new UploadedFile($stl, 'statue.stl', null, null, true)])->assertCreated()->json('file.uuid');
+        $this->assertNull($colours($plain), 'nothing painted: one filament as before');
+        ModelFile::where('uuid', $plain)->firstOrFail()->forceFill(['origin' => 'generated', 'tool_params' => ['auto_paint' => $twin->uuid]])->save();
+        $this->assertSame(['#80ff80', '#e53935', '#ffff00'], $colours($plain), 'the statue downloads as its coloured twin');
+        $twin->forceFill(['status' => ModelFile::STATUS_PROCESSING])->save();
+        $this->assertNull($colours($plain), 'a twin not ready yet: the statue itself');
+
+        // a printer whose presets refuse several filaments still gets the model, in one colour
+        $twin->forceFill(['status' => ModelFile::STATUS_READY])->save();
+        $this->app->instance(ProjectExporter::class, new class implements ProjectExporter
+        {
+            public function name(): string
+            {
+                return 'one-filament';
+            }
+
+            public function printers(): array
+            {
+                return [];
+            }
+
+            public function export(string $stlPath, string $printerId, SliceParams $params, array $hints = []): string
+            {
+                return isset($hints['colours']) ? throw new EngineException('return -5') : (new FakeProjectExporter)->export($stlPath, $printerId, $params, $hints);
+            }
+        });
+        $this->assertNull($colours($plain));
+    }
+
+    public function test_a_project_takes_one_filament_per_colour_and_covers_every_triangle(): void
+    {
+        $file = ModelFile::where('uuid', $this->upload()['uuid'])->firstOrFail();
+        $out = sys_get_temp_dir().'/mp_project_'.uniqid().'.3mf';
+        $c = app(PaintedColors::class)->forProject($file, $out, 2.0);
+        $this->assertSame($out, $c['project']);
+        $this->assertSame([1, 2, 3], array_column($c['runs'], 2));
+        $this->assertSame([0, 2400], [$c['runs'][0][0], $c['runs'][2][1]]);
+
+        // two parts of one colour (the figure and its name) share a filament
+        $colors = $file->colors;
+        $colors['colors'][2]['hex'] = $colors['groups'][2]['hex'] = $colors['colors'][0]['hex'];
+        $file->forceFill(['colors' => $colors])->save();
+        $c = app(PaintedColors::class)->forProject($file, $out, 1.0);
+        $this->assertSame(['#80ff80', '#e53935'], $c['hexes']);
+        $this->assertSame([1, 2, 1], array_column($c['runs'], 2));
+
+        // the ranges written as painting for OrcaSlicer read back as the same two colours
+        $python = app(PythonTool::class);
+        $this->assertTrue($python->runScript('paint_tool.py', ['ranges', $file->absoluteStlPath(), $out, (string) json_encode(['runs' => $c['runs'], 'hexes' => $c['hexes']])], 60)['ok']);
+        $found = $python->runScript('colors_tool.py', ['analyse', $out], 60);
+        $this->assertSame([1 => '#80FF80', 2 => '#E53935'], collect($found['colors'])->sortBy('extruder')->pluck('hex', 'extruder')->all());
+
+        // … and for PrusaSlicer in its own attribute, every option of a filament once per colour
+        $ini = $out.'.ini';
+        File::put($ini, implode("\n", ['[printer:One]', 'bed_shape = 0x0,250x0,250x220,0x220', 'nozzle_diameter = 0.4', 'retract_length = 0.7', '',
+            '[print:P]', 'layer_height = 0.2', '', '[filament:F]', 'temperature = 215', 'filament_type = PLA', 'start_filament_gcode = "M572 S0.03"']));
+        $r = $python->runScript('prusa_profiles.py', ['project', $ini, 'One', 'P', 'F', $file->absoluteStlPath(), $out, '{}', (string) json_encode(['runs' => $c['runs'], 'hexes' => $c['hexes']])], 60);
+        $this->assertTrue($r['ok'], (string) json_encode($r));
+        $cfg = $this->zipEntry($out, 'Metadata/Slic3r_PE.config');
+        foreach (['filament_colour = #80FF80;#E53935', 'nozzle_diameter = 0.4,0.4', 'retract_length = 0.7,0.7', 'temperature = 215,215', 'filament_type = PLA;PLA', 'start_filament_gcode = "M572 S0.03";"M572 S0.03"', 'filament_settings_id = "F";"F"'] as $line) {
+            $this->assertStringContainsString('; '.$line."\n", $cfg);
+        }
+        $model = $this->zipEntry($out, '3D/3dmodel.model');
+        $red = $c['runs'][1][1] - $c['runs'][1][0];
+        $this->assertSame([2400 - $red, $red], [substr_count($model, 'mmu_segmentation="4"'), substr_count($model, 'mmu_segmentation="8"')]);
+        File::delete([$out, $ini]);
     }
 
     public function test_the_page_that_waits_hears_what_the_server_does_with_the_file(): void

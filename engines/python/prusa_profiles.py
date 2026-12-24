@@ -4,8 +4,9 @@ PrusaSlicer vendor bundle (PrusaResearch.ini) -> printer catalogue and 3MF proje
 
   prusa_profiles.py catalog <bundle.ini>
       -> {"ok": true, "printers": [{id, vendor, vendor_label, model, machine, bed, processes{draft,standard,fine}, filaments{PLA:..}}]}
-  prusa_profiles.py project <bundle.ini> <printer> <print> <filament> <in.stl> <out.3mf> <overrides-json>
-      -> 3MF with the mesh centred on the bed and Metadata/Slic3r_PE.config (full flattened configuration)
+  prusa_profiles.py project <bundle.ini> <printer> <print> <filament> <in.stl> <out.3mf> <overrides-json> [<colours-json>]
+      -> 3MF with the mesh centred on the bed and Metadata/Slic3r_PE.config (full flattened configuration);
+         colours {"runs": [[from, to, filament]], "hexes": [..]}: the STL's triangle ranges painted, a filament for each
 
 A preset in the bundle holds only what differs from PrusaSlicer's built-in defaults, so "flattened presets + overrides"
 is exactly the configuration PrusaSlicer itself would build. Only single-tool 0.4 mm printers are offered.
@@ -196,7 +197,54 @@ def catalog(path):
     out({"ok": True, "printers": sorted(uniq.values(), key=lambda p: p["model"].lower())})
 
 
-def project(path, printer, print_name, filament, stl, dst, overrides):
+# the printer options PrusaSlicer keeps once per extruder (Preset.cpp, extruder options)
+EXTRUDER_KEYS = """nozzle_diameter min_layer_height max_layer_height extruder_offset retract_length retract_lift retract_lift_above
+retract_lift_below retract_speed deretract_speed retract_before_wipe retract_restart_extra retract_before_travel wipe wipe_extend
+retract_layer_change retract_length_toolchange retract_restart_extra_toolchange extruder_colour default_filament_profile
+nozzle_high_flow travel_ramping_lift travel_max_lift travel_slope travel_lift_before_obstacle""".split()
+STRING_KEYS = {"filament_type", "filament_settings_id", "filament_notes", "start_filament_gcode", "end_filament_gcode", "filament_colour",
+               "filament_ramming_parameters", "extruder_colour", "default_filament_profile"}
+
+
+def in_colours(cfg, filament_keys, hexes):
+    """
+    The configuration of one extruder for a filament per colour. These printers have one nozzle, so a change of colour is
+    a change of the filament by hand (M600) with a wipe tower, without the ramming and the unloading of an MMU; who has an
+    MMU picks its printer preset in PrusaSlicer and the painted colours stay.
+    """
+    n = len(hexes)
+    for k in [k for k in cfg if k in filament_keys or k in EXTRUDER_KEYS]:
+        if k in ("filament_vendor",) or cfg[k] == "":
+            continue
+        cfg[k] = (";" if k in STRING_KEYS or cfg[k].startswith('"') else ",").join([cfg[k]] * n)
+    zero = ",".join(["0"] * n)
+    cfg.update({"filament_colour": ";".join(hexes), "extruder_colour": ";".join(hexes),
+                "single_extruder_multi_material": "1", "wipe_tower": "1", # not before the first filament: the printer would ask for a change at the start of the print
+                "toolchange_gcode": "{if previous_extruder >= 0}M600{endif}",
+                "cooling_tube_retraction": "0", "cooling_tube_length": "0", "parking_pos_retraction": "0", "extra_loading_move": "0",
+                "high_current_on_filament_swap": "0", "filament_cooling_moves": zero, "filament_load_time": zero, "filament_unload_time": zero,
+                "filament_ramming_parameters": ";".join(['"0 0"'] * n)})
+
+
+def write_painted(dst, V, F, filaments):
+    """One mesh with PrusaSlicer's own painting (slic3rpe:mmu_segmentation); every triangle names its filament."""
+    from paint_tool import paint_code
+    codes = {f: paint_code(f) for f in set(filaments.tolist())}
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">\n'
+           '<metadata name="slic3rpe:Version3mf">1</metadata>\n<metadata name="slic3rpe:MmPaintingVersion">1</metadata>\n<resources>\n<object id="1" type="model">\n<mesh>\n<vertices>\n']
+    xml.extend('<vertex x="%.9g" y="%.9g" z="%.9g"/>\n' % tuple(v) for v in V.tolist())
+    xml.append("</vertices>\n<triangles>\n")
+    xml.extend('<triangle v1="%d" v2="%d" v3="%d" slic3rpe:mmu_segmentation="%s"/>\n' % (a, b, c, codes[f]) for (a, b, c), f in zip(F.tolist(), filaments.tolist()))
+    xml.append('</triangles>\n</mesh>\n</object>\n</resources>\n<build>\n<item objectid="1"/>\n</build>\n</model>\n')
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        z.writestr("3D/3dmodel.model", "".join(xml))
+
+
+def project(path, printer, print_name, filament, stl, dst, overrides, colours=None):
     import numpy as np
     import trimesh
     b = Bundle(path)
@@ -210,15 +258,26 @@ def project(path, printer, print_name, filament, stl, dst, overrides):
     cfg.update({"printer_settings_id": printer, "print_settings_id": print_name, "filament_settings_id": '"%s"' % filament})
     cfg.update({k: str(v) for k, v in (overrides or {}).items()})
 
-    m = trimesh.load(stl, force="mesh")
     _, cx, cy = bed_of(pc)
-    lo, hi = m.bounds
-    m.apply_translation([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]])
-    m.export(dst, file_type="3mf")
+    if colours:
+        from paint_tool import by_ranges, read_stl, weld
+        hexes = [str(h).upper() for h in colours["hexes"]]
+        in_colours(cfg, set(fc) | {"filament_settings_id"}, hexes)
+        tri = read_stl(stl)
+        filaments = by_ranges(len(tri), colours["runs"])
+        V, faces = weld(tri)
+        lo, hi = V.min(axis=0), V.max(axis=0)
+        write_painted(dst, V + np.array([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]]), faces, filaments)
+    else:
+        m = trimesh.load(stl, force="mesh")
+        lo, hi = m.bounds
+        m.apply_translation([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]])
+        m.export(dst, file_type="3mf")
+        faces = m.faces
     lines = ["; generated by PrusaSlicer 2.9.0 (matplace project)", ""] + ["; %s = %s" % (k, cfg[k]) for k in sorted(cfg)]
     with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
         z.writestr("Metadata/Slic3r_PE.config", "\n".join(lines) + "\n")
-    out({"ok": True, "out": dst, "keys": len(cfg), "layer_height": cfg.get("layer_height"), "triangles": int(len(m.faces)), "np": np.__version__})
+    out({"ok": True, "out": dst, "keys": len(cfg), "layer_height": cfg.get("layer_height"), "triangles": int(len(faces)), "np": np.__version__})
 
 
 def main(argv):
@@ -226,7 +285,7 @@ def main(argv):
         if len(argv) >= 3 and argv[1] == "catalog":
             catalog(argv[2])
         if len(argv) >= 9 and argv[1] == "project":
-            project(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], json.loads(argv[8] or "{}"))
+            project(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], json.loads(argv[8] or "{}"), json.loads(argv[9]) if len(argv) > 9 else None)
         fail("usage")
     except SystemExit:
         raise

@@ -93,6 +93,8 @@ final class PrusaProjectExporter implements ProjectExporter
                 $printer['processes'][$quality] ?? $printer['processes']['standard'],
                 $printer['filaments'][$params->materialCode] ?? $printer['filaments']['PLA'],
                 $mesh, $out, json_encode(self::overrides($params, $hints)),
+                // PrusaSlicer reads its own painting attribute: written from the STL's colour ranges
+                ...(($c = $hints['colours'] ?? null) && $c['runs'] ? [json_encode(['runs' => $c['runs'], 'hexes' => $c['hexes']])] : []),
             ], 180);
             if (empty($r['ok']) || ! is_file($out)) {
                 throw new EngineException('PrusaSlicer project failed: '.($r['error'] ?? 'unknown'));

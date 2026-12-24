@@ -226,6 +226,34 @@ final class PaintedColors
     }
 
     /**
+     * What a slicer project for a printer at home needs to open in the file's colours (ProjectExporter, hint `colours`):
+     * a filament per colour (two parts of one colour share it), the painted 3MF mapped onto them (`project`, written at
+     * `$out`; null when its colours are no filaments of a slicer), and the same colours as triangle ranges of the file's
+     * STL (`runs`: [from, to, filament]; null when the STL is not ordered by them). Null when neither can be had: the
+     * project then opens in one colour as before.
+     *
+     * @return array{hexes: list<string>, project: ?string, runs: ?list<array{0: int, 1: int, 2: int}>}|null
+     */
+    public function forProject(ModelFile $file, string $out, float $scale): ?array
+    {
+        $printed = array_map('strtolower', self::printed($file));
+        $hexes = array_values(array_unique($printed));
+        if (count($hexes) < 2) {
+            return null;
+        }
+        $filament = array_flip($hexes);
+        $partFilament = [];
+        foreach ($printed as $i => $hex) {
+            $partFilament['color_'.($i + 1)] = $filament[$hex] + 1;
+        }
+        $pieces = self::pieces($file);
+        $runs = $pieces === null ? null : array_map(fn (array $p) => [$p['tris'][0], $p['tris'][1], $partFilament[$p['name']]], $pieces);
+        $project = $this->project($file, $out, $scale, [0.0, 0.0, 0.0], $partFilament) ? $out : null;
+
+        return $project === null && $runs === null ? null : ['hexes' => $hexes, 'project' => $project, 'runs' => $runs];
+    }
+
+    /**
      * The colour changes a one-plate print of the file needs and what they add per piece: one change per layer for every
      * colour beyond the first that the layer holds (the slicer ends a layer in the colour the next one starts with), from
      * the 0.2 mm layers the analysis counted, scaled to the quality's layer and the model's scale; each change flushes
