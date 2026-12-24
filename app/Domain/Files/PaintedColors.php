@@ -5,6 +5,7 @@ namespace App\Domain\Files;
 use App\Domain\Calculation\MaterialCatalog;
 use App\Domain\Farm\ColorLimit;
 use App\Domain\Tools\MapColours;
+use App\Domain\Tools\ParametricGenerator;
 use App\Engines\Mesh\StlFile;
 use App\Engines\Repair\PythonTool;
 use App\Models\ModelFile;
@@ -251,6 +252,43 @@ final class PaintedColors
         $project = $this->project($file, $out, $scale, [0.0, 0.0, 0.0], $partFilament) ? $out : null;
 
         return $project === null && $runs === null ? null : ['hexes' => $hexes, 'project' => $project, 'runs' => $runs];
+    }
+
+    /**
+     * The same for a design made here whose colours share layers: a plate with its motif flush in it (`multi_material`)
+     * or the inlays of /tools/colors. Every part is a closed body, so the project gives each its own filament (`bodies`)
+     * instead of painting the surface. `stl`: the design with its triangles grouped by part, which is what `runs` count
+     * in. Null for a design in one colour, and for one whose colours lie one on another (ModelFile::colorChanges: the
+     * project stops the printer at a height).
+     *
+     * @return array{hexes: list<string>, project: null, runs: list<array{0: int, 1: int, 2: int}>, bodies: true, stl: string}|null
+     */
+    public static function ofDesign(ModelFile $file): ?array
+    {
+        $p = (array) $file->tool_params;
+        if ($file->origin !== 'tool' || ! ($split = $file->origin_ref === 'colors') && (empty($p['multi_material']) || ! isset(ParametricGenerator::FIELDS[(string) $file->origin_ref]))) {
+            return null;
+        }
+        $grouped = $split ? ['stl' => $file->absoluteStlPath(), 'pieces' => (array) ($p['pieces'] ?? [])] : app(ParametricGenerator::class)->piecesOf($file);
+        $hexes = $runs = [];
+        $at = 0;
+        foreach ($grouped['pieces'] as $piece) {
+            $name = (string) ($piece['name'] ?? '');
+            $hex = strtolower((string) (($p['part_colors'][$name]['hex'] ?? null) ?: self::partHex($file, $name)));
+            // the ranges have to name a colour for every triangle, one after another
+            if (! preg_match('/^#[0-9a-f]{6}$/', $hex) || (int) ($piece['tris'][0] ?? -1) !== $at || (int) ($piece['tris'][1] ?? 0) <= $at) {
+                return null;
+            }
+            $k = array_search($hex, $hexes, true);
+            if ($k === false) {
+                $k = count($hexes);
+                $hexes[] = $hex;
+            }
+            $runs[] = [$at, $at = (int) $piece['tris'][1], $k + 1];
+        }
+
+        return count($hexes) < 2 || ! is_file((string) $grouped['stl']) || StlFile::binaryCount($grouped['stl']) !== $at ? null
+            : ['hexes' => $hexes, 'project' => null, 'runs' => $runs, 'bodies' => true, 'stl' => $grouped['stl']];
     }
 
     /**

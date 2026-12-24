@@ -227,13 +227,18 @@ def write_3mf(dst, V, F, filaments, hexes, own, name):
     parts.append('</triangles>\n</mesh>\n</object>\n</resources>\n<build>\n<item objectid="1"/>\n</build>\n</model>\n')
     safe = "".join(ch for ch in str(name) if ch.isalnum() or ch in " _-.")[:60] or "model"
     settings = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n<object id="1">\n<metadata key="name" value="%s"/>\n<metadata key="extruder" value="%d"/>\n</object>\n</config>\n' % (safe, own))
+    write_zip(dst, "".join(parts), settings, hexes)
+
+
+def write_zip(dst, model, settings, hexes):
+    """The model, the slicer's settings of it and the filaments' colours as a 3MF of the Bambu / Orca kind."""
     tmp = dst + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
-        z.writestr("3D/3dmodel.model", "".join(parts))
+        z.writestr("3D/3dmodel.model", model)
         z.writestr("Metadata/model_settings.config", settings)
         z.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": hexes}))
     os.replace(tmp, dst)
@@ -337,11 +342,40 @@ def by_ranges(n, runs):
     return filaments
 
 
+def bodies_3mf(dst, tri, runs, hexes):
+    """
+    Closed bodies that share layers (a plate and the motif flush in it) as the parts of one object, each with its own
+    filament: painted, only a few layers under the surface would take the colour. `runs`: [from, to, filament] each.
+    """
+    own = int(runs[0][2])
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n<resources>\n']
+    listed = []
+    for i, (a, b, f) in enumerate(runs, 1):
+        V, F = weld(tri[int(a):int(b)])
+        xml.append('<object id="%d" type="model">\n<mesh>\n<vertices>\n' % i)
+        xml.extend('<vertex x="%.9g" y="%.9g" z="%.9g"/>\n' % tuple(v) for v in V.tolist())
+        xml.append("</vertices>\n<triangles>\n")
+        xml.extend('<triangle v1="%d" v2="%d" v3="%d"/>\n' % tuple(t) for t in F.tolist())
+        xml.append("</triangles>\n</mesh>\n</object>\n")
+        listed.append('<part id="%d" subtype="normal_part">\n<metadata key="name" value="color_%d"/>\n<metadata key="extruder" value="%d"/>\n</part>\n' % (i, i, int(f)))
+    whole = len(runs) + 1
+    xml.append('<object id="%d" type="model">\n<components>\n%s</components>\n</object>\n</resources>\n<build>\n<item objectid="%d"/>\n</build>\n</model>\n'
+               % (whole, "".join('<component objectid="%d"/>\n' % i for i in range(1, whole)), whole))
+    write_zip(dst, "".join(xml), '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n<object id="%d">\n<metadata key="name" value="model"/>\n<metadata key="extruder" value="%d"/>\n%s</object>\n</config>\n'
+              % (whole, own, "".join(listed)), hexes)
+
+
 def ranges(src, dst, p):
-    """An STL ordered by colour as a painted 3MF for OrcaSlicer: `runs` as in by_ranges, `hexes` the filaments' colours."""
+    """
+    An STL ordered by colour as a 3MF for OrcaSlicer: `runs` as in by_ranges, `hexes` the filaments' colours. One body
+    painted, or with `bodies` every range a closed body of its own (bodies_3mf).
+    """
     import numpy as np
     tri = read_stl(src)
     filaments = by_ranges(len(tri), p["runs"])
+    if p.get("bodies"):
+        bodies_3mf(dst, tri, p["runs"], [str(h).upper() for h in p["hexes"]])
+        out({"ok": True, "out": dst, "triangles": int(len(tri))})
     V, F = weld(tri)
     write_3mf(dst, V, F, filaments, [str(h).upper() for h in p["hexes"]], int(np.bincount(filaments).argmax()), "model")
     out({"ok": True, "out": dst, "triangles": int(len(F))})

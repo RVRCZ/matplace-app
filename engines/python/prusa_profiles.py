@@ -226,15 +226,19 @@ def in_colours(cfg, filament_keys, hexes):
                 "filament_ramming_parameters": ";".join(['"0 0"'] * n)})
 
 
-def write_painted(dst, V, F, filaments):
-    """One mesh with PrusaSlicer's own painting (slic3rpe:mmu_segmentation); every triangle names its filament."""
+def write_painted(dst, V, F, filaments, runs=None):
+    """
+    One mesh with PrusaSlicer's own painting (slic3rpe:mmu_segmentation); every triangle names its filament. With `runs`
+    ([from, to, filament], closed bodies that share layers) nothing is painted: PrusaSlicer's own settings of the model
+    make every range a volume with its extruder.
+    """
     from paint_tool import paint_code
-    codes = {f: paint_code(f) for f in set(filaments.tolist())}
+    codes = {f: "" if runs else ' slic3rpe:mmu_segmentation="%s"' % paint_code(f) for f in set(filaments.tolist())}
     xml = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">\n'
            '<metadata name="slic3rpe:Version3mf">1</metadata>\n<metadata name="slic3rpe:MmPaintingVersion">1</metadata>\n<resources>\n<object id="1" type="model">\n<mesh>\n<vertices>\n']
     xml.extend('<vertex x="%.9g" y="%.9g" z="%.9g"/>\n' % tuple(v) for v in V.tolist())
     xml.append("</vertices>\n<triangles>\n")
-    xml.extend('<triangle v1="%d" v2="%d" v3="%d" slic3rpe:mmu_segmentation="%s"/>\n' % (a, b, c, codes[f]) for (a, b, c), f in zip(F.tolist(), filaments.tolist()))
+    xml.extend('<triangle v1="%d" v2="%d" v3="%d"%s/>\n' % (a, b, c, codes[f]) for (a, b, c), f in zip(F.tolist(), filaments.tolist()))
     xml.append('</triangles>\n</mesh>\n</object>\n</resources>\n<build>\n<item objectid="1"/>\n</build>\n</model>\n')
     with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -242,6 +246,10 @@ def write_painted(dst, V, F, filaments):
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", "".join(xml))
+        if runs:
+            z.writestr("Metadata/Slic3r_PE_model.config", '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n<object id="1" instances_count="1">\n<metadata type="object" key="name" value="model"/>\n<metadata type="object" key="extruder" value="%d"/>\n%s</object>\n</config>\n'
+                       % (int(runs[0][2]), "".join('<volume firstid="%d" lastid="%d">\n<metadata type="volume" key="name" value="color_%d"/>\n<metadata type="volume" key="volume_type" value="ModelPart"/>\n<metadata type="volume" key="extruder" value="%d"/>\n</volume>\n'
+                                                   % (int(a), int(b) - 1, i, int(f)) for i, (a, b, f) in enumerate(runs, 1))))
 
 
 def project(path, printer, print_name, filament, stl, dst, overrides, colours=None):
@@ -267,7 +275,7 @@ def project(path, printer, print_name, filament, stl, dst, overrides, colours=No
         filaments = by_ranges(len(tri), colours["runs"])
         V, faces = weld(tri)
         lo, hi = V.min(axis=0), V.max(axis=0)
-        write_painted(dst, V + np.array([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]]), faces, filaments)
+        write_painted(dst, V + np.array([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]]), faces, filaments, colours["runs"] if colours.get("bodies") else None)
     else:
         m = trimesh.load(stl, force="mesh")
         lo, hi = m.bounds

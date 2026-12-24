@@ -114,7 +114,7 @@ final class OrcaProjectExporter implements ProjectExporter
             }
 
             if ($colours && ! $colours['project']) {
-                $r = $this->python->runScript('paint_tool.py', ['ranges', $mesh, $work.'/painted.3mf', (string) json_encode(['runs' => $colours['runs'], 'hexes' => $colours['hexes']])], 120);
+                $r = $this->python->runScript('paint_tool.py', ['ranges', $mesh, $work.'/painted.3mf', (string) json_encode(['runs' => $colours['runs'], 'hexes' => $colours['hexes'], 'bodies' => ! empty($colours['bodies'])])], 120);
                 if (empty($r['ok'])) {
                     throw new EngineException('Colours could not be written: '.($r['error'] ?? 'unknown'));
                 }
