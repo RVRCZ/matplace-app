@@ -79,6 +79,9 @@ export function bootDownload(): void {
     if (!btn || !panel) return;
     btn.onclick = async () => {
         if (btn.getAttribute('aria-disabled') === 'true') return;
+        // a generated model: a guest signs up first and comes back to this page (DownloadGate)
+        // (the guarded address remembers this page and sends the guest to the registration with a note)
+        if (current?.file.download_needs_account && current.file.stl_url) { window.location.assign(`${current.file.stl_url}?download=1`); return; }
         panel.classList.toggle('hidden');
         if (panel.classList.contains('hidden')) return;
         const list = await loadPrinters();
@@ -106,6 +109,9 @@ export function setDownload(file: FileInfo | null, params: () => DownloadParams,
     if (!btn || !file?.stl_url) return;
     current = { file, params, dims };
     btn.setAttribute('aria-disabled', 'false');
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent ?? '';
+    btn.textContent = file.download_needs_account && btn.dataset.account ? btn.dataset.account : btn.dataset.label;
+    if (file.download_needs_account) el('download-panel')?.classList.add('hidden');
     if (wanted) { wanted = false; if (el('download-panel')?.classList.contains('hidden')) btn.click(); }
     if (stl) { stl.href = `${file.stl_url}?download=1`; stl.setAttribute('download', file.name.replace(/\.[^.]+$/, '') + '.stl'); }
     // a box with a lid: each part on its own

@@ -309,7 +309,7 @@
                     @elseif($config['marketplace'])
                         <button id="cta-make" type="button" class="rounded-xl bg-action px-4 py-3 font-semibold text-white disabled:opacity-60" title="{{ __('calc.cta.make.soon') }}">{{ __('calc.cta.make') }}</button>
                     @endif
-                    <button id="cta-download" type="button" class="rounded-xl border border-action px-4 py-3 text-center font-semibold text-action-dark aria-disabled:opacity-50" aria-disabled="true">{{ __('calc.cta.download') }}</button>
+                    <button id="cta-download" type="button" class="rounded-xl border border-action px-4 py-3 text-center font-semibold text-action-dark aria-disabled:opacity-50" aria-disabled="true" data-account="{{ __('download.account') }}">{{ __('calc.cta.download') }}</button>
                     <button id="cta-share" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-700">{{ __('calc.cta.share') }}</button>
                     <button id="cta-new" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-700 {{ $mode === 'printer' ? 'sm:col-span-2' : '' }}">{{ __('calc.cta.new') }}</button>
                 </div>
