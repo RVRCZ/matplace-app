@@ -381,6 +381,97 @@ def ranges(src, dst, p):
     out({"ok": True, "out": dst, "triangles": int(len(F))})
 
 
+def tower_spot(size, bed, filaments, width, brim, narrow):
+    """_tower_spot of a tower `width` wide, else of a `narrow` one (deeper then): (corner, shift, width), None without room."""
+    for w in (width, narrow):
+        spot = _tower_spot(size, bed, filaments, w, brim, width / w) if w <= width else None
+        if spot:
+            return spot + (w,)
+    return None
+
+
+def _tower_spot(size, bed, filaments, width, brim, deeper, margin=3.0):
+    """
+    The wipe tower's corner on the bed and how far from the bed's middle the model has to stand: ((x, y), (dx, dy)).
+    Behind the model, else left of it, the model moved off its middle when the free band is too narrow; None when no
+    band holds the tower. Its depth as the farm reckons it (PrepareFarmOrder::TOWER): with the changes a layer can hold,
+    and never shallower than the slicer wants for the height. `bed`: x0, y0, x1, y1.
+    """
+    h = size[2]
+    least = 20.0 if h <= 100 else min(40.0, 20.0 + (h - 100.0) * 20.0 / 150.0)
+    depth = max(14.0 * (filaments - 1) * deeper, least)
+    behind, left = depth + 3 * brim + 6.0, width + 2 * brim + 3.0
+    w, d = bed[2] - bed[0], bed[3] - bed[1]
+    cx, cy = (bed[0] + bed[2]) / 2.0, (bed[1] + bed[3]) / 2.0
+    by, bx = (d - size[1]) / 2.0 - margin, (w - size[0]) / 2.0 - margin
+    back = (cx - width / 2.0, bed[3] - margin - 2 * brim - 3.0 - depth)
+    side = (bed[0] + margin + brim, cy - depth / 2.0)
+    if min(bx, by) < 0:
+        return None
+    if by >= behind:
+        return back, (0.0, 0.0)
+    if bx >= left:
+        return side, (0.0, 0.0)
+    if 2 * by >= behind:
+        return back, (0.0, by - behind)
+    if 2 * bx >= left:
+        return side, (left - bx, 0.0)
+    return None
+
+
+def tower(path):
+    """
+    An OrcaSlicer project in several filaments: the prime tower where neither the model nor the edge of the bed is in its
+    way (the profiles leave it at 15/220, four colours then reach over the edge of a 256 mm bed). Moves the model on the
+    plate when it has to. A project without a tower or without room for it stays as it is.
+    """
+    import re
+    import numpy as np
+    from colors_tool import _transform, gather, read_3mf
+    with zipfile.ZipFile(path) as z:
+        cfg = json.loads(z.read("Metadata/project_settings.config").decode("utf-8"))
+    points = [[float(v) for v in str(p).split("x")] for p in cfg.get("printable_area") or []]
+    filaments = len(cfg.get("filament_colour") or [])
+    if str(cfg.get("enable_prime_tower")) != "1" or len(points) < 3 or filaments < 2:
+        out({"ok": True, "moved": False})
+    P = np.array(points)
+    lo, hi = P.min(axis=0), P.max(axis=0)
+    if len(points) > 4:
+        # a round bed: the square that fits in it
+        c, r = (lo + hi) / 2.0, (hi - lo).min() / 2.0 / 2 ** 0.5
+        lo, hi = c - r, c + r
+    tri = gather(read_3mf(path))[0].reshape(-1, 3)
+    a, b = tri.min(axis=0), tri.max(axis=0)
+    first = lambda v, d: float((v[0] if isinstance(v, list) and v else v) or d)
+    spot = tower_spot(b - a, [*lo, *hi], filaments, first(cfg.get("prime_tower_width"), 35), first(cfg.get("prime_tower_brim_width"), 5), 25.0)
+    if spot is None:
+        out({"ok": True, "moved": False})
+    (x, y), shift, width = spot
+    cfg["prime_tower_width"] = "%g" % width
+    move = [(lo[k] + hi[k]) / 2.0 + shift[k] - (a[k] + b[k]) / 2.0 for k in (0, 1)]
+    cfg["wipe_tower_x"], cfg["wipe_tower_y"] = ["%.2f" % x], ["%.2f" % y]
+
+    def item(m):
+        t = re.search(r'transform="([^"]*)"', m.group(0))
+        tf = (_transform(t.group(1)) if t else None) or [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+        tf[9] += move[0]
+        tf[10] += move[1]
+        bare = re.sub(r'\stransform="[^"]*"', "", m.group(0))
+        return bare.replace("<item", '<item transform="%s"' % " ".join("%.9g" % v for v in tf), 1)
+
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename == "Metadata/project_settings.config":
+                data = json.dumps(cfg, indent=4).encode("utf-8")
+            elif info.filename == "3D/3dmodel.model":
+                data = re.sub(r"<item\b[^>]*>", item, data.decode("utf-8")).encode("utf-8")
+            zout.writestr(info, data)
+    os.replace(tmp, path)
+    out({"ok": True, "moved": True, "tower": [round(x, 2), round(y, 2)], "shift": [round(float(v), 2) for v in shift]})
+
+
 def sample(dst, triangles):
     """A bumpy ball of about `triangles` triangles: something to paint and to measure with."""
     import numpy as np
@@ -412,6 +503,8 @@ def main(argv):
             build(argv[2], argv[3], json.loads(raw or "{}"), argv[5] if len(argv) > 5 else None)
         if len(argv) >= 5 and argv[1] == "ranges":
             ranges(argv[2], argv[3], json.loads(argv[4]))
+        if len(argv) >= 3 and argv[1] == "tower":
+            tower(argv[2])
         if len(argv) >= 4 and argv[1] == "sample":
             sample(argv[2], int(argv[3]))
         out({"ok": False, "code": "usage", "error": "usage"})

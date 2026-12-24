@@ -310,6 +310,16 @@ final class ThreeMfColorsTest extends TestCase
             $this->assertSame(count($c['runs']), substr_count($config, '<part '));
             $found = $python->runScript('colors_tool.py', ['analyse', $out], 60);
             $this->assertEqualsCanonicalizing(array_map('strtoupper', $c['hexes']), array_column($found['colors'], 'hex'));
+            // … the prime tower behind the model on the middle of the bed, not over its edge as four colours at 15/220 were
+            $zip = new \ZipArchive;
+            $zip->open($out);
+            $zip->addFromString('Metadata/project_settings.config', (string) json_encode(['filament_colour' => ['#000000', '#111111', '#222222', '#333333'], 'enable_prime_tower' => '1',
+                'prime_tower_width' => '35', 'prime_tower_brim_width' => '3', 'printable_area' => ['0x0', '256x0', '256x256', '0x256'], 'wipe_tower_x' => ['15'], 'wipe_tower_y' => ['220']]));
+            $zip->close();
+            $r = $python->runScript('paint_tool.py', ['tower', $out], 60);
+            $this->assertTrue($r['moved'], (string) json_encode($r));
+            $this->assertLessThanOrEqual(256 - 42, $r['tower'][1]);
+            $this->assertSame([sprintf('%.2f', $r['tower'][1])], json_decode($this->zipEntry($out, 'Metadata/project_settings.config'), true)['wipe_tower_y']);
             File::delete($out);
 
             // PrusaSlicer: a volume per part, nothing painted

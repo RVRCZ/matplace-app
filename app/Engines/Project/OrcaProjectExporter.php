@@ -144,6 +144,10 @@ final class OrcaProjectExporter implements ProjectExporter
             if (! is_file($out) || filesize($out) < 500) {
                 throw new EngineException('3MF export failed: '.mb_substr($res->output().$res->errorOutput(), -400));
             }
+            if ($colours) {
+                // the prime tower beside the model; a project whose tower could not be placed is still a good project
+                $this->python->runScript('paint_tool.py', ['tower', $out], 120);
+            }
             $keep = rtrim($this->config['work_dir'], '/').'/projects/'.Str::uuid().'.3mf';
             File::ensureDirectoryExists(dirname($keep));
             File::move($out, $keep);

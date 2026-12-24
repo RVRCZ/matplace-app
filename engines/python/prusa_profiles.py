@@ -268,13 +268,19 @@ def project(path, printer, print_name, filament, stl, dst, overrides, colours=No
 
     _, cx, cy = bed_of(pc)
     if colours:
-        from paint_tool import by_ranges, read_stl, weld
+        from paint_tool import by_ranges, read_stl, tower_spot, weld
         hexes = [str(h).upper() for h in colours["hexes"]]
         in_colours(cfg, set(fc) | {"filament_settings_id"}, hexes)
         tri = read_stl(stl)
         filaments = by_ranges(len(tri), colours["runs"])
         V, faces = weld(tri)
         lo, hi = V.min(axis=0), V.max(axis=0)
+        size, _, _ = bed_of(pc)
+        spot = tower_spot(hi - lo, [cx - size["x"] / 2.0, cy - size["y"] / 2.0, cx + size["x"] / 2.0, cy + size["y"] / 2.0], len(hexes), float(cfg.get("wipe_tower_width") or 60), float(cfg.get("wipe_tower_brim_width") or 2), 35.0)
+        if spot:
+            # the default place of the tower (180/140) lies in the way of a plate over the middle of the bed
+            cfg.update({"wipe_tower_x": "%.2f" % spot[0][0], "wipe_tower_y": "%.2f" % spot[0][1], "wipe_tower_width": "%g" % spot[2]})
+            cx, cy = cx + spot[1][0], cy + spot[1][1]
         write_painted(dst, V + np.array([cx - (lo[0] + hi[0]) / 2.0, cy - (lo[1] + hi[1]) / 2.0, -lo[2]]), faces, filaments, colours["runs"] if colours.get("bodies") else None)
     else:
         m = trimesh.load(stl, force="mesh")
