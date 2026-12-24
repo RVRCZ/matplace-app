@@ -20,6 +20,7 @@ use App\Models\FarmPrinter;
 use App\Models\FarmPrinterMaterial;
 use App\Models\FarmPrinterSlot;
 use App\Models\FarmPrintJob;
+use App\Models\GenerationRequest;
 use App\Models\ModelFile;
 use App\Models\Payment;
 use App\Models\User;
@@ -1051,7 +1052,7 @@ T2 ; slot chosen by matplace farm
         $uuid = $this->upload(20.0);
         $file = ModelFile::where('uuid', $uuid)->firstOrFail();
         $token = 'shr'.uniqid();
-        \App\Models\GenerationRequest::create(['token' => $token, 'type' => 'image', 'status' => 'done', 'description' => ['kind' => 'bust'], 'result_model_file_id' => $file->id]);
+        GenerationRequest::create(['token' => $token, 'type' => 'image', 'status' => 'done', 'description' => ['kind' => 'bust'], 'result_model_file_id' => $file->id]);
         $file->forceFill(['origin' => 'generated', 'origin_ref' => $token])->save();
 
         // a guest who got the ?generation= link orders the print; the bust stays its maker's
@@ -1258,5 +1259,23 @@ T2 ; slot chosen by matplace farm
         $this->assertSame($blue->id, self::picked($this->startOrder($this->user, 'file='.$uuid), 'color'), 'the order starts on the spool nearest to the design\'s colour');
         // the colour named in the address wins
         $this->assertSame($white->id, self::picked($this->startOrder($this->user, 'file='.$uuid.'&color='.$white->id), 'color'));
+    }
+
+    public function test_the_order_of_an_uploaded_file_says_what_the_check_found_and_a_design_of_ours_does_not(): void
+    {
+        $order = $this->order();
+        // a closed cube that fits: one line, closed, with the facts under it
+        $page = $this->actingAs($this->user)->get(route('farm.orders.show', $order))->assertOk();
+        $page->assertSee('id="farm-model-check" data-status="ok"', false)->assertSee(__('check.head.ok'))->assertSee(__('check.watertight_ok'))->assertSee(__('check.disclaimer'));
+        $this->assertStringNotContainsString('data-status="ok" class="border-t border-slate-100 px-4 py-3 text-sm" open', $page->getContent());
+
+        // a model saved in metres (0.5 "mm"): an error, said open
+        $tiny = $this->order(0.5);
+        $this->actingAs($this->user)->get(route('farm.orders.show', $tiny))->assertOk()
+            ->assertSee('data-status="error"', false)->assertSee(__('check.head.error'))->assertSee(__('check.units_tiny', ['size' => '0.5 × 0.5 × 0.5 mm']));
+
+        // a design made by one of our tools is checked where it is made, not here
+        $order->modelFile->forceFill(['origin' => 'tool', 'origin_ref' => 'cap'])->save();
+        $this->actingAs($this->user)->get(route('farm.orders.show', $order))->assertOk()->assertDontSee('farm-model-check', false);
     }
 }
