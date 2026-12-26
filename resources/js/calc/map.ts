@@ -106,6 +106,25 @@ export function bootMap(stage: Stage): void {
     ownPick?.addEventListener('change', () => { if (ownPick.checked && ownField) { ownField.focus({ preventScroll: true }); ownField.select(); } });
     form.querySelectorAll<HTMLInputElement>('[data-choice="side"]:not(#map-side-own-pick)').forEach((i) => i.addEventListener('change', () => { const m = ownMetres(i.value); if (i.checked && m !== null && ownField) { ownField.value = String(m); if (ownPick) ownPick.value = String(m); } }));
 
+    // ── the scale of the tiles typed in (the admin; MapVillage::OWN_SCALE): the chip's radio carries the number ──
+    const scalePick = document.getElementById('map-scale-own-pick') as HTMLInputElement | null;
+    const scaleField = document.getElementById('map-scale-own') as HTMLInputElement | null;
+    const setScale = (v: number): void => {
+        if (!scalePick || !scaleField || !Number.isFinite(v) || v <= 0) return;
+        const step = Number(scaleField.step);
+        scalePick.value = String(Math.max(Number(scaleField.min), Math.min(Number(scaleField.max), Math.round(v / step) * step)));
+        scaleField.value = scalePick.value;
+    };
+    // (taken when the number is finished: "1500" goes through "1" and "15", and every change draws the photograph again)
+    scaleField?.addEventListener('input', (e) => e.stopPropagation());
+    scaleField?.addEventListener('change', () => {
+        if (!scalePick) return;
+        const was = scalePick.value; setScale(Number(scaleField.value)); scaleField.value = scalePick.value;
+        if (was !== scalePick.value) scalePick.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    scaleField?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); scaleField.blur(); } });
+    scalePick?.addEventListener('change', () => { if (scalePick.checked) { scaleField?.focus({ preventScroll: true }); scaleField?.select(); } });
+
     /** What belongs to one kind of map only (data-when="type=city"), to the frame (frame=on): folded away otherwise. */
     const applyWhen = (): void => {
         const p = params();
@@ -132,6 +151,8 @@ export function bootMap(stage: Stage): void {
             const pick = form.querySelector<HTMLInputElement>(`[data-choice="side"][value="${offered[1] ?? offered[0]}"]`);
             if (pick) pick.checked = true;
         }
+        const scaleOwn = document.getElementById('map-scale-own-field');
+        scaleOwn?.classList.toggle('hidden', !scalePick?.checked); scaleOwn?.classList.toggle('inline-flex', !!scalePick?.checked);
         // a scale says the metres by itself
         ['map-sides', 'map-sides-hint'].forEach((id) => { const el = document.getElementById(id); if (el && (tileScale() || id === 'map-sides')) el.classList.toggle('hidden', !!tileScale()); });
         // the grid is as wide as it is: a square picture would squeeze it
@@ -692,6 +713,8 @@ export function bootMap(stage: Stage): void {
                 const choice = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][value="${String(v)}"]`); if (choice) choice.checked = true;
             });
             if (p.type === 'place') ($('map-place-name') as HTMLInputElement).value = String(p.name ?? '');
+            // a scale typed in (no chip has it)
+            if (scalePick && Number(p.scale) > 0 && !form.querySelector(`[data-choice="scale"][value="${String(p.scale)}"]`)) { setScale(Number(p.scale)); scalePick.checked = true; }
             if (Array.isArray(p.pick)) picks(p.pick.map(String));
             // a side of its own (no preset has it): the chip of its own, with the metres
             if (p.type === 'place' && (p.area ?? 'window') === 'window' && !(cfg.sides.place ?? []).includes(Number(p.side))) {

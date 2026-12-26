@@ -41,8 +41,14 @@ final class MapVillage
     /** … and of the admin's own (Roman, 26 Dec 2026: the whole of Útušice at 1 : 500 is 72 tiles of 180 mm) */
     public const MAX_TILES_ADMIN = 90;
 
-    /** the scales the admin picks instead of the metres a tile shows (MapBuilder::CHOICES scale): a tile then shows plate × scale */
-    public const SCALES = [500, 1000];
+    /** the scales the page offers instead of the metres a tile shows: a tile then shows plate × scale */
+    public const SCALES = [500, 1000, 1500, 2000];
+
+    /** … and any other typed in; hundreds, so a tile of every plate is whole metres (250 mm × 100 = 25 m) and its grid keeps a small rim */
+    public const OWN_SCALE = ['min' => 300, 'max' => 3000, 'step' => 100];
+
+    /** the most columns or rows of a rectangle (9 × 9 = 81 stays under MAX_TILES_ADMIN; a visitor's rectangle ends at MAX_TILES) */
+    public const MAX_SPAN = 9;
 
     /** a composition of more tiles than MAX_TILES has its picture made of coarser tiles: the page loads it whole */
     public const LIGHT_CELLS_MANY = 75;
@@ -180,11 +186,22 @@ final class MapVillage
         return $user?->isAdmin() ? self::MAX_TILES_ADMIN : self::MAX_TILES;
     }
 
+    /** The scale of the tiles from what was sent: hundreds, clamped into OWN_SCALE; null when none was picked ("side", no number). */
+    public static function scale(mixed $v): ?int
+    {
+        if (! is_numeric($v) || ! is_finite((float) $v) || (float) $v <= 0) {
+            return null;
+        }
+        ['min' => $min, 'max' => $max, 'step' => $step] = self::OWN_SCALE;
+
+        return (int) max($min, min($max, round((float) $v / $step) * $step));
+    }
+
     /** The metres a tile shows: what the picked scale makes of the plate, else the side picked (150, 250 or 500). */
     public static function tileMetres(array $clean): int
     {
-        if (in_array((int) ($clean['scale'] ?? 0), self::SCALES, true)) {
-            return intdiv((int) $clean['plate'] * (int) $clean['scale'], 1000);
+        if ($scale = self::scale($clean['scale'] ?? null)) {
+            return intdiv((int) $clean['plate'] * $scale, 1000);
         }
 
         return in_array((int) $clean['side'], self::SIDES, true) ? (int) $clean['side'] : 250;
@@ -254,8 +271,8 @@ final class MapVillage
             $cols = max(array_map(fn (string $key) => (int) explode('|', $key)[1], array_keys($counts))) + 1;
             $rows = max(array_map(fn (string $key) => (int) explode('|', $key)[0], array_keys($counts))) + 1;
         } else {
-            $cols = max(1, min(4, (int) ($clean['cols'] ?? 2)));
-            $rows = max(1, min(4, (int) ($clean['rows'] ?? 2)));
+            $cols = max(1, min(self::MAX_SPAN, (int) ($clean['cols'] ?? 2)));
+            $rows = max(1, min(self::MAX_SPAN, (int) ($clean['rows'] ?? 2)));
             $ox = $cx - $cols * $w / 2;
             $top = $cy + $rows * $w / 2;
         }

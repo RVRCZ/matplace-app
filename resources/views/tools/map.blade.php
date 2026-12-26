@@ -182,9 +182,15 @@
                     <div>
                         <div class="text-sm font-medium text-ink">{{ __('map.c.scale') }}</div>
                         <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.scale') }}">
-                            @foreach($choices['scale'] as $i => $o)
+                            @foreach(['side', ...\App\Domain\Tools\MapVillage::SCALES] as $i => $o)
                                 <label class="tool-choice"><input type="radio" name="c-scale" data-choice="scale" value="{{ $o }}" class="sr-only" @checked($i === 0)>{{ $o === 'side' ? __('map.o.scale.side') : '1 : '.number_format((int) $o, 0, ',', ' ') }}</label>
                             @endforeach
+                            @php($ownScale = \App\Domain\Tools\MapVillage::OWN_SCALE)
+                            <label class="tool-choice"><input type="radio" name="c-scale" data-choice="scale" value="800" class="sr-only" id="map-scale-own-pick">{{ __('map.o.scale.own') }}</label>
+                            <span id="map-scale-own-field" class="hidden items-center gap-1.5 text-sm">
+                                <span class="text-muted">1 :</span>
+                                <input id="map-scale-own" type="number" inputmode="numeric" class="field !mt-0 w-24 !py-1.5" min="{{ $ownScale['min'] }}" max="{{ $ownScale['max'] }}" step="{{ $ownScale['step'] }}" value="800" aria-label="{{ __('map.c.scale') }}">
+                            </span>
                         </div>
                         <p class="hint mt-1 !text-xs">{{ __('map.c.scale.hint') }}</p>
                     </div>
@@ -203,8 +209,8 @@
                     <div>
                         <div class="text-sm font-medium text-ink">{{ __('map.c.'.$key) }}</div>
                         <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.'.$key) }}">
-                            @foreach(['1', '2', '3', '4'] as $o)
-                                <label class="tool-choice"><input type="radio" name="c-{{ $key }}" data-choice="{{ $key }}" value="{{ $o }}" class="sr-only" @checked($o === '2')>{{ $o }}</label>
+                            @foreach(range(1, $tileAdmin ? \App\Domain\Tools\MapVillage::MAX_SPAN : 4) as $o)
+                                <label class="tool-choice"><input type="radio" name="c-{{ $key }}" data-choice="{{ $key }}" value="{{ $o }}" class="sr-only" @checked($o === 2)>{{ $o }}</label>
                             @endforeach
                         </div>
                     </div>

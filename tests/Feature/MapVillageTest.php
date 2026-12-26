@@ -269,6 +269,13 @@ class MapVillageTest extends TestCase
         $this->assertSame($clean, MapBuilder::clean($clean), 'cleaned twice it stays the same');
         $this->assertSame('150', MapBuilder::clean(['scale' => '500'] + self::PLACE)['side'], 'one window has no scale of tiles');
 
+        // a scale typed in: hundreds inside the range, whole metres on every plate; a rectangle as large as 9 x 9
+        $this->assertSame(['side', '300', '1500', '3000'], array_map(fn ($s) => MapBuilder::clean(['scale' => $s] + $ask)['scale'], ['side', '20', '1480', '99999']));
+        $this->assertSame(['270', '375'], [MapBuilder::clean(['scale' => '1500'] + $ask)['side'], MapBuilder::clean(['scale' => '1500', 'plate' => '250'] + $ask)['side']]);
+        $rect = app(MapVillage::class)->plan(MapBuilder::clean(['area' => 'rect', 'cols' => '9', 'rows' => '3', 'scale' => '2000'] + $ask), MapVillage::MAX_TILES_ADMIN);
+        $this->assertSame([27, 360, '1 : 2 000', 1620], [count($rect['tiles']), $rect['tile_m'], str_replace("\u{00A0}", ' ', $rect['scale']), (int) $rect['assembled']['x']]);
+        $this->postJson('/api/tools/map/preview', ['params' => ['scale' => '1:500'] + $ask])->assertStatus(422);
+
         $village = app(MapVillage::class);
         $dense = $village->plan($clean);
         $all = $village->plan(MapBuilder::clean(['edge' => 'all'] + $ask));

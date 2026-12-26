@@ -28,7 +28,7 @@ class MapPlace extends Command
         {--credits : fill in the credits of the photographs in the monuments library (Wikimedia Commons) and stop}
         {--plain : without the detail of the topographic map (lines as before it)} {--land= : the kinds of land as steps of this many mm (0.2, 0.4)} {--levels= : their levels, e.g. field:0,meadow:1,orchard:1,garden:1} {--fence= : mm of the fence round a garden (0 = none)} {--furrow= : mm of the furrows of a field (0 = none)} {--tools= : parts share the filaments of a printer with this many tools}
         {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}
-        {--scale= : tiles of 1 : 500 or 1 : 1000 (the side follows from the plate)} {--all : every tile with a house, not only those with five} {--pick= : only these tiles, e.g. B2,B3}';
+        {--scale= : tiles of 1 : this (300 to 3000; the side follows from the plate)} {--all : every tile with a house, not only those with five} {--pick= : only these tiles, e.g. B2,B3}';
 
     protected $description = 'Build a faithful model of a place in Czechia from the survey\'s measurements (the map tool\'s "place" type)';
 
@@ -116,7 +116,7 @@ class MapPlace extends Command
     private function composition(array $clean, string $out): int
     {
         $clean['area'] = $this->option('village') ? 'village' : 'rect';
-        if (preg_match('/^([1-4])x([1-4])$/', (string) $this->option('rect'), $m)) {
+        if (preg_match('/^([1-9])x([1-9])$/', (string) $this->option('rect'), $m)) {
             [$clean['cols'], $clean['rows']] = [$m[1], $m[2]];
         }
         $clean['plate'] = $clean['size'];

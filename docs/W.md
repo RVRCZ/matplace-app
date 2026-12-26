@@ -1505,7 +1505,8 @@ nahradit `matplace:map-place --keep=Q… --stl=…`. Modely křížků už v kni
 Roman: „oprav a uprav nástroj na tisk dlaždic alespoň pro mě, tady je jen 9 dílů“. Dosud díl ukázal 150, 250 nebo 500 m, díl
 s méně než 5 domy vypadl a mapa měla nejvýš 16 dílů, takže Útušice 1 : 500 složit nešly.
 
-- **Měřítko** (`scale` = `side` | `500` | `1000`): díl ukáže deska × měřítko (`MapVillage::tileMetres`; 180 mm při 1 : 500 = 90 m).
+- **Měřítko** (`scale` = `side` | číslo 300 až 3000 po stovkách, `MapVillage::scale`; na stránce 500, 1000, 1500, 2000 a „Vlastní“;
+  obdélník má pro admina až 9 × 9 dílů): díl ukáže deska × měřítko (`MapVillage::tileMetres`; 180 mm při 1 : 500 = 90 m).
   Stránka při volbě měřítka přepne terén na 1× (při 1,5× by kopec Útušic měl přes 10 cm).
 - **Které díly** (`edge` = `dense` | `all`): `all` = každý díl, na kterém stojí dům. Útušice, deska 180 mm: 1 : 500 **72 dílů**
   (15 × 12, 2,7 × 2,16 m), 1 : 1000 **26 dílů** (7 × 6), v obou všech 310 domů.

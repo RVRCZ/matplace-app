@@ -43,10 +43,10 @@ final class MapBuilder
         // a place from measurements: the farm's plates (mm a side) and how many times the ground's heights are enlarged
         'plate' => ['180', '250', '350'], 'ground' => ['1.5', '1', '2'],
         // one window, or a composition of tiles (MapVillage): the built-up part of the village, or columns × rows of tiles
-        // `scale` (the admin): tiles of 1 : 500 or 1 : 1000, the side then follows from the plate (MapVillage::tileMetres); `edge`:
-        // the village's tiles with five houses at least, or every tile with a house
-        'scale' => ['side', '500', '1000'], 'edge' => ['dense', 'all'],
-        'area' => ['window', 'village', 'rect'], 'cols' => ['2', '1', '3', '4'], 'rows' => ['2', '1', '3', '4'],
+        // `edge`: the village's tiles with five houses at least, or every tile with a house. The scale of the tiles (`scale`,
+        // the admin) is no list: 'side' or any number MapVillage::scale() keeps, the side then follows from the plate
+        'edge' => ['dense', 'all'],
+        'area' => ['window', 'village', 'rect'], 'cols' => ['2', '1', '3', '4', '5', '6', '7', '8', '9'], 'rows' => ['2', '1', '3', '4', '5', '6', '7', '8', '9'],
     ];
 
     /** the sides a type offers, metres: a city 0.5–2 km, a landscape 2–20 km, a place from measurements 150 m – 1 km */
@@ -117,6 +117,8 @@ final class MapBuilder
         }
         // a place's own side: any number of metres (clean() keeps whole metres inside OWN_SIDE and clamps the rest)
         $rules['params.side'] = ['nullable', 'numeric', 'min:1', 'max:100000'];
+        // the scale of a composition's tiles: 'side' (by the metres) or the number after "1 :" (MapVillage::scale clamps it)
+        $rules['params.scale'] = ['nullable', 'regex:/^(side|\d{1,6})$/'];
         // the tiles of a composition picked by hand, by their names in the grid
         $rules['params.pick'] = ['nullable', 'array', 'max:'.(MapVillage::MAX_TILES_ADMIN * 2)];
         $rules['params.pick.*'] = ['string', 'regex:/^[A-Z][1-9]\d?$/'];
@@ -144,6 +146,7 @@ final class MapBuilder
         if (isset($p['roads_on']) && ! filter_var($p['roads_on'], FILTER_VALIDATE_BOOLEAN)) {
             $out['roads'] = 'none';                              // a design stored when the roads were a switch
         }
+        $out['scale'] = (string) (MapVillage::scale($p['scale'] ?? null) ?? 'side');
         $sides = self::SIDES[$out['type']];
         $out['side'] = (string) (in_array((int) $out['side'], $sides, true) ? (int) $out['side'] : $sides[1] ?? $sides[0]);
         $own = self::ownSide($p['side'] ?? null);
