@@ -259,6 +259,69 @@ class MapVillageTest extends TestCase
         $this->postJson('/api/tools/map/preview', ['params' => ['area' => 'village', 'lat' => 48.2082, 'lon' => 16.3738] + self::PLACE])->assertStatus(422)->assertJsonPath('error', 'no_village');
     }
 
+    public function test_the_admin_cuts_a_village_by_a_scale_takes_every_house_and_picks_the_tiles(): void
+    {
+        // a village 200 m long and one house 250 m further (within the group's reach by a chain of single houses)
+        $this->fakeSurvey(array_merge(self::row(-100, 100, 8), [[190.0, 0.0], [280.0, 0.0], [370.0, 0.0]]));
+        $ask = ['area' => 'village', 'scale' => '500'] + self::PLACE;
+        $clean = MapBuilder::clean($ask);
+        $this->assertSame(['90', 180], [$clean['side'], $clean['size']]);
+        $this->assertSame($clean, MapBuilder::clean($clean), 'cleaned twice it stays the same');
+        $this->assertSame('150', MapBuilder::clean(['scale' => '500'] + self::PLACE)['side'], 'one window has no scale of tiles');
+
+        $village = app(MapVillage::class);
+        $dense = $village->plan($clean);
+        $all = $village->plan(MapBuilder::clean(['edge' => 'all'] + $ask));
+        $this->assertSame(['1 : 500', 90], [$all['scale'], $all['tile_m']]);
+        $this->assertSame(29, array_sum(array_column($all['tiles'], 'buildings')), 'every house has its tile');
+        $this->assertLessThan(count($all['tiles']), count($dense['tiles']));
+
+        // the tiles picked by hand keep their names and their places in the grid
+        $names = array_column($all['tiles'], 'label');
+        $two = $village->plan(MapBuilder::clean(['edge' => 'all', 'pick' => array_slice($names, 1, 2)] + $ask));
+        $this->assertSame(array_slice($names, 1, 2), array_column($two['tiles'], 'label'));
+        $this->assertSame(array_slice($all['tiles'], 1, 2), $two['tiles']);
+        $this->assertSame([$all['cols'], 360], [$two['cols'], (int) $two['assembled']['x']]);
+        $this->postJson('/api/tools/map/preview', ['params' => ['pick' => ['../x']] + $ask])->assertStatus(422);
+
+        // 36 tiles: too many for a visitor, not for the admin
+        File::deleteDirectory(MapData::root());
+        $town = [];
+        for ($i = 0; $i < 6; $i++) {
+            $town = array_merge($town, self::row(-400, 400, 20, -400 + $i * 150.0));
+        }
+        $this->fakeSurvey($town);
+        $big = ['params' => ['area' => 'village', 'edge' => 'all'] + self::PLACE];
+        $this->actingAs($this->user)->postJson('/api/tools/map/preview', $big)->assertStatus(422)->assertJsonPath('error', 'too_many_tiles');
+        $this->get('/tools/map')->assertOk()->assertDontSee('data-choice="scale"', false);
+        $admin = User::factory()->create();
+        $admin->setRole(User::ROLE_ADMIN, true);
+        $meta = json_decode((string) $this->actingAs($admin)->post('/api/tools/map/preview', $big)->assertOk()->headers->get('X-Map-Meta'), true);
+        $this->assertGreaterThan(MapVillage::MAX_TILES, $meta['tiles']);
+        $this->assertCount($meta['tiles'], $meta['labels']);
+        $this->get('/tools/map')->assertOk()->assertSee('data-choice="scale"', false)->assertSee('map-pick-all', false);
+    }
+
+    public function test_a_composition_goes_on_in_a_new_job_when_its_time_is_up(): void
+    {
+        $this->needsPython();
+        config(['maps.chunk_seconds' => 1]);
+        $this->fakeSurvey(self::row(-100, 100, 8));
+        Queue::fake([BuildMap::class]);
+        $uuid = $this->actingAs($this->user)->postJson('/api/tools/map', ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1'] + self::PLACE])->assertCreated()->json('file.uuid');
+        $file = ModelFile::where('uuid', $uuid)->firstOrFail();
+        $jobs = 0;
+        while ($file->refresh()->status === ModelFile::STATUS_UPLOADED && $jobs < 12) {
+            (new BuildMap($file->id))->handle(app(MapBuilder::class));
+            $jobs++;
+        }
+        $this->assertSame(ModelFile::STATUS_READY, $file->status, (string) $file->error);
+        $this->assertGreaterThan(1, $jobs);
+        $this->assertCount(2, MapVillage::tilesOf($file));
+        $this->assertSame(2, ModelFile::where('original_name', 'like', 'map-%-180.stl')->where('id', '!=', $file->id)->count(), 'no tile is made twice');
+        $this->assertDirectoryDoesNotExist(dirname(Storage::disk(ModelFile::DISK)->path($file->storage_path)).'/tiles');
+    }
+
     public function test_two_tiles_meet_on_their_edge_and_are_one_order_with_the_tiles_as_its_pieces(): void
     {
         $this->needsPython();

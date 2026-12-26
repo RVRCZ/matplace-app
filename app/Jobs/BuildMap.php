@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapDataUnavailable;
+use App\Domain\Tools\MapUnfinished;
 use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
 use App\Models\ModelFile;
@@ -66,7 +67,7 @@ class BuildMap implements ShouldQueue
                     if (! MapBuilder::measured($params)) {
                         throw new MapDataUnavailable('no_village', 'a composition outside the survey');
                     }
-                    $built = $clock->measure('build', fn () => app(MapVillage::class)->build($file, $dst, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id])));
+                    $built = $clock->measure('build', fn () => app(MapVillage::class)->build($file, $dst, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id]), (int) config('maps.chunk_seconds', 420)));
                 } elseif (MapBuilder::measured($params)) {
                     try {
                         $sources = $clock->measure('fetch', fn () => $maps->measuredSources($params, $stage, array_filter(['subject_type' => 'model_file', 'subject_id' => $file->id, 'user_id' => $file->owner_user_id, 'session_id' => $file->anonymous_session_id])));
@@ -111,6 +112,11 @@ class BuildMap implements ShouldQueue
             $file->refresh();
             $file->timings = $clock->merge((array) ($file->timings ?? []))->note('finished', round(microtime(true), 1))->toArray();
             $file->save();
+        } catch (MapUnfinished $e) {
+            // a composition of many tiles goes on in a new job at the end of the queue, so nobody else's map waits for all of it
+            $file->status = ModelFile::STATUS_UPLOADED;
+            $file->save();
+            self::dispatch($file->id);
         } catch (\Throwable $e) {
             Log::warning('BuildMap failed', ['id' => $file->id, 'error' => $e->getMessage()]);
             @unlink($dst.'.stage');

@@ -11,7 +11,7 @@ import { colorOf, paintSwatch, pickColor, rememberColor } from './colors';
 import { FileInfo } from './api';
 import { loadGeometryFromUrl } from './loaders';
 
-interface Cfg { places: string; suggest: string; pick: string; locate: string; move: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; ownSide?: { min: number; max: number; step: number }; i18n: Record<string, string> }
+interface Cfg { places: string; suggest: string; pick: string; locate: string; move: string; preview: string; create: string; home: string; files: string; from: string | null; sides: Record<string, number[]>; parts: Record<string, string[]>; colors: Record<string, string>; design: Record<string, string>; bigBed?: { x: number; y: number; z: number } | null; tileAdmin?: boolean; ownSide?: { min: number; max: number; step: number }; i18n: Record<string, string> }
 interface Place { name: string; kind: string; country: string; display: string; lat: number; lon: number; exact?: boolean }
 interface Suggestion { text: string; key: string; kind: string }
 interface Group { part: string; from: number; to: number; hex: string }
@@ -51,15 +51,22 @@ export function bootMap(stage: Stage): void {
     const partColors: Record<string, string> = {};
 
     const type = (): string => form.querySelector<HTMLInputElement>('[data-choice="type"]:checked')?.value ?? 'city';
-    type PreviewMeta = { buildings?: number; roads_m?: number; scale?: string; relief_m?: number; method?: string; tiles?: number; cols?: number; rows?: number; assembled?: { x: number; y: number }; village?: string };
+    type PreviewMeta = { labels?: string[]; houses?: number; buildings?: number; roads_m?: number; scale?: string; relief_m?: number; method?: string; tiles?: number; cols?: number; rows?: number; assembled?: { x: number; y: number }; village?: string };
     let previewMeta: PreviewMeta | null = null;
     /** a place made of several tiles (the whole village, a rectangle): docs/W.md section 11 */
     const composition = (): boolean => type() === 'place' && ['village', 'rect'].includes(form.querySelector<HTMLInputElement>('[data-choice="area"]:checked')?.value ?? 'window');
+    /** the tiles picked by hand (the admin's clicks into the photograph); null = every tile the server offers */
+    let picked: string[] | null = null;
+    let fromNone = false;                    // "start from nothing": the next click picks the first tile
+    const picks = (list: string[] | null): void => { fromNone = false; picked = list?.length ? list : null; document.getElementById('map-pick-all')?.classList.toggle('hidden', !picked); };
+    /** a scale picked instead of the metres a tile shows (MapVillage::SCALES); 0 = by the metres */
+    const tileScale = (): number => (composition() ? Number(form.querySelector<HTMLInputElement>('[data-choice="scale"]:checked')?.value) || 0 : 0);
     /** the scale as every part of the page says it: the window against the map's own side, to two digits (MapBuilder::scaleOf) */
     const scaleOf = (sideM: number, mapMm: number): string => { const n = sideM * 1000 / Math.max(1, mapMm); const step = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return `1 : ${nf.format(Math.round(n / step) * step)}`; };
     const placeScale = (): string => {
         const side = Number(form.querySelector<HTMLInputElement>('[data-choice="side"]:checked')?.value ?? 250);
         const plate = Number(form.querySelector<HTMLInputElement>('[data-choice="plate"]:checked')?.value ?? 180);
+        if (tileScale()) return `1 : ${nf.format(tileScale())}`;
         return scaleOf(side, plate - (!composition() && ($('map-place-name') as HTMLInputElement).value.trim() ? 12 : 0));
     };
     const roads = (): string => form.querySelector<HTMLInputElement>('[data-choice="roads"]:checked')?.value ?? 'raised';
@@ -74,6 +81,7 @@ export function bootMap(stage: Stage): void {
         // a place from measurements has its own field for the name (a strip in front of the map, empty unless asked for)
         if (p.type === 'place') p.name = composition() ? '' : ($('map-place-name') as HTMLInputElement).value;
         if (place) { p.lat = place.lat; p.lon = place.lon; p.place = place.name; }
+        if (picked && composition()) p.pick = picked;
         p.part_colors = Object.fromEntries(partsNow().map((part) => [part, partColors[part] ?? cfg.colors[part]]));
         return p;
     };
@@ -124,6 +132,12 @@ export function bootMap(stage: Stage): void {
             const pick = form.querySelector<HTMLInputElement>(`[data-choice="side"][value="${offered[1] ?? offered[0]}"]`);
             if (pick) pick.checked = true;
         }
+        // a scale says the metres by itself
+        ['map-sides', 'map-sides-hint'].forEach((id) => { const el = document.getElementById(id); if (el && (tileScale() || id === 'map-sides')) el.classList.toggle('hidden', !!tileScale()); });
+        // the grid is as wide as it is: a square picture would squeeze it
+        $('map-preview').classList.toggle('aspect-square', !composition());
+        $('map-preview').classList.toggle('cursor-move', !composition());
+        $('map-preview').classList.toggle('cursor-pointer', composition() && !!cfg.tileAdmin);
         renderParts();
         renderScale();
         // what the page says under the model: of a city's three colours, or of a place's one
@@ -170,7 +184,7 @@ export function bootMap(stage: Stage): void {
     // ── the place: a name searched, the places it may mean, one picked ──
     const say = (text: string | null): void => { const el = $('map-place-state'); el.textContent = text ?? ''; el.classList.toggle('hidden', !text); };
     const choose = (p: Place): void => {
-        place = p;
+        place = p; picks(null);
         $('map-places').classList.add('hidden');
         const chosen = $('map-chosen'); chosen.textContent = t('map.place.chosen', { name: p.display || p.name }); chosen.classList.remove('hidden');
         const name = form.querySelector<HTMLInputElement>('[data-text="name"]');
@@ -404,6 +418,30 @@ export function bootMap(stage: Stage): void {
         const fx = (e.clientX - box.left) / box.width - 0.5; const fy = 0.5 - (e.clientY - box.top) / box.height;
         void moveBy(fy * side, fx * side);
     });
+    // a composition's tile taken out or put back by a click into its square (the admin)
+    shot.addEventListener('click', (e) => {
+        const meta = previewMeta;
+        if (!cfg.tileAdmin || !composition() || !meta?.labels || !meta.cols || !meta.rows) return;
+        const box = shot.getBoundingClientRect();
+        const col = Math.min(meta.cols - 1, Math.max(0, Math.floor((e.clientX - box.left) / box.width * meta.cols)));
+        const row = Math.min(meta.rows - 1, Math.max(0, Math.floor((e.clientY - box.top) / box.height * meta.rows)));
+        const label = `${String.fromCharCode(65 + col)}${row + 1}`;
+        const now = fromNone ? [] : picked ?? meta.labels;
+        picks(now.includes(label) ? now.filter((l) => l !== label) : [...now, label]);
+        if (made) stage.go({ run: create, href: null, disabled: false, label: t('map.go') });
+        previewSoon(250);
+    });
+    document.getElementById('map-pick-none')?.addEventListener('click', () => { fromNone = true; $('map-preview-facts').textContent = t('map.tiles.pick.first'); });
+    // … in a picture as large as the window: a village of 72 tiles has squares of 18 px in the panel
+    const large = (on: boolean): void => {
+        $('map-preview-frame').classList.toggle('map-large', on);
+        document.getElementById('map-preview-close')?.classList.toggle('hidden', !on);
+        (document.getElementById(on ? 'map-preview-close' : 'map-preview-large') as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+    document.getElementById('map-preview-large')?.addEventListener('click', () => large(true));
+    document.getElementById('map-preview-close')?.addEventListener('click', () => large(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('map-preview-frame').classList.contains('map-large')) large(false); });
+    document.getElementById('map-pick-all')?.addEventListener('click', () => { picks(null); if (made) stage.go({ run: create, href: null, disabled: !place, label: t('map.go') }); previewSoon(0); });
     shot.addEventListener('pointercancel', () => { drag = null; shot.style.transform = ''; });
 
     /**
@@ -429,7 +467,8 @@ export function bootMap(stage: Stage): void {
     const untilDone = async (info: MapFile): Promise<MapFile> => {
         const mine = ++polling;
         let begun = false;
-        for (let i = 0; i < 400 && info.status !== 'ready' && info.status !== 'failed'; i++) {
+        // (a village of tens of tiles takes up to an hour with its downloads)
+        for (let i = 0; i < (composition() ? 3000 : 400) && info.status !== 'ready' && info.status !== 'failed'; i++) {
             // no phase before the build begins = the queue; no phase after it began = the model is written and the file is being
             // read (the page used to say "waiting in the queue" again for those seconds)
             const [phase, count] = (info.map?.stage ?? (begun ? 'done' : 'queued')).split(':');       // "tile:3/10": the tile a composition is at
@@ -495,6 +534,17 @@ export function bootMap(stage: Stage): void {
             bedFor(mm, mm);
             stage.status({ bbox: n.assembled ?? file.bbox, pieces: tiles.length, colors: 1, each: tiles.map(() => [mm, mm, n.assembled?.z ?? 30]) });
             $('map-tiles-list').innerHTML = tiles.map((tl) => `<li><a class="inline-block rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink" href="${esc(`${cfg.home}?open=${tl.uuid}`)}" title="${esc(t('map.tiles.open', { l: tl.label }))}">${esc(tl.label)}</a></li>`).join('');
+            // one tile at a time in its colours, on the tool changer (the admin): the way a single map of a place goes
+            const inColours = document.getElementById('map-tiles-colours');
+            if (inColours) {
+                inColours.replaceChildren(...tiles.map((tl) => {
+                    const li = document.createElement('li'); const b = document.createElement('button');
+                    b.type = 'button'; b.className = 'rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink'; b.textContent = tl.label; b.title = t('map.tiles.colours', { l: tl.label });
+                    b.onclick = async () => { await orderColours(`${cfg.create}/${tl.uuid}/colours`); if (made === file) stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) }); };
+                    li.append(b);
+                    return li;
+                }));
+            }
             $('map-tiles-done').classList.add('hidden'); $('map-tiles-orders').classList.add('hidden');
             const price = $('map-tiles-price'); price.textContent = '';
             if (n.quote_url) {
@@ -618,6 +668,10 @@ export function bootMap(stage: Stage): void {
             const parts = partsNow();
             Object.keys(partColors).forEach((p) => { if (!parts.includes(p)) delete partColors[p]; });
         }
+        // another grid: the tiles picked in the old one mean nothing in it; a large scale starts with the ground as it is
+        // (enlarged 1.5 times, the hill of Útušice would be over 10 cm tall at 1 : 500)
+        if (['type', 'area', 'side', 'scale', 'edge', 'plate', 'cols', 'rows'].includes(el.dataset.choice ?? '')) picks(null);
+        if (el.dataset.choice === 'scale' && tileScale()) { const one = form.querySelector<HTMLInputElement>('[data-choice="ground"][value="1"]'); if (one) one.checked = true; }
         applyWhen();
         // a change after a map was made means another map: the main action makes it (the link to the old one goes), the old result stays on show
         if (made) stage.go({ run: create, href: null, disabled: !place, label: t('map.go') });
@@ -638,6 +692,7 @@ export function bootMap(stage: Stage): void {
                 const choice = form.querySelector<HTMLInputElement>(`[data-choice="${k}"][value="${String(v)}"]`); if (choice) choice.checked = true;
             });
             if (p.type === 'place') ($('map-place-name') as HTMLInputElement).value = String(p.name ?? '');
+            if (Array.isArray(p.pick)) picks(p.pick.map(String));
             // a side of its own (no preset has it): the chip of its own, with the metres
             if (p.type === 'place' && (p.area ?? 'window') === 'window' && !(cfg.sides.place ?? []).includes(Number(p.side))) {
                 const m = ownMetres(String(p.side ?? '')); if (m !== null && ownPick) { setOwn(m); ownPick.checked = true; }

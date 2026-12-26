@@ -62,6 +62,17 @@ interface MapProvider
     public function sourcesOfBox(array $box, int $n, ?callable $stage = null): array;
 
     /**
+     * The bare ground alone of a square of the ground (Web Mercator), `$n` points a side: what the common zero of a
+     * composition is read from.
+     *
+     * @param  array{0: float, 1: float, 2: float, 3: float}  $box
+     * @return list<array{path: string, x: int, y: int, w: int, h: int}>
+     *
+     * @throws MapDataUnavailable
+     */
+    public function groundOfBox(array $box, int $n): array;
+
+    /**
      * The aerial photograph of a window as one small JPEG; its path.
      *
      * @throws MapDataUnavailable
