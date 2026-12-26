@@ -27,9 +27,13 @@ final class IntakePage
 {
     /**
      * The gift cards of the first screen when the admin says nothing, in the order of the page: keys of config/tools.php.
-     * Roman, 17 Nov 2026: the map and the earrings out, the QR code and the headband in.
+     * Roman, 17 Nov 2026: the map and the earrings out, the QR code and the headband in; 26 Dec 2026: the page about
+     * models from AI chats (self::AI_MODEL, a page and not a tool) in the place of the cake topper.
      */
-    public const GIFTS = ['figure', 'pet', 'charm', 'medallion', 'qr', 'topper', 'coaster', 'headband'];
+    public const GIFTS = ['figure', 'pet', 'charm', 'medallion', 'qr', self::AI_MODEL, 'coaster', 'headband'];
+
+    /** The card that leads to the page "Tisk modelu z AI" (PageController), not to a tool. */
+    public const AI_MODEL = 'ai_model';
 
     /** How many gift cards the first screen shows. */
     public const GIFTS_SHOWN = 8;
@@ -114,6 +118,11 @@ final class IntakePage
     {
         $out = [];
         foreach (self::giftKeys() as $key) {
+            if ($key === self::AI_MODEL) {
+                $out[] = ['key' => $key, 'url' => route('pages.ai_model'), 'title' => __('footer.ai_model'), 'from' => null];
+
+                continue;
+            }
             if (! config('tools.'.$key) || ! ToolVisibility::canOpen($user, $key) || (in_array($key, self::GENERATED, true) && ! $generator)) {
                 continue;
             }

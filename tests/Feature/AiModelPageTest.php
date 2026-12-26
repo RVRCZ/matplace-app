@@ -40,7 +40,11 @@ class AiModelPageTest extends TestCase
     {
         foreach (self::LOCALES as $prefix => $locale) {
             $link = 'href="'.localized_route('pages.ai_model', [], $locale).'"';
-            $this->assertSame(2, substr_count((string) $this->get($prefix ?: '/')->assertOk()->getContent(), $link), "$locale: under the two ways in, and in the footer");
+            $html = (string) $this->get($prefix ?: '/')->assertOk()->getContent();
+            $this->assertSame(3, substr_count($html, $link), "$locale: under the two ways in, among the cards, and in the footer");
+            $this->assertStringContainsString($link.' data-gift="ai_model"', $html, $locale);
+            $this->assertStringContainsString('img/home/tools/ai_model-800.jpg', $html, $locale);
+            $this->assertStringNotContainsString('data-gift="topper"', $html, "$locale: the card stands in the place of the cake topper");
         }
         $dir = sys_get_temp_dir().'/mp_ai_'.uniqid();
         config(['seo.sitemap_dir' => $dir]);
