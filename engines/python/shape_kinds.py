@@ -31,6 +31,10 @@ A straw topper may also lie along the straw (`text_dir` "along"): its name is tu
 
 The bag_charm is glued on a bag with holes: a pocket in its back takes the pin that comes through the hole from inside.
 
+The qr_keychain is a key ring with a QR code on its back: the code is flush in the first layers, flat on the bed, in the
+plate's own colour and one more (`qr`: the light ground of a dark plate, the dark modules of a light one); the logo stands
+on the front, its colours one on another. Only the first layers hold two filaments, above them one a layer.
+
 The medallion is a round or star plate with an eyelet and, next to it on the bed, the open links of its chain; or, instead of
 both (`hang` = ribbon), a flat loop on top of it with a slot for a ribbon.
 
@@ -45,7 +49,7 @@ import math
 import decor
 import shape2d as S
 
-PRODUCTS = ("charm", "keychain", "earrings", "ornament", "magnet", "coaster", "gingerbread", "name_letter", "cookie", "topper", "tray", "badge", "medallion", "photo_organizer", "bag_charm", "straw", "opener")
+PRODUCTS = ("charm", "keychain", "earrings", "ornament", "magnet", "coaster", "gingerbread", "name_letter", "cookie", "topper", "tray", "badge", "medallion", "photo_organizer", "bag_charm", "straw", "opener", "qr_keychain")
 
 # the widest range any product allows; each product's own limits are ParametricGenerator::FIELDS
 LIMITS = {
@@ -54,7 +58,7 @@ LIMITS = {
     "mag_d": (4, 30), "mag_h": (0.4, 6), "mag_gap": (0, 0.4), "text_size": (30, 150), "text_y": (-60, 60), "spike": (30, 100), "spikes": (1, 2), "links": (0, 80), "ribbon_w": (10, 40), "depth": (0.4, 1.0), "motif_size": (20, 95), "cell": (20, 80), "hole_d": (8, 40), "bag_hole": (6, 20), "bag_wall": (1, 10), "straw_d": (5, 14),
 }
 BODIES = {"charm": ("image", "circle", "oval", "rect", "heart", "hex", "star"), "keychain": ("rect", "image", "circle"), "earrings": ("image", "circle"), "ornament": ("image", "circle", "star"),
-          "magnet": ("image", "circle", "rect"), "coaster": ("circle", "square", "hex"), "gingerbread": ("image",), "name_letter": ("image",), "cookie": ("image", "circle"), "topper": ("image",), "tray": ("image", "circle"), "badge": ("image", "circle", "rect"), "medallion": ("circle", "star", "hex", "shield", "octagon", "rosette", "heart"), "photo_organizer": ("image", "circle"), "bag_charm": ("image", "circle", "rect"), "straw": ("image", "circle"), "opener": ("image", "circle", "rect")}
+          "magnet": ("image", "circle", "rect"), "coaster": ("circle", "square", "hex"), "gingerbread": ("image",), "name_letter": ("image",), "cookie": ("image", "circle"), "topper": ("image",), "tray": ("image", "circle"), "badge": ("image", "circle", "rect"), "medallion": ("circle", "star", "hex", "shield", "octagon", "rosette", "heart"), "photo_organizer": ("image", "circle"), "bag_charm": ("image", "circle", "rect"), "straw": ("image", "circle"), "opener": ("image", "circle", "rect"), "qr_keychain": ("tag", "square")}
 MOUNTS = ("glue", "press", "through", "none")
 TEXT_DIRS = ("across", "along")    # a straw topper: its name across the clip, or along the straw with the clip along it
 CLIP_MIN = 14.0              # the clip of a straw topper at one point of its outline
@@ -66,6 +70,7 @@ EYE_AT = ("top", "free")    # where the eyelet goes: on top above the plate's ce
 EYE_SUNK = 1.0              # how far the hole of an eyelet reaches into the plate: its whole wall lies inside the outline
 POCKET_CLOSE = 0.1          # slits in the pocket of a face-down picture narrower than twice this are not left standing
 INLAY = 0.6                 # how deep inlaid colours go: three layers, nothing of the plate shows through
+QR_EDGE = 1.6               # the plate left round the ground of the code on the back of a qr_keychain (ParametricGenerator::QR_EDGE)
 GAP = 6.0                   # between the two earrings on the bed
 DECORATED = ("medallion", "keychain", "ornament", "coaster", "charm")     # products whose faces take decorations (decor.py, ParametricGenerator::DECOR)
 PLAIN_RECT = 0.45           # a bare rectangular plate (no name, no picture, only decorations): its height to its width
@@ -146,7 +151,26 @@ def _shape(M, body, D):
         # the picture goes where the biggest disc fits: the shape is moved so that its centre is the origin
         cx, cy, room = _roomiest(M, shape, 1e9)         # asks for more room than there is: the biggest disc, not the middle
         return shape.translate([-cx, -cy]), room
+    if body == "tag":
+        return S.rounded_rect(M, D, D, 0.17 * D).translate([-D / 2, -D / 2]), D / 2     # a key ring tag: a square with round corners
     return S.rounded_rect(M, D, D, min(8.0, D / 10)).translate([-D / 2, -D / 2]), D / 2     # square
+
+
+def _qr_color(p, body, hexes):
+    """
+    The second colour of the code on the back, beside the plate's: the visitor's own, else the one of the logo's colours that
+    stands out enough (it costs no filament), else the spool that stands out most. Returns ((code, hex), contrast).
+    """
+    from creative_kinds import _hex_rgb, _lightness
+    lum = lambda hx: _lightness(_hex_rgb(hx) or (0.5, 0.5, 0.5))       # noqa: E731
+    ratio = lambda hx: (max(lum(hx), lum(body[1])) + 0.05) / (min(lum(hx), lum(body[1])) + 0.05)      # noqa: E731
+    own = _code(p, "qr")
+    if own:
+        return own, ratio(own[1])
+    best = max(hexes, key=lambda c: ratio(c[1]), default=None)
+    if best is None or ratio(best[1]) < 4.5:
+        best = max([(c, h) for c, h in (p.get("palette") or [])] + [("#ffffff", "#ffffff"), ("#111111", "#111111")], key=lambda c: ratio(c[1]))
+    return best, ratio(best[1])
 
 
 def _filled(M, cs, smallest):
@@ -185,7 +209,7 @@ def _roomiest(M, cs, need):
     return x0 + (ix - 1) * cell, y0 + (iy - 1) * cell, float(inside[iy, ix])
 
 
-def _caption(M, p, layers, info, text, body_kind, fit_d, warn):
+def _caption(M, p, layers, info, text, body_kind, fit_d, warn, plate=None):
     """
     A name under the picture (badge). The letters join one of the picture's own colours, the one that reads best on the
     plate, so the name costs no filament and no change of its own. Returns the layers and the info with the name in them.
@@ -210,7 +234,10 @@ def _caption(M, p, layers, info, text, body_kind, fit_d, warn):
     pad = S.rounded_rect(M, tw + 2 * m, th + m + 1.5, min(2.0, (th + 2 * m) / 3)).translate([left - m, top - th - m])
     # the name takes the colour furthest in lightness from the plate (the plate is the picture's lowest colour unless
     # the picture is a motif on a round or square plate, which gets a filament of its own: there the darkest reads best)
-    if (body_kind == "image" or info["background"] == "kept") and len(layers) > 1:
+    # `plate`: the colour of the plate when the visitor chose it
+    if plate:
+        at = max(range(len(layers)), key=lambda i: abs(_light(layers[i]["hex"]) - _light(plate)))
+    elif (body_kind == "image" or info["background"] == "kept") and len(layers) > 1:
         base = _light(layers[0]["hex"])
         at = max(range(1, len(layers)), key=lambda i: abs(_light(layers[i]["hex"]) - base))
     else:
@@ -550,6 +577,7 @@ def build(M, Invalid, p, product):
     #           (notes.one_plate_required, never a part on its own plate; docs/P.md §8b)
     #   raised  face up: the motif stands one step out of the plate and the colour changes by height
     medal = product == "medallion"
+    coded = product == "qr_keychain"
     # nothing said about the mode: a medal with no number and no motif of its own, only decorations, prints face up, so
     # that a raised text and a relief come out raised (docs/AR.md §9); any other medal face down as always
     bare = medal and not p.get("artwork_path") and not any(str(x).strip() for x in (p.get("lines") or [])) and decor.wanted(p)
@@ -575,7 +603,7 @@ def build(M, Invalid, p, product):
     border = medal and bool(p.get("border", True))
     if medal:
         flush, rim, bevel = False, False, False
-    eyelet = (bool(p.get("eyelet", False)) and product in ("charm", "keychain", "earrings", "ornament", "gingerbread")) or (bool(p.get("hang", False)) and product in ("cookie", "name_letter")) or (medal and not ribbon)
+    eyelet = (bool(p.get("eyelet", False)) and product in ("charm", "keychain", "earrings", "ornament", "gingerbread")) or (bool(p.get("hang", False)) and product in ("cookie", "name_letter")) or (medal and not ribbon) or coded
     biscuit = product == "cookie"                             # a picture or a silhouette as dough, icing piped on it by hand
     cookie = product in ("gingerbread", "name_letter", "topper")      # the shape is ours, the visitor brings the name
     warn = []
@@ -628,6 +656,8 @@ def build(M, Invalid, p, product):
             k = (reach / math.hypot(w0, h0)) if geometric else art_w / w0
             if body_kind == "oval":                       # a name fills the oval's width, not the circle inside it
                 k = 1.0 / math.hypot(w0 / (width - 2 * edge - 2), h0 / reach)
+            if coded:                                     # a square plate: the name fills its width
+                k = min(art_w / w0, art_w / h0)
             art = S.fit(art, width_mm=w0 * k)
             if along:
                 # a quarter turn to the left: the name reads up the straw, from the glass to the mouth, and its baseline,
@@ -647,14 +677,21 @@ def build(M, Invalid, p, product):
                 kept = S.colors(M, art_path, 100.0, probe)[1]["background"] == "kept"
                 # a whole photo fills the body to its edge, a cut-out motif sits inside it
                 options["fit"] = ("cover", 2 * inner_r, 2 * inner_r) if kept else ("circle", min(2 * (inner_r - 1.0), width * n("motif_size", 55) / 100.0) if medal else 2 * (inner_r - 1.0))
+                if coded:
+                    options["fit"] = ("cover" if kept else "box", art_w, art_w)
                 if body_kind == "oval":
                     options["fit"] = ("cover", width - 2 * edge, 2 * inner_r) if kept else ("ellipse", width - 2 * edge - 2, 2 * (inner_r - 1.0))
             layers, info = S.colors(M, art_path, art_w, options)
-            if (product == "badge" or p.get("sign_caption")) and lines:
+            if (product == "badge" or coded or p.get("sign_caption")) and lines:
                 if geometric and info["background"] == "kept":
                     warn.append("caption_photo")              # a whole photo fills the circle: no room under it
                 else:
-                    layers, info = _caption(M, p, layers, info, lines[0], body_kind, 2 * (inner_r - 1.0) if geometric else 0.0, warn)
+                    layers, info = _caption(M, p, layers, info, lines[0], body_kind, 2 * (inner_r - 1.0) if geometric and not coded else 0.0, warn, (_code(p, "body") or ("", None))[1] if coded else None)
+                    if coded:
+                        k = min(1.0, art_w / info["size"][0], art_w / info["size"][1])      # the picture and the name together fill the square
+                        for layer in layers:
+                            layer["own"], layer["stack"] = layer["own"].scale([k, k]), layer["stack"].scale([k, k])
+                        info = dict(info, silhouette=info["silhouette"].scale([k, k]), size=[v * k for v in info["size"]], caption=dict(info["caption"], height=round(info["caption"]["height"] * k, 1)))
     except S.ArtworkError as e:
         raise Invalid(e.code, str(e).split(": ", 1)[1] if ": " in str(e) else "")
     aw, ah = info["size"]
@@ -742,7 +779,11 @@ def build(M, Invalid, p, product):
         travel = S.dense(S.outer_ring(body2d))
         if cookie and info.get("top"):
             travel = S.started(travel, info["top"])
-        if medal:
+        if coded:
+            # straight above the middle of the square, its hole clear of the code and of the logo
+            bx0, _, bx1, py = body2d.bounds()
+            px, nx, ny = (bx0 + bx1) / 2, 0.0, 1.0
+        elif medal:
             # straight above the middle, where the outline is highest there: a medal hangs straight
             bx0, by0, bx1, by1 = body2d.bounds()
             mid = (bx0 + bx1) / 2
@@ -754,7 +795,7 @@ def build(M, Invalid, p, product):
             px, py, nx, ny = S.along(travel, n("eye_pos", 0) / 100.0)
         # sunk into the plate, so the ring is held along its width and not by half its wall (Roman, 1 Nov 2026). A medal keeps
         # its hole outside: it hangs by its own rule
-        reach = hole_d / 2 + wall / 2 if medal else max(0.0, hole_d / 2 - EYE_SUNK)
+        reach = hole_d / 2 + wall / 2 if medal else hole_d / 2 + 0.2 if coded else max(0.0, hole_d / 2 - EYE_SUNK)
         cx, cy = px + nx * reach, py + ny * reach
         ring_out = C.circle(hole_d / 2 + wall, 64).translate([cx, cy])
         hole2d = C.circle(hole_d / 2, 48).translate([cx, cy])
@@ -764,6 +805,10 @@ def build(M, Invalid, p, product):
         neck = (C.circle(max(1.0, wall * 0.6), 24).translate([cx - nx * hole_d / 2, cy - ny * hole_d / 2]) + C.circle(max(1.0, wall * 0.6), 24).translate([px - nx * into, py - ny * into])).hull()
         held = medal or (ring_out ^ body2d).area() < ring_out.area() / 3
         body2d = body2d + ring_out + (neck - hole2d) if held else body2d + ring_out
+        if coded:
+            # the corners between the ring and the plate filled round: shoulders on a tag, a small fillet on a square
+            r = 0.17 * width if body_kind == "tag" else 1.5
+            body2d = body2d.offset(r, J, 2.0, 64).offset(-r, J, 2.0, 64)
         notes["eyelet"] = {"x": round(cx, 2), "y": round(cy, 2), "hole": hole_d}
     if ribbon:
         tab2d, hole2d, notes["ribbon"] = _ribbon_loop(C, body2d, n("ribbon_w", 20))
@@ -909,6 +954,18 @@ def build(M, Invalid, p, product):
         for i in range(4):
             body = body + plate2d.offset(-c * (i + 1) / 4, J, 2.0, 16).extrude(c / 4 + 0.01).translate([0, 0, t - c + c * i / 4 - 0.01])
     whole = body
+    qr2d, qr_dark = None, None
+    if coded:
+        # drawn as it is read, from below: mirrored left to right in the plate
+        from creative_kinds import qr_modules
+        side = width - 2 * QR_EDGE
+        modules, cells, module = qr_modules(M, Invalid, p, side)
+        x0, y0, _, _ = shape2d.bounds()
+        at = lambda cs: cs.scale([-1.0, 1.0]).translate([x0 + width - QR_EDGE, y0 + QR_EDGE])      # noqa: E731
+        # modules that touch by a corner alone overlap by a hair: a wall of no thickness is nothing to print
+        qr_dark = at(modules.offset(0.02, M.JoinType.Miter, 2.0))
+        qr_ground = at(S.rounded_rect(M, side, side, min(3 * module, 0.12 * width)))
+        notes["qr"] = {"module_mm": round(module, 2), "modules": int(cells), "quiet_zone_mm": round(4 * module, 1)}
     if flush or face_down:
         pocket = None
         for layer, _ in solids:
@@ -1064,6 +1121,17 @@ def build(M, Invalid, p, product):
             pick = max(spools, key=lambda f: min(float(((S.hex_lab(f[1]) - m) ** 2).sum()) for m in motif))
             body_color = (pick[0], pick[1])
     rim_color = _code(p, "rim") or body_color
+    qr_color, qr_solid = None, None
+    if coded:
+        qr_color, contrast = _qr_color(p, body_color, [(layer["code"], layer["hex"]) for layer in layers])
+        # a code is dark on light: beside a darker plate the second colour is the ground, beside a lighter one the modules
+        lighter = _light(qr_color[1]) > _light(body_color[1])
+        qr2d = qr_ground - qr_dark if lighter else qr_dark
+        qr_solid = qr2d.extrude(INLAY)
+        body = body - qr2d.extrude(INLAY + 1).translate([0, 0, -1])
+        notes["qr"].update({"code": qr_color[0], "hex": qr_color[1], "ground": bool(lighter), "contrast": round(contrast, 1)})
+        if contrast < 3:
+            warn.append("qr_low_contrast")
 
     # ── one earring becomes a pair ─────────────────────────────────────────────────────────────────────────────
     x0, y0, x1, y1 = (body2d if reach2d is None else body2d + reach2d).bounds()
@@ -1090,6 +1158,10 @@ def build(M, Invalid, p, product):
         pieces.append((name, parts[name]))
         paint[name] = layer["hex"]
         listed.append({"part": name, "index": layer["index"], "rgb": layer["rgb"], "code": layer["code"], "hex": layer["hex"], "share": layer["share"]})
+    if qr_solid is not None:
+        parts["qr"] = laid(qr_solid)
+        pieces.append(("qr", parts["qr"]))
+        paint["qr"] = qr_color[1]
     has_rim = rim_solid is not None
     if has_rim:
         parts["rim"] = laid(rim_solid)
@@ -1104,6 +1176,8 @@ def build(M, Invalid, p, product):
         fused = fused + rim_solid.translate([0, 0, -0.01])
     parts["all"] = laid(fused)
     parts["_pieces"] = {"all": pieces}
+    if coded:
+        parts["_shared"] = True                              # one plate, as below: the code lies in the plate's first layers
     if face_down:
         parts["_shared"] = True                              # one plate: every part where the medal has it
         # the preview shows the medal as it is worn: turned over, its face up and the number reading right
@@ -1118,7 +1192,7 @@ def build(M, Invalid, p, product):
     # ── what the print needs ───────────────────────────────────────────────────────────────────────────────────
     # the print from the bed up, band by band: which filaments each band of layers holds. One filament in every band =
     # the colours can be changed by height; two in one band = only a printer that changes filament by itself
-    bands = [(0.0, "body", [body_color] + ([(c["code"], c["hex"]) for c in listed] if flush or face_down else []) + ([rim_color] if face_down and has_rim else []))]
+    bands = [(0.0, "body", [body_color] + ([(c["code"], c["hex"]) for c in listed] if flush or face_down else []) + ([rim_color] if face_down and has_rim else []) + ([qr_color] if qr_color else []))]
     if flush or face_down:
         if has_rim and not face_down:
             bands.append((t, "rim", [rim_color]))
@@ -1150,7 +1224,7 @@ def build(M, Invalid, p, product):
     notes.update({
         "outer": [round(w_all, 1), round(h_all, 1), round(max(top, beside[2] if beside else 0.0, grip.bounding_box()[5] if grip is not None else 0.0), 1)], "each": [round(span, 1), round(each_h, 1), round(max(top, grip.bounding_box()[5] if grip is not None else 0.0), 1)], "copies": 2 if product == "earrings" else 1,
         "colors": listed, "body_color": {"code": body_color[0], "hex": body_color[1]}, "paint": paint, "parts": [name for name, _ in pieces],
-        "filaments": len(filaments), "multi_material": bool(multi), "one_plate_required": bool(face_down and multi), "color_changes": changes, "found": info["found"], "wanted": info["wanted"],
+        "filaments": len(filaments), "multi_material": bool(multi), "one_plate_required": bool((face_down or coded) and multi), "color_changes": changes, "found": info["found"], "wanted": info["wanted"],
         "background": info["background"], "source": info["source"], "warnings": warn, "thin_pct": thin, "missing_chars": info.get("missing_chars", []),
     })
     if has_rim:
@@ -1169,7 +1243,7 @@ def build(M, Invalid, p, product):
         # first one where eye_pos is 0, so a point's place in the list is the share of the way round. A medal's eyelet
         # sits on its axis and is not dragged: without the outline the page shows no grip (in the preview of a medal
         # turned face up the grip stood where the eyelet is printed, a red dot among the links)
-        if not medal and not along:
+        if not medal and not along and not coded:
             notes["outline"] = [[round(c - o, 1) for c, o in zip(S.along(travel, i / 120.0)[:2], (x0, y0))] for i in range(120)]
         notes["eyelet"]["x"], notes["eyelet"]["y"] = round(notes["eyelet"]["x"] - x0, 2), round(notes["eyelet"]["y"] - y0, 2)
         notes["eyelet"]["z"] = round(t, 2)

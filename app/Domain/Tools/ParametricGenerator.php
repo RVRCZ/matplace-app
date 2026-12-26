@@ -27,7 +27,7 @@ final class ParametricGenerator
      * magnet, coaster. Each is a kind of its own (its own page, limits and stored designs) built by the one builder;
      * what they share is written once here and the kinds only say where they differ.
      */
-    public const FAMILY = ['charm' => 'shape', 'keychain' => 'shape', 'earrings' => 'shape', 'ornament' => 'shape', 'magnet' => 'shape', 'coaster' => 'shape', 'gingerbread' => 'shape', 'name_letter' => 'shape', 'cookie' => 'shape', 'topper' => 'shape', 'tray' => 'shape', 'badge' => 'shape', 'medallion' => 'shape', 'photo_organizer' => 'shape', 'bag_charm' => 'shape', 'straw' => 'shape', 'opener' => 'shape'];
+    public const FAMILY = ['charm' => 'shape', 'keychain' => 'shape', 'earrings' => 'shape', 'ornament' => 'shape', 'magnet' => 'shape', 'coaster' => 'shape', 'gingerbread' => 'shape', 'name_letter' => 'shape', 'cookie' => 'shape', 'topper' => 'shape', 'tray' => 'shape', 'badge' => 'shape', 'medallion' => 'shape', 'photo_organizer' => 'shape', 'bag_charm' => 'shape', 'straw' => 'shape', 'opener' => 'shape', 'qr_keychain' => 'shape'];
 
     private const SHAPE_FIELDS = [
         'width' => [20, 120, 45, 1], 'thickness' => [2, 6, 3, 0.2], 'frame' => [0, 3, 1.2, 0.1],
@@ -45,7 +45,7 @@ final class ParametricGenerator
         'portrait_scale' => 'placement', 'portrait_x' => 'placement', 'portrait_y' => 'placement', 'portrait_turn' => 'placement'];
 
     /** The values of a `body` choice that have an icon `shape-<value>` in partials/icons.blade.php: their chips show it above the text. */
-    public const SHAPE_ICONS = ['image', 'circle', 'oval', 'rect', 'square', 'heart', 'hex', 'star', 'octagon', 'shield', 'rosette'];
+    public const SHAPE_ICONS = ['image', 'circle', 'oval', 'rect', 'square', 'tag', 'heart', 'hex', 'star', 'octagon', 'shield', 'rosette'];
 
     /** the choices whose chips show an icon above their name: choice → its values with one (icon `shape-<value>` for `body`, else `<choice>-<value>`) */
     public const CHOICE_ICONS = ['body' => self::SHAPE_ICONS, 'hang' => ['chain', 'ribbon']];
@@ -73,7 +73,7 @@ final class ParametricGenerator
     public const SECTIONS = ['papel' => ['frame' => 'input', 'placement' => 'size'], 'charm' => ['eyelet' => 'input']];
 
     /** kind → the choice the first step opens with, before the picture (what is made of the picture) */
-    public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration'];
+    public const FIRST = ['papel' => 'treatment', 'qr' => 'content', 'qr_keychain' => 'content', 'medallion' => ['motif', 'hang'], 'headband' => 'decoration'];
 
     /** fields of the input section that sit folded under "adjust the photo" */
     public const FOLDED = ['contrast', 'brightness', 'saturation'];
@@ -239,9 +239,9 @@ final class ParametricGenerator
     }
 
     /** Tools of the family whose text goes under the picture, not instead of it: a page opened with a name keeps its sample picture. */
-    public const CAPTIONED = ['badge'];
+    public const CAPTIONED = ['badge', 'qr_keychain'];
 
-    public const SAMPLE = ['phone_stand' => 'lib:animals/cat', 'papel' => 'lib:holidays/sugar-skull', 'notes' => 'lib:animals/cat', 'hair_tie' => 'lib:hearts-stars/crown', 'candle_stand' => 'lib:holidays/christmas-tree', 'svg_to_stl' => 'lib:animals/cat', 'nameplate' => 'lib:hearts-stars/star', 'charm' => 'lib:colour/happy-ghost', 'earrings' => 'lib:colour/red-heart', 'ornament' => 'lib:colour/gingerbread-man', 'magnet' => 'lib:colour/paw-badge', 'coaster' => 'lib:colour/snowman', 'cookie' => 'lib:colour/gingerbread-man', 'tray' => 'lib:colour/paw-badge', 'badge' => 'lib:colour/smiling-star', 'photo_organizer' => 'lib:nature/cloud', 'bag_charm' => 'lib:colour/red-heart', 'straw' => 'lib:colour/smiling-star', 'opener' => 'lib:colour/paw-badge'];
+    public const SAMPLE = ['phone_stand' => 'lib:animals/cat', 'papel' => 'lib:holidays/sugar-skull', 'notes' => 'lib:animals/cat', 'hair_tie' => 'lib:hearts-stars/crown', 'candle_stand' => 'lib:holidays/christmas-tree', 'svg_to_stl' => 'lib:animals/cat', 'nameplate' => 'lib:hearts-stars/star', 'charm' => 'lib:colour/happy-ghost', 'earrings' => 'lib:colour/red-heart', 'ornament' => 'lib:colour/gingerbread-man', 'magnet' => 'lib:colour/paw-badge', 'coaster' => 'lib:colour/snowman', 'cookie' => 'lib:colour/gingerbread-man', 'tray' => 'lib:colour/paw-badge', 'badge' => 'lib:colour/smiling-star', 'photo_organizer' => 'lib:nature/cloud', 'bag_charm' => 'lib:colour/red-heart', 'straw' => 'lib:colour/smiling-star', 'opener' => 'lib:colour/paw-badge', 'qr_keychain' => 'lib:colour/matplace'];
 
     /** kind → field → [min, max, default, step]; integers have step 1 */
     public const FIELDS = [
@@ -272,6 +272,8 @@ final class ParametricGenerator
         'bag_charm' => ['width' => [30, 80, 45, 1], 'thickness' => [4, 8, 5, 0.2], 'frame' => [0, 3, 1.5, 0.1]] + self::SHAPE_FIELDS + ['bag_hole' => [6, 20, 12, 0.5], 'bag_wall' => [1, 10, 4, 0.5]],
         // held, not hung: a clip for a drinking straw of `straw_d`, and the tongue of a can opener; both sit on the outline at `eye_pos`
         'straw' => ['width' => [20, 60, 35, 1], 'thickness' => [2, 5, 3, 0.2], 'frame' => [0, 3, 1.5, 0.1]] + self::SHAPE_FIELDS + ['eye_pos' => [0, 100, 25, 0.5], 'straw_d' => [5, 14, 8, 0.5]],
+        // a key ring with a logo on its front and a QR code flush in its back; the code takes the whole square but QR_EDGE round it
+        'qr_keychain' => ['width' => [36, 80, 50, 1], 'thickness' => [2.4, 6, 2.6, 0.2], 'frame' => [1, 6, 2.5, 0.1]] + self::SHAPE_FIELDS + ['eye_hole' => [3, 8, 5, 0.5], 'eye_wall' => [1.5, 3, 2.4, 0.1]],
         'opener' => ['width' => [35, 90, 55, 1], 'thickness' => [3, 6, 4, 0.2], 'frame' => [0, 3, 1.5, 0.1]] + self::SHAPE_FIELDS + ['eye_pos' => [0, 100, 0, 0.5]],
         // a topper glued on a badge reel: `mag_d` × `mag_h` is the pocket in its back for the reel's sticky dot
         'badge' => ['width' => [25, 60, 40, 1], 'thickness' => [2, 5, 3, 0.2], 'frame' => [0, 3, 1.5, 0.1]] + self::SHAPE_FIELDS + ['mag_d' => [10, 30, 19, 0.5], 'mag_h' => [0.4, 2, 0.8, 0.2]],
@@ -376,6 +378,7 @@ final class ParametricGenerator
         'bag_charm' => ['body' => ['image', 'circle', 'rect'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         // the straw's size by its kind (thin, common, bubble tea), its number for any other; the name across the clip or along the straw
         'straw' => ['body' => ['image', 'circle'], 'straw_size' => ['custom', 's6', 's8', 's12'], 'text_dir' => ['across', 'along'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
+        'qr_keychain' => ['content' => ['web', 'text'], 'body' => ['tag', 'square'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         'opener' => ['body' => ['image', 'circle', 'rect'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         'phone_stand' => ['style' => ['plate', 'wave', 'desk', 'wedge', 'wall', 'car', 'ribbed', 'flatpack', 'ribbon', 'silhouette'], 'cutout' => ['none', 'window', 'shape'], 'pattern' => ['circles', 'hearts', 'squares', 'honeycomb']],
         'vase' => ['purpose' => ['vase', 'pot'], 'profile' => ['neck', 'belly', 'cone', 'tulip'], 'style' => ['twist', 'ribs', 'smooth'], 'flute_shape' => ['sharp', 'round']],
@@ -409,6 +412,7 @@ final class ParametricGenerator
         'badge' => ['line1' => [16, false, '']],
         'medallion' => ['line1' => [16, false, '1'], 'line2' => [16, false, '']],      // a medal starts as the first place
         'bag_charm' => ['line1' => [16, false, ''], 'line2' => [16, false, '']],
+        'qr_keychain' => ['url' => [300, false, 'https://matplace.com'], 'text' => [300, false, ''], 'line1' => [24, false, '']],
         'straw' => ['line1' => [12, false, ''], 'line2' => [12, false, '']], 'opener' => ['line1' => [16, false, ''], 'line2' => [16, false, '']],
         'sign' => ['line1' => [40, true, 'Jana'], 'line2' => [40, false, ''], 'line3' => [40, false, '']],
         'logo' => ['line1' => [30, false, 'LOGO'], 'line2' => [30, false, '']],
@@ -429,7 +433,7 @@ final class ParametricGenerator
      * is a picture, a logo or a photo of the visitor. Not the bust, the figure or the pet (their own photo flow), not the tools
      * that need a silhouette or a text first (stamp, stencil, cutter, sign…). `relief` and `filament_art` are pages of their own.
      */
-    public const IMAGE_WINDOW = ['charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'badge', 'bag_charm', 'relief', 'filament_art', 'sign', 'medallion', 'cutter'];
+    public const IMAGE_WINDOW = ['charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'badge', 'bag_charm', 'relief', 'filament_art', 'sign', 'medallion', 'cutter', 'qr_keychain'];
 
     /** A tool that is a member of a family only while a choice says so: the sign whose style is `picture` is painted and coloured as a picture tool (param.ts, applyWhen). */
     public const FAMILY_WHEN = ['sign' => ['style=picture', 'shape']];
@@ -437,13 +441,13 @@ final class ParametricGenerator
     /** A text that is required only while a choice does not say otherwise (the page's script keeps the field's `required` in step: applyWhen). */
     public const TEXT_OPTIONAL_WHEN = ['sign' => 'style=picture'];
 
-    public const ARTWORK = ['phone_stand', 'sign', 'logo', 'stamp', 'stencil', 'papel', 'notes', 'hair_tie', 'candle_stand', 'insert', 'lightbox', 'cutter', 'charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'cookie', 'tray', 'badge', 'medallion', 'photo_organizer', 'bag_charm', 'straw', 'opener'];
+    public const ARTWORK = ['phone_stand', 'sign', 'logo', 'stamp', 'stencil', 'papel', 'notes', 'hair_tie', 'candle_stand', 'insert', 'lightbox', 'cutter', 'charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'cookie', 'tray', 'badge', 'medallion', 'photo_organizer', 'bag_charm', 'straw', 'opener', 'qr_keychain'];
 
     /** the fields shown first; everything else sits under "more" */
     public const MAIN = [
         'name_cup' => ['width', 'height'], 'beads' => ['size', 'hole'], 'headband' => ['head', 'band', 'thickness', 'deco', 'spacing', 'tilt'],
         'charm' => ['width'], 'keychain' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'earrings' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'], 'ornament' => ['width', 'thickness', 'frame', 'eye_pos', 'eye_hole'],
-        'magnet' => ['width', 'thickness', 'frame', 'mag_d', 'mag_h'], 'coaster' => ['width', 'thickness', 'frame'], 'gingerbread' => ['width', 'thickness', 'eye_pos', 'eye_hole'], 'name_letter' => ['height', 'thickness'], 'cookie' => ['width', 'thickness', 'frame'], 'topper' => ['width', 'text_size', 'text_y', 'spike', 'spikes'], 'tray' => ['width', 'height', 'frame'], 'badge' => ['width', 'thickness', 'frame', 'mag_d'], 'medallion' => ['width', 'motif_size', 'depth', 'thickness', 'frame', 'links', 'ribbon_w'], 'photo_organizer' => ['width', 'height', 'cell', 'hole_d'], 'bag_charm' => ['width', 'thickness', 'bag_hole', 'bag_wall'], 'straw' => ['width', 'thickness', 'eye_pos'], 'opener' => ['width', 'thickness', 'eye_pos'],
+        'magnet' => ['width', 'thickness', 'frame', 'mag_d', 'mag_h'], 'coaster' => ['width', 'thickness', 'frame'], 'gingerbread' => ['width', 'thickness', 'eye_pos', 'eye_hole'], 'name_letter' => ['height', 'thickness'], 'cookie' => ['width', 'thickness', 'frame'], 'topper' => ['width', 'text_size', 'text_y', 'spike', 'spikes'], 'tray' => ['width', 'height', 'frame'], 'badge' => ['width', 'thickness', 'frame', 'mag_d'], 'medallion' => ['width', 'motif_size', 'depth', 'thickness', 'frame', 'links', 'ribbon_w'], 'photo_organizer' => ['width', 'height', 'cell', 'hole_d'], 'bag_charm' => ['width', 'thickness', 'bag_hole', 'bag_wall'], 'straw' => ['width', 'thickness', 'eye_pos'], 'opener' => ['width', 'thickness', 'eye_pos'], 'qr_keychain' => ['width', 'thickness', 'frame', 'eye_hole'],
         'organizer' => ['width', 'depth', 'height', 'rows', 'cols', 'radius'], 'box' => ['inner_w', 'inner_d', 'inner_h', 'radius'], 'phone_stand' => ['width', 'device', 'angle', 'back', 'depth', 'vent', 'thickness', 'radius', 'cutout_size', 'rib_pitch', 'band', 'across'],
         'cable_holder' => ['count', 'cable', 'depth'], 'modular' => ['inner_w', 'inner_d', 'height', 'cols', 'rows', 'radius'], 'vase' => ['height', 'top_d', 'bottom_d', 'waists', 'waist_at', 'ribs', 'flute', 'twist'], 'sign' => ['text_height', 'thickness', 'relief', 'radius', 'width'], 'logo' => ['width', 'thickness', 'base_h'], 'stamp' => ['width', 'relief'], 'qr' => ['size'], 'stencil' => ['width', 'margin'], 'papel' => ['width', 'height', 'base', 'relief', 'thickness'], 'notes' => ['width', 'pad', 'depth', 'thickness'], 'hair_tie' => ['width', 'post_h', 'post_d', 'thickness'], 'candle_stand' => ['width', 'jar_d', 'thickness'], 'insert' => ['depth', 'gap', 'margin'], 'compose' => ['thickness', 'step'], 'lightbox' => ['width', 'depth'], 'cutter' => ['width', 'height', 'wall', 'flange'], 'holder' => ['obj_w', 'obj_d', 'height', 'hook_h', 'bend', 'edge'], 'cap' => ['size_a', 'size_b', 'outer', 'height', 'pitch', 'mouth', 'edge'],
     ];
@@ -458,12 +462,12 @@ final class ParametricGenerator
         'modular' => ['inner_w' => 'x', 'inner_d' => 'y', 'height' => 'z'], 'vase' => ['top_d' => 'x', 'height' => 'z'], 'phone_stand' => ['width' => 'x'],
         'cable_holder' => ['depth' => 'y'], 'holder' => ['obj_w' => 'x', 'height' => 'z'], 'cap' => ['size_a' => 'x', 'height' => 'z'],
         'logo' => ['width' => 'x'], 'stamp' => ['width' => 'x'], 'qr' => ['size' => 'x'], 'stencil' => ['width' => 'x'], 'papel' => ['width' => 'x', 'height' => 'y'], 'notes' => ['width' => 'x'], 'hair_tie' => ['width' => 'x'], 'candle_stand' => ['width' => 'x'], 'lightbox' => ['width' => 'x', 'depth' => 'z'],
-        'name_cup' => ['width' => 'x', 'height' => 'z'], 'charm' => ['width' => 'x'], 'keychain' => ['width' => 'x'], 'ornament' => ['width' => 'x'], 'magnet' => ['width' => 'x'], 'coaster' => ['width' => 'x'], 'gingerbread' => ['width' => 'x'], 'name_letter' => ['height' => 'y'], 'cookie' => ['width' => 'x'], 'topper' => ['width' => 'x'], 'tray' => ['width' => 'x', 'height' => 'z'], 'badge' => ['width' => 'x'], 'medallion' => ['width' => 'x'], 'photo_organizer' => ['width' => 'x', 'height' => 'z'], 'bag_charm' => ['width' => 'x'], 'straw' => ['width' => 'x'], 'opener' => ['width' => 'x'],
+        'name_cup' => ['width' => 'x', 'height' => 'z'], 'charm' => ['width' => 'x'], 'keychain' => ['width' => 'x'], 'ornament' => ['width' => 'x'], 'magnet' => ['width' => 'x'], 'coaster' => ['width' => 'x'], 'gingerbread' => ['width' => 'x'], 'name_letter' => ['height' => 'y'], 'cookie' => ['width' => 'x'], 'topper' => ['width' => 'x'], 'tray' => ['width' => 'x', 'height' => 'z'], 'badge' => ['width' => 'x'], 'medallion' => ['width' => 'x'], 'photo_organizer' => ['width' => 'x', 'height' => 'z'], 'bag_charm' => ['width' => 'x'], 'straw' => ['width' => 'x'], 'opener' => ['width' => 'x'], 'qr_keychain' => ['width' => 'x'],
         'cutter' => ['width' => 'x', 'height' => 'z'],
     ];
 
     public const PARTS = ['all', 'body', 'lid', 'saucer', 'handle', 'stand', 'post', 'stripe', 'imprint', 'cut', 'face', 'diffuser', 'back', 'plate', 'text', 'stamp', 'details',
-        'rim', 'color_1', 'color_2', 'color_3', 'color_4', 'color_5', 'color_6', 'color_7', 'color_8', 'icing_1', 'icing_2', 'icing_3', 'icing_4', 'icing_5', 'icing_6',
+        'rim', 'qr', 'color_1', 'color_2', 'color_3', 'color_4', 'color_5', 'color_6', 'color_7', 'color_8', 'icing_1', 'icing_2', 'icing_3', 'icing_4', 'icing_5', 'icing_6',
         'layer_1', 'layer_2', 'layer_3', 'layer_4', 'layer_5', 'layer_6', 'layer_7', 'layer_8', 'layer_9', 'layer_10', 'layer_11', 'layer_12',
         'decor_1', 'decor_2', 'decor_3', 'decor_4', 'decor_5', 'decor_6'];
 
@@ -473,12 +477,13 @@ final class ParametricGenerator
     public const MAX_STROKE_POINTS = 48;
 
     public const FLAGS = ['headband' => ['teeth'], 'name_cup' => ['base'], 'beads' => ['two_sides'], 'charm' => ['remove_bg', 'eyelet', 'flush', 'rim', 'bevel'], 'keychain' => ['remove_bg', 'eyelet', 'flush', 'rim', 'bevel'], 'earrings' => ['remove_bg', 'eyelet', 'mirror', 'flush', 'rim', 'bevel'], 'ornament' => ['remove_bg', 'eyelet', 'flush', 'rim', 'bevel'],
-        'magnet' => ['remove_bg', 'flush', 'rim', 'bevel'], 'coaster' => ['remove_bg', 'grooves', 'flush', 'rim', 'bevel'], 'gingerbread' => ['eyelet', 'flush', 'bevel'], 'name_letter' => ['hang', 'stand', 'flush', 'bevel'], 'cookie' => ['remove_bg', 'hang', 'tray', 'flush'], 'topper' => ['flush'], 'tray' => ['remove_bg'], 'badge' => ['remove_bg', 'flush', 'rim', 'bevel'], 'medallion' => ['remove_bg', 'border', 'ironing'], 'photo_organizer' => ['remove_bg'], 'bag_charm' => ['remove_bg', 'flush', 'rim', 'bevel'], 'straw' => ['remove_bg', 'flush', 'rim'], 'opener' => ['remove_bg', 'flush', 'rim'],
+        'magnet' => ['remove_bg', 'flush', 'rim', 'bevel'], 'coaster' => ['remove_bg', 'grooves', 'flush', 'rim', 'bevel'], 'gingerbread' => ['eyelet', 'flush', 'bevel'], 'name_letter' => ['hang', 'stand', 'flush', 'bevel'], 'cookie' => ['remove_bg', 'hang', 'tray', 'flush'], 'topper' => ['flush'], 'tray' => ['remove_bg'], 'badge' => ['remove_bg', 'flush', 'rim', 'bevel'], 'medallion' => ['remove_bg', 'border', 'ironing'], 'photo_organizer' => ['remove_bg'], 'bag_charm' => ['remove_bg', 'flush', 'rim', 'bevel'], 'straw' => ['remove_bg', 'flush', 'rim'], 'opener' => ['remove_bg', 'flush', 'rim'], 'qr_keychain' => ['remove_bg'],
         'box' => ['lid', 'cable_slot'], 'phone_stand' => ['cable', 'screws'], 'cable_holder' => ['screws'], 'modular' => ['tray'], 'vase' => ['drainage', 'saucer'], 'sign' => ['keyring', 'border', 'bevel', 'two_color'], 'logo' => ['invert', 'bevel'], 'stamp' => ['invert'], 'stencil' => ['invert'], 'papel' => ['isolate', 'invert', 'scallop', 'string_holes'], 'notes' => ['pen', 'invert'], 'hair_tie' => ['invert'], 'candle_stand' => ['invert'], 'insert' => ['notch'], 'lightbox' => ['invert'], 'qr' => ['stand', 'hole', 'hidden'], 'cutter' => ['stamp', 'invert'], 'holder' => ['mount'], 'cap' => ['grip']];
 
     /** kind → field, flag or choice → [choice key, values it belongs to]; the form hides it for the other choices. The key may also be a flag, its values are then on | off. */
     public const WHEN = [
         'qr' => ['url' => ['content', ['web']], 'text' => ['content', ['text']], 'ssid' => ['content', ['wifi']], 'security' => ['content', ['wifi']], 'password' => ['security', ['wpa', 'wep']], 'hidden' => ['content', ['wifi']]],
+        'qr_keychain' => ['url' => ['content', ['web']], 'text' => ['content', ['text']], 'bg_strength' => ['remove_bg', ['on']]],
         'beads' => ['relief' => ['style', ['raised']]],
         // a pair has a spacing and a tilt, one thing on top has neither; a band alone has nothing to size or to mount
         'headband' => ['spacing' => ['decoration', ['horns', 'cat', 'bunny', 'antlers', 'unicorn']], 'tilt' => ['decoration', ['horns', 'cat', 'bunny', 'antlers', 'unicorn']],
@@ -607,6 +612,14 @@ final class ParametricGenerator
             'name' => ['artwork' => '', 'line1' => 'Jana', 'line2' => '', 'body' => 'rect', 'typeface' => 'sans', 'width' => 60, 'thickness' => 3, 'frame' => 1.2,
                 'eyelet' => true, 'eye_at' => 'top', 'eye_hole' => 5, 'remove_bg' => false, 'colors_n' => 4, 'relief' => 0.6,
                 'bevel' => false, 'flush' => false, 'rim' => false, 'part_colors' => ['body' => ['name:modrá', 'blue'], 'color_1' => self::STRAW_LETTERS]],
+        ],
+        // a key ring for a firm: its logo, its address in the code; a white plate, so the code takes the logo's dark green
+        // and the whole piece is four filaments, what the farm's machines hold
+        'qr_keychain' => [
+            'matplace' => ['artwork' => 'lib:colour/matplace', 'line1' => '', 'body' => 'tag', 'width' => 50, 'thickness' => 2.6, 'frame' => 2.5, 'eye_hole' => 5,
+                'remove_bg' => true, 'bg_strength' => 25, 'smooth' => 0.3, 'colors_n' => 3, 'relief' => 0.6, 'part_colors' => ['body' => self::STRAW_LETTERS]],
+            'name' => ['artwork' => '', 'line1' => 'Jana', 'body' => 'tag', 'typeface' => 'sans', 'width' => 50, 'thickness' => 2.6, 'frame' => 2.5, 'eye_hole' => 5,
+                'remove_bg' => false, 'relief' => 0.6, 'part_colors' => ['body' => ['name:modrá', 'blue'], 'color_1' => self::STRAW_LETTERS]],
         ],
         // the bag charm opens like the charm: our own logo in its shape and colours (1 Dec 2026, Roman), 55 mm so that no line of the
         // logo is thinner than the printer draws; the second start is a name on a plate. The pin is the tool's own (`bag_hole`)
@@ -778,7 +791,7 @@ final class ParametricGenerator
             'cutter' => array_values(array_intersect((array) ($p['parts'] ?? []), ['body', 'stamp'])),   // the stamp exists only when the drawing had inner lines: the tool says so
             'modular' => array_merge(! empty($p['tray']) ? ['tray'] : [], array_values(array_unique(array_map(fn ($b) => 'bin_'.$b['w'].'x'.$b['h'], (array) ($p['bins'] ?? []))))),
             // a picture in colours: the plate, every colour and the rim, as the tool listed them
-            'charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'gingerbread', 'name_letter', 'cookie', 'topper', 'tray', 'badge', 'medallion', 'photo_organizer', 'bag_charm', 'straw', 'opener' => array_values(array_filter((array) ($p['parts'] ?? []), fn ($part) => is_string($part) && preg_match('/^(body|rim|color_[1-8]|icing_[1-6]|decor_[1-6])$/', $part))),
+            'charm', 'keychain', 'earrings', 'ornament', 'magnet', 'coaster', 'gingerbread', 'name_letter', 'cookie', 'topper', 'tray', 'badge', 'medallion', 'photo_organizer', 'bag_charm', 'straw', 'opener', 'qr_keychain' => array_values(array_filter((array) ($p['parts'] ?? []), fn ($part) => is_string($part) && preg_match('/^(body|rim|qr|color_[1-8]|icing_[1-6]|decor_[1-6])$/', $part))),
             default => [],
         };
     }
@@ -1203,6 +1216,9 @@ final class ParametricGenerator
         if (isset(self::FAMILY[$kind])) {
             $clean += self::freeColors($clean);
         }
+        if ($kind === 'qr_keychain') {
+            $clean['payload'] = self::qrPayload($clean, (float) $clean['width'] - 2 * self::QR_EDGE, 2 * self::QR_EDGE);
+        }
         if ($kind === 'qr') {
             $clean['payload'] = self::qrPayload($clean);
         }
@@ -1252,9 +1268,10 @@ final class ParametricGenerator
      * What the QR code carries, from the fields of the kind of content chosen: a web address made whole (https:// when
      * the scheme is missing), a Wi-Fi string, or the text as typed. The code's modules must stay printable at the chosen
      * size, so the string may not be longer than qrCapacity() allows. A missing or wrong field is a validation error on
-     * that field (params.url, params.ssid, params.password, params.text).
+     * that field (params.url, params.ssid, params.password, params.text). `$size` is the code's side where it is not the
+     * field `size` (the back of a key ring), `$around` what the piece is wider than its code.
      */
-    public static function qrPayload(array $clean): string
+    public static function qrPayload(array $clean, ?float $size = null, float $around = 0): string
     {
         $fail = fn (string $field, string $code, array $r = []) => throw ValidationException::withMessages(['params.'.$field => [__('param.error.'.$code, $r)]])->status(422);
         $content = (string) ($clean['content'] ?? 'web');
@@ -1278,14 +1295,23 @@ final class ParametricGenerator
         } else {
             $payload = self::webAddress((string) ($clean['url'] ?? '')) ?? $fail('url', 'qr_bad_url');
         }
-        $room = self::qrCapacity((float) ($clean['size'] ?? self::FIELDS['qr']['size'][2]));
+        $room = self::qrCapacity($size ?? (float) ($clean['size'] ?? self::FIELDS['qr']['size'][2]));
         if (strlen($payload) > $room) {
             // what fits at this size, and the size this content would need (a link cannot be shortened at will)
-            $fail($field, 'qr_too_long', ['n' => $room, 'm' => self::qrSizeFor(strlen($payload)) ?? self::FIELDS['qr']['size'][1]]);
+            $need = self::qrSizeFor(strlen($payload));
+            if ($size !== null) {
+                $need = (int) ceil($need + $around);
+                $most = self::FIELDS['qr_keychain']['width'][1];
+                $fail($field, $need <= $most ? 'qr_too_long_piece' : 'qr_too_long_any', ['n' => $room, 'm' => $need, 'x' => self::qrCapacity($most - $around)]);
+            }
+            $fail($field, 'qr_too_long', ['n' => $room, 'm' => $need ?? self::FIELDS['qr']['size'][1]]);
         }
 
         return $payload;
     }
+
+    /** what is left of a key ring round the ground of the code on its back, mm (shape_kinds.py QR_EDGE) */
+    public const QR_EDGE = 1.6;
 
     /** The smallest code (mm, quiet zone included) whose 0.9 mm modules hold this many bytes; null beyond version 40. */
     public static function qrSizeFor(int $bytes): ?int
@@ -1500,7 +1526,7 @@ final class ParametricGenerator
         if (isset(self::FAMILY[$kind])) {
             $notes = $built['meta']['notes'];
             // the filaments the tool chose are kept with the design: opened again next month it looks the same, whatever the catalogue holds by then
-            $chosen = ['body' => $notes['body_color'] ?? null, 'rim' => $notes['rim_color'] ?? null] + array_column((array) ($notes['colors'] ?? []), null, 'part');
+            $chosen = ['body' => $notes['body_color'] ?? null, 'rim' => $notes['rim_color'] ?? null, 'qr' => $notes['qr'] ?? null] + array_column((array) ($notes['colors'] ?? []), null, 'part');
             foreach ($chosen as $part => $color) {
                 if (is_array($color) && ! empty($color['code']) && ! isset($clean['part_colors'][$part]) && in_array($part, $clean['parts'] ?? [], true)) {
                     $clean['part_colors'][$part] = ['code' => (string) $color['code'], 'hex' => (string) $color['hex']];

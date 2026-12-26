@@ -1,0 +1,162 @@
+{
+    "param.qr_keychain.lead": [
+        "Nahrajte logo a napište odkaz. Vpředu bude logo, barvy vystupují jedna nad druhou, vzadu hladký QR kód, který otevře váš web.",
+        "Upload a logo and type a link. The logo goes on the front, its colours raised one above another; the back carries a smooth QR code that opens your website.",
+        "Suba un logotipo y escriba un enlace. Delante va el logotipo, con los colores en relieve uno sobre otro; detrás, un código QR liso que abre su web."
+    ],
+    "param.qr_keychain.tip": [
+        "Klíčenka se tiskne kódem dolů, bez podpěr. Kratší odkaz znamená větší pole kódu a spolehlivější čtení. Před větší zakázkou zkuste kód na prvním kusu přečíst telefonem.",
+        "The key ring prints with the code down, without supports. A shorter link means bigger modules and a more reliable scan. Before a larger order, scan the first piece with a phone.",
+        "El llavero se imprime con el código hacia abajo, sin soportes. Un enlace más corto da módulos más grandes y una lectura más fiable. Antes de un pedido grande, lea la primera pieza con un teléfono."
+    ],
+    "param.qr_keychain.content": [
+        "Odkaz a nápis",
+        "Link and text",
+        "Enlace y texto"
+    ],
+    "param.qr_keychain.fact": [
+        "QR kód má :c × :c polí, jedno pole měří :m mm.",
+        "The QR code has :c × :c modules, one module is :m mm.",
+        "El código QR tiene :c × :c módulos; cada uno mide :m mm."
+    ],
+    "param.qr_keychain.side": [
+        "Strana klíčenky",
+        "Side of the key ring",
+        "Cara del llavero"
+    ],
+    "param.qr_keychain.side.front": [
+        "Logo",
+        "Logo",
+        "Logotipo"
+    ],
+    "param.qr_keychain.side.back": [
+        "QR kód",
+        "QR code",
+        "Código QR"
+    ],
+    "param.c.qr_keychain.content": [
+        "Co kód otevře",
+        "What the code opens",
+        "Qué abre el código"
+    ],
+    "param.c.qr_keychain.body": [
+        "Tvar klíčenky",
+        "Shape of the key ring",
+        "Forma del llavero"
+    ],
+    "param.o.qr_keychain.web": [
+        "Web",
+        "Website",
+        "Web"
+    ],
+    "param.o.qr_keychain.text": [
+        "Text",
+        "Text",
+        "Texto"
+    ],
+    "param.o.qr_keychain.tag": [
+        "Visačka",
+        "Tag",
+        "Etiqueta"
+    ],
+    "param.o.qr_keychain.square": [
+        "Čtverec",
+        "Square",
+        "Cuadrado"
+    ],
+    "param.t.qr_keychain.url": [
+        "Adresa webu",
+        "Web address",
+        "Dirección web"
+    ],
+    "param.t.qr_keychain.text": [
+        "Text v kódu",
+        "Text in the code",
+        "Texto del código"
+    ],
+    "param.t.qr_keychain.line1": [
+        "Nápis pod logem (nemusí být)",
+        "Text under the logo (optional)",
+        "Texto bajo el logotipo (opcional)"
+    ],
+    "param.f.qr_keychain.width": [
+        "Šířka klíčenky",
+        "Width of the key ring",
+        "Ancho del llavero"
+    ],
+    "param.f.qr_keychain.thickness": [
+        "Tloušťka bez loga",
+        "Thickness without the logo",
+        "Grosor sin el logotipo"
+    ],
+    "param.f.qr_keychain.frame": [
+        "Volný okraj kolem loga",
+        "Free margin around the logo",
+        "Margen libre alrededor del logotipo"
+    ],
+    "param.part.qr": [
+        "QR kód vzadu",
+        "QR code on the back",
+        "Código QR detrás"
+    ],
+    "param.shape.part.body.qr_keychain": [
+        "Klíčenka",
+        "Key ring",
+        "Llavero"
+    ],
+    "param.presets.qr_keychain": [
+        "Začít s",
+        "Start with",
+        "Empezar con"
+    ],
+    "param.preset.qr_keychain.matplace": [
+        "Logem",
+        "A logo",
+        "Un logotipo"
+    ],
+    "param.preset.qr_keychain.name": [
+        "Jménem",
+        "A name",
+        "Un nombre"
+    ],
+    "param.shape.warn.caption_photo.qr_keychain": [
+        "Pod fotku přes celou klíčenku se nápis nevejde. Zapněte odstranění pozadí, nebo nápis smažte.",
+        "There is no room for the text under a photo that fills the key ring. Turn on background removal, or delete the text.",
+        "No hay sitio para el texto bajo una foto que ocupa todo el llavero. Active la eliminación del fondo o borre el texto."
+    ],
+    "param.shape.warn.qr_low_contrast": [
+        "Barvy QR kódu jsou si jasem příliš blízko a telefon ho nemusí přečíst. Zvolte pro kód barvu výrazně světlejší nebo tmavší než klíčenka.",
+        "The colours of the QR code are too close in brightness and a phone may not read it. Give the code a colour much lighter or darker than the key ring.",
+        "Los colores del código QR tienen un brillo demasiado parecido y es posible que el teléfono no lo lea. Elija para el código un color mucho más claro o más oscuro que el llavero."
+    ],
+    "param.error.qr_too_long_piece": [
+        "Na klíčenku této šířky se do kódu vejde nejvýš :n znaků. Zkraťte odkaz, nebo zvětšete klíčenku aspoň na :m mm.",
+        "At this width the code holds at most :n characters. Shorten the link, or make the key ring at least :m mm wide.",
+        "Con este ancho el código admite como máximo :n caracteres. Acorte el enlace o haga el llavero de al menos :m mm de ancho."
+    ],
+    "param.error.qr_too_long_any": [
+        "Odkaz je na klíčenku příliš dlouhý: i na největší se vejde nejvýš :x znaků. Použijte kratší odkaz.",
+        "The link is too long for a key ring: even the largest one holds at most :x characters. Use a shorter link.",
+        "El enlace es demasiado largo para un llavero: incluso el más grande admite como máximo :x caracteres. Use un enlace más corto."
+    ],
+    "param.shape.print.plate.qr_keychain": [
+        "QR kód leží ve dvou barvách v prvních vrstvách, nad ním se už barvy jen střídají po výšce. Vytiskne to tiskárna, která mění filament sama (AMS, MMU, ACE).",
+        "The QR code lies in two colours in the first layers; above it the colours only change by height. It needs a printer that changes filament by itself (AMS, MMU, ACE).",
+        "El código QR lleva dos colores en las primeras capas; por encima, los colores solo cambian con la altura. Requiere una impresora que cambie el filamento sola (AMS, MMU, ACE)."
+    ],
+    "param.shape.print.plate.qr_keychain.farm": [
+        "QR kód leží ve dvou barvách v prvních vrstvách, nad ním se už barvy jen střídají po výšce. Na farmě to vytiskneme na tiskárně, která mění filament sama. Projekt i díly pro vlastní tiskárnu si můžete stáhnout.",
+        "The QR code lies in two colours in the first layers; above it the colours only change by height. Our farm prints it on a machine that changes filament by itself. You can download the project and the parts for your own printer.",
+        "El código QR lleva dos colores en las primeras capas; por encima, los colores solo cambian con la altura. En nuestra granja se imprime en una máquina que cambia el filamento sola. Puede descargar el proyecto y las piezas para su impresora."
+    ],
+    "param.shape.print.plate.many.qr_keychain": [
+        "Klíčenka má :c různých barev. Vytiskne ji jen tiskárna, která mění filament sama a má :c cívek; jinak snižte počet barev loga nebo některé slučte.",
+        "The key ring has :c different colours. Only a printer that changes filament by itself and holds :c spools prints it; otherwise lower the number of colours of the logo or join some.",
+        "El llavero tiene :c colores distintos. Solo lo imprime una impresora que cambie el filamento sola y tenga :c bobinas; si no, reduzca los colores del logotipo o una algunos."
+    ],
+    "param.shape.print.plate.many.qr_keychain.farm": [
+        "Klíčenka má :c různých barev. Na farmě tiskneme nejvýš :max v jednom tisku: snižte počet barev loga, některé slučte, nebo zvolte pro QR kód barvu z loga.",
+        "The key ring has :c different colours. Our farm prints at most :max in one print: lower the number of colours of the logo, join some, or give the QR code a colour of the logo.",
+        "El llavero tiene :c colores distintos. En nuestra granja imprimimos como máximo :max en una impresión: reduzca los colores del logotipo, una algunos o dé al código QR un color del logotipo."
+    ]
+}

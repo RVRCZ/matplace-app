@@ -225,6 +225,7 @@ $pages = function () {
     Route::get('/tools/earrings', [ToolsController::class, 'param'])->defaults('kind', 'earrings')->name('tools.earrings');
     Route::get('/tools/ornament', [ToolsController::class, 'param'])->defaults('kind', 'ornament')->name('tools.ornament');
     Route::get('/tools/magnet', [ToolsController::class, 'param'])->defaults('kind', 'magnet')->name('tools.magnet');
+    Route::get('/tools/qr-keychain', [ToolsController::class, 'param'])->defaults('kind', 'qr_keychain')->defaults('preset', 'matplace')->name('tools.qr_keychain');
     Route::get('/tools/badge-reel', [ToolsController::class, 'param'])->defaults('kind', 'badge')->name('tools.badge');
     Route::get('/tools/medallion', [ToolsController::class, 'param'])->defaults('kind', 'medallion')->defaults('preset', 'place1')->name('tools.medallion');
     Route::get('/tools/bag-charm', [ToolsController::class, 'param'])->defaults('kind', 'bag_charm')->defaults('preset', 'matplace')->name('tools.bag_charm');

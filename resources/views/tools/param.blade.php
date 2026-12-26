@@ -48,6 +48,10 @@
             $i18n['decor.text.lead'] = __('param.decor.text.lead.charm');      // its front is the picture or the name
         }
     }
+    if ($kind === 'qr_keychain') {
+        $i18n['param.part.qr'] = __('param.part.qr');
+        $i18n += collect(['fact', 'side', 'side.front', 'side.back', 'url.result'])->mapWithKeys(fn ($k) => ['qrk.'.$k => __($k === 'url.result' ? 'param.qr.url.result' : 'param.qr_keychain.'.$k)])->all();
+    }
     if ($kind === 'qr') {
         // the address the code will open as the form reads it, the password's show/hide button
         $i18n += collect(['url.result', 'password.show', 'password.hide'])->mapWithKeys(fn ($k) => ['param.qr.'.$k => __('param.qr.'.$k)])->all();
@@ -277,7 +281,7 @@
                                 <input data-text="{{ $key }}" maxlength="{{ $t[0] }}" value="{{ $t[2] }}" @if($t[1]) required data-req @if(isset(\App\Domain\Tools\ParametricGenerator::TEXT_OPTIONAL_WHEN[$kind])) data-optional-when="{{ \App\Domain\Tools\ParametricGenerator::TEXT_OPTIONAL_WHEN[$kind] }}" @endif @endif class="field" @if(in_array($key, ['url', 'ssid'], true)) autocapitalize="off" spellcheck="false" @endif @if($key === 'url') inputmode="url" @endif @if($key === 'ssid') autocomplete="off" @endif>
                             @endif
                             @if(\Illuminate\Support\Facades\Lang::has('param.'.$kind.'.'.$key.'.hint'))<span class="hint mt-1 block !text-xs font-normal">{{ __('param.'.$kind.'.'.$key.'.hint') }}</span>@endif
-                            @if($key === 'url' && $kind === 'qr')<span class="hint mt-1 block !text-xs font-normal" id="qr-url-result" hidden></span>@endif
+                            @if($key === 'url' && in_array($kind, ['qr', 'qr_keychain'], true))<span class="hint mt-1 block !text-xs font-normal" id="qr-url-result" hidden></span>@endif
                         </label>
                     @endforeach
                 </div>

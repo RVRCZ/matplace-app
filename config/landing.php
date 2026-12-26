@@ -76,6 +76,7 @@ return [
         'name_cup' => ['related' => ['photo_organizer', 'name_letter', 'text'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem']],
         'badge' => ['related' => ['bag_charm', 'charm', 'sign'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
         'photo_organizer' => ['related' => ['tray', 'name_cup', 'organizer'], 'blog' => ['organizer-do-supliku-na-miru']],
+        'qr_keychain' => ['related' => ['qr', 'charm', 'badge'], 'blog' => ['qr-cedulka-a-wifi-stojanek', 'klicenka-a-privesek-z-obrazku']],
         'bag_charm' => ['related' => ['charm', 'badge', 'sign'], 'blog' => ['klicenka-a-privesek-z-obrazku']],
         'compose' => ['related' => ['charm', 'nameplate', 'topper'], 'blog' => ['cedulka-jmenovka-a-klicenka-se-jmenem', 'klicenka-a-privesek-z-obrazku']],
         'life_size' => ['related' => ['split', 'hollow', 'wearable'], 'blog' => ['rozdeleni-a-vyduteni-3d-modelu']],

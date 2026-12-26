@@ -40,6 +40,7 @@ interface ShapeNotes {
     filaments?: number; multi_material?: boolean; one_plate_required?: boolean; color_changes?: { z: number }[]; found?: number; wanted?: number; each?: number[]; copies?: number;
     eyelet?: { x: number; y: number; z: number }; outline?: [number, number][]; thickened?: number; magnet?: { d: number; h: number; mount: string }; chain?: { links: number; length: number }; ribbon?: { w: number; slot: [number, number]; bar: number }; pockets?: { kind: string; count: number; depth: number }; pin?: { d: number; head: number; height: number }; stand?: number[]; source?: string;
     frame?: [number, number, number]; draw_z?: number;
+    qr?: { code: string; hex: string; module_mm: number; modules: number; quiet_zone_mm: number };
     layers?: { part: string; index: number; box: [number, number, number, number]; z: number }[]; outer?: number[];
 }
 /** What the tool says about a papel picado portrait: its two parts and their filaments, where the picture lies in its window, the small picture of the result. */
@@ -202,6 +203,8 @@ export function bootParam(stage: Stage): void {
         if (pocket) facts.push(t('param.cup.pocket', { w: nf.format(pocket) }));
         const magnet = shapeNotes().magnet;
         if (shape && magnet && magnet.mount !== 'through') facts.push(t('shape.magnet.fact', { d: nf.format(magnet.d), h: nf.format(magnet.h) }));
+        const code = shapeNotes().qr;
+        if (shape && code) facts.push(t('qrk.fact', { c: code.modules - 8, m: nf.format(code.module_mm) }));
         const chain = shapeNotes().chain;
         if (shape && chain) facts.push(t('shape.chain.fact', { n: chain.links, l: nf.format(chain.length / 10) }));
         const ribbon = shapeNotes().ribbon;
@@ -291,6 +294,27 @@ export function bootParam(stage: Stage): void {
     const renderViews = (): void => {
         const box = document.getElementById('param-views');
         if (!box) return;
+        if (cfg.kind === 'qr_keychain') {
+            // the logo is on the front, the code on the back: the model turned over by a button, as in the hand
+            if (box.childElementCount) return;
+            box.setAttribute('aria-label', t('qrk.side'));
+            // on a phone the other views wait behind a button; the back with the code is half of this product, so its switch stays out
+            if (window.matchMedia('(max-width: 1023px)').matches) {
+                box.classList.add('pointer-events-auto', 'mt-2');
+                document.getElementById('tool-view-toggle')?.parentElement?.after(box);
+            }
+            [false, true].forEach((back) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = `chip !py-1 text-xs shadow-sm ${back ? '' : 'chip-on'}`; b.textContent = t(back ? 'qrk.side.back' : 'qrk.side.front');
+                b.dataset.side = back ? 'back' : 'front'; b.setAttribute('aria-pressed', back ? 'false' : 'true');
+                b.onclick = () => {
+                    viewer.setTurned(back); viewer.setView('top');
+                    box.querySelectorAll('button').forEach((x) => { x.classList.toggle('chip-on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+                };
+                box.appendChild(b);
+            });
+            return;
+        }
         if (shape || papel) { box.innerHTML = ''; viewPart = 'all'; return; }      // the colours lie on one plate: nothing to look at one by one
         // a threaded cap: the thread is inside, a look at the cut model shows it
         const views = ['all', ...partsNow().filter((p) => !['plate', 'text'].includes(p)), ...(cfg.kind === 'stamp' ? ['imprint'] : []), ...(cfg.kind === 'cap' && params().style === 'thread' ? ['cut'] : [])];
@@ -423,6 +447,7 @@ export function bootParam(stage: Stage): void {
         if (partColors[part]) return partColors[part];
         if (part === 'body') return n.body_color?.code ?? null;
         if (part === 'rim') return n.rim_color?.code ?? null;
+        if (part === 'qr') return n.qr?.code ?? null;
         return n.colors?.find((c) => c.part === part)?.code ?? null;
     };
     const setShapeColor = (part: string, code: string): void => {
@@ -445,7 +470,7 @@ export function bootParam(stage: Stage): void {
         const n = shapeNotes(); const every = n.colors ?? [];
         const colors = every.filter((c) => c.part.startsWith('color_'));      // the picture's own colours: only these can be reordered and joined
         box.innerHTML = '';
-        const rows = [...(n.rim_color ? ['rim'] : []), ...every.map((c) => c.part).reverse(), 'body'];
+        const rows = [...(n.rim_color ? ['rim'] : []), ...every.map((c) => c.part).reverse(), 'body', ...(n.qr ? ['qr'] : [])];
         rows.forEach((part) => {
             const c = colors.find((x) => x.part === part);
             const pos = c ? colors.indexOf(c) : -1;
@@ -1494,7 +1519,7 @@ export function bootParam(stage: Stage): void {
         const flag = form.querySelector<HTMLInputElement>('[data-flag="eyelet"]');
         if (flag) flag.checked = !r.matches('[data-eye-none]');
     }, true);
-    if (cfg.kind === 'qr') {
+    if (cfg.kind === 'qr' || cfg.kind === 'qr_keychain') {
         // the kind of content says which field has to be filled; the address shows under its field as the code will carry it
         const need = (): void => {
             const c = form.querySelector<HTMLInputElement>('[data-choice="content"]:checked')?.value ?? 'web';
@@ -1507,7 +1532,7 @@ export function bootParam(stage: Stage): void {
             const v = urlIn.value.trim();
             const full = v && !/^[a-z][a-z0-9+.-]*:/i.test(v) ? `https://${v}` : v;
             result.hidden = !full;
-            result.textContent = full ? t('param.qr.url.result', { u: full }) : '';
+            result.textContent = full ? t(cfg.kind === 'qr' ? 'param.qr.url.result' : 'qrk.url.result', { u: full }) : '';
         };
         form.querySelectorAll<HTMLInputElement>('[data-choice="content"]').forEach((r) => r.addEventListener('input', need));
         urlIn?.addEventListener('input', whole);
