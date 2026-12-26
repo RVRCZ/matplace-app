@@ -571,4 +571,21 @@ class HomeWhatToMakeTest extends TestCase
         $this->withCookie('mp_test', '1')->withHeaders(['User-Agent' => self::PHONE])->postJson('/intake/event', ['type' => 'voice'])->assertNoContent();
         $this->assertSame(0, Event::where('type', 'intake_voice')->count());
     }
+
+    public function test_the_two_ways_in_stand_under_the_question_and_name_models_from_a_chat(): void
+    {
+        foreach (['cs' => '/', 'en' => '/en', 'es' => '/es'] as $lang => $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            $ways = strpos($html, 'id="home-ways"');
+            $this->assertNotFalse($ways, $lang);
+            $this->assertGreaterThan(strpos($html, '<h1'), $ways, $lang);
+            $this->assertLessThan(strpos($html, 'id="intake-text"'), $ways, $lang);
+            $this->assertStringContainsString('<label for="intake-model" data-way="file"', $html, $lang);
+            $this->assertStringContainsString('<label for="intake-text" data-way="idea"', $html, $lang);
+            $this->assertStringContainsString(e(__('router.ways.file', [], $lang)), $html, $lang);
+            $this->assertStringContainsString(e(__('router.ways.idea', [], $lang)), $html, $lang);
+            $this->assertStringContainsString('ChatGPT, Claude', $html, $lang);
+            $this->assertStringNotContainsString('router.ways', $html, $lang);
+        }
+    }
 }

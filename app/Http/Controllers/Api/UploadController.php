@@ -6,6 +6,7 @@ use App\Domain\Calculation\BigModel;
 use App\Domain\Farm\FigureMinSize;
 use App\Domain\Farm\Palette;
 use App\Domain\Farm\ProductPrice;
+use App\Domain\Files\DownloadGate;
 use App\Domain\Files\PaintedColors;
 use App\Domain\Files\ProcessingTime;
 use App\Domain\Tools\MapBuilder;
@@ -216,6 +217,8 @@ class UploadController extends Controller
             // the design is drawn in free colours: which of our spools each one would be printed from (shown beside "print it with us")
             'nearest' => self::nearestOf($f),
             'stl_url' => $f->stl_path ? route('api.files.stl', $f->uuid) : null,
+            // a generated model is downloaded after signing in (DownloadGate): the button then leads to the registration
+            'download_needs_account' => DownloadGate::refused($f, auth()->user()),
             // what the viewer loads of a big model: a light copy of it (PreviewMesh); null = stl_url
             'view_url' => app(PreviewMesh::class)->wantsFile($f) ? route('api.files.view', $f->uuid).'?v='.MeshResponse::version($f->absoluteStlPath()) : null,
             // the coloured look of a generated model (raw.glb with the texture), for the viewer only; null when there is none or it is too big

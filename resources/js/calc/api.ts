@@ -18,6 +18,8 @@ export interface FileInfo {
     area_mm2: number | null;
     issues: string[];
     stl_url: string | null;
+    /** a generated model and a guest: the download button leads to the registration (DownloadGate) */
+    download_needs_account?: boolean;
     /** what the viewer loads of a big model: a light copy of it with its own triangle ranges by colour (X-Groups); null = stl_url */
     view_url?: string | null;
     /** the coloured look of a generated model (the generator's GLB), for the viewer only; null when there is none or it is too big */

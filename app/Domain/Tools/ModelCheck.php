@@ -117,6 +117,14 @@ final class ModelCheck
             $add('advice', 'very_coarse', ['n' => $tri]);
         }
 
+        // ── a customer's own file: the thinnest place that carries the rest of it (MeasureCarry) ───
+        $carry = $r['carry']['mm'] ?? null;
+        $least = (float) config('farm.upload_carry_advice_mm');
+        if ($file->origin === 'upload' && $least > 0 && is_numeric($carry) && (float) $carry > 0 && (float) $carry < $least) {
+            $num = fn (float $v, int $d) => rtrim(rtrim(number_format($v, $d, '.', ''), '0'), '.');
+            $add('advice', 'thin_carry', ['t' => $num((float) $carry, 1), 'z' => $num((float) ($r['carry']['z'] ?? 0), 0), 'min' => $num($least, 1)]);
+        }
+
         $levels = array_column($items, 'level');
 
         return ['status' => in_array('error', $levels, true) ? 'error' : (in_array('advice', $levels, true) ? 'advice' : 'ok'), 'items' => $items];

@@ -4283,5 +4283,14 @@
     "figure.sms.failed": "matplace: sorry, the model from your photo could not be made. Please try another photo: :url",
     "figure.sms.offer": "matplace: we will gladly print your statue, from :price. Order and colours: :url",
     "figure.min_size": "This model has thin legs or a thin neck that would break in print at a smaller size. We offer it from :mm mm.",
-    "farm.size.min": "This model has thin legs or a thin neck. We do not print it smaller than :mm mm (longest side): it would break."
+    "farm.size.min": "This model has thin legs or a thin neck. We do not print it smaller than :mm mm (longest side): it would break.",
+    "check.thin_carry": "The thinnest place that carries the rest of the model is :t mm (at a height of :z mm)",
+    "check.thin_carry.impact": "A leg, neck or post this thin breaks easily during the print or when its supports are removed. Order the model larger, or thicken that place to at least :min mm.",
+    "router.ways.file": "I have a finished model",
+    "router.ways.idea": "I have a photo or an idea",
+    "router.ways.ai": "We also print models made with ChatGPT, Claude and other AI. Upload :formats and you will see the price in a moment.",
+    "router.ways.ai.closed": "We also check models made with ChatGPT, Claude and other AI. Upload :formats and you will see the print time and the material needed.",
+    "download.account": "Download after signing up",
+    "download.account.note": "Models we made for you from a photo or a description can be downloaded after you sign up. It is free and takes a moment; then we bring you back to your model.",
+    "param.go.hint.closed.account": "After signing up you download the finished model for free as an STL or as a project for your printer."
 }

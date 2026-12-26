@@ -122,6 +122,10 @@ class ProcessModelFile implements ShouldQueue
         $this->startWaiting($file);
         // last, so nobody waits for it: the light copy the pages will ask for (a page that comes sooner waits for this one)
         app(PreviewMesh::class)->ofFile($file);
+        // and the thinnest carrying place of a customer's own file, for the check at the order (never waited for)
+        if (MeasureCarry::wanted($file)) {
+            MeasureCarry::dispatch($file->id);
+        }
     }
 
     /** What is being done right now, for the page that waits (`step` of the file's description); gone when the job ends. */

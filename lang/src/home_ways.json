@@ -1,0 +1,22 @@
+{
+    "router.ways.file": [
+        "Mám hotový model",
+        "I have a finished model",
+        "Tengo un modelo listo"
+    ],
+    "router.ways.idea": [
+        "Mám fotku nebo nápad",
+        "I have a photo or an idea",
+        "Tengo una foto o una idea"
+    ],
+    "router.ways.ai": [
+        "Tiskneme i modely z ChatGPT, Claude a dalších AI. Nahrajte :formats a cenu uvidíte během chvíle.",
+        "We also print models made with ChatGPT, Claude and other AI. Upload :formats and you will see the price in a moment.",
+        "También imprimimos modelos creados con ChatGPT, Claude y otras IA. Suba :formats y verá el precio en un momento."
+    ],
+    "router.ways.ai.closed": [
+        "Zkontrolujeme i modely z ChatGPT, Claude a dalších AI. Nahrajte :formats a uvidíte dobu tisku a spotřebu materiálu.",
+        "We also check models made with ChatGPT, Claude and other AI. Upload :formats and you will see the print time and the material needed.",
+        "También revisamos modelos creados con ChatGPT, Claude y otras IA. Suba :formats y verá el tiempo de impresión y el material necesario."
+    ]
+}

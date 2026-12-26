@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Domain\Farm\FarmGate;
 use App\Domain\Farm\FarmState;
 use App\Domain\Farm\OrderService;
+use App\Domain\Files\DownloadGate;
 use App\Domain\Tools\ToolVisibility;
 use Illuminate\Support\Facades\Lang;
 
@@ -88,7 +89,10 @@ final class NextStep
         $mode = self::mode();
         // a closed farm (FarmState) names no price of a print: "<key>.closed" where the download wording does
         if ($mode === self::DOWNLOAD && FarmState::isClosed() && Lang::has($key.'.closed')) {
-            return __($key.'.closed', $replace);
+            // the tools that generate a model hand it out after signing in (DownloadGate): no "without registration" there
+            $account = $key.'.closed.account';
+
+            return __(DownloadGate::promised($tool) && Lang::has($account) ? $account : $key.'.closed', $replace);
         }
         $variant = $key.'.'.$mode;
 

@@ -412,6 +412,7 @@ export function bootEdit(stage: Stage): void {
             items.push({ heading: stage.t('toolpage.download.parts') });
             (file.parts ?? []).forEach((p) => items.push({ label: stage.t('toolpage.download.part', { name: partLabel(p) }), href: `${cfg.parts}/${file.uuid}/${p}.stl` }));
         }
+        stage.gate(!!file.download_needs_account);
         stage.downloads(items);
         stage.go({ href: `${cfg.home}?open=${file.uuid}`, disabled: false });
         stage.reveal('result');

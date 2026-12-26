@@ -114,6 +114,7 @@
                         <span class="text-xs text-slate-600">{{ __('farm.order.edit_design_hint') }}</span>
                     </div>
                 @endif
+                @include('farm._model_check')
                 {{-- the finished print photographed in the photo box, on its backdrop (PrintPhotos) --}}
                 <figure id="farm-photo-box" class="hidden border-t border-slate-100 p-3">
                     <img id="farm-photo" alt="{{ __('farm.order.photo_of_print') }}" class="w-full rounded-xl" loading="lazy">

@@ -1,0 +1,17 @@
+{
+    "download.account": [
+        "Stáhnout po registraci",
+        "Download after signing up",
+        "Descargar tras registrarse"
+    ],
+    "download.account.note": [
+        "Modely, které jsme pro vás vytvořili z fotky nebo z popisu, si stáhnete po registraci. Je zdarma a zabere chvilku; pak vás vrátíme k vašemu modelu.",
+        "Models we made for you from a photo or a description can be downloaded after you sign up. It is free and takes a moment; then we bring you back to your model.",
+        "Los modelos que hemos creado para usted a partir de una foto o una descripción se descargan tras registrarse. Es gratis y lleva un momento; después le devolvemos a su modelo."
+    ],
+    "param.go.hint.closed.account": [
+        "Hotový model si po registraci stáhnete zdarma jako STL nebo jako projekt pro svou tiskárnu.",
+        "After signing up you download the finished model for free as an STL or as a project for your printer.",
+        "Tras registrarse descargará gratis el modelo terminado como STL o como proyecto para su impresora."
+    ]
+}

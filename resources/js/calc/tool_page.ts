@@ -481,6 +481,10 @@ export class Stage {
     }
 
     /** What can be downloaded, the slicer project with colours first; an empty list switches the button off. */
+    /** A generated model and a guest (DownloadGate): the links then open the registration, so they must not save its page as a file. */
+    private gated = false;
+    gate(on: boolean): void { this.gated = on; }
+
     downloads(items: MenuItem[]): void {
         const b = this.el<HTMLButtonElement>('tool-download'); const m = this.el('tool-download-menu');
         b.disabled = items.length === 0 || this.el('tool-stage').hasAttribute('data-stale');
@@ -490,7 +494,7 @@ export class Stage {
             const row = document.createElement(item.href ? 'a' : 'button') as HTMLAnchorElement & HTMLButtonElement;
             row.className = 'tool-menu-item'; row.setAttribute('role', 'menuitem');
             if (item.href) {
-                row.href = item.href; if (item.download) row.setAttribute('download', item.download); row.dataset.track = 'download';
+                row.href = item.href; if (item.download && !this.gated) row.setAttribute('download', item.download); row.dataset.track = 'download';
                 // a project for a slicer opens in the calculator: with the material and the number of pieces as they are now
                 row.addEventListener('click', () => { row.href = this.ordered(item.href!); });
             } else row.type = 'button';
@@ -511,6 +515,7 @@ export class Stage {
 
     /** The usual downloads of a finished model file: the project for a slicer, the STL, its parts. */
     fileDownloads(file: FileInfo, partLabel: (part: string) => string = (p) => p): void {
+        this.gate(!!file.download_needs_account);
         const open = `${this.cfg.home}?open=${file.uuid}&download=1`;
         const items: MenuItem[] = [
             { label: this.t('toolpage.download.project'), hint: this.t('toolpage.download.project.hint'), icon: 'file-box', href: open },

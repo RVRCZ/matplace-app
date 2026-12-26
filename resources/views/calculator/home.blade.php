@@ -56,6 +56,17 @@
     @php $titleTag = empty($initial) ? 'h1' : 'p'; @endphp
     <{{ $titleTag }} class="break-words pt-3 text-center text-[1.85rem] font-extrabold leading-[1.1] tracking-tight text-ink sm:pt-6 sm:text-5xl">{{ __('router.title') }}</{{ $titleTag }}>
     @php $paused = \App\Domain\Farm\FarmState::isPaused(); @endphp
+    {{-- the two ways in, said at once under the question (plan of 23 Dec 2026, stage 2): a finished model, from a chat AI too,
+         is as welcome as a photo or an idea. Both are labels of the form's own fields, so they work without the script --}}
+    @if(empty($initial))
+        <div id="home-ways" class="mx-auto mt-4 max-w-2xl sm:mt-6">
+            <div class="grid grid-cols-2 gap-2 sm:gap-3">
+                <label for="intake-model" data-way="file" class="btn-secondary min-h-[56px] cursor-pointer gap-2 rounded-2xl px-3 text-center leading-tight"><x-icon name="upload" class="h-5 w-5 shrink-0" />{{ __('router.ways.file') }}</label>
+                <label for="intake-text" data-way="idea" class="btn-secondary min-h-[56px] cursor-pointer gap-2 rounded-2xl px-3 text-center leading-tight"><x-icon name="camera" class="h-5 w-5 shrink-0" />{{ __('router.ways.idea') }}</label>
+            </div>
+            <p class="mt-2 text-center text-sm text-muted">{{ $cx('router.ways.ai', ['formats' => $mainFormats]) }}</p>
+        </div>
+    @endif
     @if($paused)
         @include('calculator._home_trust')
         @include('farm._pause', ['class' => 'mt-3 text-center'])
