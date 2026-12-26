@@ -112,7 +112,7 @@
             </table>
         </div>
         <p class="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
-            @if($o['chats']['landing'])Kam je chaty posílají: @foreach($o['chats']['landing'] as $path => $n)<span class="whitespace-nowrap">{{ $path }} ({{ $n }})</span>@if(! $loop->last), @endif @endforeach. @endif
+            @if($o['chats']['landing'])Kam je chaty posílají: {{ implode(', ', array_map(fn ($path, $n) => $path.' ('.$n.')', array_keys($o['chats']['landing']), $o['chats']['landing'])) }}.@endif
             Chat, který odkaz neoznačí a neřekne, odkud člověk jde (často aplikace v telefonu), se počítá jako „Přímo“: skutečné číslo je spíš vyšší.
         </p>
     </div>
