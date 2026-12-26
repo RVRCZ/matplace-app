@@ -65,8 +65,13 @@ Nahoře, za 7 / 30 / 90 dní, vždy vedle stejně dlouhého období předtím (`
 - **Lidé na webu → spočítali cenu → nahráli model → založili zakázku → zaplatili**, u každého podíl z lidí.
   Kroky se počítají samostatně (cenu jde spočítat i u modelu z nástroje, bez nahrání).
 - **Lidé po dnech** s čárou „od tohoto dne jen potvrzené návštěvy“.
-- **Odkud přišli**: Google, Seznam, Bing, Facebook, Instagram, YouTube (nově), odkazy designérů, přímo, ostatní.
+- **Odkud přišli**: Google, Seznam, Bing, Facebook, Instagram, YouTube (nově), AI chaty, odkazy designérů, přímo, ostatní.
   Zdroj určuje první stránka návštěvy: `utm_source`, jinak odkazující web.
+- **Z AI chatů** (`App\Domain\Stats\AiChats`, zdroje `Track::CHATS`): kolik lidí přišlo z ChatGPT, Claude, Gemini,
+  Perplexity, Copilotu a dalších, kolik z nich nahrálo model, spočítalo cenu, založilo zakázku a zaplatilo, a na které
+  stránky je chaty posílají. Kroky patří lidem, kteří v období přišli. Zvlášť řádek stránky `/print-ai-model`, ať na ni
+  člověk přišel odkudkoli. ChatGPT své odkazy značí (`utm_source=chatgpt.com`), proto jdou dohledat i návštěvy od října
+  2026 (migrace `2026_12_26_200000`). Chat, který odkaz neoznačí ani nepošle odkazující adresu, zůstává v „přímo“.
 - **Odkazy z videí a příspěvků (UTM)**: `utm_source / utm_medium / utm_campaign`, kolik lidí a kolik z nich
   zaplatilo. Videa mají `campaign=video`, příspěvky o modelech `post`. Popis videa na YouTube má odkaz nově také
   s UTM (`utm_source=youtube`), protože YouTube odkazující adresu často neposílá – platí pro nově nahraná videa.
