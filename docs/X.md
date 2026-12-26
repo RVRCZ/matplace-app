@@ -465,7 +465,16 @@ dogs, a girl whose belly the generator leaves alone (it should say `smooth`). Te
   posture (`prep.pose`), the words for the picture say it, and the picture that comes back is looked at: another posture is
   drawn once more (`prep.pose_kept`: yes, redrawn, lost). A customer's wish switches the look off (it may ask for another posture).
 
-Not covered: a girl that sits or lies is left as the generator made her (`belly = not_standing`).
+**A girl that sits (26 Dec 2026, request 734, branch fix/pet-girl-sitting).** `_sitting_parts`: the rump is one wide body on
+the ground, the head is ahead of it, the chest is up (`belly_pose = sitting`). Taken: pieces on the middle line, low, ahead of
+the rump's centre and behind the front paws. A piece on the ground goes only when a tail is seen behind the body; without one it
+may be the end of a tail drawn forward under her (634, 635, 663, 685: those stay whole). The rule was set on 13 sitting statues
+and looked at on ten of them, before and after; 32 others (standing, lying, two animals, a bear) keep the old rule.
+
+The voxel grid was drawn at random, so the same statue could come out differently: 611, a standing dog, kept its male part in one
+run of four. The grid now has a fixed seed and the parts are looked for on three grids; one find is enough. About 10-20 s.
+
+Not covered: a girl that lies; a part that melts into the fur or into the edge of a flat-bottomed rump. Not verified: a print.
 
 ### 10.3 Another pose, a poor match, and the bust looked at too (19 Dec 2026, Roman: "generujeme mnoho šrotu", branch feature/model-quality)
 

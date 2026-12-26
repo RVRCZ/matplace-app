@@ -31,11 +31,11 @@ GROW_MOST = 1.6
 SIDES = {"front": 0, "right": 90, "back": 180, "left": 270}
 
 
-def _grid(m, pitch, pad):
+def _grid(m, pitch, pad, seed=None):
     """Occupied voxels of a closed mesh (see mesh_tool.surface_grid): (grid, origin)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from mesh_tool import surface_grid
-    return surface_grid(m, pitch, pad)
+    return surface_grid(m, pitch, pad, seed)
 
 
 def thinnest(m, limit=6.0):
@@ -358,7 +358,8 @@ def smooth_belly(m, glbs=(), to_mesh=None):
     tail or a part standing out of the belly. Of those pieces only the ones are taken that touch no ground, lie low, are
     short and lie inside the outline of the paws; the belly left is the ball's own smooth surface. (Until 26 Dec 2026 a
     rising level looked for pieces that hang free: a part lying along the belly was never free, requests 730 and 732.)
-    A figure that does not stand on three or four legs (it sits, it lies) is left as it is.
+    A figure that sits is mended too (Roman, 26 Dec 2026, request 734), by the rule of _sitting_parts; one that lies is
+    left as it is.
 
     `glbs`: the coloured copies the page shows (paths, rewritten in place) and `to_mesh`, the 4x4 matrix from their
     coordinates to those of `m`: their points in the removed part are laid on the new belly, or the page would go on
@@ -366,48 +367,36 @@ def smooth_belly(m, glbs=(), to_mesh=None):
     Returns (mesh, note).
     """
     from scipy import ndimage
-    from scipy.spatial import Delaunay
-    import trimesh
 
     z0, h = float(m.bounds[0][2]), float(m.extents[2])
     length = float(max(m.extents[0], m.extents[1]))
     if h <= 0 or length <= 0 or not m.is_watertight:
         return m, {"belly": "skipped"}
     pitch = length / 200.0
-    grid, origin = _grid(m, pitch, 3)
-    nx, ny, nz = grid.shape
-    k_ground = max(1, int(np.ceil((z0 + 0.05 * h - origin[2]) / pitch)))
-    paws = grid[:, :, :k_ground].any(axis=2)
-    lab, n = ndimage.label(ndimage.binary_closing(paws, iterations=2))
-    sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)) if n else []
-    legs = [k + 1 for k, s in enumerate(sizes) if s >= 6]
-    if len(legs) not in (3, 4):
-        return m, {"belly": "not_standing"}
-    feet = np.argwhere(np.isin(lab, legs))
-    hull = Delaunay(feet).find_simplex(np.argwhere(np.ones((nx, ny), bool))).reshape(nx, ny) >= 0
-    hull = ndimage.binary_dilation(hull, iterations=max(1, int(round(0.03 * length / pitch))))
-
     ball = 0.05 * length / pitch
-    core = ndimage.distance_transform_edt(grid) > ball
-    if not core.any():
-        return m, {"belly": "skipped"}
-    # how deep inside the opened body a voxel lies (below zero: outside it)
-    opened = ball + 0.5 - ndimage.distance_transform_edt(~core)
-    lab3, _ = ndimage.label(grid & (opened < 0), structure=np.ones((3, 3, 3), dtype=bool))
-    cut = np.zeros(grid.shape, dtype=bool)
-    long_most, low = 0.25 * length / pitch, (z0 + 0.6 * h - origin[2]) / pitch
-    for k, sl in enumerate(ndimage.find_objects(lab3), start=1):
-        dx, dy, dz = (s.stop - s.start for s in sl)
-        if sl[2].start < k_ground + 1 or sl[2].stop > low or max(dx, dy) > long_most:
-            continue                                       # a leg; an ear, the head, a tail; a long edge of the body
-        piece = lab3[sl] == k
-        if piece.sum() < 30:
-            continue
-        at = np.argwhere(piece).mean(axis=0) + [s.start for s in sl]
-        if hull[int(at[0]), int(at[1])]:
-            cut[sl] |= piece
+    cut, opened, pose = None, None, {}
+    # three grids of the same body: in one of them a voxel can join the part with a leg, and the leg is kept whole (the
+    # female of request 611 kept her male part in one run of four until 26 Dec 2026)
+    for seed in (1, 2, 3):
+        grid, origin = _grid(m, pitch, 3, seed)
+        core = ndimage.distance_transform_edt(grid) > ball
+        if not core.any():
+            return m, {"belly": "skipped"}
+        # how deep inside the opened body a voxel lies (below zero: outside it)
+        inside = ball + 0.5 - ndimage.distance_transform_edt(~core)
+        size = ((z0 - origin[2]) / pitch, h / pitch, length / pitch)
+        found = _sitting_parts(grid, inside, *size) if seed == 1 or pose else None
+        if seed == 1:
+            opened = inside
+            pose = {"belly_pose": "sitting"} if found is not None else {}
+        if found is None and not pose:
+            found = _standing_parts(grid, inside, *size)
+        if found is not None:
+            cut = found if cut is None else cut | found
+    if cut is None:
+        return m, {"belly": "not_standing"}
     if not cut.any():
-        return m, {"belly": "smooth"}
+        return m, {"belly": "smooth", **pose}
     opened = ndimage.gaussian_filter(opened, 1.0)
     near = 2.5 - ndimage.distance_transform_edt(~cut)
     remove = np.minimum(-opened, near)
@@ -420,7 +409,7 @@ def smooth_belly(m, glbs=(), to_mesh=None):
     out = from_manifold(as_manifold(m) - as_manifold(block))
     if not len(out.faces) or not out.is_watertight or out.volume < 0.97 * m.volume:
         return m, {"belly": "failed"}
-    note = {"belly": "cut", "belly_cut_share": round(1.0 - float(out.volume) / float(m.volume), 4)}
+    note = {"belly": "cut", "belly_cut_share": round(1.0 - float(out.volume) / float(m.volume), 4), **pose}
     if glbs and to_mesh is not None:
         try:
             for path in glbs:
@@ -428,6 +417,94 @@ def smooth_belly(m, glbs=(), to_mesh=None):
         except Exception as e:  # noqa: BLE001 - the print is right, only the coloured look is not
             note["belly_error"] = ("glb: " + str(e))[:120]
     return out, note
+
+
+def _standing_parts(grid, opened, floor, h, length):
+    """
+    The voxels of what hangs under the belly of an animal on three or four legs; None when it does not stand so.
+    All lengths in voxels: `floor` is the height of the ground, `h` and `length` the figure's.
+    """
+    from scipy import ndimage
+    from scipy.spatial import Delaunay
+
+    nx, ny, _ = grid.shape
+    k_ground = max(1, int(np.ceil(floor + 0.05 * h)))
+    paws = grid[:, :, :k_ground].any(axis=2)
+    lab, n = ndimage.label(ndimage.binary_closing(paws, iterations=2))
+    sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)) if n else []
+    legs = [k + 1 for k, s in enumerate(sizes) if s >= 6]
+    if len(legs) not in (3, 4):
+        return None
+    feet = np.argwhere(np.isin(lab, legs))
+    hull = Delaunay(feet).find_simplex(np.argwhere(np.ones((nx, ny), bool))).reshape(nx, ny) >= 0
+    hull = ndimage.binary_dilation(hull, iterations=max(1, int(round(0.03 * length))))
+    pieces, _ = ndimage.label(grid & (opened < 0), structure=np.ones((3, 3, 3), dtype=bool))
+    cut = np.zeros(grid.shape, dtype=bool)
+    for k, sl in enumerate(ndimage.find_objects(pieces), start=1):
+        dx, dy, dz = (s.stop - s.start for s in sl)
+        if sl[2].start < k_ground + 1 or sl[2].stop > floor + 0.6 * h or max(dx, dy) > 0.25 * length:
+            continue                                       # a leg; an ear, the head, a tail; a long edge of the body
+        piece = pieces[sl] == k
+        if piece.sum() < 30:
+            continue
+        at = np.argwhere(piece).mean(axis=0) + [s.start for s in sl]
+        if hull[int(at[0]), int(at[1])]:
+            cut[sl] |= piece
+    return cut
+
+
+def _sitting_parts(grid, opened, floor, h, length):
+    """
+    The same for an animal that sits: its rump on the ground, its chest up, its head ahead of the rump; None for any other.
+    What is taken lies on the middle line, low, ahead of the rump and behind the front paws; it may touch the ground
+    (request 734), but only when a tail is seen behind the body: without one it may be the end of a tail drawn forward
+    under the body (requests 634, 635, 663 and 685).
+    """
+    from scipy import ndimage
+
+    body = opened >= 0
+    level = lambda share: int(floor + share * h)   # noqa: E731
+    low, top = np.argwhere(body[:, :, :level(0.35)]), np.argwhere(grid[:, :, level(0.85):])
+    if not len(low) or not len(top) or low[:, 2].min() - floor > 0.05 * h:
+        return None
+    # a rump on the ground is one wide body; the thick legs of a standing poodle (request 639) are four small ones
+    seat, n = ndimage.label(body[:, :, level(0.1)])
+    if not n or np.bincount(seat.ravel())[1:].max() < 0.04 * length * length:
+        return None
+    rump = low[:, :2].mean(axis=0)
+    ahead = top[:, :2].mean(axis=0) - rump
+    lean = float(np.linalg.norm(ahead))
+    if lean < 0.35 * length:
+        return None
+    ahead = ahead / lean
+    aside = np.array([-ahead[1], ahead[0]])
+    column = body.any(axis=2)
+    at = np.argwhere(column)
+    along, off = (at - rump) @ ahead, np.abs((at - rump) @ aside)
+    middle = off < 0.04 * length
+    if not middle.any():
+        return None
+    front = at[middle & (along > 0.6 * along[middle].max())]
+    if not len(front) or np.median(body.argmax(axis=2)[front[:, 0], front[:, 1]]) - floor < 0.4 * h:
+        return None                                        # the chest is down: it lies
+    pieces, _ = ndimage.label(grid & (opened < 0), structure=np.ones((3, 3, 3), dtype=bool))
+    found, tail_behind, back = [], False, along[middle].min() / length
+    for k, sl in enumerate(ndimage.find_objects(pieces), start=1):
+        q = np.argwhere(pieces[sl] == k) + [s.start for s in sl]
+        if len(q) < 30:
+            continue
+        x, y = (q[:, :2] - rump) @ ahead / length, (q[:, :2] - rump) @ aside / length
+        tail_behind |= bool(x.min() < back - 0.05)
+        if abs(y.mean()) > 0.07 or x.min() < -0.1:
+            continue                                       # a leg, a paw, a fold of the thigh; a tail
+        if x.max() > 0.25 or np.abs(y).max() > 0.1 or q[:, 2].max() - floor > 0.35 * h:
+            continue
+        found.append(q)
+    cut = np.zeros(grid.shape, dtype=bool)
+    for q in found:
+        if tail_behind or q[:, 2].min() - floor >= 0.03 * h:
+            cut[tuple(q.T)] = True
+    return cut
 
 
 def _level(field):

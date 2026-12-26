@@ -616,10 +616,11 @@ def bust_cut_along(m, axis=None, shift=0.0):
         return m
 
 
-def surface_grid(m, pitch, pad):
+def surface_grid(m, pitch, pad, seed=None):
     """
     Occupied voxels of a closed mesh, in seconds even for a million faces: points sampled densely over the surface are
     binned, the inside is filled. Returns (grid, origin); grid[i, j, k] covers origin + (i, j, k) * pitch.
+    With a `seed` the same mesh gives the same grid every time; without one a voxel here and there differs.
     """
     import numpy as np
     import trimesh
@@ -627,7 +628,7 @@ def surface_grid(m, pitch, pad):
     origin = m.bounds[0] - pad * pitch
     shape = np.ceil((m.bounds[1] - origin) / pitch).astype(int) + pad + 1
     n = int(min(6_000_000, max(300_000, 8 * float(m.area) / (pitch * pitch))))
-    pts, _ = trimesh.sample.sample_surface(m, n)
+    pts, _ = trimesh.sample.sample_surface(m, n, seed=seed)
     idx = np.clip(((pts - origin) / pitch).astype(int), 0, shape - 1)
     grid = np.zeros(shape, dtype=bool)
     grid[idx[:, 0], idx[:, 1], idx[:, 2]] = True

@@ -61,7 +61,7 @@ class PetSexTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/genital|penis|vulva|sheath|testic/i', PhotoPrep::FEMALE);
     }
 
-    public function test_what_hangs_under_a_girls_belly_is_cut_off_and_the_tail_legs_and_a_lying_body_stay(): void
+    public function test_what_hangs_under_a_girls_belly_is_cut_off_standing_or_sitting_and_the_tail_legs_and_a_lying_body_stay(): void
     {
         $py = <<<'PY'
 import json, sys
@@ -115,6 +115,36 @@ rod.apply_translation([-14, 0, 29.0])
 flat, flat_note = pet_kind.smooth_belly(trimesh.boolean.union([animal(hanging=False), rod], engine='manifold'))
 smooth = pet_kind.smooth_belly(animal(hanging=False))[1]
 lying = pet_kind.smooth_belly(animal(lying=True))[1]
+
+# an animal that sits, its face to -Y (request 734): a small bit on the belly and a ball on the ground ahead of the rump
+def ball(r, at, stretch=(1, 1, 1)):
+    b = trimesh.creation.icosphere(subdivisions=4, radius=r)
+    b.apply_scale(stretch)
+    b.apply_translation(at)
+    return b
+
+def rod(a, b, r):
+    return trimesh.creation.cylinder(radius=r, segment=[a, b], sections=24)
+
+def sitting(male=False, tucked=False):
+    parts = [ball(15, [0, 20, 15]), rod([0, 20, 14], [0, -14, 56], 11), ball(13, [0, -14, 56]), ball(11, [0, -24, 78]), rod([0, -14, 56], [0, -24, 78], 8)]
+    parts += [rod([x, -20, 0], [x, -14, 52], 3.5) for x in (-9, 9)]
+    parts += [rod([1.6 * x, 0, 3], [x, 20, 3], 3) for x in (-14, 14)]
+    # the tail: away behind the rump, or drawn forward under the body
+    parts.append(rod([0, 45, 2.5], [0, 25, 2.5], 2.5) if not tucked else rod([0, 38, 2.5], [0, 1, 2.5], 2.5))
+    if male:
+        parts += [rod([0, 1, 9], [0, 9, 18], 1.8), rod([0, 5, 3], [0, 12, 8], 2.8)]
+    ground = trimesh.creation.box(bounds=[[-90, -90, -30], [90, 90, 0]])
+    return trimesh.boolean.difference([trimesh.boolean.union(parts, engine='manifold'), ground], engine='manifold')
+
+def ahead(m):
+    # how far forward the figure reaches on its middle line, low (the rump itself begins at about 5)
+    v = m.vertices
+    return round(float(v[(v[:, 1] > -8) & (np.abs(v[:, 0]) < 3) & (v[:, 2] < 10), 1].min()), 1)
+
+sat, sat_note = pet_kind.smooth_belly(sitting(male=True))
+tail_in = sitting(tucked=True)
+kept, kept_note = pet_kind.smooth_belly(tail_in)
 print(json.dumps({
     'note': note.get('belly'), 'watertight': bool(out.is_watertight),
     'hanging_left': under(out, -16, -8, 28.5),
@@ -123,6 +153,9 @@ print(json.dumps({
     'legs': int((out.vertices[:, 2] < 1).sum() > 0),
     'tail': under(out, -34, -29, 46),
     'share': note.get('belly_cut_share', 0),
+    'sit': [sat_note.get('belly'), sat_note.get('belly_pose'), bool(sat.is_watertight)], 'sit_before': ahead(sitting(male=True)), 'sit_left': ahead(sat),
+    'tail_behind': float(sat.bounds[1][1]), 'tail_pose': kept_note.get('belly_pose'), 'tail_under': [ahead(tail_in), ahead(kept), round(float(kept.volume / tail_in.volume), 3)],
+    'again': pet_kind.smooth_belly(girl)[1] == {k: x for k, x in note.items() if k != 'belly_error'},
     'smooth': smooth.get('belly'), 'lying': lying.get('belly'),
 }))
 PY;
@@ -131,7 +164,9 @@ PY;
         $run = new Process([config('engines.python.bin', 'python'), $script, base_path('engines/python')]);
         $run->setTimeout(240)->run();
         @unlink($script);
+        // only a missing library skips the test: a script that breaks is a failure
         if (! $run->isSuccessful()) {
+            $this->assertMatchesRegularExpression('/No module named \W(numpy|trimesh|scipy|manifold3d|skimage)/', $run->getErrorOutput());
             $this->markTestSkipped('Python with trimesh, scipy and manifold3d is not here: '.mb_substr($run->getErrorOutput(), -300));
         }
         $got = json_decode(trim($run->getOutput()), true);
@@ -141,6 +176,15 @@ PY;
         $this->assertGreaterThan(0, $got['tail'], 'the tail stays');
         $this->assertLessThan(0.02, $got['share']);
         $this->assertSame(['smooth', 'not_standing'], [$got['smooth'], $got['lying']]);
+        $this->assertSame(['cut', 'sitting', true], $got['sit'], 'a girl that sits: '.json_encode($got));
+        $this->assertLessThan(1.5, $got['sit_before']);
+        $this->assertGreaterThan(3.5, $got['sit_left'], 'a girl that sits: '.json_encode($got));
+        $this->assertGreaterThan(44, $got['tail_behind'], 'the tail behind her stays');
+        $this->assertSame('sitting', $got['tail_pose']);
+        $this->assertLessThan(0, $got['tail_under'][0]);
+        $this->assertSame($got['tail_under'][0], $got['tail_under'][1], 'a tail drawn under the body stays: '.json_encode($got));
+        $this->assertGreaterThan(0.998, $got['tail_under'][2]);
+        $this->assertTrue($got['again'], 'the same figure gives the same result');
     }
 
     public function test_the_answer_goes_with_the_request_into_the_picture_the_model_is_made_of(): void
