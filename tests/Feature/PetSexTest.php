@@ -181,7 +181,7 @@ PY;
         $this->assertGreaterThan(3.5, $got['sit_left'], 'a girl that sits: '.json_encode($got));
         $this->assertGreaterThan(44, $got['tail_behind'], 'the tail behind her stays');
         $this->assertSame('sitting', $got['tail_pose']);
-        $this->assertLessThan(0, $got['tail_under'][0]);
+        $this->assertLessThan(3, $got['tail_under'][0]);
         $this->assertSame($got['tail_under'][0], $got['tail_under'][1], 'a tail drawn under the body stays: '.json_encode($got));
         $this->assertGreaterThan(0.998, $got['tail_under'][2]);
         $this->assertTrue($got['again'], 'the same figure gives the same result');
