@@ -20,6 +20,7 @@ class PageController extends Controller
         'terms' => 'terms', 'business_terms' => 'business-terms', 'cookies' => 'cookies',
         'business' => 'business',   // 3D printing for businesses: the business intent of the tools as a page (docs/AN.md §8)
         'praha' => '3d-tisk-praha',   // the local entry page for the search "3D tisk Praha": we deliver there, the page names no place of the farm (docs/AP.md §8)
+        'ai_model' => 'print-ai-model',   // a model made in an AI chat: how to get its file and have it printed (plan of 23 Dec 2026, stage 4)
     ];
 
     /** The name of a page's route: `pages.<page>`, except the page for businesses, which the home page and the tools know as `tools.business`. */
@@ -41,7 +42,7 @@ class PageController extends Controller
     }
 
     /**
-     * A closed farm (PricesShown, docs/AL.md §23.9) on the pages that sell the print: /3d-tisk-praha and /business name
+     * A closed farm (PricesShown, docs/AL.md §23.9) on the pages that sell the print: /3d-tisk-praha, /business and /print-ai-model name
      * no price and promise no print with us (ClosedText; their table of real prices goes too), /faq keeps its answers for
      * the customers whose orders wait but names no price and asks nothing about one. The titles, the description and the
      * H1 stay; the other pages (about, terms, complaints, cookies, contact) are the company's and the law's, left as they are.
@@ -51,7 +52,7 @@ class PageController extends Controller
      */
     private static function closed(string $page, array $texts): array
     {
-        if (! ClosedText::hidden() || ! in_array($page, ['praha', 'business', 'faq'], true)) {
+        if (! ClosedText::hidden() || ! in_array($page, ['praha', 'business', 'faq', 'ai_model'], true)) {
             return $texts;
         }
         $sell = $page !== 'faq';
@@ -65,6 +66,9 @@ class PageController extends Controller
             unset($section['prices']);
             $section['p'] = array_values(array_filter(array_map($text, (array) ($section['p'] ?? [])), fn ($p) => $p !== ''));
             $section['li'] = array_values(array_filter(array_map($text, (array) ($section['li'] ?? [])), fn ($p) => $p !== ''));
+            if (isset($section['steps'])) {
+                $section['steps'] = ClosedText::steps((array) $section['steps']);
+            }
             // a heading that promises the print ("Jak objednat"): its section goes, or says what the tools make
             if ($sell && ClosedText::promises((string) ($section['h'] ?? ''))) {
                 if (empty($section['tools'])) {
@@ -72,7 +76,7 @@ class PageController extends Controller
                 }
                 $section['h'] = __('closed.tools.heading');
             }
-            if ($section['p'] || $section['li'] || ! empty($section['tools'])) {
+            if ($section['p'] || $section['li'] || ! empty($section['tools']) || ! empty($section['steps']) || ! empty($section['prompt'])) {
                 $sections[] = $section;
             }
         }

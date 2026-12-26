@@ -547,4 +547,37 @@ return [
             ['q' => '¿Y si la impresión no me gusta o tiene un defecto?', 'a' => 'Antes de encargar ve la vista 3D, las medidas, el tiempo de impresión y el precio. La impresión se hace por encargo, así que no se puede devolver sin motivo en 14 días; un defecto (grietas, capas que faltan, un tamaño distinto del encargado) se reclama según el procedimiento de reclamaciones.'],
         ],
     ],
+
+    // Un modelo de un chat de IA (plan del 23-12-2026, etapa 4): los pasos de exportación son de la ayuda de Claude (support.claude.com/en/articles/19151300), 26-12-2026
+    'ai_model' => [
+        'title' => 'Imprimir en 3D un modelo de ChatGPT o Claude',
+        'h1' => 'Impresión 3D de modelos hechos con ChatGPT, Claude y otras IA',
+        'description' => '¿Ha creado un modelo 3D con ChatGPT o Claude? Descárguelo en STL, 3MF o STEP, súbalo aquí y vea enseguida si está listo para la impresión 3D.',
+        'lead' => '¿Un chat de IA le ha diseñado un modelo 3D y quiere tenerlo en la mano? Descárguelo del chat en STL, 3MF o STEP y súbalo aquí. Revisamos las medidas y la malla del modelo. Verá el precio en un momento, sin registrarse, y lo imprimimos y se lo enviamos.',
+        'cta' => true,
+        'sections' => [
+            ['h' => 'Del chat a la impresión', 'steps' => [
+                ['name' => 'Diga al chat qué debe diseñar', 'text' => 'Indique las medidas en milímetros y para qué servirá la pieza. Más abajo tiene un texto que solo hay que completar.'],
+                ['name' => 'Descargue el archivo', 'text' => 'Para imprimir, lo mejor es STL o 3MF; también sirven STEP y OBJ. Una imagen o un texto del modelo no basta, hace falta el archivo.'],
+                ['name' => 'Súbalo aquí', 'text' => 'Verá el modelo en 3D con sus medidas. Avisamos de unidades equivocadas, agujeros en la malla, caras invertidas y zonas demasiado finas.'],
+                ['name' => 'Elija el material y haga el pedido', 'text' => 'Ve de antemano el precio con IVA y el tiempo de impresión. Paga con tarjeta al final y le enviamos la impresión.'],
+            ]],
+            ['h' => 'Un texto que puede copiar', 'p' => ['Cambie la parte entre corchetes por lo suyo y deje el resto. Así es mucho más probable que el modelo se pueda imprimir a la primera.'],
+                'prompt' => 'Diseña [un gancho para auriculares que se encaje en una mesa de 25 mm de grosor] para impresión 3D. Todas las medidas están en milímetros y la pieza entera cabe en 250 × 250 × 250 mm. Las paredes tienen al menos 2 mm, la base es plana y los voladizos son de 45 grados como máximo. El modelo es un único sólido cerrado. Dame un archivo STL para descargar y dime sus medidas finales.'],
+            ['h' => 'Cómo descargar un modelo de Claude', 'p' => ['Claude tiene una función para modelos llamada 3D Builds. En diciembre de 2026 está en beta para los planes Pro, Max y Ultra.'],
+                'li' => ['Indique en su mensaje que use 3D Builds.', 'Abra el diseño terminado, haga clic en Share y después en Export.', 'Elija 3MF o STL. STEP conviene si todavía quiere editar el modelo en CAD.']],
+            ['h' => 'Cómo descargar un modelo de ChatGPT', 'p' => ['ChatGPT sabe hacer piezas técnicas sencillas: soportes, cajas, separadores. Genera el modelo con un programa y ofrece el archivo como enlace de descarga.'],
+                'li' => ['Escriba expresamente que quiere un archivo STL para descargar.', 'Si solo recibe código de OpenSCAD, ábralo en ese programa gratuito, genere el modelo y guárdelo como STL.', 'Si el chat escribe el STL como texto, el archivo suele estar incompleto. Solicite de nuevo un archivo para descargar.']],
+            ['h' => 'Qué vigilar en un modelo de IA', 'li' => ['Medidas: un chat puede equivocarse. Antes de confirmar, compare el tamaño de la vista previa con lo que quería.', 'Zonas finas: lo que soporta peso debe tener al menos 2,5 mm. Lo que mide menos de 0,8 mm no se imprime.', 'Piezas que encajan entre sí: deje una holgura de unos 0,3 mm.', 'Seguridad: si de una pieza depende la salud de alguien, haga que la revise un profesional. Ni la IA ni nuestra revisión garantizan su resistencia.']],
+            ['h' => '¿Quiere una figura? Un chat no es la herramienta', 'p' => ['Los chats todavía no hacen bien personas, animales ni caras. Aquí mismo puede crearlos a partir de una foto:'], 'tools' => ['figure', 'pet', 'trophy', 'relief']],
+        ],
+        'items' => [
+            ['q' => '¿Imprimen modelos creados por IA?', 'a' => 'Sí. Da igual si el modelo viene de ChatGPT, Claude, otra IA o un programa normal. Necesitamos un archivo STL, 3MF, OBJ o STEP.'],
+            ['q' => '¿Cuánto cuesta imprimir un modelo de IA?', 'a' => 'Lo mismo que cualquier otra impresión: el precio se calcula con el material y el tiempo de impresión. Lo ve justo después de subir el archivo, con IVA.'],
+            ['q' => '¿ChatGPT puede crear un archivo STL?', 'a' => 'Con formas sencillas, sí: genera el modelo y le da un enlace de descarga. En piezas más complejas revise el resultado, los errores son frecuentes. No sirve para figuras ni estatuas.'],
+            ['q' => '¿Elijo STL, 3MF o STEP?', 'a' => 'Para una pieza de un color basta STL. 3MF también puede llevar colores. STEP es para seguir editando en CAD, pero también lo aceptamos.'],
+            ['q' => 'El modelo tiene un tamaño absurdo después de subirlo. ¿Qué hago?', 'a' => 'Seguramente se guardó en pulgadas o metros. Diga al chat que lo guarde en milímetros, o cambie el tamaño aquí con el control deslizante.'],
+            ['q' => 'La revisión dice que el modelo no está cerrado. ¿Se puede reparar?', 'a' => 'Casi siempre sí. La herramienta de reparación cierra los agujeros y gira las caras invertidas.'],
+        ],
+    ],
 ];

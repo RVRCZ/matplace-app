@@ -4292,5 +4292,10 @@
     "router.ways.ai.closed": "Zkontrolujeme i modely z ChatGPT, Claude a dalších AI. Nahrajte :formats a uvidíte dobu tisku a spotřebu materiálu.",
     "download.account": "Stáhnout po registraci",
     "download.account.note": "Modely, které jsme pro vás vytvořili z fotky nebo z popisu, si stáhnete po registraci. Je zdarma a zabere chvilku; pak vás vrátíme k vašemu modelu.",
-    "param.go.hint.closed.account": "Hotový model si po registraci stáhnete zdarma jako STL nebo jako projekt pro svou tiskárnu."
+    "param.go.hint.closed.account": "Hotový model si po registraci stáhnete zdarma jako STL nebo jako projekt pro svou tiskárnu.",
+    "router.ways.ai.how": "Jak na to",
+    "footer.ai_model": "Tisk modelu z AI",
+    "page.upload.check": "Jen zkontrolovat model",
+    "page.prompt.copy": "Zkopírovat zadání",
+    "page.prompt.copied": "Zkopírováno"
 }

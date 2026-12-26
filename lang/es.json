@@ -4292,5 +4292,10 @@
     "router.ways.ai.closed": "También revisamos modelos creados con ChatGPT, Claude y otras IA. Suba :formats y verá el tiempo de impresión y el material necesario.",
     "download.account": "Descargar tras registrarse",
     "download.account.note": "Los modelos que hemos creado para usted a partir de una foto o una descripción se descargan tras registrarse. Es gratis y lleva un momento; después le devolvemos a su modelo.",
-    "param.go.hint.closed.account": "Tras registrarse descargará gratis el modelo terminado como STL o como proyecto para su impresora."
+    "param.go.hint.closed.account": "Tras registrarse descargará gratis el modelo terminado como STL o como proyecto para su impresora.",
+    "router.ways.ai.how": "Cómo funciona",
+    "footer.ai_model": "Imprimir un modelo de IA",
+    "page.upload.check": "Solo revisar el modelo",
+    "page.prompt.copy": "Copiar el texto",
+    "page.prompt.copied": "Copiado"
 }

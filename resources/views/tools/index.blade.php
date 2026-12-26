@@ -125,6 +125,7 @@
             <a href="{{ route('tools.gifts') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.gifts') }}</a>
             @if(\Illuminate\Support\Facades\Lang::has('pages.praha.title'))<a href="{{ route('pages.praha') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.praha') }}</a>@endif
             @if(\Illuminate\Support\Facades\Lang::has('pages.business.title'))<a href="{{ route('tools.business') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.business') }}</a>@endif
+            <a href="{{ route('pages.ai_model') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('footer.ai_model') }}</a>
             <a href="{{ route('materials') }}" class="inline-flex min-h-11 items-center text-action-dark underline">{{ __('site.materials.title') }}</a>
         </span>
     </nav>

@@ -80,7 +80,7 @@ final class PhotoPrep
 
     /** Paws and feet the ground hid (Roman, 12 Dec 2026: a dog in snow came out with two hind legs ending in stumps). */
     private const GROUND = 'If snow, grass, sand, water, a blanket, a cushion or a fluffy bed hides the paws or the feet of a subject, draw them complete and natural '
-        .'at the end of their legs, standing on flat ground, so that no leg ends where the cover began. ';
+        .'at the end of their legs, on flat ground, the posture of the body unchanged, so that no leg ends where the cover began. ';
 
     private const NOT_SUBJECTS = 'Faces and figures on photographs, posters or paintings on a wall and on a screen belong to the background, they are not subjects: remove them. ';
 
@@ -112,6 +112,22 @@ final class PhotoPrep
         .'every leg is seen in its full length down to the paw, and the animal is turned three quarters to the camera, with its head towards the camera. '
         .'The head is no larger against the body, and the legs are no shorter, than they really are on this animal. '
         .'A part the photo does not show is drawn plain and natural for this animal, nothing striking is invented. ';
+
+    /**
+     * The posture of a pet, as the vision names it on the photo and again on the clean picture. A picture drawn from another
+     * side lost it: the sitting Aki (request 620, 19 Dec 2026) and the sitting dog of request 732 (26 Dec 2026) came back
+     * standing, and the model was then compared with that picture, so nobody noticed.
+     */
+    public const POSES = ['standing', 'sitting', 'lying'];
+
+    private const POSE_WORDS = [
+        'standing' => 'The animal on the photo STANDS, and it stands in the new picture too: all its paws on the ground, the body carried by the legs, never sitting or lying. ',
+        'sitting' => 'The animal on the photo SITS, and it sits in the new picture too: the rump rests on the ground, the hind legs are folded beside the belly, '
+            .'the front legs stand upright under the chest and the back slopes down from the shoulders to the ground. Never draw it standing or walking. ',
+        'lying' => 'The animal on the photo LIES, and it lies in the new picture too: the chest and the belly rest on the ground, the legs are folded or stretched out along it. Never draw it standing or sitting. ',
+    ];
+
+    private const POSE_LOST = 'An earlier try drew the animal in another posture. That was wrong: the posture is the first thing that must be right. ';
 
     /** What the pet page may send as `sex`: the owner's answer to "a boy or a girl?" (not asked = nothing). */
     public const SEXES = ['male', 'female'];
@@ -218,8 +234,19 @@ final class PhotoPrep
      */
     public function view(string $imagePath, array $context = []): ?string
     {
+        return $this->look($imagePath, $context)['view'];
+    }
+
+    /**
+     * The same look, with the posture of the animal (self::POSES). Each is null when nobody could say it.
+     *
+     * @return array{view: ?string, pose: ?string}
+     */
+    private function look(string $imagePath, array $context = []): array
+    {
+        $nothing = ['view' => null, 'pose' => null];
         if (! config('ai.photo_prep.view', true)) {
-            return null;
+            return $nothing;
         }
         try {
             $a = $this->ask('photo_view',
@@ -228,17 +255,19 @@ final class PhotoPrep
                 .'"front": the camera stood straight in front of the animal, which faces it: the head and the chest hide most of the body, the hind legs are hidden or barely seen. '
                 .'"behind": the camera stood behind the animal: its face is not seen. '
                 .'"level": anything else, the camera was about at the height of the animal and its body is seen from the side or from a three-quarter angle. '
-                .'When two answers fit, "above" goes first. When in doubt, answer "level".',
-                [$imagePath], 'Where did the camera stand against the animal?',
-                ['type' => 'OBJECT', 'properties' => ['view' => ['type' => 'STRING', 'enum' => self::VIEWS]], 'required' => ['view']], $context);
+                .'When two answers fit, "above" goes first. When in doubt, answer "level". '
+                .'Then say in "pose" what the animal does: "sitting": its rump is on the ground or on a seat and the front legs are upright; "lying": its chest or its side is on the ground; '
+                .'"standing": the body is carried by the legs, also when it walks. When the hind part is hidden, judge by the slope of the back and by the height of the rump. "unknown" only when nothing tells.',
+                [$imagePath], 'Where did the camera stand against the animal, and does the animal stand, sit or lie?',
+                ['type' => 'OBJECT', 'properties' => ['view' => ['type' => 'STRING', 'enum' => self::VIEWS], 'pose' => ['type' => 'STRING', 'enum' => [...self::POSES, 'unknown']]], 'required' => ['view', 'pose']], $context);
         } catch (\Throwable $e) {
             Log::warning('The view of a pet photo was not told, the picture keeps the side of the photo', ['error' => mb_substr($e->getMessage(), 0, 200)]);
 
-            return null;
+            return $nothing;
         }
-        $view = is_string($a['view'] ?? null) ? strtolower(trim($a['view'])) : '';
+        $said = fn (string $k, array $known): ?string => is_string($a[$k] ?? null) && in_array($w = strtolower(trim($a[$k])), $known, true) ? $w : null;
 
-        return in_array($view, self::VIEWS, true) ? $view : null;
+        return ['view' => $said('view', self::VIEWS), 'pose' => $said('pose', self::POSES)];
     }
 
     /**
@@ -270,10 +299,11 @@ final class PhotoPrep
      *
      * @param  string  $subjects  all | anything else = the one main subject (the pet alone on the pet page)
      */
-    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = '', string $sex = ''): string
+    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = '', string $sex = '', string $pose = ''): string
     {
+        $posed = self::POSE_WORDS[$pose] ?? '';
         if ($kind === 'pet' && $subjects !== 'all' && isset(self::VIEW_FAULT[$view])) {
-            return self::wished(self::sexed(self::levelled($view), $sex), $wish);
+            return self::wished(self::sexed(self::levelled($view, $posed), $sex), $wish);
         }
         $person = 'keep the face, its features and proportions, the expression, the age, the hair and everything the person wears precisely as they are; '
             .'add nothing, do not beautify, do not change the identity, keep the eyes exactly as they are, open or closed';
@@ -288,7 +318,7 @@ final class PhotoPrep
                 .self::SEAT.self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
             $kind === 'pet' => 'Photorealistic picture of exactly this same animal, unchanged: same breed, same coat pattern and colours, same pose, same proportions. '
                 .'If the photo holds more than one animal, take the one that is the main subject: the largest and the nearest to the middle. '
-                .'Show this one animal alone, complete from head to paws and tail. '
+                .'Show this one animal alone, complete from head to paws and tail. '.$posed
                 .'Remove every person, hand, leg, shoe, leash, all furniture, cushions, blankets, every other animal and object and the whole background; '
                 .'where something covered a part of the animal, restore that part naturally. '
                 .self::COMPLETE.self::GROUND.self::NOT_SUBJECTS.self::FRAME.' '.GenerateModel::KEEP_SEX,
@@ -325,13 +355,13 @@ final class PhotoPrep
      * camera moves. Tried on the pictures of requests 564 and 566 (13 Dec 2026): the same dog, seen level and whole, and
      * the generator made a dog with its true body of it.
      */
-    private static function levelled(string $view): string
+    private static function levelled(string $view, string $posed = ''): string
     {
         return 'Photorealistic picture of exactly this same animal: same breed, the same coat in its length, pattern and colours, same markings, same face, ears and expression. '
             .'If the photo holds more than one animal, take the one that is the main subject: the largest and the nearest to the middle. '
             .'Show this one animal alone, complete from head to paws and tail. '
             .'Remove every person, hand, leg, shoe, leash, all furniture, cushions, blankets, every other animal and object and the whole background. '
-            .self::VIEW_FAULT[$view].' '.self::VIEW_LEVEL
+            .self::VIEW_FAULT[$view].' '.self::VIEW_LEVEL.$posed
             .self::GROUND.self::NOT_SUBJECTS.ucfirst(self::PAGE).' '.GenerateModel::KEEP_SEX;
     }
 
@@ -348,11 +378,18 @@ final class PhotoPrep
         $d = (array) $req->description;
         $abs = Storage::disk('local')->path((string) $req->image_path);
         // a pet alone, in the words of this class: a photo taken from above, head-on or from behind is drawn anew from the pet's own height
-        $view = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all' ? $this->view($abs, self::context($req)) : null;
+        // and its posture is said by name and looked for in the picture that comes back
+        ['view' => $view, 'pose' => $pose] = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all'
+            ? $this->look($abs, self::context($req)) : ['view' => null, 'pose' => null];
+        $said = $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view, (string) ($d['sex'] ?? ''), (string) $pose);
+        $kept = null;
         try {
-            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view, (string) ($d['sex'] ?? '')), self::context($req), self::timeout());
+            $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $said, self::context($req), self::timeout());
             if (@getimagesizefromstring($bytes) === false) {
                 throw new EngineException('the answer is not a picture');
+            }
+            if ($pose !== null && $wish === '') {      // a wish may ask for another posture
+                [$bytes, $kept] = $this->inPose($bytes, $abs, $said, $pose, $req);
             }
             [$bytes, $whole] = $complete ? $this->completed($bytes, $req) : [$bytes, null];
         } catch (\Throwable $e) {
@@ -365,9 +402,43 @@ final class PhotoPrep
         Storage::disk('local')->put($rel, $bytes);
         Storage::disk('local')->delete(array_values($req->photoPaths()));
         $req->update(['image_path' => $rel, 'views' => null, 'status' => 'running', 'progress' => 30,
-            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole, 'view' => $view]) + (array) ($d['prep'] ?? [])] + $d]);
+            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole, 'view' => $view, 'pose' => $pose, 'pose_kept' => $kept]) + (array) ($d['prep'] ?? [])] + $d]);
 
         return true;
+    }
+
+    /**
+     * Whether the clean picture shows the animal in the posture of the photo; when it does not, it is drawn once more with
+     * the mistake named, and the second picture is taken when its posture is right. Nobody to ask = the picture as it is.
+     *
+     * @return array{0: string, 1: ?string} the picture and what happened: yes, redrawn, lost (wrong twice), or null (not known)
+     */
+    private function inPose(string $bytes, string $photo, string $words, string $pose, GenerationRequest $req): array
+    {
+        $poseOf = function (string $picture) use ($req): ?string {
+            $tmp = sys_get_temp_dir().'/mp_prep_'.Str::random(10).(str_starts_with($picture, "\x89PNG") ? '.png' : '.jpg');
+            try {
+                file_put_contents($tmp, $picture);
+
+                return $this->look($tmp, self::context($req))['pose'];
+            } finally {
+                @unlink($tmp);
+            }
+        };
+        $drawn = $poseOf($bytes);
+        if ($drawn === null || $drawn === $pose) {
+            return [$bytes, $drawn === null ? null : 'yes'];
+        }
+        try {
+            $again = app(GeminiImage::class)->redraw('photo_clean', $photo, self::POSE_LOST.self::POSE_WORDS[$pose].$words, self::context($req), self::timeout());
+            if (@getimagesizefromstring($again) !== false && $poseOf($again) === $pose) {
+                return [$again, 'redrawn'];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('A clean picture in another posture was not drawn again', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        }
+
+        return [$bytes, 'lost'];
     }
 
     /**

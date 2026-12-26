@@ -547,4 +547,37 @@ return [
             ['q' => 'Co když se mi výtisk nelíbí nebo je vadný?', 'a' => 'Před objednáním vidíte 3D náhled, rozměry, dobu tisku i cenu. Výtisk vyrábíme na zakázku, proto ho nejde bez důvodu vrátit do 14 dnů; vadu (praskliny, chybějící vrstvy, jiný rozměr, než jste objednali) reklamujete podle reklamačního řádu.'],
         ],
     ],
+
+    // Model z AI chatu (plán 23. 12. 2026, etapa 4): fakta o exportu z nápovědy Claude (support.claude.com/en/articles/19151300), 26. 12. 2026
+    'ai_model' => [
+        'title' => '3D tisk modelu z AI: z ChatGPT i Claude',
+        'h1' => 'Tisk 3D modelu z ChatGPT, Claude a dalších AI',
+        'description' => 'Udělali jste si 3D model v ChatGPT nebo Claude? Stáhněte ho jako STL, 3MF nebo STEP, nahrajte k nám a hned víte, jestli je v pořádku pro tisk.',
+        'lead' => 'Nechali jste si v AI chatu navrhnout 3D model a chcete ho držet v ruce? Stáhněte ho z chatu jako STL, 3MF nebo STEP a nahrajte ho sem. Zkontrolujeme rozměry a síť modelu. Cenu uvidíte během chvíle, bez registrace, a model vytiskneme a pošleme.',
+        'cta' => true,
+        'sections' => [
+            ['h' => 'Od chatu k výtisku', 'steps' => [
+                ['name' => 'Řekněte chatu, co má navrhnout', 'text' => 'Napište rozměry v milimetrech a k čemu věc bude. Zadání, které stačí doplnit, najdete níže.'],
+                ['name' => 'Stáhněte si soubor', 'text' => 'Pro tisk jsou nejlepší STL nebo 3MF, poradíme si i se STEP a OBJ. Obrázek ani text modelu nestačí, potřebujete soubor.'],
+                ['name' => 'Nahrajte ho sem', 'text' => 'Uvidíte model ve 3D a jeho rozměry. Upozorníme na špatné jednotky, díry v síti, obrácené plochy a příliš tenká místa.'],
+                ['name' => 'Vyberte materiál a objednejte', 'text' => 'Cenu včetně DPH a dobu tisku vidíte předem. Zaplatíte kartou až na konci a výtisk pošleme.'],
+            ]],
+            ['h' => 'Zadání, které můžete zkopírovat', 'p' => ['Část v hranatých závorkách přepište podle sebe, zbytek nechte. Máte tak mnohem větší šanci, že model půjde vytisknout napoprvé.'],
+                'prompt' => 'Navrhni [háček na sluchátka, který se nasadí na desku stolu tlustou 25 mm] pro 3D tisk. Všechny rozměry jsou v milimetrech a celek se vejde do 250 × 250 × 250 mm. Stěny mají aspoň 2 mm, spodní plocha je rovná a převisy jsou nejvýš 45 stupňů. Model je jedno uzavřené těleso. Dej mi soubor STL ke stažení a napiš jeho výsledné rozměry.'],
+            ['h' => 'Jak model stáhnout z Claude', 'p' => ['Claude má pro modely funkci 3D Builds. V prosinci 2026 je ve zkušebním provozu pro předplatné Pro, Max a Ultra.'],
+                'li' => ['Do zadání napište, ať použije 3D Builds.', 'Hotový návrh otevřete a klikněte na Share a potom na Export.', 'Vyberte 3MF nebo STL. STEP se hodí, když chcete model ještě upravovat v CADu.']],
+            ['h' => 'Jak model stáhnout z ChatGPT', 'p' => ['ChatGPT umí jednoduché technické díly: držáky, krabičky, podložky. Model sestaví výpočtem a soubor nabídne jako odkaz ke stažení.'],
+                'li' => ['V zadání výslovně napište, že chcete soubor STL ke stažení.', 'Když dostanete jen kód pro OpenSCAD, otevřete ho v tomto bezplatném programu, model vykreslete a uložte jako STL.', 'Když vám chat vypíše STL jako text, soubor bývá neúplný. Požádejte znovu o soubor ke stažení.']],
+            ['h' => 'Na co si dát u modelu z AI pozor', 'li' => ['Rozměry: chat se umí splést. Než tisk potvrdíte, porovnejte rozměry v náhledu s tím, co jste chtěli.', 'Tenká místa: co má něco nést, má mít aspoň 2,5 mm. Rozměr pod 0,8 mm se nevytiskne.', 'Díly, které do sebe zapadají: nechte mezi nimi vůli kolem 0,3 mm.', 'Bezpečnost: díl, na kterém závisí něčí zdraví, nechte posoudit odborníkem. AI ani naše kontrola pevnost nezaručí.']],
+            ['h' => 'Chcete figurku? Chat na ni není', 'p' => ['Postavy, zvířata a obličeje chaty zatím neumějí dobře. Z fotky je vytvoříte přímo tady:'], 'tools' => ['figure', 'pet', 'trophy', 'relief']],
+        ],
+        'items' => [
+            ['q' => 'Vytisknete model, který vytvořila AI?', 'a' => 'Ano. Je jedno, jestli model vznikl v ChatGPT, Claude, jiné AI nebo v běžném programu. Potřebujeme soubor STL, 3MF, OBJ nebo STEP.'],
+            ['q' => 'Kolik tisk modelu z AI stojí?', 'a' => 'Stejně jako každý jiný tisk: cena se počítá z materiálu a doby tisku. Uvidíte ji hned po nahrání, včetně DPH.'],
+            ['q' => 'Umí ChatGPT vytvořit soubor STL?', 'a' => 'U jednoduchých tvarů ano: model spočítá a dá vám odkaz ke stažení. U složitějších dílů výsledek zkontrolujte, chyby jsou časté. Na figurky a sochy se nehodí.'],
+            ['q' => 'Mám zvolit STL, 3MF, nebo STEP?', 'a' => 'Pro jednobarevný díl stačí STL. 3MF umí nést i barvy. STEP je pro další úpravy v CADu, ale vezmeme i ten.'],
+            ['q' => 'Model má po nahrání nesmyslnou velikost. Co s tím?', 'a' => 'Nejspíš byl uložený v palcích nebo metrech. Požádejte chat, ať ho uloží v milimetrech, nebo velikost upravte u nás posuvníkem.'],
+            ['q' => 'Kontrola hlásí, že model není uzavřený. Dá se opravit?', 'a' => 'Většinou ano. Nástroj Oprava modelu díry zacelí a obrácené plochy otočí.'],
+        ],
+    ],
 ];

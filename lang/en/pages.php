@@ -547,4 +547,37 @@ return [
             ['q' => 'What if I do not like the print or it is faulty?', 'a' => 'Before ordering you see the 3D preview, the dimensions, the print time and the price. The print is made to order, so it cannot be returned within 14 days without a reason; a defect (cracks, missing layers, a size other than ordered) you claim under the complaints procedure.'],
         ],
     ],
+
+    // A model from an AI chat (plan of 23 Dec 2026, stage 4): the export steps are from Claude's help (support.claude.com/en/articles/19151300), 26 Dec 2026
+    'ai_model' => [
+        'title' => '3D print a model from ChatGPT or Claude',
+        'h1' => '3D print a model made with ChatGPT, Claude or other AI',
+        'description' => 'Made a 3D model with ChatGPT or Claude? Download it as STL, 3MF or STEP, upload it here and see right away whether it is ready for 3D printing.',
+        'lead' => 'Did an AI chat design a 3D model for you, and you want to hold it in your hand? Download it from the chat as STL, 3MF or STEP and upload it here. We check the size and the mesh of the model. You see the price in a moment, without signing up, and we print it and send it to you.',
+        'cta' => true,
+        'sections' => [
+            ['h' => 'From the chat to the print', 'steps' => [
+                ['name' => 'Tell the chat what to design', 'text' => 'Give the sizes in millimetres and say what the thing is for. A prompt you only need to fill in is below.'],
+                ['name' => 'Download the file', 'text' => 'STL or 3MF are best for printing; STEP and OBJ work too. A picture or a text of the model is not enough, you need the file.'],
+                ['name' => 'Upload it here', 'text' => 'You see the model in 3D with its size. We point out wrong units, holes in the mesh, flipped faces and places that are too thin.'],
+                ['name' => 'Pick a material and order', 'text' => 'You see the price with VAT and the print time in advance. You pay by card at the end and we send the print.'],
+            ]],
+            ['h' => 'A prompt you can copy', 'p' => ['Replace the part in square brackets with your own and keep the rest. It makes a printable model on the first try much more likely.'],
+                'prompt' => 'Design [a headphone hook that clips onto a 25 mm thick desk] for 3D printing. All dimensions are in millimetres and the whole part fits into 250 × 250 × 250 mm. Walls are at least 2 mm thick, the bottom is flat and overhangs are 45 degrees at most. The model is one closed solid. Give me an STL file to download and tell me its final dimensions.'],
+            ['h' => 'How to download a model from Claude', 'p' => ['Claude has a feature for models called 3D Builds. In December 2026 it is in beta for the Pro, Max and Ultra plans.'],
+                'li' => ['Ask Claude in your prompt to use 3D Builds.', 'Open the finished design, click Share and then Export.', 'Choose 3MF or STL. STEP is useful when you still want to edit the model in CAD.']],
+            ['h' => 'How to download a model from ChatGPT', 'p' => ['ChatGPT can make simple technical parts: brackets, boxes, spacers. It computes the model and offers the file as a download link.'],
+                'li' => ['Say in the prompt that you want an STL file to download.', 'If you only get OpenSCAD code, open it in that free program, render the model and save it as STL.', 'If the chat writes the STL out as text, the file is usually incomplete. Ask again for a file to download.']],
+            ['h' => 'What to watch for in a model from AI', 'li' => ['Dimensions: a chat can get them wrong. Before you confirm, compare the size in the preview with what you wanted.', 'Thin places: whatever carries a load should be at least 2.5 mm thick. Anything under 0.8 mm will not print.', 'Parts that fit together: leave a gap of about 0.3 mm between them.', 'Safety: have a part that somebody\'s health depends on reviewed by a qualified person. Neither the AI nor our check guarantees its strength.']],
+            ['h' => 'Want a figurine? A chat is not the tool for it', 'p' => ['Chats are not good at people, animals and faces yet. You can make them from a photo right here:'], 'tools' => ['figure', 'pet', 'trophy', 'relief']],
+        ],
+        'items' => [
+            ['q' => 'Do you print models made by AI?', 'a' => 'Yes. It does not matter whether the model comes from ChatGPT, Claude, another AI or an ordinary program. We need an STL, 3MF, OBJ or STEP file.'],
+            ['q' => 'How much does it cost to print a model from AI?', 'a' => 'The same as any other print: the price is worked out from the material and the print time. You see it right after the upload, VAT included.'],
+            ['q' => 'Can ChatGPT make an STL file?', 'a' => 'For simple shapes, yes: it computes the model and gives you a download link. Check the result of more complex parts, mistakes are common. It is not suited to figurines and statues.'],
+            ['q' => 'Should I choose STL, 3MF or STEP?', 'a' => 'STL is enough for a part in one colour. 3MF can carry colours too. STEP is for further editing in CAD, but we take it as well.'],
+            ['q' => 'The model has a nonsensical size after the upload. What now?', 'a' => 'It was probably saved in inches or metres. Ask the chat to save it in millimetres, or change the size here with the slider.'],
+            ['q' => 'The check says the model is not closed. Can it be repaired?', 'a' => 'Usually yes. The model repair tool closes the holes and turns the flipped faces.'],
+        ],
+    ],
 ];

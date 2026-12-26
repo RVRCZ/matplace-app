@@ -19,4 +19,7 @@
     @if(\Illuminate\Support\Facades\Lang::has('pages.business.title'))
         <a href="{{ route('tools.business') }}" class="{{ $footerLink }}">{{ __('footer.business') }}</a>
     @endif
+    @if(\Illuminate\Support\Facades\Lang::has('pages.ai_model.title'))
+        <a href="{{ route('pages.ai_model') }}" class="{{ $footerLink }}">{{ __('footer.ai_model') }}</a>
+    @endif
 </nav>

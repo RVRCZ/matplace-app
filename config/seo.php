@@ -73,7 +73,7 @@ return [
     'inspect' => [
         'cap' => (int) env('SEARCH_CONSOLE_INSPECT_CAP', 150),
         'daily_cap' => 1800,
-        'routes' => ['home', 'tools', 'tools.gifts', 'pages.praha', 'tools.figure', 'tools.pet', 'tools.charm', 'tools.medallion', 'tools.organizer', 'tools.ornament', 'tools.gingerbread', 'blog.index', 'tools.business', 'materials', 'pages.about', 'catalog.index'],
+        'routes' => ['home', 'tools', 'tools.gifts', 'pages.praha', 'tools.figure', 'tools.pet', 'tools.charm', 'tools.medallion', 'tools.organizer', 'tools.ornament', 'tools.gingerbread', 'blog.index', 'tools.business', 'pages.ai_model', 'materials', 'pages.about', 'catalog.index'],
         // further addresses by hand (paths), e.g. the two articles of the list for "Request indexing"
         'paths' => ['/blog/kolik-stoji-3d-tisk-na-zakazku-v-roce-2026', '/blog/vanocni-ozdoby-se-jmenem-z-3d-tiskarny'],
     ],

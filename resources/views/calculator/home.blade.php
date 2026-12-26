@@ -64,7 +64,7 @@
                 <label for="intake-model" data-way="file" class="btn-secondary min-h-[56px] cursor-pointer gap-2 rounded-2xl px-3 text-center leading-tight"><x-icon name="upload" class="h-5 w-5 shrink-0" />{{ __('router.ways.file') }}</label>
                 <label for="intake-text" data-way="idea" class="btn-secondary min-h-[56px] cursor-pointer gap-2 rounded-2xl px-3 text-center leading-tight"><x-icon name="camera" class="h-5 w-5 shrink-0" />{{ __('router.ways.idea') }}</label>
             </div>
-            <p class="mt-2 text-center text-sm text-muted">{{ $cx('router.ways.ai', ['formats' => $mainFormats]) }}</p>
+            <p class="mt-2 text-center text-sm text-muted">{{ $cx('router.ways.ai', ['formats' => $mainFormats]) }} <a href="{{ route('pages.ai_model') }}" class="font-medium text-ink underline underline-offset-4">{{ __('router.ways.ai.how') }}</a></p>
         </div>
     @endif
     @if($paused)
