@@ -34,6 +34,7 @@ use App\Domain\Tools\ArtGenerator;
 use App\Domain\Tools\GiantInquiries;
 use App\Domain\Tools\GiantStatue;
 use App\Domain\Tools\MapColours;
+use App\Domain\Tools\MapTileOrders;
 use App\Domain\Tools\MapVillage;
 use App\Domain\Tools\TrophyColors;
 use App\Domain\YouTube\FarmVideos;
@@ -741,6 +742,8 @@ class OrderController extends Controller
             'card' => $order->designer_model_id ? $order->designerModel?->load(['profile', 'images']) : null,
             'modelHidden' => $order->hidesModelFrom($request->user()),
             'state' => $this->describe($order, $request),
+            // a tile of a map ordered in its colours: the map's other tiles with their orders (MapTileOrders)
+            'mapTiles' => $order->modelFile?->toolChangerOnly() ? app(MapTileOrders::class)->siblings($order) : [],
             // the quality buttons name the layer this order's machine really prints (a finer nozzle, a finer ladder)
             'settings' => $this->withPrinterLayers($this->settings->all(), $order->printer),
             // the words the customer wrote next to this file on the home page's router (docs/AN.md §22 F): the order's note starts with them

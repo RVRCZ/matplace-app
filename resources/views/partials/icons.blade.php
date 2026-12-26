@@ -71,6 +71,7 @@
     <symbol id="i-shape-oval" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10.5" ry="7.3"/></symbol>
     <symbol id="i-shape-rect" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/></symbol>
     <symbol id="i-shape-square" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/></symbol>
+    <symbol id="i-shape-tag" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0c.3 1.700 1.200 2.500 3 2.500a2.500 2.500 0 0 1 2.500 2.500v9A2.500 2.500 0 0 1 18 21.500H6A2.500 2.500 0 0 1 3.500 19v-9A2.500 2.500 0 0 1 6 7.500c1.800 0 2.700-.8 3-2.500z"/><circle cx="12" cy="5" r="1"/></symbol>
     <symbol id="i-shape-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></symbol>
     <symbol id="i-shape-hex" viewBox="0 0 24 24"><path d="M12 2 20.7 7v10L12 22 3.3 17V7z"/></symbol>
     <symbol id="i-shape-star" viewBox="0 0 24 24"><path d="M12.0 2.1L14.7 8.9L22.0 9.4L16.4 14.0L18.2 21.1L12.0 17.2L5.8 21.1L7.6 14.0L2.0 9.4L9.3 8.9Z"/></symbol>

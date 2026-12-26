@@ -471,6 +471,24 @@ final class ThreeMfColorsTest extends TestCase
         $this->assertFalse($one->isByParts());
     }
 
+    /** Order 832 (26 Dec 2026): a map's tile with 1.2 mm of a brook was refused as "too small" after the payment. */
+    public function test_a_colour_smaller_than_the_smallest_model_does_not_refuse_the_painted_file(): void
+    {
+        $this->spools();
+        $f = $this->upload();
+        $file = ModelFile::where('uuid', $f['uuid'])->firstOrFail();
+        app(PaintedColors::class)->ensureParts($file);
+        $largest = max((array) $file->bbox);
+        $sizes = array_map(fn (string $part) => StlFile::stats(dirname(Storage::disk(ModelFile::DISK)->path($file->storage_path)).'/parts/'.$part.'.stl')->bbox->max(), PaintedColors::partNames($file));
+        $this->assertLessThan($largest - 0.2, min($sizes), 'one colour is smaller than the whole model');
+        // the smallest model the farm takes: over the smallest colour, under the whole
+        app(FarmSettings::class)->set('min_model_mm', round((min($sizes) + $largest) / 2, 2));
+        $r = $this->actingAs($this->user)->postJson('/farm/orders', ['file' => $f['uuid']])->assertCreated();
+        $order = FarmOrder::where('token', basename($r->json('url')))->firstOrFail();
+        $this->assertSame([FarmOrder::STATUS_SLICED, null], [$order->status, $order->error], json_encode($order->check));
+        $this->assertTrue($order->onePlate());
+    }
+
     public function test_copies_of_a_painted_3mf_print_on_one_plate_as_the_painted_project_placed_again(): void
     {
         [$green, $red, $yellow] = $this->spools();

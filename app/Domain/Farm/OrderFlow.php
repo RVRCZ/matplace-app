@@ -5,6 +5,7 @@ namespace App\Domain\Farm;
 use App\Domain\Affiliate\Affiliates;
 use App\Domain\Affiliate\Coupons;
 use App\Domain\Files\PaintedColors;
+use App\Domain\Tools\MapTileOrders;
 use App\Domain\YouTube\FarmVideos;
 use App\Engines\Shipping\ShippingCarrier;
 use App\Engines\Shipping\ShippingFailed;
@@ -268,6 +269,10 @@ final class OrderFlow
             }
         } finally {
             $this->paying = null;
+        }
+        // a tile of a map in its colours: the map's tiles still waiting print from the same spools (MapTileOrders)
+        if ($order->modelFile?->toolChangerOnly()) {
+            app(MapTileOrders::class)->follow($order->refresh());
         }
         // one mail to the operator per payment: who, what, which spool, where it prints and when (or what it waits for)
         $this->adminPaid($order->refresh(), $situation);

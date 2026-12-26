@@ -742,13 +742,14 @@ def _lightness(rgb):
     return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
 
 
-def qr(M, Invalid, p):
+def qr_modules(M, Invalid, p, size):
+    """
+    The dark modules of the code `p` carries, `size` mm wide with the quiet zone of 4 modules around it, its lower-left
+    corner at the origin: (cross-section, modules a side with the quiet zone, one module in mm). Checked by reading the drawing back.
+    """
     import numpy as np
     import segno
     from PIL import Image, ImageDraw
-    k = "qr"
-    n = lambda key, d: _num(Invalid, p, k, key, d)       # noqa: E731
-    size, plate_t, relief = n("size", 70), n("plate", 2.4), n("relief", 1.0)
     # what the code carries: the string the server composed from the kind of content (a web address made whole, a
     # Wi-Fi string, a text); the one field of before as it was, for a design stored then
     url = str(p.get("payload") or p.get("url", "")).strip()
@@ -782,6 +783,14 @@ def qr(M, Invalid, p):
     back = np.asarray(img, dtype=bool)[px // 2::px, px // 2::px]
     if back.shape != matrix.shape or not np.array_equal(back, matrix):
         raise Invalid("qr_unreadable")
+    return modules, cells, module
+
+
+def qr(M, Invalid, p):
+    k = "qr"
+    n = lambda key, d: _num(Invalid, p, k, key, d)       # noqa: E731
+    size, plate_t, relief = n("size", 70), n("plate", 2.4), n("relief", 1.0)
+    modules, cells, module = qr_modules(M, Invalid, p, size)
 
     label = str(p.get("label", "")).strip()[:40]
     stand = bool(p.get("stand", False))

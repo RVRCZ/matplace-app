@@ -79,6 +79,21 @@
         <p class="mt-2 rounded-lg bg-action-soft px-3 py-2 text-sm text-action-dark" role="status">{{ session('farm.repeated') }}</p>
     @endif
 
+    @if(! empty($mapTiles))
+        {{-- a tile of a map in its colours: every tile is an order of its own, all from the same spools (MapTileOrders) --}}
+        <nav id="farm-map-tiles" class="mt-3 rounded-lg bg-action-soft px-3 py-2 text-sm text-ink" aria-label="{{ __('farm.map_order.tiles') }}">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-semibold">{{ __('farm.map_order.tiles') }}</span>
+                @foreach($mapTiles as $t)
+                    @php($tileNow = $t['order']?->id === $order->id)
+                    @if($t['order'])<a href="{{ route('farm.orders.show', $t['order']) }}" @if($tileNow) aria-current="page" @endif class="rounded-md border px-2 py-0.5 {{ $tileNow ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink' }}">{{ $t['label'] }}@if($t['order']->paid_at) · {{ __('farm.map_order.tile_paid') }}@endif</a>
+                    @else<span class="rounded-md border border-line px-2 py-0.5 text-muted">{{ $t['label'] }}</span>@endif
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs">{{ __('farm.map_order.tiles_hint') }}</p>
+        </nav>
+    @endif
+
     <div class="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:items-start">
         {{-- the left column: the model and the price. While the customer chooses (data-choosing and .stick-stage, set by
              farm.ts) it stays in the window on a desktop and the model gives way to the price card, never the other way

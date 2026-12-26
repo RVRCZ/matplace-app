@@ -275,6 +275,12 @@ return [
         ['params' => ['artwork' => 'lib:nature/cloud', 'body' => 'circle', 'width' => 90, 'height' => 90, 'inside' => 'holes', 'hole_d' => 20]],
         ['params' => ['artwork' => 'lib:hearts-stars/heart', 'width' => 110, 'height' => 60, 'inside' => 'open']],
     ]]],
+    // a logo on the front in raised colours, a QR code flush in the back (2 filaments in the first layers: a machine that changes spools)
+    'qr_keychain' => ['route' => 'tools.qr_keychain', 'intent' => 'create', 'categories' => ['sell', 'images'], 'available' => true, 'article' => 'klicenka-a-privesek-z-obrazku', 'seo' => ['examples' => [
+        ['preset' => 'matplace'],
+        ['params' => ['artwork' => 'lib:colour/paw-badge', 'line1' => 'Rex', 'width' => 50, 'url' => 'https://matplace.com']],
+        ['preset' => 'name', 'params' => ['line1' => 'Jana', 'url' => 'https://matplace.com']],
+    ]]],
     'bag_charm' => ['route' => 'tools.bag_charm', 'intent' => 'create', 'categories' => ['images', 'names'], 'available' => true, 'seo' => ['examples' => [
         ['params' => ['artwork' => 'lib:colour/red-heart', 'width' => 45]],
         ['params' => ['artwork' => 'lib:colour/smiling-star', 'width' => 50, 'bag_hole' => 10]],

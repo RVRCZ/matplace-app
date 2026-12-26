@@ -1292,6 +1292,12 @@ class PrepareFarmOrder implements ShouldQueue
             @unlink($prepared);
             $volumes[$i] = $partMesh->volumeMm3;
             $verdict = $judge($partMesh);
+            // a colour of a painted file is no model of its own: how small it may be is asked of the whole plate alone (a map's
+            // tile with 1.2 mm of a brook in its corner was refused after the payment, order 832, 26 Dec 2026)
+            if ($paintedFile && ! $verdict['ok']) {
+                $verdict['errors'] = array_values(array_filter($verdict['errors'], fn ($e) => ($e['code'] ?? null) !== 'too_small'));
+                $verdict['ok'] = $verdict['errors'] === [];
+            }
             if (! $verdict['ok']) {
                 $order->check = $verdict + ['part' => (string) $skeleton[$i]['part'], 'mesh' => $partMesh->toArray(), 'unit_guess' => ModelValidator::guessUnit($raw, $bed), 'raw_dims' => $raw->toArray(), 'piece_dims' => $partMesh->bbox->toArray(), 'max_copies' => 1];
                 $order->save();
