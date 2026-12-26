@@ -554,7 +554,7 @@ final class MapVillage
             $monuments = $this->monuments->forWindow(rad2deg(2 * atan(exp($midY / self::EARTH)) - M_PI / 2), rad2deg($midX / self::EARTH), (int) (max($plan['cols'], $plan['rows']) * $plan['tile_m']), fn (string $s) => $stage($s), $context, (float) $plan['plate'] / max(1.0, (float) $plan['tile_m']));
         }
         $keep('monuments', $monuments);
-        $zero = $this->zero($plan, $h, $provider, $sources[array_key_first($sources)]['height_range'] ?? null);
+        $zero = $this->zero($plan, $provider, $sources[array_key_first($sources)]['height_range'] ?? null);
         $params = ['name' => '', 'size' => $plan['plate']] + $clean;
         $made = [];
         $light = [];
@@ -605,8 +605,11 @@ final class MapVillage
      * The common zero of the grid (metres above the sea), read from the ground of the WHOLE grid with its rim: a village
      * printed a few picked tiles at a time stands on the same zero as one built at once, so its tiles meet in height.
      */
-    private function zero(array $plan, float $rim, MapProvider $provider, ?array $range): float
+    private function zero(array $plan, MapProvider $provider, ?array $range): float
     {
+        // the wider of the two rims a tile of this size may have: which one it has depends on how many tiles there are (grid),
+        // and the zero must not
+        $rim = max(array_map(fn (int $light) => self::grid($plan['n0'], $plan['plate'], $light)['halo_px'], [self::LIGHT_CELLS, self::LIGHT_CELLS_MANY])) * (float) $plan['px_m'] * $plan['k'];
         $side = max($plan['cols'], $plan['rows']) * $plan['tile_m'] * $plan['k'] + 2 * $rim;
         [$x, $y] = [$plan['origin'][0] - $rim, $plan['origin'][1] + $rim];
         $n = (int) min(2048, ceil($side / $plan['k']));              // a point a metre (the ground is measured every two)
