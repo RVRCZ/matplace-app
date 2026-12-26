@@ -469,6 +469,10 @@ export function bootParam(stage: Stage): void {
         const box = document.getElementById('tool-parts'); if (!box) return;
         const n = shapeNotes(); const every = n.colors ?? [];
         const colors = every.filter((c) => c.part.startsWith('color_'));      // the picture's own colours: only these can be reordered and joined
+        // the ring round the eyelet takes a colour of the picture: only those there are can be chosen
+        form.querySelectorAll<HTMLInputElement>('[data-choice="eye_ring"]').forEach((i) => {
+            i.closest('label')?.classList.toggle('hidden', i.value !== 'none' && !i.checked && !colors.some((c) => String(c.index) === i.value));
+        });
         box.innerHTML = '';
         const rows = [...(n.rim_color ? ['rim'] : []), ...every.map((c) => c.part).reverse(), 'body', ...(n.qr ? ['qr'] : [])];
         rows.forEach((part) => {

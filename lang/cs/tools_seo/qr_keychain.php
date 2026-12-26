@@ -13,7 +13,7 @@ return [
     'steps' => [
         ['name' => 'Vložte odkaz', 'text' => 'Zvolíte, zda kód otevře web, nebo ukáže text. Kratší adresa znamená větší pole kódu a snazší čtení. Pod náhledem vidíte, jak velké jedno pole je.'],
         ['name' => 'Nahrajte logo, nebo napište jméno', 'text' => 'Nejlépe vyjde kresba s několika plnými barvami v PNG, JPG, WebP nebo SVG. Pod logo můžete přidat nápis do 24 znaků, nebo použít jen nápis bez obrázku.'],
-        ['name' => 'Nastavte velikost a barvy', 'text' => 'Upravíte šířku, tloušťku a otvor očka. Barvu klíčenky, kódu i každé barvy loga změníte klepnutím na její kolečko, pořadí barev šipkami.'],
+        ['name' => 'Nastavte velikost a barvy', 'text' => 'Upravíte šířku, tloušťku a otvor očka; kolem očka může být kroužek v jedné z barev loga. Barvu klíčenky, kódu i každé barvy loga změníte klepnutím na její kolečko, pořadí barev šipkami.'],
         ['name' => 'Zkontrolujte obě strany a objednejte', 'text' => 'Tlačítky „Logo“ a „QR kód“ nad náhledem klíčenku otočíte. Pak pokračujete na cenu tisku, nebo si model stáhnete zdarma.'],
     ],
     'faq' => [

@@ -53,7 +53,7 @@ final class ParametricGenerator
     /** family → field, flag or choice → the section of the tool page it belongs to (fields and flags: size, choices: input, when not named) */
     public const PLACE = ['sign' => ['ring_at' => 'size', 'colors_n' => 'colors', 'smooth' => 'input'], 'headband' => ['head_size' => 'size', 'mount' => 'size'], 'qr' => ['hidden' => 'input'], 'papel' => self::PAPEL_PLACE, 'shape' => [
         'bg_strength' => 'input', 'smooth' => 'input', 'contrast' => 'input', 'brightness' => 'input', 'saturation' => 'input', 'remove_bg' => 'input',
-        'colors_n' => 'colors', 'relief' => 'colors', 'flush' => 'colors', 'rim' => 'colors', 'body' => 'size', 'mount' => 'size', 'disc' => 'size', 'floor' => 'size', 'inside' => 'size',
+        'colors_n' => 'colors', 'relief' => 'colors', 'flush' => 'colors', 'rim' => 'colors', 'eye_ring' => 'colors', 'body' => 'size', 'mount' => 'size', 'disc' => 'size', 'floor' => 'size', 'inside' => 'size',
         'straw_d' => 'input',      // the straw is what the topper is for: its size right under the picture and the name, not among the sizes
     ]];
 
@@ -378,7 +378,7 @@ final class ParametricGenerator
         'bag_charm' => ['body' => ['image', 'circle', 'rect'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         // the straw's size by its kind (thin, common, bubble tea), its number for any other; the name across the clip or along the straw
         'straw' => ['body' => ['image', 'circle'], 'straw_size' => ['custom', 's6', 's8', 's12'], 'text_dir' => ['across', 'along'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
-        'qr_keychain' => ['content' => ['web', 'text'], 'body' => ['tag', 'square'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
+        'qr_keychain' => ['content' => ['web', 'text'], 'body' => ['tag', 'square'], 'typeface' => ['sans', 'serif', 'mono', 'script'], 'eye_ring' => ['none', '1', '2', '3', '4']],
         'opener' => ['body' => ['image', 'circle', 'rect'], 'typeface' => ['sans', 'serif', 'mono', 'script']],
         'phone_stand' => ['style' => ['plate', 'wave', 'desk', 'wedge', 'wall', 'car', 'ribbed', 'flatpack', 'ribbon', 'silhouette'], 'cutout' => ['none', 'window', 'shape'], 'pattern' => ['circles', 'hearts', 'squares', 'honeycomb']],
         'vase' => ['purpose' => ['vase', 'pot'], 'profile' => ['neck', 'belly', 'cone', 'tulip'], 'style' => ['twist', 'ribs', 'smooth'], 'flute_shape' => ['sharp', 'round']],

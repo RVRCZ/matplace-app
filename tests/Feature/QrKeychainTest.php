@@ -107,6 +107,20 @@ class QrKeychainTest extends TestCase
         $this->assertContains($start['qr']['hex'], array_column($start['colors'], 'hex'));
     }
 
+    public function test_the_eyelet_gets_a_ring_in_a_colour_of_the_logo(): void
+    {
+        $logo = ParametricGenerator::presets('qr_keychain')['matplace'];
+        $plain = $this->meta($logo);
+        $ring = $this->meta(['eye_ring' => '2'] + $logo);
+        // the ring lies on the plate and on every lower colour: more plastic, no filament and no height more
+        $this->assertGreaterThan($plain['volume_mm3'] + 10, $ring['volume_mm3']);
+        $this->assertSame([$plain['notes']['filaments'], $plain['notes']['outer'], []], [$ring['notes']['filaments'], $ring['notes']['outer'], $ring['notes']['warnings']]);
+        // a colour the logo does not have falls back to its biggest one, a name has one colour
+        $this->assertGreaterThan($plain['volume_mm3'] + 5, $this->meta(['eye_ring' => '4'] + $logo)['volume_mm3']);
+        $this->meta(['line1' => 'Jana', 'eye_ring' => '1', 'eye_wall' => 1.5]);
+        $this->preview(['line1' => 'Jana', 'eye_ring' => '9'])->assertStatus(422);
+    }
+
     public function test_a_phone_reads_the_back_of_a_dark_and_of_a_light_key_ring(): void
     {
         $dark = ['artwork' => 'lib:colour/matplace', 'part_colors' => ['body' => '#06483f', 'qr' => '#ffffff']];
@@ -148,6 +162,7 @@ class QrKeychainTest extends TestCase
         foreach (['cs' => 'Klíčenka s logem a QR kódem', 'en' => 'Key ring with a logo and a QR code', 'es' => 'Llavero con logotipo y código QR'] as $locale => $title) {
             $html = $this->get(($locale === 'cs' ? '' : '/'.$locale).'/tools/qr-keychain')->assertOk()->assertSee($title)->getContent();
             $this->assertStringContainsString('data-text="url"', $html);
+            $this->assertSame(5, substr_count($html, 'data-choice="eye_ring"'), 'no ring, or one of four colours');
             $this->assertDoesNotMatchRegularExpression('/>\s*(param|tools|toolpage)\.[a-z_.]+\s*</', $html, 'a key without its text');
         }
     }

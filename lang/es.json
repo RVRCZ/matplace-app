@@ -4333,5 +4333,11 @@
     "param.shape.print.plate.qr_keychain": "El código QR lleva dos colores en las primeras capas; por encima, los colores solo cambian con la altura. Requiere una impresora que cambie el filamento sola (AMS, MMU, ACE).",
     "param.shape.print.plate.qr_keychain.farm": "El código QR lleva dos colores en las primeras capas; por encima, los colores solo cambian con la altura. En nuestra granja se imprime en una máquina que cambia el filamento sola. Puede descargar el proyecto y las piezas para su impresora.",
     "param.shape.print.plate.many.qr_keychain": "El llavero tiene :c colores distintos. Solo lo imprime una impresora que cambie el filamento sola y tenga :c bobinas; si no, reduzca los colores del logotipo o una algunos.",
-    "param.shape.print.plate.many.qr_keychain.farm": "El llavero tiene :c colores distintos. En nuestra granja imprimimos como máximo :max en una impresión: reduzca los colores del logotipo, una algunos o dé al código QR un color del logotipo."
+    "param.shape.print.plate.many.qr_keychain.farm": "El llavero tiene :c colores distintos. En nuestra granja imprimimos como máximo :max en una impresión: reduzca los colores del logotipo, una algunos o dé al código QR un color del logotipo.",
+    "param.c.qr_keychain.eye_ring": "Anillo de color alrededor de la argolla",
+    "param.o.qr_keychain.none": "Sin anillo",
+    "param.o.qr_keychain.1": "Color 1",
+    "param.o.qr_keychain.2": "Color 2",
+    "param.o.qr_keychain.3": "Color 3",
+    "param.o.qr_keychain.4": "Color 4"
 }

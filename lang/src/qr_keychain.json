@@ -158,5 +158,35 @@
         "Klíčenka má :c různých barev. Na farmě tiskneme nejvýš :max v jednom tisku: snižte počet barev loga, některé slučte, nebo zvolte pro QR kód barvu z loga.",
         "The key ring has :c different colours. Our farm prints at most :max in one print: lower the number of colours of the logo, join some, or give the QR code a colour of the logo.",
         "El llavero tiene :c colores distintos. En nuestra granja imprimimos como máximo :max en una impresión: reduzca los colores del logotipo, una algunos o dé al código QR un color del logotipo."
+    ],
+    "param.c.qr_keychain.eye_ring": [
+        "Barevný kroužek kolem očka",
+        "Coloured ring around the eyelet",
+        "Anillo de color alrededor de la argolla"
+    ],
+    "param.o.qr_keychain.none": [
+        "Bez kroužku",
+        "No ring",
+        "Sin anillo"
+    ],
+    "param.o.qr_keychain.1": [
+        "Barva 1",
+        "Colour 1",
+        "Color 1"
+    ],
+    "param.o.qr_keychain.2": [
+        "Barva 2",
+        "Colour 2",
+        "Color 2"
+    ],
+    "param.o.qr_keychain.3": [
+        "Barva 3",
+        "Colour 3",
+        "Color 3"
+    ],
+    "param.o.qr_keychain.4": [
+        "Barva 4",
+        "Colour 4",
+        "Color 4"
     ]
 }

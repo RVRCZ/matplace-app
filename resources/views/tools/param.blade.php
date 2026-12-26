@@ -609,6 +609,17 @@
             <div id="tool-recent-list" class="mt-1 flex flex-wrap gap-1.5"></div>
         </div>
         @if($family === 'shape')
+            @foreach($plainChoices as $key => $options)
+                @continue($at($key, 'input') !== 'colors')
+                <fieldset {!! $whenOf($key) !!}>
+                    <legend class="lbl">{{ $tr('c', $key) }}</legend>
+                    <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+                        @foreach($options as $i => $o)
+                            @include('tools._choice')
+                        @endforeach
+                    </div>
+                </fieldset>
+            @endforeach
             <div class="grid gap-3">
                 @foreach($fieldsAt('colors') as $key => $f)
                     @continue($key === 'colors_n')

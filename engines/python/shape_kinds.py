@@ -70,6 +70,7 @@ EYE_AT = ("top", "free")    # where the eyelet goes: on top above the plate's ce
 EYE_SUNK = 1.0              # how far the hole of an eyelet reaches into the plate: its whole wall lies inside the outline
 POCKET_CLOSE = 0.1          # slits in the pocket of a face-down picture narrower than twice this are not left standing
 INLAY = 0.6                 # how deep inlaid colours go: three layers, nothing of the plate shows through
+EYE_RING = 0.85             # the width of the coloured ring round the eyelet of a qr_keychain: two lines of a 0.4 nozzle
 QR_EDGE = 1.6               # the plate left round the ground of the code on the back of a qr_keychain (ParametricGenerator::QR_EDGE)
 GAP = 6.0                   # between the two earrings on the bed
 DECORATED = ("medallion", "keychain", "ornament", "coaster", "charm")     # products whose faces take decorations (decor.py, ParametricGenerator::DECOR)
@@ -809,6 +810,17 @@ def build(M, Invalid, p, product):
             # the corners between the ring and the plate filled round: shoulders on a tag, a small fillet on a square
             r = 0.17 * width if body_kind == "tag" else 1.5
             body2d = body2d.offset(r, J, 2.0, 64).offset(-r, J, 2.0, 64)
+            circled = str(p.get("eye_ring") or "none")
+            if circled != "none" and layers:
+                # a ring round the hole in a colour of the logo: it goes with that colour's layer and lies on every lower
+                # one, as the logo does, so it costs no filament and no change of its own. A colour that is not there
+                # (joined into another, or fewer were found) leaves it to the biggest one
+                at = next((i for i, layer in enumerate(layers) if str(layer["index"]) == circled), max(range(len(layers)), key=lambda i: layers[i]["share"]))
+                gap = min(0.55, (wall - EYE_RING) / 2)
+                ring2d = (C.circle(hole_d / 2 + gap + EYE_RING, 96) - C.circle(hole_d / 2 + gap, 96)).translate([cx, cy])
+                layers[at]["own"] = layers[at]["own"] + ring2d
+                for layer in layers[:at + 1]:
+                    layer["stack"] = layer["stack"] + ring2d
         notes["eyelet"] = {"x": round(cx, 2), "y": round(cy, 2), "hole": hole_d}
     if ribbon:
         tab2d, hole2d, notes["ribbon"] = _ribbon_loop(C, body2d, n("ribbon_w", 20))

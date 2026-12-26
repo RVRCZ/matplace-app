@@ -4333,5 +4333,11 @@
     "param.shape.print.plate.qr_keychain": "QR kód leží ve dvou barvách v prvních vrstvách, nad ním se už barvy jen střídají po výšce. Vytiskne to tiskárna, která mění filament sama (AMS, MMU, ACE).",
     "param.shape.print.plate.qr_keychain.farm": "QR kód leží ve dvou barvách v prvních vrstvách, nad ním se už barvy jen střídají po výšce. Na farmě to vytiskneme na tiskárně, která mění filament sama. Projekt i díly pro vlastní tiskárnu si můžete stáhnout.",
     "param.shape.print.plate.many.qr_keychain": "Klíčenka má :c různých barev. Vytiskne ji jen tiskárna, která mění filament sama a má :c cívek; jinak snižte počet barev loga nebo některé slučte.",
-    "param.shape.print.plate.many.qr_keychain.farm": "Klíčenka má :c různých barev. Na farmě tiskneme nejvýš :max v jednom tisku: snižte počet barev loga, některé slučte, nebo zvolte pro QR kód barvu z loga."
+    "param.shape.print.plate.many.qr_keychain.farm": "Klíčenka má :c různých barev. Na farmě tiskneme nejvýš :max v jednom tisku: snižte počet barev loga, některé slučte, nebo zvolte pro QR kód barvu z loga.",
+    "param.c.qr_keychain.eye_ring": "Barevný kroužek kolem očka",
+    "param.o.qr_keychain.none": "Bez kroužku",
+    "param.o.qr_keychain.1": "Barva 1",
+    "param.o.qr_keychain.2": "Barva 2",
+    "param.o.qr_keychain.3": "Barva 3",
+    "param.o.qr_keychain.4": "Barva 4"
 }

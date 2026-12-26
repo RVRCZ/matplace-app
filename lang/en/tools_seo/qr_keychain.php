@@ -13,7 +13,7 @@ return [
     'steps' => [
         ['name' => 'Paste the link', 'text' => 'Choose whether the code opens a website or shows a text. A shorter address means larger modules and easier reading. Under the preview you see how large one module is.'],
         ['name' => 'Upload a logo or type a name', 'text' => 'A drawing with a few solid colours works best, as PNG, JPG, WebP or SVG. You can add a caption of up to 24 characters under the logo, or use only the caption without a picture.'],
-        ['name' => 'Set the size and the colours', 'text' => 'Adjust the width, the thickness and the hole of the eyelet. Tap a circle to change the colour of the key ring, the code or any colour of the logo, and use the arrows to change their order.'],
+        ['name' => 'Set the size and the colours', 'text' => 'Adjust the width, the thickness and the hole of the eyelet; a ring around it can take one of the colours of the logo. Tap a circle to change the colour of the key ring, the code or any colour of the logo, and use the arrows to change their order.'],
         ['name' => 'Check both sides and order', 'text' => 'The "Logo" and "QR code" buttons over the preview turn the key ring. Then go on to the price of the print, or download the model free.'],
     ],
     'faq' => [

@@ -13,7 +13,7 @@ return [
     'steps' => [
         ['name' => 'Pegue el enlace', 'text' => 'Elija si el código abre una web o muestra un texto. Una dirección más corta da módulos más grandes y una lectura más fácil. Bajo la vista previa ve cuánto mide un módulo.'],
         ['name' => 'Suba un logotipo o escriba un nombre', 'text' => 'Lo mejor es un dibujo con pocos colores lisos en PNG, JPG, WebP o SVG. Bajo el logotipo puede añadir un rótulo de hasta 24 caracteres, o usar solo el rótulo sin imagen.'],
-        ['name' => 'Ajuste el tamaño y los colores', 'text' => 'Ajuste el ancho, el grosor y el agujero de la argolla. Toque un círculo para cambiar el color del llavero, del código o de cada color del logotipo, y use las flechas para cambiar su orden.'],
+        ['name' => 'Ajuste el tamaño y los colores', 'text' => 'Ajuste el ancho, el grosor y el agujero de la argolla; a su alrededor puede ir un anillo en uno de los colores del logotipo. Toque un círculo para cambiar el color del llavero, del código o de cada color del logotipo, y use las flechas para cambiar su orden.'],
         ['name' => 'Revise las dos caras y haga el pedido', 'text' => 'Los botones sobre la vista previa giran el llavero entre el logotipo y el código QR. Después continúe al precio de la impresión, o descargue el modelo gratis.'],
     ],
     'faq' => [
