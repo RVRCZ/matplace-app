@@ -2,15 +2,24 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Farm\FarmSettings;
 use App\Domain\Farm\GiantMap;
 use App\Domain\Farm\GiantPrints;
+use App\Domain\Farm\OrderFlow;
 use App\Domain\Farm\OrderService;
+use App\Domain\Farm\Shipping;
+use App\Domain\Farm\Wallet;
+use App\Domain\Files\PaintedColors;
 use App\Domain\Tools\MapBuilder;
 use App\Domain\Tools\MapData;
 use App\Domain\Tools\MapMonuments;
 use App\Domain\Tools\MapVillage;
 use App\Jobs\BuildMap;
+use App\Models\FarmAgent;
+use App\Models\FarmColor;
 use App\Models\FarmOrder;
+use App\Models\FarmPrinter;
+use App\Models\FarmPrinterSlot;
 use App\Models\ModelFile;
 use App\Models\User;
 use App\Support\LandingPage;
@@ -448,6 +457,69 @@ class MapVillageTest extends TestCase
 
         // a tile is no composition
         $this->actingAs($this->user)->postJson('/api/tools/map/'.$tiles[0]['file']->uuid.'/tiles/quote')->assertStatus(404);
+    }
+
+    public function test_the_admin_orders_the_tiles_in_their_colours_from_the_same_spools(): void
+    {
+        $this->needsPython();
+        $this->fakeSurvey();
+        $admin = User::factory()->create();
+        $admin->setRole(User::ROLE_ADMIN, true);
+        // the tool changer with the eight spools of the map
+        $pla = FarmColor::firstOrFail()->farm_material_id;
+        [$agent] = FarmAgent::issue('test agent');
+        $indx = FarmPrinter::create(['name' => 'Core One INDX', 'code' => 'C1', 'model' => 'Prusa CORE One+ INDX', 'key' => 'core-one-01', 'mode' => FarmPrinter::MODE_AGENT, 'farm_agent_id' => $agent->id,
+            'enabled' => true, 'bed_x' => 250, 'bed_y' => 220, 'bed_z' => 270, 'nozzle_mm' => 0.4, 'machine_profile' => 'machine_coreone_indx8t.json', 'process_profiles' => ['standard' => 'process_standard_coreone_indx8t.json'],
+            'time_factor' => 1, 'weight_factor' => 1, 'last_seen_at' => now(), 'state' => FarmPrinter::STATE_IDLE, 'bed_clear' => true]);
+        foreach (['#8a8d91', '#2f4c9a', '#c3202e', '#d6c8ae', '#c3d2a4', '#2f3133', '#f1ead6', '#4c5631'] as $i => $hex) {
+            $c = FarmColor::create(['farm_material_id' => $pla, 'name' => 'Mapa '.$i, 'hex' => $hex, 'enabled' => true]);
+            $indx->slots()->create(['slot' => $i, 'farm_color_id' => $c->id, 'remaining_g' => 900, 'enabled' => true]);
+        }
+        $uuid = $this->actingAs($admin)->postJson('/api/tools/map', ['params' => ['area' => 'rect', 'cols' => '2', 'rows' => '1'] + self::PLACE])->assertCreated()->json('file.uuid');
+        $url = '/api/tools/map/'.$uuid.'/tiles/colours';
+
+        // the admin's alone; an order a tile, the same ones when asked again
+        $this->assertContains($this->actingAs($this->user)->postJson($url)->status(), [403, 404]);
+        $this->actingAs($admin)->postJson($url)->assertStatus(202)->assertJsonPath('of', 2);      // the colour files are made in the queue first
+        // the tool changer out of reach: refused in words, never made on another machine in one colour
+        $indx->forceFill(['last_seen_at' => now()->subDay()])->save();
+        $this->actingAs($admin)->postJson($url, ['wait' => true])->assertStatus(422)->assertJsonPath('error', 'no_tool_changer');
+        $this->assertSame(0, FarmOrder::count());
+        $indx->forceFill(['last_seen_at' => now()])->save();
+        $made = $this->actingAs($admin)->postJson($url, ['wait' => true])->assertCreated()->json();
+        $this->assertSame(['A1', 'B1'], array_column($made['orders'], 'label'));
+        $this->assertSame($made, $this->actingAs($admin)->postJson($url, ['wait' => true])->assertCreated()->json());
+        $orders = FarmOrder::orderBy('id')->get();
+        $this->assertCount(2, $orders);
+        $spools = fn (FarmOrder $o): array => collect($o->partPlates())->mapWithKeys(fn ($p) => [PaintedColors::partHex($o->modelFile, $p['part']) => (int) $p['slot_id']])->sortKeys()->all();
+        foreach ($orders as $o) {
+            $this->assertSame([$indx->id, true, FarmOrder::STATUS_AWAITING_CHOICES], [(int) $o->farm_printer_id, $o->isByParts(), $o->status]);
+        }
+        $common = array_intersect_key($spools($orders[0]), $spools($orders[1]));
+        $this->assertGreaterThanOrEqual(3, count($common));
+        $this->assertSame($common, array_intersect_key($spools($orders[1]), $common), 'one colour of the design is one spool on every tile');
+        $this->actingAs($admin)->get('/farm/orders/'.$orders[0]->token)->assertOk()->assertSee('farm-map-tiles', false)->assertSee($orders[1]->token);
+
+        // the first tile paid with another spool for its first colour: the waiting tile takes it over
+        $plates = $orders[0]->partPlates();
+        $wanted = array_map('intval', array_column($plates, 'slot_id', 'part'));
+        $first = (string) $plates[0]['part'];
+        $other = (int) $indx->slots()->whereNotIn('id', array_values($wanted))->value('id');
+        $this->assertGreaterThan(0, $other);
+        $wanted[$first] = $other;
+        app(Wallet::class)->adjust($admin->fresh(), 5000, 'test', $admin->id);
+        app(FarmSettings::class)->set('delivery_modes', [Shipping::PICKUP]);
+        Queue::fake();
+        app(OrderFlow::class)->pay($orders[0]->fresh(), FarmPrinterSlot::findOrFail($other), Shipping::PICKUP, null, true, '127.0.0.1', partSlotIds: $wanted);
+        [$paid, $waits] = [$orders[0]->fresh(), $orders[1]->fresh()];
+        $hex = PaintedColors::partHex($paid->modelFile, $first);
+        $this->assertNotNull($paid->paid_at);
+        $this->assertNull($waits->paid_at);
+        $this->assertSame([$other, $other], [$spools($paid)[$hex], $spools($waits)[$hex]]);
+        $common = array_intersect_key($spools($paid), $spools($waits));
+        $this->assertSame($common, array_intersect_key($spools($waits), $common));
+        // … and the button goes on with the tile that is not paid
+        $this->assertStringEndsWith($waits->token, $this->actingAs($admin)->postJson($url, ['wait' => true])->assertCreated()->json('url'));
     }
 
     public function test_a_composition_outside_the_survey_is_refused_in_words(): void

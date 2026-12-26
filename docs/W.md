@@ -1519,6 +1519,10 @@ s méně než 5 domy vypadl a mapa měla nejvýš 16 dílů, takže Útušice 1 
 - **Stavba po částech**: po `maps.chunk_seconds` (420 s) úloha `BuildMap` uloží hotové díly do `tiles/*.json` a zařadí se znovu na
   konec fronty (`MapUnfinished`); jinak by obec narazila na limit 1 500 s a blokovala ostatní.
 - **Jeden díl v barvách**: u hotové mapy tlačítko na každý díl, jde cestou `MapColours` (zakázka na INDX).
+- **Všechny díly v barvách** (Roman: „tisknout se bude jen na Prusovi s 8 barvami, jinde ne“): adminovi hlavní tlačítko mapy z dílů
+  založí zakázku na každý díl (`MapTileOrders`, `POST /api/tools/map/{uuid}/tiles/colours`), jen na INDX. Jedna barva návrhu je
+  u všech dílů tatáž cívka; když se jeden díl zaplatí, čekající díly převezmou jeho cívky (`OrderFlow::pay`). Díly se platí zvlášť.
+  Když INDX není na příjmu, zakázka nevznikne (`no_tool_changer`), jinak by šla jednobarevně na jiný stroj.
 - Příkaz: `matplace:map-place 49.677629 13.391144 90 --village --all --scale=500 --pick=G6,H6 --plate=180 --ground=1`.
 
 Neověřeno: tisk; stavba všech 72 dílů najednou (ověřeny dvojice dílů); objednávka 72 dílů jako jedné zakázky.

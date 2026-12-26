@@ -9,7 +9,7 @@
             'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid',
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
-            'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.colours', 'tiles.pick.first', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
+            'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.colours', 'tiles.go.colours', 'tiles.go.colours.one', 'tiles.go.colours.few', 'tiles.colours.preparing', 'tiles.pick.first', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
             'go.colours', 'colours.preparing', 'move.centre', 'move.outside', 'move.moving', 'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
@@ -64,6 +64,7 @@
         <p id="map-tiles-price" class="font-medium text-ink @if(\App\Support\PricesShown::hidden()) !hidden @endif" aria-live="polite"></p>
         <p id="map-tiles-done" class="note-ok hidden text-sm" role="status" aria-live="polite"></p>
         <ul id="map-tiles-orders" class="hidden space-y-1"></ul>
+        @if($tileAdmin)<p class="text-ink">{{ __('map.tiles.colours.note') }}</p>@endif
     </div>
     <details id="map-more" class="rounded-xl border border-line bg-white px-3 py-2 text-sm" open>
         <summary class="cursor-pointer text-xs font-medium text-muted">{{ \App\Domain\Tools\MapVillage::text('map.more') }}</summary>
@@ -81,7 +82,7 @@
             {{-- a composition's tiles: what they are, each one to open --}}
             <div id="map-tiles-detail" class="hidden space-y-1.5">
                 <div class="font-medium text-ink">{{ __('map.tiles.title') }}</div>
-                <p class="text-xs text-muted">{{ __('map.tiles.hint') }}</p>
+                <p class="text-xs text-muted">{{ __($tileAdmin ? 'map.tiles.hint.colours' : 'map.tiles.hint') }}</p>
                 <ul id="map-tiles-list" class="flex flex-wrap gap-1.5"></ul>
                 @if($tileAdmin)
                     <div class="pt-1 font-medium text-ink">{{ __('map.tiles.colours.title') }}</div>
@@ -90,7 +91,7 @@
                 @endif
             </div>
             <p id="map-credits" class="hidden text-xs text-muted"></p>
-            <p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>
+            @unless($tileAdmin)<p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>@endunless
             <p class="text-xs text-muted" data-map-tip="city">{{ \App\Support\NextStep::text('map.tip') }}</p>
             <p class="hidden text-xs text-muted" data-map-tip="place">{{ __('map.tip.place') }}</p>
             <p class="text-xs text-muted">{{ __('map.attribution') }}</p>

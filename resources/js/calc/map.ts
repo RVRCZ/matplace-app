@@ -561,14 +561,14 @@ export function bootMap(stage: Stage): void {
                 inColours.replaceChildren(...tiles.map((tl) => {
                     const li = document.createElement('li'); const b = document.createElement('button');
                     b.type = 'button'; b.className = 'rounded-md border border-line px-2 py-0.5 text-xs hover:border-ink'; b.textContent = tl.label; b.title = t('map.tiles.colours', { l: tl.label });
-                    b.onclick = async () => { await orderColours(`${cfg.create}/${tl.uuid}/colours`); if (made === file) stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) }); };
+                    b.onclick = async () => { await orderColours(`${cfg.create}/${tl.uuid}/colours`); if (made === file) stage.go({ run: () => orderTilesColours(file), href: null, disabled: false, label: t('map.tiles.go.colours', { n: tiles.length }) }); };
                     li.append(b);
                     return li;
                 }));
             }
             $('map-tiles-done').classList.add('hidden'); $('map-tiles-orders').classList.add('hidden');
             const price = $('map-tiles-price'); price.textContent = '';
-            if (n.quote_url) {
+            if (n.quote_url && !cfg.tileAdmin) {
                 void post(n.quote_url, { material: stage.material() }).then(async (res) => {
                     const q = res.ok ? ((await res.json()) as { quote: TilesQuote | null }).quote : null;
                     if (made !== file) return;
@@ -577,7 +577,9 @@ export function bootMap(stage: Stage): void {
                         : t('map.tiles.price.none');
                 }).catch(() => { price.textContent = t('map.tiles.price.none'); });
             }
-            stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) });
+            // the admin prints maps of tiles in colours on the tool changer only: every tile an order of its own (MapTileOrders)
+            if (cfg.tileAdmin) { $('map-one-colour').classList.add('hidden'); stage.go({ run: () => orderTilesColours(file), href: null, disabled: false, label: t('map.tiles.go.colours', { n: tiles.length }) }); }
+            else stage.go({ run: () => orderTiles(file), href: null, disabled: !n.order_url, label: t('map.tiles.go', { n: tiles.length }) });
         } else {
             if (file.bbox) bedFor(file.bbox.x, file.bbox.y);
             stage.status({ bbox: file.bbox, pieces: 1, colors: measured ? 1 : (n.parts ?? []).length });
@@ -628,6 +630,23 @@ export function bootMap(stage: Stage): void {
         stage.warnings({ place: warned });
         // the same under the result: the panel has moved on to the colours by now and its list is out of sight
         const warnEl = $('map-warnings'); warnEl.textContent = warned.join(' '); warnEl.classList.toggle('hidden', !warned.length);
+    };
+    /** Every tile ordered in its colours (the admin): the colour files are read in the queue first, then the first tile's order opens. */
+    const orderTilesColours = async (file: MapFile): Promise<void> => {
+        const count = file.map?.tiles?.length ?? 0; const label = t('map.tiles.go.colours', { n: count });
+        stage.go({ disabled: true, label: t('map.colours.preparing') }); stage.error(null);
+        try {
+            // (half a minute a tile, one after another in the queue)
+            for (let i = 0; i < 100 + count * 20; i++) {
+                const res = await post(`${cfg.create}/${file.uuid}/tiles/colours`, { wait: i > 0 });
+                if (!res.ok) { stage.error(await errorOf(res)); break; }
+                const b = (await res.json()) as { url?: string; ready?: number; of?: number };
+                if (b.url) { window.location.assign(b.url); return; }
+                stage.go({ disabled: true, label: t('map.tiles.colours.preparing', { r: b.ready ?? 0, of: b.of ?? count }) });
+                await new Promise((r) => setTimeout(r, 3000));
+            }
+        } catch { stage.error(t('param.preview_failed')); }
+        stage.go({ disabled: false, label });
     };
     /** The composition ordered: ONE order for all its tiles (the farm prints them as its parts); the page goes to it. */
     const orderTiles = async (file: MapFile): Promise<void> => {

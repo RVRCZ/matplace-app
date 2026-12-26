@@ -11,6 +11,7 @@ use App\Domain\Tools\MapDataUnavailable;
 use App\Domain\Tools\MapPlaceLink;
 use App\Domain\Tools\MapPlaceSearch;
 use App\Domain\Tools\MapProviders;
+use App\Domain\Tools\MapTileOrders;
 use App\Domain\Tools\MapVillage;
 use App\Engines\Exceptions\EngineException;
 use App\Http\Controllers\Controller;
@@ -277,6 +278,35 @@ class MapApiController extends Controller
 
         return response()->json(['quote' => $village->quote($modelFile, $request->user(), $this->session($request), $material),
             'order' => ['url' => route('farm.orders.show', $order), 'tiles' => count($tiles), 'note' => (string) $order->note]], 201);
+    }
+
+    /**
+     * POST /api/tools/map/{uuid}/tiles/colours {wait?} → every tile of a composition ordered in its colours on the tool changer
+     * (MapTileOrders; the admin). The colour files are made first, in the queue: 202 {ready, of} until all are read (the page
+     * asks again with `wait`), then 201 {url, orders: [{label, url}]}, the url of the first one not paid yet.
+     */
+    public function tilesColours(Request $request, ModelFile $modelFile, MapTileOrders $tiles): JsonResponse
+    {
+        abort_unless((bool) $request->user()?->isAdmin(), 404);
+        $this->measured($modelFile);
+        $files = $tiles->files($modelFile, $request->user(), ! $request->boolean('wait'));
+        abort_if($files === [], 404);
+        if (collect($files)->contains(fn (?ModelFile $f) => $f === null || $f->status === ModelFile::STATUS_FAILED)) {
+            return response()->json(['error' => 'colours_failed', 'message' => __('map.tiles.colours.failed')], 422);
+        }
+        $ready = count(array_filter($files, fn (ModelFile $f) => $f->isReady()));
+        if ($ready < count($files)) {
+            return response()->json(['ready' => $ready, 'of' => count($files)], 202);
+        }
+        try {
+            $orders = $tiles->order($modelFile, $files, $request->user());
+        } catch (FarmRefusal $e) {
+            return response()->json(['error' => $e->reason, 'message' => $e->text()], 422);
+        }
+        $first = collect($orders)->first(fn ($o) => $o->paid_at === null) ?? $orders[0];
+
+        return response()->json(['url' => route('farm.orders.show', $first),
+            'orders' => array_map(fn (string $label, $o) => ['label' => $label, 'url' => route('farm.orders.show', $o)], array_keys($files), $orders)], 201);
     }
 
     private function session(Request $request): ?AnonymousSession
