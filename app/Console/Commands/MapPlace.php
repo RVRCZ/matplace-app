@@ -27,7 +27,8 @@ class MapPlace extends Command
         {--keep= : a Wikidata id: put --stl into the monuments library under it and stop} {--stl= : the model for --keep} {--kind=building : building | point (for --keep, a note only)} {--top= : the true height of the top in metres (for --keep: a spire the survey measures too low)}
         {--credits : fill in the credits of the photographs in the monuments library (Wikimedia Commons) and stop}
         {--plain : without the detail of the topographic map (lines as before it)} {--land= : the kinds of land as steps of this many mm (0.2, 0.4)} {--levels= : their levels, e.g. field:0,meadow:1,orchard:1,garden:1} {--fence= : mm of the fence round a garden (0 = none)} {--furrow= : mm of the furrows of a field (0 = none)} {--tools= : parts share the filaments of a printer with this many tools}
-        {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}';
+        {--village : the built-up part of the village round the point, cut into tiles (side = metres a tile)} {--rect= : columns x rows of tiles round the point, e.g. 2x2}
+        {--scale= : tiles of 1 : 500 or 1 : 1000 (the side follows from the plate)} {--all : every tile with a house, not only those with five} {--pick= : only these tiles, e.g. B2,B3}';
 
     protected $description = 'Build a faithful model of a place in Czechia from the survey\'s measurements (the map tool\'s "place" type)';
 
@@ -118,8 +119,12 @@ class MapPlace extends Command
         if (preg_match('/^([1-4])x([1-4])$/', (string) $this->option('rect'), $m)) {
             [$clean['cols'], $clean['rows']] = [$m[1], $m[2]];
         }
+        $clean['plate'] = $clean['size'];
+        $clean['scale'] = (string) $this->option('scale');
+        $clean['edge'] = $this->option('all') ? 'all' : 'dense';
+        $clean['pick'] = array_filter(explode(',', (string) $this->option('pick')));
         $t = microtime(true);
-        $r = app(MapVillage::class)->tiles($clean, $out.'/model.stl', fn (string $s) => $this->line('  '.$s));
+        $r = app(MapVillage::class)->tiles($clean, $out.'/model.stl', fn (string $s) => $this->line('  '.$s), [], MapVillage::MAX_TILES_ADMIN);
         $rows = [];
         foreach ($r['made'] as $one) {
             $n = $one['built']['notes'];

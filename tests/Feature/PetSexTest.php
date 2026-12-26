@@ -94,12 +94,32 @@ def under(m, x0, x1, z1):
     v = m.vertices
     return int(((v[:, 0] > x0) & (v[:, 0] < x1) & (v[:, 2] < z1) & (np.abs(v[:, 1]) < 5)).sum())
 
-out, note = pet_kind.smooth_belly(animal())
+# the coloured copy of the page, in other coordinates (Y up, smaller): it loses the same part
+import os, tempfile
+girl = animal()
+to_mesh = trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]) @ np.diag([100.0, 100.0, 100.0, 1.0])
+shown = girl.subdivide().subdivide().subdivide()
+shown.apply_transform(np.linalg.inv(to_mesh))
+glb = os.path.join(tempfile.mkdtemp(), 'raw.glb')
+shown.export(glb)
+size = os.path.getsize(glb)
+out, note = pet_kind.smooth_belly(girl, [glb], to_mesh)
+look = trimesh.load(glb, force='mesh')
+look.apply_transform(to_mesh)
+same = os.path.getsize(glb) == size and len(look.faces) == len(shown.faces)
+
+# a part that lies along the belly and never hangs free (requests 730 and 732)
+rod = trimesh.creation.capsule(radius=2.6, height=12)
+rod.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
+rod.apply_translation([-14, 0, 29.0])
+flat, flat_note = pet_kind.smooth_belly(trimesh.boolean.union([animal(hanging=False), rod], engine='manifold'))
 smooth = pet_kind.smooth_belly(animal(hanging=False))[1]
 lying = pet_kind.smooth_belly(animal(lying=True))[1]
 print(json.dumps({
     'note': note.get('belly'), 'watertight': bool(out.is_watertight),
     'hanging_left': under(out, -16, -8, 28.5),
+    'glb_left': under(look, -16, -8, 28.5), 'glb_same': bool(same), 'glb_error': note.get('belly_error'),
+    'flat': flat_note.get('belly'), 'flat_left': under(flat, -21, -7, 28.2),
     'legs': int((out.vertices[:, 2] < 1).sum() > 0),
     'tail': under(out, -34, -29, 46),
     'share': note.get('belly_cut_share', 0),
@@ -116,6 +136,8 @@ PY;
         }
         $got = json_decode(trim($run->getOutput()), true);
         $this->assertSame(['cut', true, 0, 1], [$got['note'], $got['watertight'], $got['hanging_left'], $got['legs']], json_encode($got));
+        $this->assertSame([0, true, null], [$got['glb_left'], $got['glb_same'], $got['glb_error']], 'the coloured copy: '.json_encode($got));
+        $this->assertSame(['cut', 0], [$got['flat'], $got['flat_left']], 'a part lying along the belly: '.json_encode($got));
         $this->assertGreaterThan(0, $got['tail'], 'the tail stays');
         $this->assertLessThan(0.02, $got['share']);
         $this->assertSame(['smooth', 'not_standing'], [$got['smooth'], $got['lying']]);

@@ -43,6 +43,9 @@ final class MapBuilder
         // a place from measurements: the farm's plates (mm a side) and how many times the ground's heights are enlarged
         'plate' => ['180', '250', '350'], 'ground' => ['1.5', '1', '2'],
         // one window, or a composition of tiles (MapVillage): the built-up part of the village, or columns × rows of tiles
+        // `scale` (the admin): tiles of 1 : 500 or 1 : 1000, the side then follows from the plate (MapVillage::tileMetres); `edge`:
+        // the village's tiles with five houses at least, or every tile with a house
+        'scale' => ['side', '500', '1000'], 'edge' => ['dense', 'all'],
         'area' => ['window', 'village', 'rect'], 'cols' => ['2', '1', '3', '4'], 'rows' => ['2', '1', '3', '4'],
     ];
 
@@ -114,6 +117,9 @@ final class MapBuilder
         }
         // a place's own side: any number of metres (clean() keeps whole metres inside OWN_SIDE and clamps the rest)
         $rules['params.side'] = ['nullable', 'numeric', 'min:1', 'max:100000'];
+        // the tiles of a composition picked by hand, by their names in the grid
+        $rules['params.pick'] = ['nullable', 'array', 'max:'.(MapVillage::MAX_TILES_ADMIN * 2)];
+        $rules['params.pick.*'] = ['string', 'regex:/^[A-Z][1-9]\d?$/'];
         foreach (self::TEXTS as $key => $max) {
             $rules['params.'.$key] = ['nullable', 'string', 'max:'.$max];
         }
@@ -153,6 +159,15 @@ final class MapBuilder
             }
         } else {
             $out['area'] = 'window';
+        }
+        if ($out['area'] === 'window') {
+            [$out['scale'], $out['edge']] = ['side', 'dense'];
+        } else {
+            $out['side'] = (string) MapVillage::tileMetres($out);
+            $pick = array_values(array_unique(array_filter((array) ($p['pick'] ?? []), fn ($l) => is_string($l) && preg_match('/^[A-Z][1-9]\d?$/', $l))));
+            if ($pick) {
+                $out['pick'] = $pick;
+            }
         }
         foreach (self::TEXTS as $key => $max) {
             $out[$key] = mb_substr(trim((string) ($p[$key] ?? '')), 0, $max);

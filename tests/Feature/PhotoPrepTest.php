@@ -305,6 +305,46 @@ class PhotoPrepTest extends TestCase
             PhotoPrep::instruction('pet', '', 'tail down', 'above'));
     }
 
+    public function test_a_sitting_pet_is_drawn_sitting_and_a_picture_in_another_posture_is_drawn_again(): void
+    {
+        // 26 Dec 2026, request 732: the dog sat on the photo, the clean picture (and so the statue) showed it standing
+        $sits = ['view' => 'above', 'pose' => 'sitting'];
+        $stands = ['view' => 'level', 'pose' => 'standing'];
+        $prep = function (array $views, array $extra = []): array {
+            $this->views = $views;
+            $this->cleaned = [];
+            $this->make($extra)->assertCreated()->assertJsonPath('generation.status', 'done');
+
+            return (array) GenerationRequest::latest('id')->firstOrFail()->description['prep'];
+        };
+        $said = 'The animal on the photo SITS';
+
+        $right = $prep([$sits, ['view' => 'level', 'pose' => 'sitting']]);
+        $this->assertSame(['sitting', 'yes'], [$right['pose'], $right['pose_kept']]);
+        $this->assertCount(1, $this->cleaned);
+        $this->assertStringContainsString($said, $this->cleaned[0]);
+        $this->assertStringContainsString('Do not repeat that view', $this->cleaned[0]);
+
+        // wrong once: drawn again with the mistake named
+        $again = $prep([$sits, $stands, ['view' => 'level', 'pose' => 'sitting']]);
+        $this->assertSame('redrawn', $again['pose_kept']);
+        $this->assertCount(2, $this->cleaned);
+        $this->assertStringStartsWith('An earlier try drew the animal in another posture', $this->cleaned[1]);
+
+        // wrong twice: never a third picture, the request says so
+        $this->assertSame('lost', $prep([$sits, $stands, $stands])['pose_kept']);
+        $this->assertCount(2, $this->cleaned);
+
+        // the posture not told: nothing is said and nothing is looked for
+        $unknown = $prep([['view' => 'level', 'pose' => 'unknown']]);
+        $this->assertSame([false, false], [isset($unknown['pose']), isset($unknown['pose_kept'])]);
+        $this->assertCount(1, $this->cleaned);
+        $this->assertStringNotContainsString('The animal on the photo', $this->cleaned[0]);
+
+        // a photo from the side keeps its side, and the posture is said there too
+        $this->assertStringContainsString($said, PhotoPrep::instruction('pet', '', '', 'level', '', 'sitting'));
+    }
+
     public function test_the_view_is_asked_only_of_a_pet_alone_and_only_with_the_switch_on(): void
     {
         // a whole figure of a person: nobody asks where the camera stood, a person from the front is what the generator wants

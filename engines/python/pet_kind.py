@@ -347,18 +347,22 @@ def stumps(m):
     return [[round(x, 1), round(y, 1)] for x, y, r in seen if r < 0.6]
 
 
-def smooth_belly(m):
+def smooth_belly(m, glbs=(), to_mesh=None):
     """
     A pet the owner calls a girl (extras "sex": "female"; Roman, 14 Dec 2026): what hangs under the belly and between the
-    hind legs is cut off where it meets the body. The generator gives a standing dog male parts whatever the picture shows
-    (the female Meggy, request 579, and four trial statues drawn as females the same evening, docs/X.md §10.2), so the
-    picture cannot help and the model is mended.
+    hind legs is taken off where it meets the body. The generator gives a standing dog male parts whatever the picture
+    shows (the female Meggy, request 579, and four trial statues drawn as females the same evening, docs/X.md §10.2), so
+    the picture cannot help and the model is mended.
 
-    The figure is cut by a level that rises from the paws upwards. Below that level, what touches the ground are the legs;
-    any other piece hangs from above. A piece that is still small when it joins the body (the level reaches the belly) is a
-    part hanging under the body; the brisket and the belly themselves are wide when they join the legs and stay. Only pieces
-    inside the outline of the paws are judged (the head, the ears and a tail hanging behind are outside it). The pieces are
-    cut away (manifold). A figure that does not stand on three or four legs (it sits, it lies) is left as it is.
+    The body is "opened" with a ball a twentieth of its length in radius: what the ball cannot reach is a leg, an ear, a
+    tail or a part standing out of the belly. Of those pieces only the ones are taken that touch no ground, lie low, are
+    short and lie inside the outline of the paws; the belly left is the ball's own smooth surface. (Until 26 Dec 2026 a
+    rising level looked for pieces that hang free: a part lying along the belly was never free, requests 730 and 732.)
+    A figure that does not stand on three or four legs (it sits, it lies) is left as it is.
+
+    `glbs`: the coloured copies the page shows (paths, rewritten in place) and `to_mesh`, the 4x4 matrix from their
+    coordinates to those of `m`: their points in the removed part are laid on the new belly, or the page would go on
+    showing what is not printed.
     Returns (mesh, note).
     """
     from scipy import ndimage
@@ -370,7 +374,7 @@ def smooth_belly(m):
     if h <= 0 or length <= 0 or not m.is_watertight:
         return m, {"belly": "skipped"}
     pitch = length / 200.0
-    grid, origin = _grid(m, pitch, 2)
+    grid, origin = _grid(m, pitch, 3)
     nx, ny, nz = grid.shape
     k_ground = max(1, int(np.ceil((z0 + 0.05 * h - origin[2]) / pitch)))
     paws = grid[:, :, :k_ground].any(axis=2)
@@ -382,52 +386,33 @@ def smooth_belly(m):
     feet = np.argwhere(np.isin(lab, legs))
     hull = Delaunay(feet).find_simplex(np.argwhere(np.ones((nx, ny), bool))).reshape(nx, ny) >= 0
     hull = ndimage.binary_dilation(hull, iterations=max(1, int(round(0.03 * length / pitch))))
-    # the body's axis (along the paws), which end the head is at (where the top of the figure is), the hind pair of legs
-    centres = np.array([np.argwhere(lab == k).mean(axis=0) for k in legs])
-    mid = centres.mean(axis=0)
-    ax_u = np.linalg.eigh(np.cov((feet - mid).T))[1][:, 1]
-    upper = np.argwhere(grid[:, :, int(nz * 0.75):].any(axis=2))
-    if len(upper) and float(((upper - mid) @ ax_u).mean()) < 0:
-        ax_u = -ax_u
-    cu = (centres - mid) @ ax_u
-    hind = cu < np.median(cu) if len(legs) == 4 else cu < cu.mean()
-    if hind.sum() != 2:
-        return m, {"belly": "not_standing"}
-    u_hind, u_front = float(cu[hind].mean()), float(cu[~hind].max())
-    span = u_front - u_hind
-    if span <= 0:
-        return m, {"belly": "not_standing"}
-    ii, jj = np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij")
-    U = (ii - mid[0]) * ax_u[0] + (jj - mid[1]) * ax_u[1]
-    wide, tall = 0.2 * length / pitch, 0.2 * h / pitch
-    verdict = np.zeros(grid.shape, dtype=np.int8)          # 1 = a small hanging piece at its last level, 2 = a big one
-    top = min(nz, int(np.ceil((z0 + 0.75 * h - origin[2]) / pitch)))
-    # the brisket hangs between the front legs too, and stays: only the hind two thirds of the body are judged
-    rear = U <= u_hind + 0.65 * span
-    k_low, k_join = (z0 + 0.4 * h - origin[2]) / pitch, (z0 + 0.55 * h - origin[2]) / pitch
-    for kc in range(k_ground + 1, top + 1):
-        sub = grid[:, :, :kc]
-        lab3, n3 = ndimage.label(sub)
-        if n3 < 2:
+
+    ball = 0.05 * length / pitch
+    core = ndimage.distance_transform_edt(grid) > ball
+    if not core.any():
+        return m, {"belly": "skipped"}
+    # how deep inside the opened body a voxel lies (below zero: outside it)
+    opened = ball + 0.5 - ndimage.distance_transform_edt(~core)
+    lab3, _ = ndimage.label(grid & (opened < 0), structure=np.ones((3, 3, 3), dtype=bool))
+    cut = np.zeros(grid.shape, dtype=bool)
+    long_most, low = 0.25 * length / pitch, (z0 + 0.6 * h - origin[2]) / pitch
+    for k, sl in enumerate(ndimage.find_objects(lab3), start=1):
+        dx, dy, dz = (s.stop - s.start for s in sl)
+        if sl[2].start < k_ground + 1 or sl[2].stop > low or max(dx, dy) > long_most:
+            continue                                       # a leg; an ear, the head, a tail; a long edge of the body
+        piece = lab3[sl] == k
+        if piece.sum() < 30:
             continue
-        grounded = np.unique(lab3[:, :, :k_ground])
-        for k, sl in enumerate(ndimage.find_objects(lab3), start=1):
-            if sl is None or k in grounded:
-                continue
-            piece = lab3[sl] == k
-            dx, dy, dz = (s.stop - s.start for s in sl)
-            cx, cy = (sl[0].start + sl[0].stop) // 2, (sl[1].start + sl[1].stop) // 2
-            # low under the body, joined to it low: a short tail hangs from the rump, high up
-            low_enough = sl[2].start < k_low and kc <= k_join
-            small = max(dx, dy) <= wide and dz <= tall and low_enough and hull[cx, cy] and rear[cx, cy]
-            region = verdict[sl[0], sl[1], sl[2]]
-            region[piece] = 1 if small else 2
-    cut = verdict == 1
-    if cut.sum() < 8:
+        at = np.argwhere(piece).mean(axis=0) + [s.start for s in sl]
+        if hull[int(at[0]), int(at[1])]:
+            cut[sl] |= piece
+    if not cut.any():
         return m, {"belly": "smooth"}
-    cut = ndimage.binary_dilation(cut, iterations=1)
-    # marching cubes puts the centre of voxel (i, j, k) at (i, j, k); grid[i, j, k] covers origin + (i, j, k) * pitch
-    block = trimesh.voxel.ops.matrix_to_marching_cubes(cut)
+    opened = ndimage.gaussian_filter(opened, 1.0)
+    near = 2.5 - ndimage.distance_transform_edt(~cut)
+    remove = np.minimum(-opened, near)
+    # the centre of voxel (i, j, k) is at (i, j, k); grid[i, j, k] covers origin + (i, j, k) * pitch
+    block = _level(remove)
     block.apply_scale(pitch)
     block.apply_translation(origin + 0.5 * pitch)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -435,7 +420,79 @@ def smooth_belly(m):
     out = from_manifold(as_manifold(m) - as_manifold(block))
     if not len(out.faces) or not out.is_watertight or out.volume < 0.97 * m.volume:
         return m, {"belly": "failed"}
-    return out, {"belly": "cut", "belly_cut_share": round(1.0 - float(out.volume) / float(m.volume), 4)}
+    note = {"belly": "cut", "belly_cut_share": round(1.0 - float(out.volume) / float(m.volume), 4)}
+    if glbs and to_mesh is not None:
+        try:
+            for path in glbs:
+                _lay_glb(path, np.asarray(to_mesh, dtype=float), opened, near, origin + 0.5 * pitch, pitch)
+        except Exception as e:  # noqa: BLE001 - the print is right, only the coloured look is not
+            note["belly_error"] = ("glb: " + str(e))[:120]
+    return out, note
+
+
+def _level(field):
+    """The closed surface where a voxel field crosses zero (inside above it), in voxel units, its normals outwards."""
+    import trimesh
+    from skimage import measure
+    padded = np.pad(field, 1, constant_values=-1.0)
+    v, f, _, _ = measure.marching_cubes(padded, 0.0)
+    out = trimesh.Trimesh(v - 1.0, f, process=True)
+    if out.volume < 0:
+        out.invert()
+    return out
+
+
+def _lay_glb(path, M, opened, near, first, pitch):
+    """
+    Rewrites a plain GLB in place: its points where `near` > 0 and outside the opened body go to the opened body's surface
+    (first = the centre of voxel 0), with the normals of that surface. Texture, triangles and everything else stay.
+    """
+    import json
+    import struct
+    from scipy import ndimage
+
+    data = bytearray(open(path, "rb").read())
+    size = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(bytes(data[20:20 + size]))
+    body = 20 + size + 8
+    if doc.get("extensionsRequired") or any(k in node for node in doc.get("nodes", []) for k in ("matrix", "rotation", "scale", "translation")):
+        raise ValueError("not a plain GLB")
+
+    def values(index):
+        a = doc["accessors"][index]
+        view = doc["bufferViews"][a["bufferView"]]
+        if a["componentType"] != 5126 or a["type"] != "VEC3" or view.get("buffer", 0) != 0:
+            raise ValueError("unknown layout")
+        step = view.get("byteStride") or 12
+        return np.ndarray((a["count"], 3), dtype="<f4", buffer=data, offset=body + view.get("byteOffset", 0) + a.get("byteOffset", 0), strides=(step, 4))
+
+    slope = np.stack(np.gradient(opened))
+    done = set()
+    for mesh in doc["meshes"]:
+        for part in mesh["primitives"]:
+            index = part["attributes"]["POSITION"]
+            if index in done:
+                continue
+            done.add(index)
+            pos = values(index)
+            q = ((pos.astype(float) @ M[:3, :3].T + M[:3, 3]) - first) / pitch
+            read = lambda f, at: ndimage.map_coordinates(f, at.T, order=1, mode="nearest")   # noqa: E731
+            move = np.flatnonzero((read(near, q) > 0) & (read(opened, q) < 0))
+            if not len(move):
+                continue
+            at = q[move]
+            for _ in range(8):
+                g = np.stack([read(s, at) for s in slope], axis=1)
+                g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
+                at = at - g * read(opened, at)[:, None]
+            back = np.linalg.inv(M)
+            pos[move] = ((at * pitch + first) @ back[:3, :3].T + back[:3, 3]).astype("<f4")
+            if "NORMAL" in part["attributes"]:
+                out = -g @ M[:3, :3]                        # M turns and scales evenly: its transpose turns back
+                out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+                values(part["attributes"]["NORMAL"])[move] = out.astype("<f4")
+    with open(path, "wb") as f:
+        f.write(data)
 
 
 def stand(m, kind, extras, target):

@@ -1107,6 +1107,28 @@ final class ParametricGenerator
         return $this->generate($kind, $params, $part, $view, $pieces ? 'parts' : '');
     }
 
+    /**
+     * The design's model with its triangles grouped by piece. The stored model is one body (a medal's motif lies flush in
+     * it), so its parts cannot be told apart; this is the same shape built once more, kept beside the file.
+     *
+     * @return array{stl: string, pieces: list<array{name: string, tris: array{0: int, 1: int}}>}
+     */
+    public function piecesOf(ModelFile $file): array
+    {
+        $disk = Storage::disk(ModelFile::DISK);
+        $stl = $disk->path($file->dir().'/pieces.stl');
+        $list = $file->dir().'/pieces.json';
+        if (! is_file($stl) || ! $disk->exists($list)) {
+            $built = $this->build((string) $file->origin_ref, (array) $file->tool_params, 'all', 'print', true);
+            $pieces = array_map(fn ($p) => ['name' => (string) $p['name'], 'tris' => array_map('intval', (array) $p['tris'])], (array) ($built['meta']['parts'] ?? []));
+            File::ensureDirectoryExists(dirname($stl));
+            File::move($built['path'], $stl);
+            $disk->put($list, (string) json_encode($pieces));
+        }
+
+        return ['stl' => $stl, 'pieces' => (array) json_decode((string) $disk->get($list), true)];
+    }
+
     private function generate(string $kind, array $params, string $part, string $view, string $output): array
     {
         $pieces = $output === 'parts';

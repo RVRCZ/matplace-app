@@ -453,6 +453,20 @@ Tried on the four trial models: the hanging part under Kobe's belly is gone, wha
 tails, the thighs and the chests are whole; the cut is a small flat face under the belly. Not verified: a print, cats, long-haired
 dogs, a girl whose belly the generator leaves alone (it should say `smooth`). Tests: `PetSexTest`.
 
+**26 Dec 2026 (requests 730 and 732, "to je vysmech").** Two faults on one statue of a sitting girl:
+
+- *Male parts stayed, `belly = smooth`.* The rising level only found a piece that hangs free; a part lying along the belly
+  never is. `pet_kind.smooth_belly` now opens the body with a ball of a twentieth of its length and takes off what the ball
+  cannot reach, when it touches no ground, lies low, is short and lies inside the outline of the paws. All six statues of
+  that day come out smooth, seen from below too. The same part is laid flat on `raw.glb` and `raw.light.glb` (extras
+  `glbs`): until then the page went on showing it in the colours of the photo even where the print had lost it.
+- *The dog sat, the statue stood.* The clean picture of a photo taken from above is drawn from a new side and lost the
+  posture; the model was then compared with that picture, not with the photo. The look at the view now also names the
+  posture (`prep.pose`), the words for the picture say it, and the picture that comes back is looked at: another posture is
+  drawn once more (`prep.pose_kept`: yes, redrawn, lost). A customer's wish switches the look off (it may ask for another posture).
+
+Not covered: a girl that sits or lies is left as the generator made her (`belly = not_standing`).
+
 ### 10.3 Another pose, a poor match, and the bust looked at too (19 Dec 2026, Roman: "generujeme mnoho šrotu", branch feature/model-quality)
 
 Two models of 18 Dec were offered although they were scrap. Request 620, the sitting dog Aki: the model stood, was a

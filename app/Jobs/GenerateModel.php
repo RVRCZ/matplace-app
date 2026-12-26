@@ -389,6 +389,8 @@ class GenerateModel implements ShouldQueue
                 'name_side' => $kind === 'pet' ? ($req->description['name_side'] ?? null) : null,
                 // a girl: what the generator hangs under her belly is cut off (pet_kind.smooth_belly; Roman, 14 Dec 2026)
                 'sex' => $kind === 'pet' && ($req->description['sex'] ?? null) === 'female' && empty($req->description['with_person']) ? 'female' : null,
+                // …and off the coloured copies the page shows too, or the customer sees what is not printed (26 Dec 2026)
+                'glbs' => $kind === 'pet' && $glb && ($req->description['sex'] ?? null) === 'female' ? array_values(array_filter([(string) $status->meshPath, $light])) : null,
                 // every triangle's part (figure, base, name): the model goes to print in colours without painting (ModelPainter::auto)
                 'parts' => in_array($kind, ['bust', 'figure', 'pet'], true) && config('engines.paint.auto', true) ? true : null,
             ]));

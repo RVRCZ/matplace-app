@@ -1259,6 +1259,11 @@ final class MapMeasuredTestProvider implements MapProvider
         throw new MapDataUnavailable('no_measurements');
     }
 
+    public function groundOfBox(array $box, int $n): array
+    {
+        throw new MapDataUnavailable('no_measurements');
+    }
+
     public function aerial(float $lat, float $lon, int $sideM, int $px = 600): string
     {
         throw new MapDataUnavailable('no_measurements');

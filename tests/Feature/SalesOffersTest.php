@@ -161,9 +161,9 @@ final class SalesOffersTest extends TestCase
         $this->actingAs($this->plain)->postJson('/api/tools/map/preview', $tiles)->assertNotFound();
         $this->actingAs($this->plain)->postJson('/api/tools/map', ['params' => ['area' => 'village'] + self::STENOVICE])->assertNotFound();
         $this->assertSame(0, ModelFile::count());
-        // the public page offers the one window only, for a salesperson too (the switch stays as it is)
-        $html = $this->actingAs($this->seller)->get('/tools/map')->getContent();
-        $this->assertSame(1, substr_count($html, 'data-choice="area"'));
+        // the public page offers the one window only; the salespeople and the admins keep the choice (Roman, 11 Dec 2026)
+        $count = fn (User $u): int => substr_count((string) $this->actingAs($u)->get('/tools/map')->getContent(), 'data-choice="area"');
+        $this->assertSame([1, 3], [$count($this->plain), $count($this->seller)]);
         if (! app(MapBuilder::class)->available()) {
             $this->markTestSkipped('The map tool needs Python with manifold3d.');
         }

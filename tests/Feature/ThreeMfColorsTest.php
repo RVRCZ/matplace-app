@@ -284,6 +284,58 @@ final class ThreeMfColorsTest extends TestCase
         File::delete([$out, $ini]);
     }
 
+    /** Colours that share layers (a motif flush in its plate, the inlays of /tools/colors): every part a body with its own filament. */
+    public function test_a_design_with_colours_in_one_layer_downloads_a_filament_per_part(): void
+    {
+        $python = app(PythonTool::class);
+        $medal = $this->postJson('/api/tools/param', ['kind' => 'medallion', 'params' => ['line1' => '1', 'part_colors' => ['body' => '#d4a531', 'color_1' => '#d1232a']]])->assertCreated()->json('file.uuid');
+        $split = $this->postJson('/api/files/'.$this->upload()['uuid'].'/edit', ['op' => 'colors', 'depth' => 1.2])->assertCreated()->json('file.uuid');
+        $ini = sys_get_temp_dir().'/mp_design_'.uniqid().'.ini';
+        File::put($ini, implode("\n", ['[printer:One]', 'bed_shape = 0x0,250x0,250x220,0x220', 'nozzle_diameter = 0.4', '', '[print:P]', 'layer_height = 0.2', '', '[filament:F]', 'temperature = 215']));
+        $out = $ini.'.3mf';
+        foreach ([$medal => ['#d4a531', '#d1232a'], $split => null] as $uuid => $expected) {
+            $file = ModelFile::where('uuid', $uuid)->firstOrFail();
+            $c = PaintedColors::ofDesign($file);
+            $this->assertNotNull($c, $file->kind());
+            $this->assertGreaterThanOrEqual(2, count($c['hexes']));
+            $expected && $this->assertSame($expected, $c['hexes']);
+            $this->assertSame(StlFile::binaryCount($c['stl']), end($c['runs'])[1]);
+            $r = $this->get("/api/files/{$uuid}/project.3mf?printer=bbl-a1-mini")->assertOk();
+            $this->assertSame($c['hexes'], json_decode($this->zipEntry($r->baseResponse->getFile()->getPathname(), 'Metadata/project_settings.config'), true)['filament_colour']);
+
+            // OrcaSlicer: the parts of one object, read back with the filament of each
+            $spec = (string) json_encode(['runs' => $c['runs'], 'hexes' => $c['hexes'], 'bodies' => true]);
+            $this->assertTrue($python->runScript('paint_tool.py', ['ranges', $c['stl'], $out, $spec], 60)['ok']);
+            $config = $this->zipEntry($out, 'Metadata/model_settings.config');
+            $this->assertSame(count($c['runs']), substr_count($config, '<part '));
+            $found = $python->runScript('colors_tool.py', ['analyse', $out], 60);
+            $this->assertEqualsCanonicalizing(array_map('strtoupper', $c['hexes']), array_column($found['colors'], 'hex'));
+            // … the prime tower behind the model on the middle of the bed, not over its edge as four colours at 15/220 were
+            $zip = new \ZipArchive;
+            $zip->open($out);
+            $zip->addFromString('Metadata/project_settings.config', (string) json_encode(['filament_colour' => ['#000000', '#111111', '#222222', '#333333'], 'enable_prime_tower' => '1',
+                'prime_tower_width' => '35', 'prime_tower_brim_width' => '3', 'printable_area' => ['0x0', '256x0', '256x256', '0x256'], 'wipe_tower_x' => ['15'], 'wipe_tower_y' => ['220']]));
+            $zip->close();
+            $r = $python->runScript('paint_tool.py', ['tower', $out], 60);
+            $this->assertTrue($r['moved'], (string) json_encode($r));
+            $this->assertLessThanOrEqual(256 - 42, $r['tower'][1]);
+            $this->assertSame([sprintf('%.2f', $r['tower'][1])], json_decode($this->zipEntry($out, 'Metadata/project_settings.config'), true)['wipe_tower_y']);
+            File::delete($out);
+
+            // PrusaSlicer: a volume per part, nothing painted
+            $this->assertTrue($python->runScript('prusa_profiles.py', ['project', $ini, 'One', 'P', 'F', $c['stl'], $out, '{}', $spec], 60)['ok']);
+            preg_match_all('/<volume firstid="(\d+)" lastid="(\d+)">.*?key="extruder" value="(\d+)"/s', $this->zipEntry($out, 'Metadata/Slic3r_PE_model.config'), $m, PREG_SET_ORDER);
+            $this->assertSame($c['runs'], array_map(fn ($v) => [(int) $v[1], (int) $v[2] + 1, (int) $v[3]], $m));
+            $this->assertStringNotContainsString('mmu_segmentation', $this->zipEntry($out, '3D/3dmodel.model'));
+            File::delete($out);
+        }
+        File::delete($ini);
+
+        // colours one on another keep the stop at a height, one colour stays one colour
+        $raised = $this->postJson('/api/tools/param', ['kind' => 'medallion', 'params' => ['line1' => '1', 'motif' => 'raised', 'part_colors' => ['body' => '#d4a531', 'color_1' => '#d1232a']]])->assertCreated()->json('file.uuid');
+        $this->assertNull(PaintedColors::ofDesign(ModelFile::where('uuid', $raised)->firstOrFail()));
+    }
+
     public function test_the_page_that_waits_hears_what_the_server_does_with_the_file(): void
     {
         $uuid = $this->upload()['uuid'];
