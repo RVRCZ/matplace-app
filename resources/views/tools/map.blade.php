@@ -9,7 +9,7 @@
             'stage.heights', 'stage.photo', 'stage.outlines', 'stage.monument', 'stage.roofs', 'stage.monuments', 'stage.trees', 'stage.grid', 'stage.solid',
             'queued.place', 'facts.place', 'facts.place.monuments', 'method.measured', 'method.osm', 'method.osm.outside', 'place.preview.facts.place', 'place.preview.facts.osm', 'place.moved', 'project.colours',
             'part.ground', 'part.houses', 'part.trees', 'part.field', 'part.paved', 'part.roof_red', 'part.roof_brown', 'part.roof_dark', 'part.roof_light', 'part.monuments', 'tiles.order', 'warn.partly_outside', 'error.cuzk_down', 'error.no_measurements', 'kind.address', 'kind.point', 'kind.place', 'kind.city', 'kind.town', 'kind.village', 'kind.hamlet', 'kind.suburb', 'kind.quarter', 'kind.neighbourhood', 'kind.municipality', 'kind.city_district', 'kind.road', 'kind.house_number', 'kind.building', 'kind.amenity', 'kind.tourism', 'kind.historic', 'kind.peak', 'kind.county', 'kind.state', 'kind.country', 'kind.natural', 'kind.water', 'kind.leisure', 'kind.railway', 'kind.shop', 'kind.postcode', 'credits.photos',
-            'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
+            'place.preview.facts.tiles', 'place.preview.facts.tiles.one', 'place.preview.facts.tiles.few', 'facts.tiles.one', 'facts.tiles.few', 'tiles.price.one', 'tiles.price.few', 'tiles.go.one', 'tiles.go.few', 'stage.tile_data', 'stage.tile', 'stage.composing', 'stage.tile_files', 'queued.tiles', 'facts.tiles', 'tiles.price', 'tiles.price.none', 'tiles.go', 'tiles.colours', 'tiles.pick.first', 'tiles.ordering', 'tiles.ordered', 'tiles.open',
             'go.colours', 'colours.preparing', 'move.centre', 'move.outside', 'move.moving', 'error.no_village', 'error.too_many_tiles', 'kind.part', 'place.none.cuzk', 'link.reading', 'error.cuzk_search_down',
             'error.osm_down', 'error.dem_down', 'error.places_down', 'error.busy', 'error.area_too_big', 'error.daily_limit', 'error.map_failed', 'error.empty_result', 'error.frame_too_wide', 'error.osm_unreadable', 'error.not_yet',
             'warn.no_buildings', 'warn.no_roads', 'warn.flat'])->mapWithKeys(fn ($k) => ['map.'.$k => $k === 'error.daily_limit' ? \App\Domain\Tools\MapBuilder::many('map.'.$k, (int) $daily['anon'], ['h' => 24]) : __('map.'.$k)]))->all();      // (only the limit's text has numbers: ":n" would eat ":name")
@@ -20,7 +20,9 @@
 
 @push('head')
 {{-- the viewer keeps a height from lg when the notes under the actions are unfolded (the stage then scrolls): a strip of 61 px at 1280 × 650 otherwise --}}
-<style>@media (min-width: 1024px) { #tool-stage { overflow-y: auto; } #tool-viewer-card { min-height: 300px; } }</style>
+<style>@media (min-width: 1024px) { #tool-stage { overflow-y: auto; } #tool-viewer-card { min-height: 300px; } }
+    #map-preview-frame.map-large { position: fixed; inset: 0; z-index: 80; margin: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; background: rgb(20 30 50 / .92); }
+    #map-preview-frame.map-large #map-preview { width: auto; height: min(94vh, 80vw); max-width: 96vw; object-fit: fill; }</style>
 <script>
     window.MP_MAP = {
         places: @json(route('api.tools.map.places')),
@@ -38,6 +40,7 @@
         colors: {{ \Illuminate\Support\Js::from($colors) }},
         design: {{ \Illuminate\Support\Js::from($design) }},
         bigBed: {{ \Illuminate\Support\Js::from($bigBed ?? null) }},
+        tileAdmin: @json($tileAdmin ?? false),
         ownSide: {{ \Illuminate\Support\Js::from($ownSide) }},
         i18n: {{ \Illuminate\Support\Js::from($i18n) }},
     };
@@ -80,6 +83,11 @@
                 <div class="font-medium text-ink">{{ __('map.tiles.title') }}</div>
                 <p class="text-xs text-muted">{{ __('map.tiles.hint') }}</p>
                 <ul id="map-tiles-list" class="flex flex-wrap gap-1.5"></ul>
+                @if($tileAdmin)
+                    <div class="pt-1 font-medium text-ink">{{ __('map.tiles.colours.title') }}</div>
+                    <p class="text-xs text-muted">{{ __('map.tiles.colours.hint') }}</p>
+                    <ul id="map-tiles-colours" class="flex flex-wrap gap-1.5"></ul>
+                @endif
             </div>
             <p id="map-credits" class="hidden text-xs text-muted"></p>
             <p class="hidden text-xs text-muted" data-map-tip="tiles">{{ __('map.tip.tiles') }}</p>
@@ -133,7 +141,7 @@
         </fieldset>
         <fieldset>
             <legend class="lbl">{{ __('map.c.side') }}</legend>
-            <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
+            <div id="map-sides" class="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
                 @foreach($choices['side'] as $o)
                     <label class="tool-choice" data-side-for="{{ implode(',', array_keys(array_filter($sides, fn ($list) => in_array((int) $o, $list, true)))) }}">
                         <input type="radio" name="c-side" data-choice="side" value="{{ $o }}" class="sr-only" @checked($o === '1000')>{{ __('map.o.side.'.$o) }}
@@ -151,7 +159,7 @@
             <p class="hint mt-1 !text-xs" data-when="type=city,landscape">{{ __('map.c.side.hint') }}</p>
             <div data-when="type=place">
                 <p class="hint mt-1 !text-xs" data-when="area=window">{{ __('map.c.side.hint.place') }} {{ \App\Domain\Tools\MapBuilder::ownSideHint() }}</p>
-                <p class="hint mt-1 !text-xs" data-when="area=village,rect">{{ __('map.c.side.hint.tiles') }}</p>
+                <p id="map-sides-hint" class="hint mt-1 !text-xs" data-when="area=village,rect">{{ __('map.c.side.hint.tiles') }}</p>
             </div>
         </fieldset>
         {{-- a place from measurements: one window, or a composition of tiles (the whole village, a rectangle) --}}
@@ -168,6 +176,28 @@
                     </label>
                 @endforeach
             </div>
+            @if($tileAdmin)
+                {{-- the admin only: a scale instead of the metres a tile shows, and every house of the village --}}
+                <div class="mt-3 space-y-3 !max-h-none" data-when="area=village,rect">
+                    <div>
+                        <div class="text-sm font-medium text-ink">{{ __('map.c.scale') }}</div>
+                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.scale') }}">
+                            @foreach($choices['scale'] as $i => $o)
+                                <label class="tool-choice"><input type="radio" name="c-scale" data-choice="scale" value="{{ $o }}" class="sr-only" @checked($i === 0)>{{ $o === 'side' ? __('map.o.scale.side') : '1 : '.number_format((int) $o, 0, ',', ' ') }}</label>
+                            @endforeach
+                        </div>
+                        <p class="hint mt-1 !text-xs">{{ __('map.c.scale.hint') }}</p>
+                    </div>
+                    <div data-when="area=village">
+                        <div class="text-sm font-medium text-ink">{{ __('map.c.edge') }}</div>
+                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('map.c.edge') }}">
+                            @foreach(['all', 'dense'] as $i => $o)
+                                <label class="tool-choice"><input type="radio" name="c-edge" data-choice="edge" value="{{ $o }}" class="sr-only" @checked($i === 0)>{{ __('map.o.edge.'.$o) }}</label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            @endif
             <div class="mt-3 grid grid-cols-2 gap-3" data-when="area=rect">
                 @foreach(['cols', 'rows'] as $key)
                     <div>
@@ -186,10 +216,12 @@
         {{-- the area from above, drawn by the server from the same data the model is built from --}}
         <div id="map-preview-box" class="hidden">
             <div class="lbl">{{ __('map.place.preview') }}</div>
-            <div class="relative mt-2 overflow-hidden rounded-xl border border-line bg-white">
+            <div id="map-preview-frame" class="relative mt-2 overflow-hidden rounded-xl border border-line bg-white">
                 <img id="map-preview" alt="" class="block aspect-square w-full cursor-move touch-none select-none" draggable="false">
                 <div id="map-preview-busy" class="absolute inset-0 hidden items-center justify-center bg-white/70 text-sm text-muted">{{ __('map.place.preview.loading') }}</div>
+                @if($tileAdmin)<button type="button" id="map-preview-close" class="btn-quiet absolute right-3 top-3 hidden bg-white">{{ __('map.tiles.pick.close') }}</button>@endif
             </div>
+            @if($tileAdmin)<button type="button" id="map-preview-large" class="btn-quiet mt-2 !min-h-9 !px-3 !py-1 text-sm" data-when="area=village,rect">{{ __('map.tiles.pick.large') }}</button>@endif
             <p id="map-preview-facts" class="mt-1 text-xs text-muted" aria-live="polite"></p>
             {{-- a place's one window moved before it is built: dragged in the photograph, or a quarter of the side by an arrow --}}
             <div class="mt-2" data-when="type=place"><div data-when="area=window">
@@ -205,6 +237,9 @@
             <div data-when="type=place">
                 <p class="hint !text-xs" data-when="area=window">{{ __('map.place.preview.hint.place') }} {{ __('map.move.hint') }}</p>
                 <p class="hint !text-xs" data-when="area=village,rect">{{ __('map.place.preview.hint.tiles') }}</p>
+                @if($tileAdmin)
+                    <p class="hint !text-xs" data-when="area=village,rect">{{ __('map.tiles.pick.hint') }} <button type="button" id="map-pick-none" class="font-medium underline">{{ __('map.tiles.pick.none') }}</button> <button type="button" id="map-pick-all" class="hidden font-medium underline">{{ __('map.tiles.pick.all') }}</button></p>
+                @endif
             </div>
         </div>
     </x-tool-section>

@@ -16,6 +16,10 @@ return [
     // flow for such orders exists (the owner, 5 Dec 2026). Off = the page offers one window only, its texts do not promise
     // tiles and the API refuses a composition (preview, build, tiles quote and order answer 404).
     'compositions' => (bool) env('MAP_COMPOSITIONS', false),
+
+    // seconds of building after which a composition hands the rest to a new job at the end of the queue (App\Jobs\BuildMap):
+    // a village of 72 tiles takes longer than one job may (1 500 s), and other people's files wait in the same queue
+    'chunk_seconds' => (int) env('MAP_CHUNK_SECONDS', 420),
     // a map printed in its colours (App\Domain\Tools\MapColours): the tops of the part "roads" are ironed (Orca's
     // ironing_type "top" on that part alone, with the profile's flow, spacing and speed); every other part and every other
     // file stays as its profile says. Measured on Plzeň 500 m / 180 mm (Orca 2.5, 0.2 mm): 9 h 26 min → 9 h 39 min

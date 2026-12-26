@@ -137,13 +137,13 @@ class MapApiController extends Controller
             }
             try {
                 $village = app(MapVillage::class);
-                $plan = $village->plan($clean);
+                $plan = $village->plan($clean, MapVillage::mostTiles($request->user()));
 
                 return response()->file($village->picture($plan), ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'no-store',
-                    'X-Map-Meta' => (string) json_encode(['method' => 'measured', 'scale' => $plan['scale'], 'tiles' => count($plan['tiles']), 'cols' => $plan['cols'], 'rows' => $plan['rows'],
+                    'X-Map-Meta' => (string) json_encode(['method' => 'measured', 'scale' => $plan['scale'], 'tiles' => count($plan['tiles']), 'cols' => $plan['cols'], 'rows' => $plan['rows'], 'labels' => array_column($plan['tiles'], 'label'), 'houses' => $plan['buildings'],
                         'assembled' => $plan['assembled'], 'village' => rawurlencode($plan['name'])])]);
             } catch (MapDataUnavailable $e) {
-                return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason, ['max' => MapVillage::MAX_TILES])], in_array($e->reason, ['no_village', 'too_many_tiles'], true) ? 422 : 503);
+                return response()->json(['error' => $e->reason, 'message' => __('map.error.'.$e->reason, ['max' => MapVillage::mostTiles($request->user())])], in_array($e->reason, ['no_village', 'too_many_tiles'], true) ? 422 : 503);
             }
         }
         if ($clean['type'] === MapBuilder::PLACE) {

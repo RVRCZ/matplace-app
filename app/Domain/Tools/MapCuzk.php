@@ -151,6 +151,13 @@ final class MapCuzk implements MapProvider
         return ['center' => [round($lat, 7), round($lon, 7)], 'side_m' => $n * self::PX, 'box' => array_map(fn ($v) => round($v, 4), $box)] + $this->sourcesOf($dir, $box, $n, $stage);
     }
 
+    public function groundOfBox(array $box, int $n): array
+    {
+        $dir = MapData::root().'/cuzk/'.sha1(sprintf('ground|%.2f|%.2f|%.2f|%.2f|%d', $box[0], $box[1], $box[2], $box[3], $n));
+
+        return $this->tiles($dir, 'dmr', $box, $n, fn (array $b, int $w, int $h) => $this->heights('dmr5g', $b, $w, $h), 'tif');
+    }
+
     /** @return array<string, mixed> the files of one window: heights, photograph, outlines */
     private function sourcesOf(string $dir, array $box, int $n, ?callable $stage): array
     {
