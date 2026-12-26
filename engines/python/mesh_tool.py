@@ -2923,7 +2923,7 @@ def main(argv):
                     # a girl (Roman, 14 Dec 2026): what the generator hangs under the belly goes, before anything is measured
                     # or grown and before the source is kept, so another base later keeps her as she is
                     try:
-                        m, belly = pet_kind.smooth_belly(m)
+                        m, belly = pet_kind.smooth_belly(m, [str(p) for p in extras.get("glbs") or []], T)
                         ped_note.update(belly)
                         T = moved(m, T, TM(-m.bounds[0]))
                     except Exception as e:  # noqa: BLE001 - the figure as it came is better than none
