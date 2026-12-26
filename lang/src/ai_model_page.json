@@ -1,0 +1,27 @@
+{
+    "router.ways.ai.how": [
+        "Jak na to",
+        "How it works",
+        "Cómo funciona"
+    ],
+    "footer.ai_model": [
+        "Tisk modelu z AI",
+        "Print a model from AI",
+        "Imprimir un modelo de IA"
+    ],
+    "page.upload.check": [
+        "Jen zkontrolovat model",
+        "Only check the model",
+        "Solo revisar el modelo"
+    ],
+    "page.prompt.copy": [
+        "Zkopírovat zadání",
+        "Copy the prompt",
+        "Copiar el texto"
+    ],
+    "page.prompt.copied": [
+        "Zkopírováno",
+        "Copied",
+        "Copiado"
+    ]
+}

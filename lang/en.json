@@ -4292,5 +4292,10 @@
     "router.ways.ai.closed": "We also check models made with ChatGPT, Claude and other AI. Upload :formats and you will see the print time and the material needed.",
     "download.account": "Download after signing up",
     "download.account.note": "Models we made for you from a photo or a description can be downloaded after you sign up. It is free and takes a moment; then we bring you back to your model.",
-    "param.go.hint.closed.account": "After signing up you download the finished model for free as an STL or as a project for your printer."
+    "param.go.hint.closed.account": "After signing up you download the finished model for free as an STL or as a project for your printer.",
+    "router.ways.ai.how": "How it works",
+    "footer.ai_model": "Print a model from AI",
+    "page.upload.check": "Only check the model",
+    "page.prompt.copy": "Copy the prompt",
+    "page.prompt.copied": "Copied"
 }

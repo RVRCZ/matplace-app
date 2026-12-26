@@ -5,7 +5,8 @@
 @endphp
 @extends('layouts.app', ['title' => $page['title'].' · matplace', 'description' => $page['description'] ?? null, 'crumbs' => $crumbs])
 {{-- a section may carry `tools` (keys of config/tools.php, shown as cards, the ones on offer) and `prices` (rows of real calculations,
-     config/site.php example_items in the visitor's currency): the page for businesses (docs/AN.md §8) --}}
+     config/site.php example_items in the visitor's currency): the page for businesses (docs/AN.md §8); also `steps` (numbered) and
+     `prompt` (a text to copy into an AI chat). `cta` puts the way to the upload under the lead and at the end: the page of a model from AI --}}
 
 @php
     // plain text; an address or an e-mail written in it becomes a link
@@ -21,7 +22,11 @@
 {{-- who runs the site, in full (legal name, office, company number): the pages that say so (docs/AN.md §12.4) --}}
 @if(in_array($key, ['about', 'contact'], true))<x-jsonld :data="\App\Support\Schema::organization(true)" />@endif
 {{-- the pages that sell the service say so: 3D printing to order, by us, where (docs/AP.md §14) --}}
-@if(in_array($key, ['praha', 'business'], true))<x-jsonld :data="\App\Support\Schema::service($page['h1'] ?? $page['title'], $page['description'] ?? null, \App\Support\Locales::canonical() ?? url()->current(), $key === 'praha' ? ['Praha'] : [])" />@endif
+@if(in_array($key, ['praha', 'business', 'ai_model'], true))<x-jsonld :data="\App\Support\Schema::service($page['h1'] ?? $page['title'], $page['description'] ?? null, \App\Support\Locales::canonical() ?? url()->current(), $key === 'praha' ? ['Praha'] : [])" />@endif
+{{-- numbered steps are a how-to for the search engines and the chats --}}
+@foreach($page['sections'] ?? [] as $section)
+@if(! empty($section['steps']))<x-jsonld :data="\App\Support\Schema::howTo($section['h'], $page['description'] ?? '', $section['steps'], \App\Support\Locales::canonical() ?? url()->current())" />@endif
+@endforeach
 @endpush
 
 @section('content')
@@ -32,10 +37,12 @@
     @if(! empty($page['lead']))<p class="mt-3 text-lg leading-relaxed">{!! $linked($page['lead']) !!}</p>@endif
     {{-- the pages that speak of printing with us say the state of the farm first (FarmState): paused with the day, closed plainly;
          their titles and texts stay as they are --}}
-    @if(in_array($key, ['praha', 'faq', 'business'], true) && config('farm.enabled') && (config('farm.public') || auth()->user()?->isAdmin()))
+    @if(in_array($key, ['praha', 'faq', 'business', 'ai_model'], true) && config('farm.enabled') && (config('farm.public') || auth()->user()?->isAdmin()))
         @include('farm._pause', ['class' => 'mt-3'])
         @if(\App\Domain\Farm\FarmState::isClosed())<p data-farm-closed class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="note">{{ __('farm.state.closed.note') }}</p>@endif
     @endif
+
+    @if(! empty($page['cta']))@include('pages._upload')@endif
 
     @foreach($page['sections'] ?? [] as $section)
         <section class="mt-5">
@@ -43,6 +50,33 @@
             @foreach($section['p'] ?? [] as $p)
                 <p class="mt-2 leading-relaxed">{!! $linked($p) !!}</p>
             @endforeach
+            @if(! empty($section['steps']))
+                <ol class="mt-3 space-y-3" data-page-steps>
+                    @foreach($section['steps'] as $step)
+                        <li id="step-{{ $loop->iteration }}" class="flex scroll-mt-24 gap-3">
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-bold text-white" aria-hidden="true">{{ $loop->iteration }}</span>
+                            <span class="min-w-0"><span class="block font-semibold text-ink">{{ $step['name'] }}</span><span class="block leading-relaxed">{{ $step['text'] }}</span></span>
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+            @if(! empty($section['prompt']))
+                <div class="mt-3 rounded-xl border border-line bg-studio p-4" data-page-prompt>
+                    <p class="select-all leading-relaxed text-ink" data-prompt-text>{{ $section['prompt'] }}</p>
+                    {{-- shown by the script only where the browser can copy; the text selects itself with one press either way --}}
+                    <button type="button" hidden class="btn-secondary mt-3 text-sm" data-prompt-copy data-done="{{ __('page.prompt.copied') }}">{{ __('page.prompt.copy') }}</button>
+                </div>
+                <script>
+                    (function () {
+                        var box = document.currentScript.previousElementSibling, button = box.querySelector('[data-prompt-copy]');
+                        if (!navigator.clipboard) { return; }
+                        button.hidden = false;
+                        button.addEventListener('click', function () {
+                            navigator.clipboard.writeText(box.querySelector('[data-prompt-text]').textContent.trim()).then(function () { button.textContent = button.dataset.done; });
+                        });
+                    })();
+                </script>
+            @endif
             @if(! empty($section['tools']))
                 @php $offered = array_intersect_key(\App\Domain\Tools\ToolVisibility::listed(), array_flip((array) $section['tools'])); @endphp
                 <div class="mt-3 grid gap-2 sm:grid-cols-2" data-page-tools>
@@ -84,6 +118,8 @@
             @endforeach
         </div>
     @endif
+
+    @if(! empty($page['cta']))@include('pages._upload')@endif
 
     @if($key === 'cookies')
         {{-- the same choice the bar offers, any time later --}}
