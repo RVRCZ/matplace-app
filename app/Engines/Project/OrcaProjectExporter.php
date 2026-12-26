@@ -114,7 +114,7 @@ final class OrcaProjectExporter implements ProjectExporter
             }
 
             if ($colours && ! $colours['project']) {
-                $r = $this->python->runScript('paint_tool.py', ['ranges', $mesh, $work.'/painted.3mf', (string) json_encode(['runs' => $colours['runs'], 'hexes' => $colours['hexes']])], 120);
+                $r = $this->python->runScript('paint_tool.py', ['ranges', $mesh, $work.'/painted.3mf', (string) json_encode(['runs' => $colours['runs'], 'hexes' => $colours['hexes'], 'bodies' => ! empty($colours['bodies'])])], 120);
                 if (empty($r['ok'])) {
                     throw new EngineException('Colours could not be written: '.($r['error'] ?? 'unknown'));
                 }
@@ -143,6 +143,10 @@ final class OrcaProjectExporter implements ProjectExporter
             $res = Process::path($work)->env(['HOME' => $work, 'TMPDIR' => $work])->timeout(120)->run($cmd);
             if (! is_file($out) || filesize($out) < 500) {
                 throw new EngineException('3MF export failed: '.mb_substr($res->output().$res->errorOutput(), -400));
+            }
+            if ($colours) {
+                // the prime tower beside the model; a project whose tower could not be placed is still a good project
+                $this->python->runScript('paint_tool.py', ['tower', $out], 120);
             }
             $keep = rtrim($this->config['work_dir'], '/').'/projects/'.Str::uuid().'.3mf';
             File::ensureDirectoryExists(dirname($keep));

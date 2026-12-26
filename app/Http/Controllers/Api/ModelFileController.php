@@ -64,14 +64,24 @@ class ModelFileController extends Controller
         $work = sys_get_temp_dir().'/mp_painted_'.Str::random(12).'.3mf';
         try {
             $colours = $source ? $painted->forProject($source, $work, (float) $params->scale) : null;
+            $stl = $source?->absoluteStlPath();
+            if (! $colours) {
+                try {
+                    // a plate with its colours flush, the inlays of /tools/colors: a filament per part
+                    $colours = PaintedColors::ofDesign($modelFile);
+                    $stl = $colours['stl'] ?? null;
+                } catch (\Throwable $e) {
+                    Log::warning('The parts of a design could not be made, exported in one colour', ['file' => $modelFile->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                }
+            }
             $hints = ['kind' => $modelFile->kind()];
             $path = null;
             if ($colours) {
                 try {
-                    $path = $exporter->export($source->absoluteStlPath(), $data['printer'], $params, $hints + ['colours' => $colours]);
+                    $path = $exporter->export($stl, $data['printer'], $params, $hints + ['colours' => $colours]);
                 } catch (EngineException $e) {
                     // a printer whose presets do not take several filaments: better the model in one colour than none
-                    Log::warning('Project in colours failed, exported in one colour', ['file' => $source->id, 'printer' => $data['printer'], 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                    Log::warning('Project in colours failed, exported in one colour', ['file' => ($source ?? $modelFile)->id, 'printer' => $data['printer'], 'error' => mb_substr($e->getMessage(), 0, 300)]);
                 }
             }
             $path ??= $exporter->export($modelFile->absoluteStlPath(), $data['printer'], $params, $hints);
