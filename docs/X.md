@@ -523,6 +523,24 @@ with it. `/admin/farm/passes` lists the waiting contacts on top ("Čekají na na
 the request was made. The consent line under the field, the ready mail and the privacy page (sections 2 and 8) say so.
 SMS is on in production since 19 Dec 2026 (`SMS_ENABLED`, the old site's login).
 
+### 10.6 A pet whose paws the photo cuts off (27 Dec 2026, branch fix/pet-photo-paws)
+
+A guest from Facebook sent his puppy, sitting whole in front of the camera with only the tips of its paws outside the frame. The check
+answered `cropped` and he left. The same photo asked again: refused 3 times of 29, so the old wording ("most of its body is outside the
+frame or hidden") left the model to guess. Now `pet_any` says what is enough: the head, the chest and at least one front leg.
+
+| Photo | old wording | new wording |
+|---|---|---|
+| the puppy, paws cut off | 26 of 29 passed | 16 of 16 passed |
+| the same photo cut to the head / to the head and chest / to 85 % of its height (hardly any leg) | 0 of 12 | 0 of 18 |
+| another guest's dog, a head and a chest on a blanket | 1 of 4 passed | 0 of 6 |
+| the other kept pet photos, once each | as they were | the same answers |
+
+Two clean pictures of the puppy were drawn with the steps of production: both sit, both are whole with all paws and the tail. Both
+have two folded ears, on the photo one stands up. No 3D model was made of them. Tried and
+left out: a warning by the home page's assistant that the photo shows a head only. It took the puppy's white woolly legs for his chest (2 times
+of 2, with a narrower wording 1 of 4), and a tool that is sure opens at once, so its sentence is not read anyway.
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`
