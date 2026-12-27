@@ -305,6 +305,53 @@ class PhotoPrepTest extends TestCase
             PhotoPrep::instruction('pet', '', 'tail down', 'above'));
     }
 
+    public function test_a_pet_with_one_ear_up_keeps_its_two_different_ears(): void
+    {
+        // 26 Dec 2026, the puppy Jack: one ear up, one folded; the clean picture gave him a pair of folded ones
+        $ears = fn (string $left, string $right): array => ['view' => 'level', 'pose' => 'unknown', 'ear_left' => $left, 'ear_right' => $right];
+        $prep = function (array $views, array $extra = []): array {
+            $this->views = $views;
+            $this->cleaned = [];
+            $this->make($extra)->assertCreated()->assertJsonPath('generation.status', 'done');
+
+            return (array) GenerationRequest::latest('id')->firstOrFail()->description['prep'];
+        };
+        $said = 'The two ears of this animal are carried DIFFERENTLY';
+
+        $right = $prep([$ears('folded', 'up'), $ears('folded', 'up')]);
+        $this->assertSame(['folded-up', 'yes'], [$right['ears'], $right['ears_kept']]);
+        $this->assertCount(1, $this->cleaned);
+        $this->assertStringContainsString($said, $this->cleaned[0]);
+        $this->assertStringContainsString('on the left side of the picture is folded over', $this->cleaned[0]);
+        $this->assertStringContainsString('on the right side of the picture stands straight up', $this->cleaned[0]);
+
+        // drawn mirrored: the ears alone are put right in the finished picture
+        $again = $prep([$ears('folded', 'up'), $ears('up', 'folded'), $ears('hanging', 'up')]);
+        $this->assertSame('redrawn', $again['ears_kept']);
+        $this->assertCount(2, $this->cleaned);
+        $this->assertStringStartsWith('Change only the ears of the animal in this picture', $this->cleaned[1]);
+
+        // two ears alike: the photo is drawn once more with the mistake named; in another posture it is not taken
+        $this->assertSame('redrawn', $prep([$ears('folded', 'up'), $ears('up', 'up'), $ears('folded', 'up')])['ears_kept']);
+        $this->assertStringStartsWith('An earlier try gave the animal two ears that are alike', $this->cleaned[1]);
+        $this->assertStringContainsString('Remove every person', $this->cleaned[1]);
+        $sits = ['pose' => 'sitting'];
+        $this->assertSame(['yes', 'lost'], array_values(array_intersect_key($prep([$sits + $ears('folded', 'up'), $sits + $ears('up', 'up'), $sits + $ears('up', 'up'),
+            ['pose' => 'standing'] + $ears('folded', 'up')]), ['pose_kept' => 1, 'ears_kept' => 1])));
+
+        // not put right: the first picture stays, never a third one
+        $this->assertSame('lost', $prep([$ears('folded', 'up'), $ears('up', 'up'), $ears('up', 'up')])['ears_kept']);
+        $this->assertCount(2, $this->cleaned);
+
+        // a matching pair, or an ear nobody sees: nothing is said and nothing is looked for
+        foreach ([$ears('up', 'up'), $ears('folded', 'hanging'), $ears('up', 'unknown'), ['view' => 'level', 'pose' => 'unknown']] as $look) {
+            $plain = $prep([$look]);
+            $this->assertSame([false, false], [isset($plain['ears']), isset($plain['ears_kept'])]);
+            $this->assertCount(1, $this->cleaned);
+            $this->assertStringNotContainsString($said, $this->cleaned[0]);
+        }
+    }
+
     public function test_a_sitting_pet_is_drawn_sitting_and_a_picture_in_another_posture_is_drawn_again(): void
     {
         // 26 Dec 2026, request 732: the dog sat on the photo, the clean picture (and so the statue) showed it standing

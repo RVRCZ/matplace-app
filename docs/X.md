@@ -541,6 +541,18 @@ have two folded ears, on the photo one stands up. No 3D model was made of them. 
 left out: a warning by the home page's assistant that the photo shows a head only. It took the puppy's white woolly legs for his chest (2 times
 of 2, with a narrower wording 1 of 4), and a tool that is sure opens at once, so its sentence is not read anyway.
 
+### 10.7 One ear up, one ear down (27 Dec 2026, branch fix/pet-ears)
+
+The puppy of 10.6 has one ear up and one folded; its clean pictures had a pair of folded ones. The look at the photo (`photo_view`) now
+tells each ear too (`up`, `folded`, `hanging`, by the side of the picture). Only when one stands and the other does not, the words of the
+picture say so (`PhotoPrep::eared`), and the finished picture is looked at (`withEars`): mirrored ears are put right in the picture itself,
+two ears alike mean one more picture drawn from the photo. Never more than one more picture; `prep.ears`, `prep.ears_kept` (`yes`, `redrawn`, `lost`).
+Not done with a wish, with several subjects, and for a bust or a cartoon.
+
+Tried on the real services: the look named the puppy's ears right 4 times of 4 and marked 4 of 53 other kept pet photos, all four rightly
+(two of them are the same dog). First pictures right: 2 of 4 of the puppy, 1 of 1 of another dog. Mirrored ears put right: 1 of 1. Two ears
+alike: 0 of 4 when the picture was edited, 2 of 3 when the photo was drawn again. No 3D model and no print was made of these pictures.
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

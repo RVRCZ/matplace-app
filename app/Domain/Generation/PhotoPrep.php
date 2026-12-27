@@ -129,6 +129,20 @@ final class PhotoPrep
 
     private const POSE_LOST = 'An earlier try drew the animal in another posture. That was wrong: the posture is the first thing that must be right. ';
 
+    /**
+     * How an ear is carried. The puppy Jack (a guest, 26 Dec 2026) has one ear up and one folded; two clean pictures of two
+     * gave him a tidy pair of folded ones. It is said only of ears that differ: a pair that is alike came back right.
+     */
+    public const EARS = ['up', 'folded', 'hanging'];
+
+    private const EAR_WORDS = [
+        'up' => 'stands straight up, its tip pointing upwards',
+        'folded' => 'is folded over, its tip pointing down or to the side',
+        'hanging' => 'hangs down along the head',
+    ];
+
+    private const EARS_LOST = 'An earlier try gave the animal two ears that are alike. That was wrong: its two different ears are the first thing that must be right. ';
+
     /** What the pet page may send as `sex`: the owner's answer to "a boy or a girl?" (not asked = nothing). */
     public const SEXES = ['male', 'female'];
 
@@ -240,11 +254,11 @@ final class PhotoPrep
     /**
      * The same look, with the posture of the animal (self::POSES). Each is null when nobody could say it.
      *
-     * @return array{view: ?string, pose: ?string}
+     * @return array{view: ?string, pose: ?string, ears: ?string} ears: "up-folded" (left-right in the picture) when the two differ, else null
      */
     private function look(string $imagePath, array $context = []): array
     {
-        $nothing = ['view' => null, 'pose' => null];
+        $nothing = ['view' => null, 'pose' => null, 'ears' => null];
         if (! config('ai.photo_prep.view', true)) {
             return $nothing;
         }
@@ -257,9 +271,13 @@ final class PhotoPrep
                 .'"level": anything else, the camera was about at the height of the animal and its body is seen from the side or from a three-quarter angle. '
                 .'When two answers fit, "above" goes first. When in doubt, answer "level". '
                 .'Then say in "pose" what the animal does: "sitting": its rump is on the ground or on a seat and the front legs are upright; "lying": its chest or its side is on the ground; '
-                .'"standing": the body is carried by the legs, also when it walks. When the hind part is hidden, judge by the slope of the back and by the height of the rump. "unknown" only when nothing tells.',
-                [$imagePath], 'Where did the camera stand against the animal, and does the animal stand, sit or lie?',
-                ['type' => 'OBJECT', 'properties' => ['view' => ['type' => 'STRING', 'enum' => self::VIEWS], 'pose' => ['type' => 'STRING', 'enum' => [...self::POSES, 'unknown']]], 'required' => ['view', 'pose']], $context);
+                .'"standing": the body is carried by the legs, also when it walks. When the hind part is hidden, judge by the slope of the back and by the height of the rump. "unknown" only when nothing tells. '
+                .'Then say how each ear is carried, "ear_left" for the ear on the left side of the picture and "ear_right" for the one on the right side of the picture: '
+                .'"up": it stands, its tip points upwards; "folded": it rises and then bends over, the tip points down or to the side; "hanging": it hangs down from its root along the head; '
+                .'"unknown": it is hidden, cut off, blurred, or you are not sure. A turned or tilted head alone does not make two ears different.',
+                [$imagePath], 'Where did the camera stand against the animal, does the animal stand, sit or lie, and how does it carry each ear?',
+                ['type' => 'OBJECT', 'properties' => ['view' => ['type' => 'STRING', 'enum' => self::VIEWS], 'pose' => ['type' => 'STRING', 'enum' => [...self::POSES, 'unknown']],
+                    'ear_left' => ['type' => 'STRING', 'enum' => [...self::EARS, 'unknown']], 'ear_right' => ['type' => 'STRING', 'enum' => [...self::EARS, 'unknown']]], 'required' => ['view', 'pose', 'ear_left', 'ear_right']], $context);
         } catch (\Throwable $e) {
             Log::warning('The view of a pet photo was not told, the picture keeps the side of the photo', ['error' => mb_substr($e->getMessage(), 0, 200)]);
 
@@ -267,7 +285,23 @@ final class PhotoPrep
         }
         $said = fn (string $k, array $known): ?string => is_string($a[$k] ?? null) && in_array($w = strtolower(trim($a[$k])), $known, true) ? $w : null;
 
-        return ['view' => $said('view', self::VIEWS), 'pose' => $said('pose', self::POSES)];
+        [$left, $right] = [$said('ear_left', self::EARS), $said('ear_right', self::EARS)];
+        // only an ear that stands beside one that does not: folded and hanging are too near to each other to make a point of them
+        $differ = $left !== null && $right !== null && ($left === 'up') !== ($right === 'up');
+
+        return ['view' => $said('view', self::VIEWS), 'pose' => $said('pose', self::POSES), 'ears' => $differ ? $left.'-'.$right : null];
+    }
+
+    /** The two different ears of a pet said by name, '' when there is nothing to say. */
+    public static function eared(string $ears): string
+    {
+        [$left, $right] = explode('-', $ears.'-');
+        if (! isset(self::EAR_WORDS[$left], self::EAR_WORDS[$right])) {
+            return '';
+        }
+
+        return 'The two ears of this animal are carried DIFFERENTLY and that is what its owner knows it by: the ear on the left side of the picture '.self::EAR_WORDS[$left]
+            .'; the ear on the right side of the picture '.self::EAR_WORDS[$right].'. Draw them exactly so in the new picture too, never as a matching pair. ';
     }
 
     /**
@@ -299,9 +333,9 @@ final class PhotoPrep
      *
      * @param  string  $subjects  all | anything else = the one main subject (the pet alone on the pet page)
      */
-    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = '', string $sex = '', string $pose = ''): string
+    public static function instruction(string $kind, string $subjects = '', string $wish = '', string $view = '', string $sex = '', string $pose = '', string $ears = ''): string
     {
-        $posed = self::POSE_WORDS[$pose] ?? '';
+        $posed = (self::POSE_WORDS[$pose] ?? '').self::eared($ears);
         if ($kind === 'pet' && $subjects !== 'all' && isset(self::VIEW_FAULT[$view])) {
             return self::wished(self::sexed(self::levelled($view, $posed), $sex), $wish);
         }
@@ -379,9 +413,9 @@ final class PhotoPrep
         $abs = Storage::disk('local')->path((string) $req->image_path);
         // a pet alone, in the words of this class: a photo taken from above, head-on or from behind is drawn anew from the pet's own height
         // and its posture is said by name and looked for in the picture that comes back
-        ['view' => $view, 'pose' => $pose] = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all'
-            ? $this->look($abs, self::context($req)) : ['view' => null, 'pose' => null];
-        $said = $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view, (string) ($d['sex'] ?? ''), (string) $pose);
+        ['view' => $view, 'pose' => $pose, 'ears' => $ears] = $words === null && ($d['kind'] ?? null) === 'pet' && ($d['subjects'] ?? '') !== 'all'
+            ? $this->look($abs, self::context($req)) : ['view' => null, 'pose' => null, 'ears' => null];
+        $said = $words ?? self::instruction((string) ($d['kind'] ?? ''), (string) ($d['subjects'] ?? ''), $wish, (string) $view, (string) ($d['sex'] ?? ''), (string) $pose, (string) $ears);
         $kept = null;
         try {
             $bytes = app(GeminiImage::class)->redraw('photo_clean', $abs, $said, self::context($req), self::timeout());
@@ -392,6 +426,10 @@ final class PhotoPrep
                 [$bytes, $kept] = $this->inPose($bytes, $abs, $said, $pose, $req);
             }
             [$bytes, $whole] = $complete ? $this->completed($bytes, $req) : [$bytes, null];
+            $eared = null;
+            if ($ears !== null && $wish === '') {
+                [$bytes, $eared] = $this->withEars($bytes, $abs, $said, $ears, $pose, $req);
+            }
         } catch (\Throwable $e) {
             Log::warning('The clean picture was not drawn, the photo goes on as before', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             $req->update(['description' => ['prep' => ['clean' => 'failed', 'clean_error' => mb_substr($e->getMessage(), 0, 200)] + (array) ($d['prep'] ?? [])] + $d]);
@@ -402,7 +440,7 @@ final class PhotoPrep
         Storage::disk('local')->put($rel, $bytes);
         Storage::disk('local')->delete(array_values($req->photoPaths()));
         $req->update(['image_path' => $rel, 'views' => null, 'status' => 'running', 'progress' => 30,
-            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole, 'view' => $view, 'pose' => $pose, 'pose_kept' => $kept]) + (array) ($d['prep'] ?? [])] + $d]);
+            'description' => ['stage' => 'model', 'prep' => array_filter(['clean' => 'gemini', 'cut' => $whole, 'view' => $view, 'pose' => $pose, 'pose_kept' => $kept, 'ears' => $ears, 'ears_kept' => $eared]) + (array) ($d['prep'] ?? [])] + $d]);
 
         return true;
     }
@@ -436,6 +474,50 @@ final class PhotoPrep
             }
         } catch (\Throwable $e) {
             Log::warning('A clean picture in another posture was not drawn again', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        }
+
+        return [$bytes, 'lost'];
+    }
+
+    /**
+     * Whether the clean picture carries two different ears as the photo does. Said beforehand it was right twice of four times
+     * (once mirrored, once both up), so the finished picture is looked at and one more is drawn when it is wrong: a mirrored
+     * pair is put right in the picture itself; two ears alike stayed alike there (0 of 4), so the photo is drawn once more.
+     *
+     * @return array{0: string, 1: string} the picture and what happened: yes, redrawn, or lost (as it was drawn first)
+     */
+    private function withEars(string $bytes, string $photo, string $words, string $ears, ?string $pose, GenerationRequest $req): array
+    {
+        $up = fn (?string $e): ?string => $e === null ? null : (str_starts_with($e, 'up-') ? 'left' : 'right');
+        $tmp = sys_get_temp_dir().'/mp_prep_'.Str::random(10);
+        try {
+            file_put_contents($tmp.'a', $bytes);
+            $drawn = $up($this->look($tmp.'a', self::context($req))['ears']);
+            if ($drawn === $up($ears)) {
+                return [$bytes, 'yes'];
+            }
+            $again = $drawn !== null
+                ? app(GeminiImage::class)->redraw('photo_clean', $tmp.'a',
+                    'Change only the ears of the animal in this picture. '.self::eared($ears)
+                    .'Everything else stays precisely as it is: the head and the face, the coat with its colours and markings, the body, the pose, the legs, the paws and the tail, '
+                    .'the size and the place of the animal in the picture and the plain background. Do not mirror the picture.',
+                    self::context($req), self::timeout())
+                : app(GeminiImage::class)->redraw('photo_clean', $photo, self::EARS_LOST.self::eared($ears).$words, self::context($req), self::timeout());
+            if (@getimagesizefromstring($again) !== false) {
+                file_put_contents($tmp.'b', $again);
+                $seen = $this->look($tmp.'b', self::context($req));
+                // the new picture has to be as good in the rest: the same posture, and no more cut off than the first one
+                if ($up($seen['ears']) === $up($ears) && ($pose === null || $seen['pose'] === null || $seen['pose'] === $pose)
+                    && count(self::cutSides($again)) <= count(self::cutSides($bytes))) {
+                    return [$again, 'redrawn'];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('The ears of a clean picture were not put right', ['id' => $req->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        } finally {
+            foreach (array_filter([$tmp.'a', $tmp.'b'], 'is_file') as $file) {
+                @unlink($file);
+            }
         }
 
         return [$bytes, 'lost'];
