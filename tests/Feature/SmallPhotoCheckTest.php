@@ -67,6 +67,15 @@ class SmallPhotoCheckTest extends TestCase
         });
     }
 
+    /** A guest, 26 Dec 2026: a puppy photographed from the front with its paws cut off was refused as "cropped" and the guest left. */
+    public function test_a_pet_with_its_paws_cut_off_by_the_photo_is_not_cropped(): void
+    {
+        $rules = VisionDescriber::rules('front', 'pet_any');
+        $this->assertStringContainsString('"cropped" when only the head of the animal is shown, or the head and the chest without any leg', $rules);
+        $this->assertStringContainsString('It is NOT "cropped" when the head, the chest and at least one front leg are seen', $rules);
+        $this->assertStringNotContainsString('It is NOT "cropped"', VisionDescriber::rules('front', 'pet_owner'), 'the pet with its owner keeps its own rule');
+    }
+
     public function test_the_older_model_answers_when_the_checks_own_model_does_not(): void
     {
         config(['ai.anthropic.api_key' => 'test-key', 'ai.anthropic.vision_model' => 'claude-haiku-4-5-20251001', 'ai.anthropic.moderate_model' => 'claude-haiku-5-5']);

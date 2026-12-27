@@ -142,7 +142,12 @@ final class VisionDescriber
             $system .= ' This photo is for a figurine of a PET, alone or together with the people and the other animals of the photo. '
                 .'Besides the content rules, set ok=false with exactly one of these words as the reason: '
                 .'"no_animal" when no animal is in the picture; '
-                .'"cropped" when only the head of the animal is shown, or most of its body is outside the frame or hidden. '
+                // a puppy sitting whole in front of the camera, only its paws cut off, was refused 3 times of 29 with "most of its
+                // body is outside the frame or hidden" alone and its owner left (a guest, 26 Dec 2026). What the frame cuts off is
+                // drawn in by PhotoPrep; with this wording he passed 16 of 16, a head or a head with a chest 0 of 24
+                .'"cropped" when only the head of the animal is shown, or the head and the chest without any leg, or most of its body is outside the frame or hidden by something else than the animal itself. '
+                .'It is NOT "cropped" when the head, the chest and at least one front leg are seen: the animal is then ok even when the edge of the photo cuts off its paws, its lower legs, its tail or a part of its back, '
+                .'and even when its head or its long coat hides its hind part. Those parts are drawn in later. '
                 .'Several animals, one or more people, somebody holding the animal, furniture, a room full of things, a collar, a leash and toys are fine and are NOT a reason to refuse; '
                 .'do NOT use "no clear single subject" for this photo.'.self::POSE;
         }
