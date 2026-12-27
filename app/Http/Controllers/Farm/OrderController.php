@@ -730,7 +730,7 @@ class OrderController extends Controller
             // what the delivery form starts with: the address and the favourite pickup point of the profile (a guest: empty)
             'prefill' => [
                 'name' => (string) $user?->recipientName(), 'phone' => (string) $user?->phone, 'street' => (string) $user?->street, 'city' => (string) $user?->city,
-                'zip' => (string) $user?->zip, 'country' => strtoupper((string) ($user?->country ?: 'CZ')),
+                'zip' => (string) $user?->zip, 'country' => strtoupper((string) ($user?->country ?: 'CZ')), 'country_known' => (bool) $user?->country,
                 'point' => ! empty($point['id']) ? ['id' => (string) $point['id'], 'name' => (string) ($point['name'] ?? ''), 'carrier_id' => (string) ($point['carrier_id'] ?? ''), 'country' => strtoupper((string) ($point['country'] ?? ''))] : null,
                 // a guest's e-mail for the card payment, as typed last time in this browser
                 'email' => $user ? null : (string) $request->session()->get('farm.guest_email', ''),

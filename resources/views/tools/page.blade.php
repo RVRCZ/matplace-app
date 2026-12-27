@@ -230,12 +230,17 @@
                 {{-- on a phone the way on is the bar fixed to the bottom (x-action-bar below), which mirrors this button; the button itself stays for lg --}}
                 @unless($closedFarm)<span class="max-lg:hidden lg:contents"><button type="button" id="tool-go" class="btn-primary gap-1.5" disabled><span id="tool-go-label">@hasSection('go-label')@yield('go-label')@else{{ \App\Support\NextStep::text('param.go', [], $tool) }}@endif</span><x-icon name="arrow-right" class="h-4 w-4" /></button></span>@endunless
             </div>
-            {{-- what delivery adds to the price on the button ("+ doprava od 99 Kč", Roman 8 Dec 2026: the order page added 99 Kč nobody
-                 expected). The cheapest parcel at home in the visitor's currency (Shipping::cheapestHome); shown by tool_page.ts only while
-                 the button names a price ("Objednat za 690 Kč", the words before :price of param.go.buy); the phone's bar repeats it --}}
-            @php $shipFrom = $next === \App\Support\NextStep::FARM ? app(\App\Domain\Farm\Shipping::class)->cheapestHome(\App\Support\Currency::current()) : null; @endphp
+            {{-- where we deliver and from how much ("+ doprava od 99 Kč · posíláme jen do zemí EU"): the order page added 99 Kč nobody
+                 expected (Roman, 8 Dec 2026), and more than half of the visitors ChatGPT sent to an order were from countries we do not
+                 deliver to and learned it nowhere (27 Dec 2026, docs/AN.md §29.3). Written for Czechia; tool_page.ts puts the visitor's
+                 own country in (site/visitor_country.ts), or says that we do not deliver there. The phone's bar repeats the line --}}
+            @php
+                $ships = $next === \App\Support\NextStep::FARM ? app(\App\Domain\Farm\Shipping::class) : null;
+                $shipFrom = $ships?->cheapestHome(\App\Support\Currency::current());
+            @endphp
             @if($shipFrom)
-                <p id="tool-go-shipping" class="w-full text-xs text-ink sm:text-right" data-buy-prefix="{{ trim(\Illuminate\Support\Str::before(__('param.go.buy'), ':price')) }}" hidden>{{ __('toolpage.shipping_from', ['price' => $shipFrom->format()]) }}</p>
+                <p id="tool-go-shipping" class="w-full text-xs text-ink sm:text-right" data-from="{{ __('toolpage.shipping_from', ['price' => $shipFrom->format()]) }}"
+                    data-to="{{ __('toolpage.shipping_to') }}" data-elsewhere="{{ __('toolpage.shipping_elsewhere') }}" data-countries="{{ json_encode($ships->cheapestByCountry(\App\Support\Currency::current()), JSON_UNESCAPED_UNICODE) }}">{{ __('toolpage.shipping_from', ['price' => $shipFrom->format()]) }} · {{ __('toolpage.shipping_eu') }}</p>
             @endif
             <p data-again-why class="w-full text-xs text-ink max-lg:hidden" hidden></p>
             <p class="w-full text-xs text-muted">@hasSection('price-note')@yield('price-note')@else{{ \App\Support\NextStep::text('param.go.hint', [], $tool) }}@endif</p>
@@ -262,7 +267,7 @@
      the model's size beside it, the viewer card says it (Roman, iPhone 17, 28 Nov 2026) --}}
 {{-- a tool that names a price (`barPrice` = the id of the element it stands in: the part's range from the estimate) shows it in the bar beside
      the button; once the button itself says it ("Objednat za X") the number is not repeated and the button takes the whole bar (data-bar-auto,
-     site/sticky.ts). One wording on every tool: "Objednat za X" with a known price, "Pokračovat" without (docs/AN.md §29) --}}
+     site/sticky.ts). One wording on every tool: "Objednat za X" with a known price, "Objednat tisk" without (docs/AN.md §29) --}}
 @if($closedFarm)
 {{-- a closed farm: no bar, the download in the card is the way on (the phone shows it there) --}}
 @elseif(! empty($barPrice))<x-action-bar for="tool-go" :price="$barPrice" sub="tool-go-shipping" class="lg:hidden" data-bar-auto />@else<x-action-bar for="tool-go" sub="tool-go-shipping" class="action-bar-solo lg:hidden" />@endif

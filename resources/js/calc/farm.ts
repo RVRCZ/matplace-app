@@ -5,6 +5,7 @@
  *   bootFarmOrder  /farm/orders/{token}: preview of the print pose, presets, colours, pay, progress (polled)
  *   bootFarmDashboard  /admin/farm: buttons post over fetch, the answer is a short toast, cards redraw in place
  */
+import { visitorCountry } from '../site/visitor_country';
 import { presetColours } from './colour_preset';
 import { dotAttrs, dotLabel, look, isPatterned, type DotLook } from './color_dot';
 import { icon } from '../site/icon';
@@ -96,7 +97,7 @@ interface FarmState {
 }
 /** What delivery is on offer: per country the price of a parcel to a pickup point and to the door, and of a letter for a print that fits one (null = not offered there). */
 interface Shipping { weight_g: number; too_big: boolean; modes: string[]; countries: Record<string, { name: string; point: number | null; home: number | null; letter?: number | null; vendors: Record<string, string>[] }> }
-interface Prefill { name: string; phone: string; street: string; city: string; zip: string; country: string; point: { id: string; name: string; carrier_id: string; country: string } | null; email?: string | null }
+interface Prefill { name: string; phone: string; street: string; city: string; zip: string; country: string; country_known?: boolean; point: { id: string; name: string; carrier_id: string; country: string } | null; email?: string | null }
 /** `guest`: an order without an account (docs/AO.md): no credit on the page, the card payment carries the e-mail typed in #farm-email */
 interface FarmCfg { state: FarmState; prefill?: Prefill; routes: Record<string, string>; csrf: string; guest?: boolean; paid?: number; i18n: Record<string, string> }
 
@@ -378,7 +379,10 @@ export function bootFarmOrder(): void {
     // amounts of this order, in the currency it is priced in
     const money = (n: number): string => moneyText(n, state.currency);
     // where a parcel would go: the country of the profile when we send there, else the first one on offer
-    let country = cfg.prefill?.country ?? 'CZ';
+    // … or, with no country in a profile, the one the visitor sits in: a German saw a total with the delivery to Czechia (27 Dec 2026)
+    const guessed = cfg.prefill?.country_known ? null : visitorCountry();
+    let country = guessed && state.shipping?.countries[guessed] ? guessed : cfg.prefill?.country ?? 'CZ';
+    show($('farm-elsewhere'), !!guessed && Object.keys(state.shipping?.countries ?? {}).length > 0 && !state.shipping?.countries[guessed] && unpaid());
     const deliveryKind = (mode: string): 'point' | 'home' | 'letter' | null => (mode === 'packeta_point' ? 'point' : mode === 'packeta_home' ? 'home' : mode === 'letter' ? 'letter' : null);
     const kind = (): 'point' | 'home' | 'letter' | null => deliveryKind(delivery);
     // what the address needs: a courier calls before coming, nobody calls about a letter (Shipping::LETTER)

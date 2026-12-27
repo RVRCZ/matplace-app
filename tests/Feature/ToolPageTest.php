@@ -105,7 +105,7 @@ class ToolPageTest extends TestCase
         config(['features.marketplace' => false, 'farm.enabled' => true, 'farm.open' => true, 'farm.public' => true]);
         // the button says what happens (the audit, Roman 17 Oct 2026; "Pokračovat" from 16 Oct said nothing)
         $this->get('/tools/letter-beads')->assertOk()->assertSee('<span id="tool-go-label">Spočítat cenu a možnosti tisku</span>', false)
-            ->assertDontSee('<span id="tool-go-label">Pokračovat</span>', false)->assertSee('Stáhnout model')
+            ->assertDontSee('<span id="tool-go-label">Objednat tisk</span>', false)->assertSee('Stáhnout model')
             ->assertDontSee('Pokračovat ke kalkulaci')->assertDontSee('Odhad z objemu')->assertDontSee('Orientační cena')
             ->assertDontSee('Pokračovat k přesné ceně a tisku')
             ->assertDontSee('V dalším kroku uvidíte přesnou cenu a dobu tisku. V dalším kroku')

@@ -18,6 +18,10 @@ return [
     'redo' => 'Redo',
     // under the main button while it names a price ("Objednat za 690 Kč"): the cheapest parcel at home (Shipping::cheapestHome)
     'shipping_from' => '+ delivery from :price',
+    // … to the visitor's own country, the EU only, and a visitor from where we do not deliver (tools/page.blade.php)
+    'shipping_to' => '+ delivery (:country) from :price',
+    'shipping_eu' => 'we ship to EU countries only',
+    'shipping_elsewhere' => 'We do not ship to your country, only within the EU. You can still download the model.',
     'restore' => 'Restore my last settings',
     // a tool that starts from a photo shows a printed piece of it until there is a model (tools/page.blade.php)
     'sample' => 'A finished print, as an example',

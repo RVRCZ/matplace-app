@@ -10,7 +10,7 @@
  *    disabled, aria-disabled, hidden) and price element, forwards the click, flashes when the price changes, and keeps
  *    --action-bar-h and body.has-action-bar right while it is displayed, so the page keeps room under its end (app.css).
  *    A bar marked data-bar-auto (the tool pages, docs/AN.md §29) says a price once: while its button already names it
- *    ("Objednat za 690 Kč") or there is none, the button takes the whole width; a range beside "Pokračovat" stays.
+ *    ("Objednat za 690 Kč") or there is none, the button takes the whole width; a range beside "Objednat tisk" stays.
  */
 
 /** The bars fixed to the bottom of the window, in px: the cookie bar (site/bar.ts) and the action bar. */

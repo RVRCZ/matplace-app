@@ -2188,6 +2188,14 @@ objednávky ani pořadí kroků se nemění, všechna `id` zůstávají.
 
 ### 29.3 Slova tlačítka a lišta na telefonu
 
+- **27. 12. 2026:** místo „Pokračovat“ říká tlačítko bez ceny **„Objednat tisk“** (`param.go.order`; en „Order a print“, es
+  „Encargar la impresión“). Z 37 lidí z ChatGPT jich 24 odešlo ze zakázky do 30 s a 25 ze 45 bylo ze zemí, kam nedoručujeme.
+  Řádek `#tool-go-shipping` je proto vidět vždy (dřív jen u ceny): „+ doprava od 99 Kč · posíláme jen do zemí EU“.
+  Zemi návštěvníka odhaduje prohlížeč z časového pásma (`site/visitor_country.ts`, nic se neukládá ani neposílá): řádek pak
+  ukáže cenu do jeho země (`Shipping::cheapestByCountry`), nebo že tam neposíláme. Zakázka tu zemi předvyplní, když ji nezná
+  z účtu, a z cizí země to řekne nahoře (`#farm-elsewhere`). České stránky berou jen Česko a Slovensko.
+- Administrace: otevřená farma s vypnutým „Farma je veřejná“ má červené upozornění na každé stránce (`admin/nav.blade.php`).
+
 - **Jedno pravidlo:** je-li cena známá, tlačítko říká **„Objednat za X“** (`param.go.buy`, cs/en/es); není-li, říká
   **„Pokračovat“** (`param.go.order` přes `NextStep::text('param.go')` v šabloně). Platí v přímém režimu
   (`NextStep::direct`); ostatní režimy (kalkulace, zavřená farma) mají svá slova jako dřív.

@@ -291,6 +291,7 @@ return [
         'packeta_home' => 'Entrega a domicilio',
         'free' => 'gratis',
         'not_here' => 'no a este país',
+        'elsewhere' => 'No enviamos a su país, solo dentro de la UE. El precio del envío es para el país elegido en la entrega.',
         'country' => 'País de entrega',
         'point_none' => 'Aún no se ha elegido un punto de recogida',
         'point_choose' => 'Elegir punto de recogida',

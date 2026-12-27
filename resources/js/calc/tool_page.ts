@@ -5,6 +5,7 @@
  * undo / redo and the settings kept in this browser. What differs is the input of each tool: a text, a file,
  * a photo. That part is a module (param.ts, relief.ts, mold.ts, repair.ts, check.ts, figure.ts) handed this Stage.
  */
+import { visitorCountry } from '../site/visitor_country';
 import { fitWindow, flash, revealIfHidden } from '../site/sticky';
 import { BoxGeometry, BufferGeometry, Matrix4 } from 'three';
 import { Viewer, Region, FacePaint, Piece, ViewName } from './viewer';
@@ -430,21 +431,20 @@ export class Stage {
     price(_c: PriceConfig, _g: { volume_mm3: number; area_mm2: number | null } | null, _o: PriceOptions = {}): void { /* no estimate on the tool page */ }
 
     /**
-     * "+ doprava od 99 Kč" under the main button (tools/page.blade.php #tool-go-shipping, Roman 8 Dec 2026): said only while the
-     * button names a price ("Objednat za 690 Kč": its words start as param.go.buy does before the price), whichever module wrote
-     * the label; the phone's bar mirrors the line as its second line (components/action-bar `sub`).
+     * The line of delivery under the main button (tools/page.blade.php #tool-go-shipping) is written for Czechia; a visitor from
+     * another country gets the price to it, one from where we do not deliver is told so before an order is made. The phone's bar
+     * mirrors the line as its second line (components/action-bar `sub`).
      */
     private shippingLine(): void {
         const line = document.getElementById('tool-go-shipping');
-        const label = document.getElementById('tool-go-label');
-        const prefix = line?.dataset.buyPrefix?.trim() ?? '';
-        if (!line || !label || prefix === '') return;
-        const sync = (): void => {
-            const text = (label.textContent ?? '').replace(/\s+/g, ' ').trim();
-            line.hidden = !(text.startsWith(prefix) && /\d/.test(text.slice(prefix.length)));
-        };
-        new MutationObserver(sync).observe(label, { childList: true, characterData: true, subtree: true });
-        sync();
+        const country = visitorCountry();
+        if (!line || !country || country === 'CZ') return;
+        let to: [string, string] | undefined;
+        try { to = (JSON.parse(line.dataset.countries ?? '{}') as Record<string, [string, string]>)[country]; } catch { return; }
+        const from = to ? (line.dataset.to ?? '').replace(':country', to[0]).replace(':price', to[1]) : '';
+        if (to) line.textContent = (line.textContent ?? '').replace(line.dataset.from ?? '', from);
+        else line.textContent = line.dataset.elsewhere ?? '';
+        line.dataset.from = from;
     }
 
     /** The main action: one orange button on the page. A link (a finished model) or a function (save the design first). */

@@ -80,7 +80,7 @@ final class UnifiedLayoutTest extends TestCase
         $this->assertStringNotContainsString("canvasEl.classList.toggle('max-lg:hidden'", $this->script('calc/trophy'));
     }
 
-    public function test_the_main_button_says_the_price_when_it_is_known_and_continue_when_it_is_not(): void
+    public function test_the_main_button_says_the_price_when_it_is_known_and_order_a_print_when_it_is_not(): void
     {
         $this->direct();
         app(FarmSettings::class)->set('statue_prices', [[80, 490], [160, 690]]);
@@ -91,7 +91,7 @@ final class UnifiedLayoutTest extends TestCase
         foreach (['/tools/figure', '/tools/pet-figurine', '/tools/trophy', '/tools/giant', '/tools/part', '/tools/relief', '/tools/charm', '/tools/box', '/tools/hollow'] as $url) {
             $this->assertTrue(NextStep::direct('box'));
             $html = (string) $this->get($url)->assertOk()->getContent();
-            $this->assertStringContainsString('<span id="tool-go-label">Pokračovat</span>', $html, $url);
+            $this->assertStringContainsString('<span id="tool-go-label">Objednat tisk</span>', $html, $url);
             $this->assertStringNotContainsString('Přejít k tisku', $html, $url);
         }
         // a statue's fixed price goes on the button (figure.ts): the page hands it the sentence
@@ -106,7 +106,7 @@ final class UnifiedLayoutTest extends TestCase
         foreach (['cs' => 'Objednat za 120 Kč', 'en' => 'Order for 120 Kč', 'es' => 'Encargar por 120 Kč'] as $locale => $text) {
             $this->assertSame($text, __('param.go.buy', ['price' => '120 Kč'], $locale));
         }
-        foreach (['cs' => 'Pokračovat', 'en' => 'Continue', 'es' => 'Continuar'] as $locale => $text) {
+        foreach (['cs' => 'Objednat tisk', 'en' => 'Order a print', 'es' => 'Encargar la impresión'] as $locale => $text) {
             $this->assertSame($text, __('param.go.order', [], $locale));
         }
         foreach (['part' => 'part.go.price', 'giant' => 'giant.go.price', 'trophy' => 'trophy.go.price', 'param' => 'param.go.print'] as $module => $old) {
