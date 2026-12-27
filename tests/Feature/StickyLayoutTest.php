@@ -35,7 +35,7 @@ final class StickyLayoutTest extends TestCase
         foreach (['class="action-bar action-bar-solo lg:hidden"', 'data-for="tool-go"'] as $piece) {
             $this->assertStringContainsString($piece, $bar[0]);
         }
-        $this->assertStringNotContainsString('data-sub-from', $bar[0]);
+        $this->assertStringContainsString('data-sub-from="tool-go-shipping"', $bar[0], 'where we deliver and for how much stands under the button');
         $this->assertStringContainsString('data-bar-button disabled', $html);
         $this->assertStringContainsString('id="tool-go-card"', $html, 'the card with the buttons stays under the preview');
         $this->assertStringContainsString('<span class="max-lg:hidden lg:contents"><button type="button" id="tool-go"', $html, 'on a phone the button lives in the bar alone');
