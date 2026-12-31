@@ -4,6 +4,7 @@ namespace App\Domain\Stats;
 
 use App\Models\FarmVideo;
 use App\Models\SocialPost;
+use App\Support\Track;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
  */
 final class WeeklyReport
 {
-    public const SOURCES = ['google' => 'Google', 'seznam' => 'Seznam', 'bing' => 'Bing', 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'youtube' => 'YouTube', 'designer' => 'Odkazy designérů', 'direct' => 'Přímo (bez odkazu)', 'other' => 'Ostatní weby'];
+    public const SOURCES = ['google' => 'Google', 'seznam' => 'Seznam', 'bing' => 'Bing', 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'youtube' => 'YouTube', ...Track::CHATS, 'designer' => 'Odkazy designérů', 'embed' => 'Vložená kalkulačka', 'direct' => 'Přímo (bez odkazu)', 'other' => 'Ostatní weby'];
 
     public const STEPS = ['people' => 'Lidé na webu', 'calculation' => 'Spočítali cenu', 'upload' => 'Nahráli model', 'order_created' => 'Založili zakázku', 'order_paid' => 'Zaplatili'];
 
@@ -41,6 +42,8 @@ final class WeeklyReport
             $lines[] = sprintf('%s: %d%s', self::SOURCES[$key] ?? $key, $row['people'], self::change($row['people'], $row['before']));
         }
         $sections[] = ['title' => 'Odkud přišli', 'lines' => $lines ?: ['Nikdo.']];
+
+        $sections[] = ['title' => 'Z AI chatů (ChatGPT, Claude…)', 'lines' => AiChats::lines($o['chats'])];
 
         if (count($o['locales']) > 1) {
             $sections[] = ['title' => 'Jazyky', 'lines' => array_map(fn (string $k) => sprintf('%s: %d%s', self::LOCALES[$k] ?? $k, $o['locales'][$k]['people'], self::change($o['locales'][$k]['people'], $o['locales'][$k]['before'])), array_keys($o['locales']))];

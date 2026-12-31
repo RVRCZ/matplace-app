@@ -94,6 +94,9 @@
         </nav>
     @endif
 
+    {{-- a visitor from where we do not deliver (site/visitor_country.ts, shown by farm.ts): said before the colours, not at the address --}}
+    <p id="farm-elsewhere" class="mt-3 hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{{ __('farm.delivery.elsewhere') }}</p>
+
     <div class="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:items-start">
         {{-- the left column: the model and the price. While the customer chooses (data-choosing and .stick-stage, set by
              farm.ts) it stays in the window on a desktop and the model gives way to the price card, never the other way

@@ -291,6 +291,7 @@ return [
         'packeta_home' => 'Home delivery',
         'free' => 'free',
         'not_here' => 'not to this country',
+        'elsewhere' => 'We do not ship to your country, only within the EU. The delivery price here is for the country chosen under Delivery.',
         'country' => 'Delivery country',
         'point_none' => 'No pickup point chosen yet',
         'point_choose' => 'Choose a pickup point',

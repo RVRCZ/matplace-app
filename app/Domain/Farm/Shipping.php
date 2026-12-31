@@ -82,6 +82,31 @@ final class Shipping
         return $best === null ? null : new Money($best, $currency);
     }
 
+    /**
+     * The cheapest parcel (the lightest band) to every country the order page offers, for the line under a tool's button:
+     * code → name in the language of the page and the price. A country nobody carries to is left out, as on the order page.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function cheapestByCountry(string $currency): array
+    {
+        $out = [];
+        foreach (Countries::names($this->countries()) as $code => $name) {
+            $prices = [];
+            foreach (array_intersect(array_keys(self::KINDS), $this->modes()) as $mode) {
+                if ($price = $this->price($mode, $code, 1, $currency)) {
+                    $prices[(string) $price->amount] = $price;
+                }
+            }
+            if ($prices) {
+                ksort($prices, SORT_NUMERIC);
+                $out[$code] = [$name, reset($prices)->format()];
+            }
+        }
+
+        return $out;
+    }
+
     /** A giant statue heavier than its parcels may be (config farm.giant.parcel_max_kg). */
     public static function parcelTooHeavy(FarmOrder $order): bool
     {

@@ -291,6 +291,7 @@ return [
         'packeta_home' => 'Doručení domů',
         'free' => 'zdarma',
         'not_here' => 'do této země ne',
+        'elsewhere' => 'Do vaší země zásilky neposíláme, jen v rámci EU. Cena dopravy níže platí pro zemi vybranou v doručení.',
         'country' => 'Země doručení',
         'point_none' => 'Výdejní místo zatím není vybrané',
         'point_choose' => 'Vybrat výdejní místo',

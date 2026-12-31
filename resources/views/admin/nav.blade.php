@@ -30,3 +30,11 @@
         <a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif class="{{ request()->routeIs(...$patterns) ? 'text-action-dark underline' : 'text-slate-600 hover:text-ink' }}">{{ $label }}@if($label === 'E-maily' && $unreadHuman > 0) <span class="rounded-full bg-red-600 px-1.5 text-xs text-white" title="nepřečtené od lidí">{{ $unreadHuman }}</span>@endif @if($label === 'Nabídky' && $salesWaiting > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="zájem k vyřízení">{{ $salesWaiting }}</span>@endif @if($label === 'Poptávky' && $demandsTodo > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="nabídky k ohodnocení">{{ $demandsTodo }}</span>@endif @if($label === 'E-maily' && $drafts > 0) <span class="rounded-full bg-action px-1.5 text-xs text-white" title="koncepty ke schválení">{{ $drafts }}</span>@endif</a>
     @endforeach
 </nav>
+{{-- the farm looks open to the admin while customers cannot order: the state says "otevřeno", but the switch "Farma je veřejná" is
+     off (it stayed so 20 to 27 Dec 2026 and about 400 visitors met no order button). On every page of the admin, loud --}}
+@if(config('farm.enabled') && config('farm.open', true) && ! config('farm.public'))
+    <div data-farm-hidden class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-600 bg-red-50 px-4 py-3 text-red-900" role="alert">
+        <p class="text-sm"><strong class="text-base">Zákazníci teď NEMOHOU objednávat.</strong> Farma je otevřená, ale přepínač „Farma je veřejná“ je vypnutý: tlačítko objednávky vidíte jen vy jako správce.</p>
+        <a href="{{ route('admin.farm.settings') }}#farm-public" class="btn-secondary">Zapnout v nastavení</a>
+    </div>
+@endif

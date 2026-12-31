@@ -95,6 +95,28 @@
         </div>
     </div>
 
+    {{-- the AI chats (App\Domain\Stats\AiChats): who they send, how far these people get, where they land --}}
+    <div id="stats-chats" class="mt-4 rounded-2xl border border-slate-200 bg-white">
+        <h2 class="px-3 pt-3 font-bold">Z AI chatů</h2>
+        <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Chat</th><th class="px-3 py-2 text-right">Lidé</th><th class="px-3 py-2 text-right">Předtím</th>@foreach(\App\Domain\Stats\AiChats::STEPS as $name)<th class="px-3 py-2 text-right">{{ $name }}</th>@endforeach</tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($o['chats']['rows'] as $key => $row)
+                        <tr data-chat="{{ $key }}"><td class="px-3 py-2 font-semibold">{{ $sourceNames[$key] }}</td><td class="px-3 py-2 text-right">{{ $row['people'] }}</td><td class="px-3 py-2 text-right text-slate-500">{{ $row['before'] }}</td>@foreach($row['steps'] as $n)<td class="px-3 py-2 text-right">{{ $n }}</td>@endforeach</tr>
+                    @empty
+                        <tr><td colspan="7" class="px-3 py-4 text-center text-slate-500">Z žádného chatu nikdo nepřišel.</td></tr>
+                    @endforelse
+                    <tr data-chat="page" class="bg-slate-50"><td class="px-3 py-2">Stránka <a href="{{ route('pages.ai_model') }}" target="_blank" rel="noopener" class="underline">Tisk modelu z AI</a> (odkudkoli)</td><td class="px-3 py-2 text-right">{{ $o['chats']['page']['people'] }}</td><td class="px-3 py-2 text-right text-slate-500">{{ $o['chats']['page']['before'] }}</td>@foreach($o['chats']['page']['steps'] as $n)<td class="px-3 py-2 text-right">{{ $n }}</td>@endforeach</tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+            @if($o['chats']['landing'])Kam je chaty posílají: {{ implode(', ', array_map(fn ($path, $n) => $path.' ('.$n.')', array_keys($o['chats']['landing']), $o['chats']['landing'])) }}.@endif
+            Chat, který odkaz neoznačí a neřekne, odkud člověk jde (často aplikace v telefonu), se počítá jako „Přímo“: skutečné číslo je spíš vyšší.
+        </p>
+    </div>
+
     <div class="mt-4 grid gap-4 lg:grid-cols-2">
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table class="w-full text-left text-sm">

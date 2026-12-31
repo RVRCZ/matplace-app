@@ -33,6 +33,7 @@ use Illuminate\Support\Str;
  * Where a visit came from is decided once per browser session (first page) and remembered in the PHP session:
  *   designer  — arrived through a designer's ?ref= link (the cookie `ref` lasts 30 days)
  *   google | seznam | bing | facebook | instagram | youtube — by utm_source or the referring site
+ *   chatgpt | claude | gemini | perplexity | copilot | ai_other — the same, from an AI chat (self::CHATS)
  *   direct    — no referrer        other — any other site
  */
 final class Track
@@ -65,7 +66,14 @@ final class Track
     public const META = ['kind', 'tool', 'value', 'currency', 'order', 'results', 'event_id', 'path', 'printer', 'step', 'code', 'host', 'bot', 'staff', 'js', 'act',
         'route', 'confidence', 'ms', 'tokens', 'has_text', 'wants_shape', 'from', 'to', 'hint', 'edited'];   // host: the site an embedded calculator was shown on; route … to: the home page's router (docs/AN.md §22, from/to: §22.11 reroute; hint, edited: the example a wish began with, §23.4)
 
+    /** The AI chats as sources of visits: key → name. ChatGPT marks its links itself (utm_source=chatgpt.com). */
+    public const CHATS = ['chatgpt' => 'ChatGPT', 'claude' => 'Claude', 'gemini' => 'Gemini', 'perplexity' => 'Perplexity', 'copilot' => 'Copilot', 'ai_other' => 'Jiné AI chaty'];
+
+    /** The chats stand first: gemini.google.com is no visit from Google's search. */
     private const SITES = [
+        'chatgpt' => ['chatgpt.com', 'chat.openai.com'], 'claude' => ['claude.ai', 'claude.com'], 'gemini' => ['gemini.google.'],
+        'perplexity' => ['perplexity.ai'], 'copilot' => ['copilot.microsoft.', 'copilot.com', 'copilot.cloud.microsoft'],
+        'ai_other' => ['grok.com', 'chat.mistral.ai', 'chat.deepseek.com', 'www.meta.ai'],
         'google' => ['google.'], 'seznam' => ['seznam.cz'], 'bing' => ['bing.com'],
         'facebook' => ['facebook.com', 'fb.com', 'fb.me'], 'instagram' => ['instagram.com'],
         'youtube' => ['youtube.com', 'youtu.be'],

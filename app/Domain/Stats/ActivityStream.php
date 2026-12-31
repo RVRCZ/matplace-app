@@ -12,6 +12,7 @@ use App\Models\GenerationRequest;
 use App\Models\Intake;
 use App\Models\ModelFile;
 use App\Models\User;
+use App\Support\Track;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -172,7 +173,7 @@ class ActivityStream
 
     private const ACTORS = ['agent' => 'tiskárna', 'system' => 'systém', 'admin' => 'admin', 'user' => 'zákazník'];
 
-    private const SOURCES = ['facebook' => 'Facebook', 'google' => 'Google', 'seznam' => 'Seznam', 'designer' => 'designér', 'direct' => 'přímo', 'other' => 'jinde'];
+    private const SOURCES = ['facebook' => 'Facebook', 'google' => 'Google', 'seznam' => 'Seznam', ...Track::CHATS, 'designer' => 'designér', 'direct' => 'přímo', 'other' => 'jinde'];
 
     /**
      * The stream, newest first, at most LIMIT lines.

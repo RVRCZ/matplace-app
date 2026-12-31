@@ -41,7 +41,7 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
         const text = (shown.textContent ?? '').trim();
         return text.startsWith(pre) && text.endsWith(post ?? '') ? text.slice(pre.length, text.length - (post ?? '').length).trim() : text;
     };
-    const shipping = (): string => { const s = el('tool-go-shipping'); return s && !s.hidden ? (s.textContent ?? '').trim() : ''; };
+    const shipping = (): string => { const s = el('tool-go-shipping'); return s && !s.hidden ? (s.dataset.from ?? '').trim() : ''; };
     const sizeText = (): string => `${(Number(size?.value ?? 0) / 10).toLocaleString(ui.cfg.locale)} cm`;
 
     const shown = (): Record<string, HTMLElement | null> => ({

@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Models\MissingPage;
 use App\Models\SearchQuery;
 use App\Support\Bots;
+use App\Support\Track;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -50,6 +51,7 @@ final class Overview
             'daily' => $this->daily($from, $until),
             'sources' => $this->grouped('source', $from, $until, $before),
             'locales' => $this->grouped('locale', $from, $until, $before),
+            'chats' => app(AiChats::class)->compute($from, $until, $before),
             'campaigns' => $this->campaigns($from, $until),
             'pages' => $this->pages($from, $until),
             'funnel' => $this->funnel($from, $until, $before, $people, $previous),
@@ -129,7 +131,7 @@ final class Overview
     {
         $grammar = DB::connection()->getQueryGrammar();
         $utm = fn (string $key) => $grammar->wrap('utm->utm_'.$key);
-        $rows = $this->visits($from, $until)->whereNotNull('utm')
+        $rows = $this->visits($from, $until)->whereNotNull('utm')->whereNotIn('source', array_keys(Track::CHATS))   // the chats mark their links too: they have a table of their own
             ->selectRaw($utm('source').' as s, '.$utm('medium').' as m, '.$utm('campaign').' as c, COUNT(DISTINCT session_id) as n')
             ->groupBy('s', 'm', 'c')->orderByDesc('n')->limit(20)->get();
         $out = [];

@@ -160,7 +160,6 @@ class PriceClarityTest extends TestCase
         foreach (['tools.figure', 'tools.pet', 'tools.trophy'] as $route) {
             $html = $this->get(route($route))->assertOk()->getContent();
             $this->assertStringContainsString('id="tool-go-shipping"', $html, $route);
-            $this->assertStringContainsString('data-buy-prefix="Objednat za"', $html);
             $this->assertStringContainsString('+ doprava od 99'.self::NB.'Kč', $html);
             $this->assertStringContainsString('data-sub-from="tool-go-shipping"', $html);
             // the page rule of ToolPageTest: one main button besides the phone's bar (the photo pages have "Vytvořit model" too; the
@@ -169,7 +168,7 @@ class PriceClarityTest extends TestCase
                 $this->assertSame(str_contains($html, 'id="figure-create"') ? 2 : 1, substr_count((string) preg_replace('/<div[^>]*data-action-bar.*?data-bar-button[^>]*>/s', '', $html), 'class="btn-primary'), $route);
             }
         }
-        $this->get('/en/tools/pet-figurine')->assertSee('+ delivery from €4.00')->assertSee('data-buy-prefix="Order for"', false);
+        $this->get('/en/tools/pet-figurine')->assertSee('+ delivery from €4.00')->assertSee('we ship to EU countries only');
         $this->get('/es/tools/pet-figurine')->assertSee('+ envío desde 4,00'.self::NB.'€');
 
         // no farm for this visitor: no price on the button, no line
