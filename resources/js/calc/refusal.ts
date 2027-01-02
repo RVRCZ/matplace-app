@@ -28,6 +28,11 @@ function codeOf(status: number, body: RefusalBody | null): string {
     return 'failed';
 }
 
+/** The code of a generation that failed, by its `error` (Refusals::failureCode): each of them has its own sentence. */
+export function failureCode(error: string | null | undefined): 'unfit' | 'not_prepared' | 'refused' | 'failed' {
+    return error === 'photo_unfit' ? 'unfit' : error === 'photo_not_prepared' ? 'not_prepared' : error === 'photo_refused' ? 'refused' : 'failed';
+}
+
 /**
  * What to tell the visitor about an answer that started no model. `body` null = no JSON came (a server error page, no
  * connection with status 0). An answer's own sentence is used only when it is ours (it names an `error` or a `code`):

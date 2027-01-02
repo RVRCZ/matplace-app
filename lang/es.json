@@ -4339,5 +4339,10 @@
     "param.o.qr_keychain.1": "Color 1",
     "param.o.qr_keychain.2": "Color 2",
     "param.o.qr_keychain.3": "Color 3",
-    "param.o.qr_keychain.4": "Color 4"
+    "param.o.qr_keychain.4": "Color 4",
+    "refusal.title.refused": "El generador no ha aceptado esta imagen",
+    "refusal.any.refused": "El modelo lo crea un servicio externo y su control automático de contenido ha rechazado esta imagen. A veces rechaza también una foto totalmente normal. Lo más probable es que la misma foto se rechace otra vez: elija otra, por favor. Sus opciones se mantienen y este intento no cuenta para el límite diario.",
+    "refusal.giant.refused": "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta imagen. A veces rechaza también una foto totalmente normal. Lo más probable es que la misma foto se rechace otra vez: elija otra, por favor, o suba su propio modelo 3D. Este intento no cuenta para el límite diario.",
+    "refusal.trophy.refused": "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta petición. A veces rechaza también una foto o una descripción totalmente normal. Lo más probable es que la misma petición se rechace otra vez: elija otra foto, cambie la descripción o elija una figura ya hecha de la galería de arriba. La inscripción se mantiene y este intento no cuenta para el límite diario.",
+    "refusal.trophy_pet.refused": "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta petición. A veces rechaza también una foto o una descripción totalmente normal. Lo más probable es que la misma petición se rechace otra vez: elija otra foto, cambie la descripción o elija una figura ya hecha de la galería de arriba. La inscripción se mantiene y este intento no cuenta para el límite diario."
 }

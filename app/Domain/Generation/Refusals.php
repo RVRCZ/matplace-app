@@ -43,7 +43,7 @@ final class Refusals
     ];
 
     /** Every other reason a model is not started or not made; a page may have its own sentence, `refusal.any.*` has them all. */
-    public const OTHER = ['wish', 'unfit', 'not_prepared', 'failed', 'limit', 'global_limit', 'credit', 'throttled', 'consent', 'too_big', 'not_image', 'prompt', 'wish_long', 'name_long', 'validation', 'unavailable', 'network'];
+    public const OTHER = ['wish', 'unfit', 'not_prepared', 'refused', 'failed', 'limit', 'global_limit', 'credit', 'throttled', 'consent', 'too_big', 'not_image', 'prompt', 'wish_long', 'name_long', 'validation', 'unavailable', 'network'];
 
     /** The title over the sentence, by what kind of trouble it is. */
     public const TITLES = [
@@ -52,10 +52,18 @@ final class Refusals
         'unfit' => ['unfit'],
         // the photo could not be cleaned before the model (PhotoPrep::NOT_PREPARED): nothing was made, try again in a few minutes
         'prepare' => ['not_prepared'],
+        // the service that makes the model did not take the picture (self::GENERATOR_REFUSED): another photo, not another try
+        'refused' => ['refused'],
         'limit' => ['limit', 'global_limit', 'credit', 'throttled'],
         'input' => ['consent', 'too_big', 'not_image', 'prompt', 'name_long', 'validation'],
         'failed' => ['failed', 'unavailable', 'network'],
     ];
+
+    /**
+     * What a page is told (`generation.error`) when the generator's own content filter refused the picture or the words. The
+     * request keeps the generator's sentence in `error` for the admin; the visitor was told to try the same again (31 Dec 2026).
+     */
+    public const GENERATOR_REFUSED = 'photo_refused';
 
     /** What stays in the sentences for the page's script to fill in. */
     private const KEEP = ['n' => ':n', 'm' => ':m', 'price' => ':price', 'missing' => ':missing'];
@@ -88,6 +96,23 @@ final class Refusals
         }
 
         return in_array($kind, ['bust', 'figure'], true) ? $kind : 'home';
+    }
+
+    /** The generator refused the content: in words when the task is sent, or as the state `banned` of a task (TripoGenerator::poll). */
+    public static function generatorRefused(?string $error): bool
+    {
+        return preg_match('/content policy|^tripo_banned$/i', (string) $error) === 1;
+    }
+
+    /** The code (self::OTHER) of the sentence for a failed generation, by the error it keeps. */
+    public static function failureCode(?string $error): string
+    {
+        return match (true) {
+            $error === PhotoPrep::UNFIT => 'unfit',
+            $error === PhotoPrep::NOT_PREPARED => 'not_prepared',
+            self::generatorRefused($error) => 'refused',
+            default => 'failed',
+        };
     }
 
     /** The page a generation was asked from, by what it keeps of the request. */

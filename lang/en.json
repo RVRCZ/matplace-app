@@ -4339,5 +4339,10 @@
     "param.o.qr_keychain.1": "Colour 1",
     "param.o.qr_keychain.2": "Colour 2",
     "param.o.qr_keychain.3": "Colour 3",
-    "param.o.qr_keychain.4": "Colour 4"
+    "param.o.qr_keychain.4": "Colour 4",
+    "refusal.title.refused": "The generator did not accept this picture",
+    "refusal.any.refused": "The model is made by an outside service, and its automatic content check refused this picture. Sometimes it refuses a perfectly ordinary photo too. The same photo will most likely be refused again: please choose another one. Your choices are kept and this attempt does not count towards the daily limit.",
+    "refusal.giant.refused": "The figure is made by an outside service, and its automatic content check refused this picture. Sometimes it refuses a perfectly ordinary photo too. The same photo will most likely be refused again: please choose another one, or upload your own 3D model. This attempt does not count towards the daily limit.",
+    "refusal.trophy.refused": "The figure is made by an outside service, and its automatic content check refused this request. Sometimes it refuses a perfectly ordinary photo or description too. The same request will most likely be refused again: please choose another photo, change the description, or pick a ready-made figure from the gallery above. The lettering is kept and this attempt does not count towards the daily limit.",
+    "refusal.trophy_pet.refused": "The figure is made by an outside service, and its automatic content check refused this request. Sometimes it refuses a perfectly ordinary photo or description too. The same request will most likely be refused again: please choose another photo, change the description, or pick a ready-made figure from the gallery above. The lettering is kept and this attempt does not count towards the daily limit."
 }

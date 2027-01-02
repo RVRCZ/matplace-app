@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Domain\Generation\PassLog;
+use App\Domain\Generation\Refusals;
 use App\Engines\Ai\FakeAssistant;
 use App\Engines\Generator\FakeGenerator;
+use App\Http\Controllers\Api\GenerationController;
 use App\Models\Event;
 use App\Models\GenerationPass;
 use App\Models\GenerationRequest;
@@ -164,6 +166,28 @@ class PassLogTest extends TestCase
         $h->update(['status' => 'failed', 'error' => 'photo_unfit']);
         $unfit = GenerationPass::where('generation_token', 'tok000000002')->firstOrFail();
         $this->assertSame(['failed', 'photo_unfit', null, __('refusal.pet.unfit')], [$unfit->outcome, $unfit->error, $unfit->service_error, $unfit->message]);
+    }
+
+    /** 31 Dec 2026: a visitor whose picture the generator's content filter refused was told to try the same again, and did. */
+    public function test_a_picture_the_generator_refuses_is_said_so_and_not_called_our_fault(): void
+    {
+        $sentence = 'Tripo task failed: The input is rejected due to violation of content policy';
+        foreach ([['figure', $sentence], ['pet', 'tripo_banned']] as $i => [$kind, $error]) {
+            $g = GenerationRequest::create(['token' => 'tokrefused0'.$i, 'type' => 'image', 'engine' => 'tripo', 'status' => 'processing', 'progress' => 10, 'prompt' => $kind, 'description' => ['kind' => $kind]]);
+            $g->update(['status' => 'failed', 'error' => $error]);
+            $end = GenerationPass::where('generation_token', $g->token)->firstOrFail();
+            // the admin reads the generator's own words, the visitor what to do
+            $this->assertSame(['failed', 'photo_refused', $error, __('refusal.any.refused')], [$end->outcome, $end->error, $end->service_error, $end->message]);
+            $this->assertSame($error, $g->fresh()->error);
+            $this->assertSame('photo_refused', GenerationController::describe($g->fresh())['error']);
+        }
+        $this->assertStringContainsString('vyberte prosím jinou', __('refusal.any.refused', [], 'cs'));
+        $this->assertStringNotContainsString('na naší straně', __('refusal.any.refused', [], 'cs'));
+        // any other trouble of the generator stays our fault and worth another try
+        foreach (['Tripo HTTP 500: {"code":2010}', 'tripo_failed', 'timeout', null] as $other) {
+            $this->assertSame('failed', Refusals::failureCode($other));
+        }
+        $this->assertSame(['unfit', 'not_prepared'], [Refusals::failureCode('photo_unfit'), Refusals::failureCode('photo_not_prepared')]);
     }
 
     public function test_the_admins_own_attempts_are_kept_and_marked_though_they_are_not_in_the_events(): void

@@ -526,7 +526,7 @@ class GenerationController extends Controller
             'token' => $g->token,
             'status' => $g->status,
             'progress' => (int) $g->progress,
-            'error' => $g->status === 'failed' ? ($g->error ?: 'failed') : null,
+            'error' => $g->status === 'failed' ? (Refusals::generatorRefused($g->error) ? Refusals::GENERATOR_REFUSED : ($g->error ?: 'failed')) : null,
             'target_mm' => $g->target_mm,
             'kind' => $g->type === 'scad' ? 'scad' : null,
             // a technical part: the sliders' parameters and values, what was made and what is not promised, the script (docs/AV.md)

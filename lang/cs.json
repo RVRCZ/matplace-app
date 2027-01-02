@@ -4339,5 +4339,10 @@
     "param.o.qr_keychain.1": "Barva 1",
     "param.o.qr_keychain.2": "Barva 2",
     "param.o.qr_keychain.3": "Barva 3",
-    "param.o.qr_keychain.4": "Barva 4"
+    "param.o.qr_keychain.4": "Barva 4",
+    "refusal.title.refused": "Generátor tenhle obrázek nepřijal",
+    "refusal.any.refused": "Model vyrábí externí služba a její automatická kontrola obsahu tenhle obrázek odmítla. Někdy odmítne i úplně běžnou fotku. Se stejnou fotkou to nejspíš nevyjde ani napodruhé: vyberte prosím jinou. Vaše volby zůstaly a tento pokus se do denního limitu nepočítá.",
+    "refusal.giant.refused": "Postavu vyrábí externí služba a její automatická kontrola obsahu tenhle obrázek odmítla. Někdy odmítne i úplně běžnou fotku. Se stejnou fotkou to nejspíš nevyjde ani napodruhé: vyberte prosím jinou, nebo nahrajte vlastní 3D model. Tento pokus se do denního limitu nepočítá.",
+    "refusal.trophy.refused": "Figuru vyrábí externí služba a její automatická kontrola obsahu tohle zadání odmítla. Někdy odmítne i úplně běžnou fotku nebo popis. Se stejným zadáním to nejspíš nevyjde ani napodruhé: vyberte prosím jinou fotku, upravte popis, nebo zvolte hotovou figuru z nabídky nahoře. Nápis zůstal a tento pokus se do denního limitu nepočítá.",
+    "refusal.trophy_pet.refused": "Figuru vyrábí externí služba a její automatická kontrola obsahu tohle zadání odmítla. Někdy odmítne i úplně běžnou fotku nebo popis. Se stejným zadáním to nejspíš nevyjde ani napodruhé: vyberte prosím jinou fotku, upravte popis, nebo zvolte hotovou figuru z nabídky nahoře. Nápis zůstal a tento pokus se do denního limitu nepočítá."
 }

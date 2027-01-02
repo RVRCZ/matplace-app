@@ -1,0 +1,27 @@
+{
+    "refusal.title.refused": [
+        "Generátor tenhle obrázek nepřijal",
+        "The generator did not accept this picture",
+        "El generador no ha aceptado esta imagen"
+    ],
+    "refusal.any.refused": [
+        "Model vyrábí externí služba a její automatická kontrola obsahu tenhle obrázek odmítla. Někdy odmítne i úplně běžnou fotku. Se stejnou fotkou to nejspíš nevyjde ani napodruhé: vyberte prosím jinou. Vaše volby zůstaly a tento pokus se do denního limitu nepočítá.",
+        "The model is made by an outside service, and its automatic content check refused this picture. Sometimes it refuses a perfectly ordinary photo too. The same photo will most likely be refused again: please choose another one. Your choices are kept and this attempt does not count towards the daily limit.",
+        "El modelo lo crea un servicio externo y su control automático de contenido ha rechazado esta imagen. A veces rechaza también una foto totalmente normal. Lo más probable es que la misma foto se rechace otra vez: elija otra, por favor. Sus opciones se mantienen y este intento no cuenta para el límite diario."
+    ],
+    "refusal.giant.refused": [
+        "Postavu vyrábí externí služba a její automatická kontrola obsahu tenhle obrázek odmítla. Někdy odmítne i úplně běžnou fotku. Se stejnou fotkou to nejspíš nevyjde ani napodruhé: vyberte prosím jinou, nebo nahrajte vlastní 3D model. Tento pokus se do denního limitu nepočítá.",
+        "The figure is made by an outside service, and its automatic content check refused this picture. Sometimes it refuses a perfectly ordinary photo too. The same photo will most likely be refused again: please choose another one, or upload your own 3D model. This attempt does not count towards the daily limit.",
+        "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta imagen. A veces rechaza también una foto totalmente normal. Lo más probable es que la misma foto se rechace otra vez: elija otra, por favor, o suba su propio modelo 3D. Este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy.refused": [
+        "Figuru vyrábí externí služba a její automatická kontrola obsahu tohle zadání odmítla. Někdy odmítne i úplně běžnou fotku nebo popis. Se stejným zadáním to nejspíš nevyjde ani napodruhé: vyberte prosím jinou fotku, upravte popis, nebo zvolte hotovou figuru z nabídky nahoře. Nápis zůstal a tento pokus se do denního limitu nepočítá.",
+        "The figure is made by an outside service, and its automatic content check refused this request. Sometimes it refuses a perfectly ordinary photo or description too. The same request will most likely be refused again: please choose another photo, change the description, or pick a ready-made figure from the gallery above. The lettering is kept and this attempt does not count towards the daily limit.",
+        "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta petición. A veces rechaza también una foto o una descripción totalmente normal. Lo más probable es que la misma petición se rechace otra vez: elija otra foto, cambie la descripción o elija una figura ya hecha de la galería de arriba. La inscripción se mantiene y este intento no cuenta para el límite diario."
+    ],
+    "refusal.trophy_pet.refused": [
+        "Figuru vyrábí externí služba a její automatická kontrola obsahu tohle zadání odmítla. Někdy odmítne i úplně běžnou fotku nebo popis. Se stejným zadáním to nejspíš nevyjde ani napodruhé: vyberte prosím jinou fotku, upravte popis, nebo zvolte hotovou figuru z nabídky nahoře. Nápis zůstal a tento pokus se do denního limitu nepočítá.",
+        "The figure is made by an outside service, and its automatic content check refused this request. Sometimes it refuses a perfectly ordinary photo or description too. The same request will most likely be refused again: please choose another photo, change the description, or pick a ready-made figure from the gallery above. The lettering is kept and this attempt does not count towards the daily limit.",
+        "La figura la crea un servicio externo y su control automático de contenido ha rechazado esta petición. A veces rechaza también una foto o una descripción totalmente normal. Lo más probable es que la misma petición se rechace otra vez: elija otra foto, cambie la descripción o elija una figura ya hecha de la galería de arriba. La inscripción se mantiene y este intento no cuenta para el límite diario."
+    ]
+}

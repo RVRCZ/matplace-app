@@ -30,7 +30,7 @@ import { average, offerWords } from './product_price';
 import { focusCalm, revealIfHidden } from '../site/sticky';
 import { paintGroups, type ColorGroup } from './painted';
 import { startParticles, viewerBox, type Particles } from './particles';
-import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
+import { refusalOf, failureCode, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface Cfg {
     bands: [number, number][]; tolerance: number;
@@ -994,7 +994,7 @@ export function bootTrophy(stage: Stage): void {
             const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
             if (!res.ok || !b?.generation) { refuse('photo', res.status, b); return; }
             const g = await follow(b.generation, t('trophy.photo.working'));
-            if (!g?.file) { refuse('photo', 0, { code: failedWith === 'photo_unfit' ? 'unfit' : failedWith === 'photo_not_prepared' ? 'not_prepared' : 'failed' }); return; }
+            if (!g?.file) { refuse('photo', 0, { code: failureCode(failedWith) }); return; }
             kind = 'photo';
             madeWith = { style: String(o.style), faces: Number(o.faces), size: Number(o.target_mm) };
             // the generator knows the two lines of the front only: the placing, the colour, the series' base and the other sides come with a new base, at once
@@ -1022,7 +1022,7 @@ export function bootTrophy(stage: Stage): void {
             const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
             if (!res.ok || !b?.generation) { refuse('describe', res.status, b); return; }
             const g = await follow(b.generation, t('trophy.describe.working'));
-            if (!g) { refuse('describe', 0, { code: 'failed', error: 'failed', message: t('trophy.describe.failed') }); return; }
+            if (!g) { refuse('describe', 0, failureCode(failedWith) === 'refused' ? { code: 'refused' } : { code: 'failed', error: 'failed', message: t('trophy.describe.failed') }); return; }
             showWork(t('trophy.making'), 100);
             const sent = options();
             const made = await post(`${cfg.api}/make`, JSON.stringify({ ...sent, generation: g.token }), true);

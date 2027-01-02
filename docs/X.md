@@ -553,6 +553,13 @@ Tried on the real services: the look named the puppy's ears right 4 times of 4 a
 (two of them are the same dog). First pictures right: 2 of 4 of the puppy, 1 of 1 of another dog. Mirrored ears put right: 1 of 1. Two ears
 alike: 0 of 4 when the picture was edited, 2 of 3 when the photo was drawn again. No 3D model and no print was made of these pictures.
 
+### 10.8 The generator refuses the picture (2 Jan 2027, branch fix/refused-picture)
+
+31 Dec 2026: Tripo refused two pictures of one visitor ("violation of content policy") and the visitor was told to try again. The filter
+also refuses ordinary photos (a dog, 27 Nov 2026), so the sentence blames nobody: an outside service did not take it, choose another photo.
+`Refusals::generatorRefused` knows the sentence and the task state `tripo_banned`; the request keeps the raw error for the admin, the API says
+`photo_refused`, the pages show `refusal.*.refused`, the pass log keeps `error = photo_refused` with the raw words in `service_error`.
+
 ## 11. A refusal that looks like one, and the texts of every pass (5 Dec 2026, branch feature/pass-log)
 
 **The case.** The owner on his phone, 5 Dec 2026: a face photo on `/tools/trophy` and a photo on the figure page. `POST /api/generate`

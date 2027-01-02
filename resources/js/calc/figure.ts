@@ -19,7 +19,7 @@ import { bindCutControls, type CutControls } from './cut_controls';
 import { exitStage, exitDone, exitBusy } from './exit_survey';
 import { bindLook } from './look_controls';
 import { bindPrintLook } from './print_look';
-import { refusalOf, showRefusal, clearRefusals, type Refusal } from './refusal';
+import { refusalOf, failureCode, showRefusal, clearRefusals, type Refusal } from './refusal';
 
 interface FigureCfg { generate: string; show: string; home: string; files?: string; maxMb: number; register: string | null; i18n: Record<string, string> }
 interface Generation { token: string; status: string; progress: number; error?: string | null; file: FileInfo | null; target_mm?: number | null; preview_glb_url?: string | null; preview_turns?: number; options?: Record<string, string | number> | null }
@@ -681,6 +681,8 @@ export function bootFigure(stage: Stage): void {
         if (g && g.status === 'failed' && g.error === 'photo_unfit') { step('unfit'); address(null); clear('front'); mark('front', true); refuse({ ...refusalOf(0, { code: 'unfit' }), text: say('figure.unfit', 'figure.failed') }); return; }
         // the photo could not be cleaned, so no model was made of it (PhotoPrep::NOT_PREPARED): why, and to try again in a few minutes; the photo stays
         if (g && g.status === 'failed' && g.error === 'photo_not_prepared') { address(null); refuse(refusalOf(0, { code: 'not_prepared' })); return; }
+        // the generator's own content filter did not take the picture: another photo, the same one would be refused again
+        if (g && g.status === 'failed' && failureCode(g.error) === 'refused') { address(null); refuse(refusalOf(0, { code: 'refused' })); return; }
         if (!g || g.status === 'failed' || !g.file) { address(null); refuse({ ...refusalOf(0, { code: 'failed' }), text: say('figure.failed', 'figure.failed') }); return; }
         await present(g.file, note ? `${note} ${t('figure.done')}` : t('figure.done'));
     };

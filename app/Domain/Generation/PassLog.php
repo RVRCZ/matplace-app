@@ -267,7 +267,7 @@ final class PassLog
             $failed = $g->status === 'failed';
             $error = $failed ? (string) ($g->error ?: 'failed') : '';
             // a short word is our own code (photo_unfit, timeout); anything longer is the engine's sentence
-            $code = $failed ? (preg_match('/^[a-z_]{2,40}$/', $error) ? $error : 'engine_error') : null;
+            $code = $failed ? (Refusals::generatorRefused($error) ? Refusals::GENERATOR_REFUSED : (preg_match('/^[a-z_]{2,40}$/', $error) ? $error : 'engine_error')) : null;
             self::record([
                 'step' => $ended ? 'result' : 'prep',
                 'outcome' => $ended ? ($failed ? 'failed' : 'finished') : 'step',
@@ -285,10 +285,8 @@ final class PassLog
                 'pedestal_name' => $d['pedestal_name'] ?? null,
                 'pedestal_dedication' => $d['pedestal_dedication'] ?? null,
                 'understood' => array_filter(['instruction' => $d['wish_en'] ?? null, 'summary' => $g->type === 'scad' ? ($d['summary'] ?? null) : null, 'notes' => $g->type === 'scad' ? ($d['notes'] ?? null) : null]),
-                'message' => $failed ? Refusals::message(Refusals::pageOf($g), match ($error) {
-                    PhotoPrep::UNFIT => 'unfit', PhotoPrep::NOT_PREPARED => 'not_prepared', default => 'failed',
-                }) : null,
-                'service_error' => trim(($failed && $code === 'engine_error' ? $error : '')."\n".($prep['clean_error'] ?? '')."\n".($failed && $error === PhotoPrep::NOT_PREPARED ? (string) ($d['clean_failed'] ?? '') : '')) ?: null,
+                'message' => $failed ? Refusals::message(Refusals::pageOf($g), Refusals::failureCode($error)) : null,
+                'service_error' => trim((in_array($code, ['engine_error', Refusals::GENERATOR_REFUSED], true) ? $error : '')."\n".($prep['clean_error'] ?? '')."\n".($failed && $error === PhotoPrep::NOT_PREPARED ? (string) ($d['clean_failed'] ?? '') : '')) ?: null,
                 'options' => array_filter(array_intersect_key($d, array_flip(self::KEPT)) + ['engine' => $g->engine, 'type' => $g->type, 'target_mm' => $g->target_mm, 'cost_cents' => $g->cost_cents, 'paid_credit' => $g->paid_credit], fn ($v) => $v !== null && $v !== ''),
                 'prep' => $prep,
                 'generation_token' => $g->token,

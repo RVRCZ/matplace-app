@@ -193,7 +193,7 @@ export function petDriver(ui: MatyUi): MatyDriver | null {
             case 'refusal':
                 // anything else that stopped a figurine: only a model that did not come out is the guide's "let us try another photo"
                 // (a missing field, the limit of tries a minute or a lost connection have the page's own box and no step of hers)
-                failed = ['failed', 'unfit', 'not_prepared'].includes(d.code ?? '');
+                failed = ['failed', 'unfit', 'not_prepared', 'refused'].includes(d.code ?? '');
                 limit ||= ['limit', 'global_limit', 'credit'].includes(d.code ?? '');
                 sending = false; making = false;
                 break;

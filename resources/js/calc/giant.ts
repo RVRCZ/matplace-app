@@ -15,7 +15,7 @@ import { shrinkPhoto, overLimit } from './photo';
 import { pickColor, paintSwatch } from './colors';
 import { price as money } from '../site/money';
 import { startParticles, viewerBox, type Particles } from './particles';
-import { refusalOf, showRefusal, clearRefusals, type RefusalBody } from './refusal';
+import { refusalOf, failureCode, showRefusal, clearRefusals, type RefusalBody } from './refusal';
 
 interface GiantCfg {
     plan: string; mine: string; cut: string; later: string; quote: string; generate: string; show: string; files: string; home: string; maxMb: number; register: string | null; generator: boolean;
@@ -473,7 +473,7 @@ export function bootGiant(stage: Stage): void {
                 const b = await res.json().catch(() => null) as (RefusalBody & { generation?: Generation }) | null;
                 if (!res.ok || !b?.generation) { refuse(res.status, b); return; }
                 const done = await follow(b.generation);
-                if (!done?.file) { refuse(0, failedWith === 'photo_not_prepared' ? { code: 'not_prepared' } : { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); return; }
+                if (!done?.file) { refuse(0, ['not_prepared', 'refused'].includes(failureCode(failedWith)) ? { code: failureCode(failedWith) } : { code: 'failed', error: 'failed', message: t('giant.photo.failed') }); return; }
                 // the figure is drawn under the dots, which fade only when it stands on the stage
                 if (!(await useSource(done.file))) { failWork(t('giant.upload.failed')); return; }
                 dots?.say(t('giant.photo.done'), 100);
